@@ -39,6 +39,7 @@
 - Рецепты из `components.md` работают как есть: классы `text-navy`, `bg-brand`, `bg-brand-deep`, `bg-card` в теме есть, `navy` у нас равен основному тексту `#151515`.
 - У `src/components/ui/card.jsx` убрать `border` и `shadow-sm` (правило плашек скилла).
 - Все запросы — в `src/api.js`, базовый адрес `/api`.
+- Иконки Solar: `npm i @iconify/react`, в коде `<Icon icon="solar:calculator-linear" />`. Названия смотреть на icon-sets.iconify.design/solar; в витрине `examples/components.html` уже подобраны иконки для кнопок и статусов.
 
 ## Визуальный эталон — макеты из презентации
 Главный ориентир по виду — одобренные концепты. Перед вёрсткой экрана открой его макет:
