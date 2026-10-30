@@ -24,8 +24,8 @@
   /* Боковое меню */
   .side { background: var(--sidebar); border-right: 1px solid var(--border); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
   .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px 16px; }
-  .brand-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--primary); color: #fff; display: grid; place-items: center; }
-  .brand-mark iconify-icon { font-size: 22px; }
+  .brand-mark { width: 36px; display: grid; place-items: center; }
+  .brand-mark svg { width: 34px; height: auto; }
   .brand b { display: block; font-size: 15px; } .brand small { color: var(--muted); font-size: 12px; }
   .side-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--muted); padding: 14px 10px 6px; }
   .side a { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; font-weight: 500; }
@@ -36,7 +36,6 @@
   .user { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 10px; background: var(--bg); box-shadow: 0 0 0 1px var(--border); font-size: 13px; }
   .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--card); color: var(--primary); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
   .user small { color: var(--muted); display: block; }
-  .t1 { padding: 0 10px; } .t1 svg { height: 18px; }
 
   /* Шапка */
   .main { display: flex; flex-direction: column; min-width: 0; }
@@ -101,6 +100,17 @@
   .actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 16px 24px; border-top: 1px solid var(--border); margin-top: auto; }
   .saved { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
   .saved iconify-icon { color: #1F9D3A; }
+  a, button, .tabs span, .pill, .more-head span, .notfit b { cursor: pointer; }
+  .side a:not(.active):hover, .btn-outline:hover { background: var(--card); }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .tabs span { transition: background .15s; }
+  .pill.on { background: color-mix(in srgb, var(--primary) 12%, white); color: var(--link); box-shadow: inset 0 0 0 1px var(--primary); }
+  .more.closed .pills { display: none; }
+  .notfit small { display: none; } .notfit.open small { display: block; }
+  .variant { transition: transform .2s; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; background: var(--fg); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; transition: .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
   [data-tip] { border-bottom: 1px dashed var(--muted); cursor: help; }
 
   /* Набор статусов под экраном */
@@ -111,7 +121,7 @@
   @media (max-width: 1200px) { .content { grid-template-columns: 1fr; } }
   @media (max-width: 1024px) {
     .app { grid-template-columns: 64px 1fr; }
-    .brand div, .side-label, .side a span, .user div, .t1 { display: none; }
+    .brand div, .side-label, .side a span, .user div { display: none; }
     .side a { justify-content: center; }
   }
   @media (max-width: 768px) {
@@ -124,7 +134,7 @@
 <div class="app">
   <aside class="side">
     <div class="brand">
-      <div class="brand-mark"><iconify-icon icon="solar:cpu-bolt-bold"></iconify-icon></div>
+      <div class="brand-mark" title="Т1"><svg viewBox="0 0 182.349 130" role="img" aria-label="Т1"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/></svg></div>
       <div><b>ИИ-конфигуратор</b><small>подбор GPU и TCO</small></div>
     </div>
     <div class="side-label">РАСЧЁТЫ</div>
@@ -140,9 +150,6 @@
     <a href="#"><iconify-icon icon="solar:users-group-rounded-linear"></iconify-icon><span>Роли и версии</span></a>
     <div class="side-bottom">
       <div class="user"><div class="avatar">ПИ</div><div>Пресейл-инженер<small>роль: пользователь</small></div></div>
-      <div class="t1" title="Головной логотип Т1 — обязателен по гайду «Продуктовый брендинг»">
-        <svg viewBox="0 0 330 130" role="img" aria-label="Т1"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/><path fill="#000" d="M295.95 26L218 26L218 43.25L248.331 43.25L248.331 104L265.609 104L265.609 43.25L295.95 43.25L295.95 26ZM312.219 26L330 26L330 103.992L312.219 103.992L312.219 26Z"/></svg>
-      </div>
     </div>
   </aside>
 
@@ -256,5 +263,57 @@
     <a href="#" style="color:var(--link)"><iconify-icon icon="solar:link-linear"></iconify-icon> Ссылка #1042</a>
   </div>
 </section>
+<div class="toast" id="toast"></div>
+<script>
+  const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
+  const toast = (text) => { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); };
+
+  // Меню: активный пункт и хлебные крошки
+  $$('.side a').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault(); $$('.side a').forEach(x => x.classList.remove('active')); a.classList.add('active');
+    $('.crumbs b').textContent = a.textContent.trim();
+    if (a.textContent.trim() !== 'Новый расчёт') toast('Экран «' + a.textContent.trim() + '» — макет на слайдах 12–13');
+  }));
+
+  // Вкладки формы
+  $$('.tabs span').forEach(t => t.addEventListener('click', () => { $$('.tabs span').forEach(x => x.classList.remove('on')); t.classList.add('on'); }));
+
+  // «Дополнительно»: свернуть / развернуть, параметры переключаются
+  $('.more-head span').addEventListener('click', () => $('.more').classList.toggle('closed'));
+  $$('.pill').forEach(p => p.addEventListener('click', () => p.classList.toggle('on')));
+
+  // Рассчитать
+  $('.btn-wide').addEventListener('click', e => {
+    const b = e.currentTarget, html = b.innerHTML;
+    b.innerHTML = '<iconify-icon class="spin" icon="solar:refresh-linear"></iconify-icon>Считаем…';
+    setTimeout(() => { b.innerHTML = html; toast('Пересчитано · настройки v3'); }, 700);
+  });
+
+  // Сортировка по TCO
+  let asc = true;
+  $('.list-head .btn').addEventListener('click', () => {
+    asc = !asc; const list = $('.list-head').parentElement, cards = $$('.variant', list);
+    const price = c => parseFloat($('.price', c).textContent.replace(',', '.'));
+    cards.sort((a, b) => asc ? price(a) - price(b) : price(b) - price(a)).forEach(c => list.insertBefore(c, $('.notfit')));
+    toast(asc ? 'TCO по возрастанию' : 'TCO по убыванию');
+  });
+
+  // Запросить тест → в очереди
+  $$('.variant .btn-primary').forEach(b => b.addEventListener('click', () => {
+    b.className = 'btn btn-disabled'; b.disabled = true;
+    b.innerHTML = '<iconify-icon icon="solar:hourglass-linear"></iconify-icon>В очереди на стенд';
+    toast('Заявка на тест создана — стенд заберёт её, когда включится');
+  }));
+  $$('.variant .btn-outline').forEach(b => b.addEventListener('click', () => toast('Ручная настройка варианта — макет на слайде 12')));
+
+  // Не подошли: подробности
+  $('.notfit b').addEventListener('click', () => $('.notfit').classList.toggle('open'));
+
+  // Нижняя панель
+  const [cmp, exp, link] = $$('.actions .btn');
+  cmp.addEventListener('click', () => toast('Сравнение Б и А — макет на слайде 12'));
+  exp.addEventListener('click', () => toast('Отчёт PDF и CSV формируется'));
+  link.addEventListener('click', () => { navigator.clipboard?.writeText(location.href + '#1042'); toast('Ссылка на расчёт скопирована'); });
+</script>
 </body>
 </html>
