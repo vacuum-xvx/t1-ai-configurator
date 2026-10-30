@@ -1,0 +1,144 @@
+/* =========================================================================
+   T1 тема для shadcn/ui (Tailwind v4). Положить в app/globals.css
+   (или src/index.css) вместо стандартной темы shadcn.
+   Шрифты: скопировать assets/fonts/*.woff2 в public/fonts/.
+   ========================================================================= */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@font-face { font-family: "ALS Hauss"; src: url("/fonts/als_hauss_regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "ALS Hauss"; src: url("/fonts/als_hauss_medium.woff2")  format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "ALS Hauss"; src: url("/fonts/als_hauss_bold.woff2")    format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "ALS Hauss"; src: url("/fonts/als_hauss_black.woff2")   format("woff2"); font-weight: 900; font-display: swap; }
+
+:root {
+  --radius: 0.75rem; /* 12px — радиус плашек Т1 */
+
+  --background: #FFFFFF;
+  --foreground: #03182B;
+
+  --card: #EBF2FA;            /* плашки Т1 — заливка, без теней и рамок */
+  --card-foreground: #03182B;
+  --popover: #FFFFFF;
+  --popover-foreground: #03182B;
+
+  --primary: #017FAD;         /* кнопки/ссылки: доступный вариант фирменного голубого */
+  --primary-foreground: #FFFFFF;
+  --secondary: #EBF2FA;
+  --secondary-foreground: #03182B;
+  --muted: #F4F4F4;
+  --muted-foreground: #5B6B7A;
+  --accent: #C7F1FF;          /* hover строк, выделение в меню */
+  --accent-foreground: #03182B;
+  --destructive: #E5262A;
+
+  --border: #D5DFEA;
+  --input: #D5DFEA;
+  --ring: #1DAFF7;
+
+  /* Бренд-цвета Т1 как отдельные утилиты: bg-brand, bg-brand-deep, text-brand и т. д. */
+  --brand: #1DAFF7;
+  --brand-foreground: #FFFFFF;
+  --brand-deep: #0059AA;
+  --brand-sky: #AFE0FF;
+  --navy: #03182B;
+
+  --chart-1: #1DAFF7;
+  --chart-2: #0059AA;
+  --chart-3: #AFE0FF;
+  --chart-4: #03182B;
+  --chart-5: #C3C3C3;
+
+  --sidebar: #F4F7FB;
+  --sidebar-foreground: #03182B;
+  --sidebar-primary: #1DAFF7;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EBF2FA;
+  --sidebar-accent-foreground: #03182B;
+  --sidebar-border: #E3EAF2;
+  --sidebar-ring: #1DAFF7;
+}
+
+.dark {
+  --background: #03182B;
+  --foreground: #FFFFFF;
+  --card: #0B2A47;
+  --card-foreground: #FFFFFF;
+  --popover: #0B2A47;
+  --popover-foreground: #FFFFFF;
+  --primary: #1DAFF7;
+  --primary-foreground: #03182B;
+  --secondary: #0B2A47;
+  --secondary-foreground: #FFFFFF;
+  --muted: #071F36;
+  --muted-foreground: #9FB3C8;
+  --accent: #123758;
+  --accent-foreground: #FFFFFF;
+  --destructive: #FF4D4F;
+  --border: #1C3A57;
+  --input: #1C3A57;
+  --ring: #1DAFF7;
+  --brand-foreground: #03182B;
+  --sidebar: #071F36;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-primary: #1DAFF7;
+  --sidebar-primary-foreground: #03182B;
+  --sidebar-accent: #0B2A47;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: #1C3A57;
+  --sidebar-ring: #1DAFF7;
+}
+
+@theme inline {
+  --font-sans: "ALS Hauss", Arial, "Helvetica Neue", system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-sky: var(--brand-sky);
+  --color-navy: var(--navy);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground antialiased; }
+  h1, h2, h3 { @apply font-bold tracking-tight; line-height: 1.05; }
+}

@@ -1,0 +1,125 @@
+/* =========================================================================
+   T1 design tokens — для веб-интерфейсов в стиле ИТ-холдинга Т1
+   Источник: шаблоны презентаций Т1 2026 (тема «Контентный слайд»),
+   SVG-логотипы Т1, брошюры T1 (шрифт ALS Hauss).
+   Значения с пометкой [derived] выведены для UI (доступность, состояния) —
+   в шаблонах их нет. Если появится официальный логобук/гайдлайн —
+   сверить и заменить.
+   ========================================================================= */
+
+/* --- Шрифт ALS Hauss (лицензия Т1: только для материалов Т1, не публиковать в открытых репозиториях) --- */
+@font-face { font-family: "ALS Hauss"; src: url("../assets/fonts/als_hauss_regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "ALS Hauss"; src: url("../assets/fonts/als_hauss_medium.woff2")  format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "ALS Hauss"; src: url("../assets/fonts/als_hauss_bold.woff2")    format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "ALS Hauss"; src: url("../assets/fonts/als_hauss_black.woff2")   format("woff2"); font-weight: 900; font-style: normal; font-display: swap; }
+
+:root {
+  /* ---------- Бренд-палитра (из темы шаблона и логотипа) ---------- */
+  --t1-blue:        #1DAFF7; /* фирменный голубой: знак логотипа, плашки, иконки, акценты */
+  --t1-blue-strong: #017FAD; /* accent1 темы: текст-ссылки и кнопки на белом (AA 4.5:1) */
+  --t1-blue-deep:   #0059AA; /* accent2 темы: тёмные плашки, hover кнопок, выделенный блок */
+  --t1-navy:        #03182B; /* dk1 темы: заголовки и основной текст */
+  --t1-ink:         #151515; /* accent4 темы: почти чёрный (вторичный текст на светлом) */
+  --t1-sky:         #AFE0FF; /* светло-голубой: заливки иконок, градиенты, графики */
+  --t1-ice:         #C7F1FF; /* accent6 темы: подсветка, выделение строк */
+  --t1-surface:     #EBF2FA; /* фон плашек-карточек (самый частый цвет в шаблонах) */
+  --t1-mist:        #F4F4F4; /* фон обложек разделов */
+  --t1-grey:        #C3C3C3; /* accent3: разделители, неактивное */
+  --t1-grey-text:   #A4A3A4; /* номера страниц, подписи-служебки (только ≥ 12px и не для смысла) */
+  --t1-white:       #FFFFFF;
+
+  /* ---------- Служебные [derived] ---------- */
+  --t1-text-muted:  #5B6B7A; /* вторичный текст в UI, 5.5:1 на белом */
+  --t1-border:      #D5DFEA; /* границы инпутов/таблиц */
+  --t1-danger:      #E5262A; /* близко к #EE262A из шаблонов, 4.5:1 на белом */
+  --t1-success:     #1F9D6B;
+  --t1-warning:     #F2A900;
+  --t1-mint:        #11E9BA; /* accent4 новой темы ALS Hauss — только для графиков */
+
+  /* ---------- Семантика UI ---------- */
+  --color-bg:            var(--t1-white);
+  --color-bg-subtle:     var(--t1-mist);
+  --color-surface:       var(--t1-surface);
+  --color-text:          var(--t1-navy);
+  --color-text-muted:    var(--t1-text-muted);
+  --color-text-on-brand: var(--t1-white);
+  --color-heading-accent: var(--t1-blue);       /* голубые заголовки карточек — только ≥ 18px bold */
+  --color-link:          var(--t1-blue-strong);
+  --color-primary:       var(--t1-blue-strong); /* кнопки с текстом */
+  --color-primary-hover: var(--t1-blue-deep);
+  --color-brand-fill:    var(--t1-blue);        /* плашки, баннеры, выбранные чипы, графики */
+  --color-focus:         var(--t1-blue);
+  --color-border:        var(--t1-border);
+
+  /* Порядок серий для графиков (как в инфографике шаблонов) */
+  --chart-1: #1DAFF7; --chart-2: #0059AA; --chart-3: #AFE0FF; --chart-4: #03182B; --chart-5: #C3C3C3; --chart-6: #11E9BA;
+
+  /* ---------- Типографика ---------- */
+  --font-sans: "ALS Hauss", Arial, "Helvetica Neue", system-ui, sans-serif; /* Arial — штатный шрифт шаблонов, безопасный фолбэк */
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --text-display: 56px;  /* обложка, hero */
+  --text-h1: 40px;       /* заголовок страницы (как заголовок слайда) */
+  --text-h2: 28px;
+  --text-h3: 20px;       /* заголовок карточки */
+  --text-body: 16px;
+  --text-sm: 14px;
+  --text-xs: 12px;
+  --text-metric: 48px;   /* крупные цифры: «850+», «26 000» */
+
+  --leading-tight: 1.05; /* заголовки (в шаблонах 90%) */
+  --leading-snug: 1.25;
+  --leading-body: 1.45;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+  --weight-black: 900;
+
+  /* ---------- Сетка и отступы (из раскладки слайда 1440×810) ---------- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+  --page-gutter: clamp(16px, 3.5vw, 52px); /* поля слайда = 3.5% ширины */
+  --grid-gap: 24px;                         /* зазор между плашками */
+  --card-padding: 20px;
+  --container-max: 1440px;
+
+  /* ---------- Форма ---------- */
+  --radius-sm: 8px;   /* инпуты, кнопки, мелкие плашки */
+  --radius-md: 12px;  /* карточки-плашки (≈3.4% от стороны в шаблонах) */
+  --radius-lg: 16px;  /* крупные баннеры */
+  --radius-full: 999px; /* таблетки этапов, бейджи, номера */
+
+  --shadow-none: none;                                 /* бренд плоский: карточки без теней */
+  --shadow-overlay: 0 12px 32px rgba(3, 24, 43, 0.14); /* только поповеры/модалки [derived] */
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Тёмная тема [derived] — опирается на navy из темы; в шаблонах её нет, использовать только если нужна */
+[data-theme="dark"] {
+  --color-bg: #03182B;
+  --color-bg-subtle: #071F36;
+  --color-surface: #0B2A47;
+  --color-text: #FFFFFF;
+  --color-text-muted: #9FB3C8;
+  --color-heading-accent: #1DAFF7;
+  --color-link: #1DAFF7;
+  --color-primary: #1DAFF7;
+  --color-primary-hover: #58C4FA;
+  --color-text-on-brand: #03182B;
+  --color-border: #1C3A57;
+}
+
+/* ---------- База ---------- */
+html { font-family: var(--font-sans); color: var(--color-text); background: var(--color-bg); -webkit-font-smoothing: antialiased; }
+body { margin: 0; font-size: var(--text-body); line-height: var(--leading-body); }
+h1, h2, h3 { font-weight: var(--weight-bold); line-height: var(--leading-tight); letter-spacing: -0.01em; margin: 0; color: var(--color-text); }
+h1 { font-size: var(--text-h1); }
+h2 { font-size: var(--text-h2); }
+h3 { font-size: var(--text-h3); line-height: var(--leading-snug); }
+a { color: var(--color-link); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.t1-num { font-variant-numeric: tabular-nums; }

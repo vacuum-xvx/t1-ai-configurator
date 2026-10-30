@@ -1,0 +1,27 @@
+# Секреты
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig*
+
+# Java / Gradle
+backend/.gradle/
+backend/build/
+backend/out/
+*.class
+
+# Node / Vite
+node_modules/
+frontend/dist/
+*.log
+
+# IDE и ОС
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Локальные настройки Claude Code
+.claude/settings.local.json

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ИИ-конфигуратор — пример экрана в стиле Т1</title>
+<link rel="stylesheet" href="../tokens/t1-tokens.css">
+<style>
+  .page { max-width: var(--container-max); margin: 0 auto; padding: 0 var(--page-gutter) 64px; }
+
+  /* App header */
+  .appbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px var(--page-gutter); border-bottom:1px solid var(--t1-surface); }
+  .appbar .brand { display:flex; align-items:center; gap:14px; text-decoration:none; color:var(--t1-navy); }
+  .appbar .brand svg { height:22px; width:auto; }
+  .appbar .divider { width:1px; height:22px; background:var(--t1-grey); }
+  .appbar .product { font-weight:700; font-size:16px; }
+  .appbar nav { display:flex; gap:4px; }
+  @media (max-width: 640px) { .appbar { flex-wrap:wrap; } .appbar nav { width:100%; overflow-x:auto; } .appbar nav a { padding:6px 12px; } }
+  .appbar nav a { color:var(--t1-navy); text-decoration:none; font-size:14px; font-weight:500; padding:8px 14px; border-radius:var(--radius-full); }
+  .appbar nav a[aria-current] { background:var(--t1-surface); }
+
+  /* Slide-like page head */
+  .head { display:flex; justify-content:space-between; align-items:flex-start; gap:24px; padding:48px 0 40px; }
+  .head h1 { font-size:var(--text-h1); max-width:18ch; }
+  @media (max-width: 520px) { .head h1 { font-size:32px; } }
+  .head p { margin:12px 0 0; color:var(--color-text-muted); max-width:56ch; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; padding:4px 10px; border-radius:var(--radius-full); background:var(--t1-ice); color:var(--t1-navy); margin-bottom:16px; }
+
+  .grid { display:grid; gap:var(--grid-gap); }
+  .layout { grid-template-columns: minmax(280px, 380px) 1fr; align-items:start; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+
+  .card { background:var(--t1-surface); border-radius:var(--radius-md); padding:var(--card-padding); }
+  .card h3 { color:var(--t1-blue); font-size:20px; }
+  .card-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .ico { width:32px; height:32px; flex:none; color:var(--t1-blue); }
+
+  .plate { background:var(--t1-blue); color:#fff; border-radius:var(--radius-md); padding:24px; display:flex; gap:20px; align-items:flex-start; position:relative; overflow:hidden; }
+  .plate h2 { color:#fff; font-size:26px; max-width:24ch; }
+  .plate p { margin:8px 0 0; font-size:18px; font-weight:500; max-width:44ch; }
+  .plate .ico { color:#fff; width:40px; height:40px; }
+  .plate img { position:absolute; right:-10px; bottom:-34px; width:210px; pointer-events:none; }
+  @media (max-width: 720px) { .plate img { display:none; } }
+
+  /* form */
+  form.card { display:flex; flex-direction:column; gap:18px; }
+  label { display:block; font-size:14px; font-weight:500; margin-bottom:6px; }
+  .hint { font-size:12px; color:var(--color-text-muted); margin-top:6px; }
+  select, input[type=number] { width:100%; box-sizing:border-box; height:44px; padding:0 12px; border:1px solid var(--t1-border); border-radius:var(--radius-sm); background:#fff; font:inherit; color:var(--t1-navy); }
+  select:focus, input:focus { outline:none; border-color:var(--t1-blue); box-shadow:0 0 0 2px rgba(29,175,247,.35); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { border:0; font:inherit; font-size:14px; font-weight:500; padding:8px 14px; border-radius:var(--radius-full); background:#fff; color:var(--t1-navy); cursor:pointer; }
+  .chip[aria-pressed=true] { background:var(--t1-blue); color:#fff; font-weight:700; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:48px; padding:0 20px; border:0; border-radius:var(--radius-sm); font:inherit; font-weight:700; font-size:16px; cursor:pointer; transition:background var(--duration-base) var(--ease-out); }
+  .btn-primary { background:var(--color-primary); color:#fff; }
+  .btn-primary:hover { background:var(--color-primary-hover); }
+  .btn-secondary { background:#fff; color:var(--t1-navy); }
+
+  /* metrics */
+  .metrics { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  @media (max-width: 520px) { .metric .num { font-size:36px; } }
+  .metric .num { font-size:var(--text-metric); font-weight:700; line-height:1; color:var(--t1-navy); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .metric .num small { font-size:24px; font-weight:700; }
+  .metric p { margin:10px 0 0; font-size:14px; color:var(--color-text-muted); line-height:1.35; }
+  .metric.deep { background:var(--t1-blue-deep); }
+  .metric.deep .num, .metric.deep p { color:#fff; }
+
+  /* table */
+  .section-title { font-size:var(--text-h2); margin:56px 0 20px; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; min-width:640px; }
+  th { text-align:left; color:var(--t1-blue); font-weight:700; padding:12px; border-bottom:1px solid var(--t1-navy); }
+  td { padding:13px 12px; border-bottom:1px solid var(--t1-border); }
+  td.n { font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .hl { background:var(--t1-surface); }
+  td.hl.n { color:var(--t1-blue-strong); }
+  tbody tr:hover td { background:rgba(199,241,255,.4); }
+  .badge { display:inline-block; font-size:12px; font-weight:700; padding:3px 10px; border-radius:var(--radius-full); background:var(--t1-blue); color:#fff; margin-left:8px; vertical-align:2px; }
+
+  /* chart */
+  .chart-card svg text { font-family:var(--font-sans); }
+  .legend { display:flex; gap:20px; font-size:14px; margin-top:8px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+
+  /* timeline */
+  .timeline { position:relative; display:grid; grid-template-columns:repeat(4,1fr); gap:var(--grid-gap); padding-bottom:56px; }
+  .timeline::after { content:""; position:absolute; left:0; right:0; bottom:16px; height:2px; background:var(--t1-blue); }
+  .timeline .step { position:relative; }
+  .timeline .step::after { content:""; position:absolute; left:50%; top:100%; width:2px; height:24px; background:var(--t1-blue); }
+  .timeline .dot { position:absolute; left:50%; transform:translateX(-50%); top:calc(100% + 24px); width:32px; height:32px; border-radius:50%; background:var(--t1-blue); color:#fff; font-weight:700; display:grid; place-items:center; z-index:1; font-size:15px; }
+  .timeline h4 { margin:0 0 6px; font-size:17px; }
+  .timeline p { margin:0; font-size:14px; }
+  @media (max-width: 860px) {
+    .timeline { grid-template-columns:1fr 1fr; padding-bottom:0; }
+    .timeline::after, .timeline .step::after { display:none; }
+    .timeline .dot { position:static; transform:none; margin-bottom:10px; }
+    .timeline .step { display:flex; flex-direction:column; }
+    .timeline .dot { order:-1; }
+  }
+  @media (max-width: 520px) { .timeline { grid-template-columns:1fr; } }
+
+  footer { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:64px; padding-top:24px; border-top:1px solid var(--t1-surface); font-size:13px; color:var(--color-text-muted); }
+  footer svg { height:18px; }
+  .demo-note { font-size:12px; color:var(--color-text-muted); margin-top:12px; }
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <a class="brand" href="#" aria-label="Т1 — ИИ-конфигуратор">
+    <svg viewBox="0 0 330 130" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Т1"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/><path fill="#000" d="M295.95 26L218 26L218 43.25L248.331 43.25L248.331 104L265.609 104L265.609 43.25L295.95 43.25L295.95 26ZM312.219 26L330 26L330 103.992L312.219 103.992L312.219 26Z"/></svg>
+    <span class="divider" aria-hidden="true"></span>
+    <span class="product">ИИ-конфигуратор</span>
+  </a>
+  <nav aria-label="Разделы">
+    <a href="#" aria-current="page">Расчёт</a>
+    <a href="#">Сравнение</a>
+    <a href="#">Отчёты</a>
+  </nav>
+</header>
+
+<main class="page">
+  <div class="head">
+    <div>
+      <span class="tag">Кейс 3 · on-premise</span>
+      <h1>Подбор GPU и расчёт TCO</h1>
+      <p>Опишите модель и нагрузку — подберём конфигурацию кластера и посчитаем совокупную стоимость владения на 3 года.</p>
+    </div>
+    <svg viewBox="0 0 182.349 130" style="height:40px;flex:none" aria-hidden="true"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/></svg>
+  </div>
+
+  <div class="grid layout">
+    <form class="card" onsubmit="return false">
+      <div class="card-top"><h3>Параметры<br>нагрузки</h3>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></div>
+      <div>
+        <label for="model">Модель</label>
+        <select id="model"><option>Llama 3.1 70B</option><option>Qwen 2.5 32B</option><option>Своя модель</option></select>
+      </div>
+      <div>
+        <label>Режим</label>
+        <div class="chips" role="group" aria-label="Режим">
+          <button type="button" class="chip" aria-pressed="true">Инференс</button>
+          <button type="button" class="chip" aria-pressed="false">Дообучение</button>
+          <button type="button" class="chip" aria-pressed="false">Обучение</button>
+        </div>
+      </div>
+      <div>
+        <label for="rps">Пиковая нагрузка, запросов/сек</label>
+        <input id="rps" type="number" value="120">
+        <div class="hint">Возьмите пик за последний месяц</div>
+      </div>
+      <div>
+        <label for="ctx">Контекст, тыс. токенов</label>
+        <input id="ctx" type="number" value="32">
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <button class="btn btn-primary" type="submit">Рассчитать TCO</button>
+        <button class="btn btn-secondary" type="reset">Сбросить</button>
+      </div>
+    </form>
+
+    <div class="grid" style="gap:var(--grid-gap)">
+      <section class="plate">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>
+        <div>
+          <h2>Рекомендуем: 2 узла по 8× GPU 80 ГБ</h2>
+          <p>Выдерживает пик 120 запросов/сек с запасом 25% и снижает TCO на 33%</p>
+        </div>
+        <img src="../assets/illustrations/chart.webp" alt="">
+      </section>
+
+      <div class="grid metrics">
+        <div class="card metric"><div class="num">−33<small>%</small></div><p>TCO за 3 года против<br>текущей конфигурации</p></div>
+        <div class="card metric"><div class="num">71,4</div><p>млн руб. — совокупная<br>стоимость за 3 года</p></div>
+        <div class="card metric"><div class="num">410<small> мс</small></div><p>задержка p95<br>на ответ 512 токенов</p></div>
+        <div class="card metric deep"><div class="num">16</div><p>GPU в кластере,<br>2 узла</p></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="section-title">Сравнение конфигураций</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Конфигурация</th><th>GPU</th><th>CAPEX</th><th>OPEX в год</th><th class="hl">TCO, 3 года</th></tr></thead>
+      <tbody>
+        <tr><td>Текущая: 4 узла по 4× GPU 48 ГБ</td><td class="n">16</td><td class="n">38,9 млн руб.</td><td class="n">22,6 млн руб.</td><td class="n hl">106,7 млн руб.</td></tr>
+        <tr><td>2 узла по 8× GPU 80 ГБ <span class="badge">выбор</span></td><td class="n">16</td><td class="n">42,0 млн руб.</td><td class="n">9,8 млн руб.</td><td class="n hl">71,4 млн руб.</td></tr>
+        <tr><td>1 узел 8× GPU 141 ГБ</td><td class="n">8</td><td class="n">47,5 млн руб.</td><td class="n">8,1 млн руб.</td><td class="n hl">71,8 млн руб.</td></tr>
+        <tr><td>Облако, по требованию</td><td class="n">16</td><td class="n">0</td><td class="n">29,4 млн руб.</td><td class="n hl">88,2 млн руб.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="section-title">TCO по годам</h2>
+  <div class="card chart-card">
+    <svg viewBox="0 0 720 260" width="100%" style="display:block;max-width:820px" role="img" aria-label="Накопленная стоимость по годам: текущая конфигурация против рекомендованной">
+      <g stroke="#D5DFEA" stroke-width="1">
+        <line x1="60" x2="700" y1="40" y2="40"/><line x1="60" x2="700" y1="100" y2="100"/><line x1="60" x2="700" y1="160" y2="160"/><line x1="60" x2="700" y1="220" y2="220"/>
+      </g>
+      <g font-size="12" fill="#5B6B7A" text-anchor="end"><text x="50" y="44">120</text><text x="50" y="104">80</text><text x="50" y="164">40</text><text x="50" y="224">0</text></g>
+      <!-- bars: scale 1.5px per млн -->
+      <g>
+        <rect x="110" y="127.8" width="56" height="92.2" rx="4" fill="#AFE0FF"/><rect x="172" y="142.3" width="56" height="77.7" rx="4" fill="#1DAFF7"/>
+        <rect x="320" y="93.9" width="56" height="126.1" rx="4" fill="#AFE0FF"/><rect x="382" y="127.6" width="56" height="92.4" rx="4" fill="#1DAFF7"/>
+        <rect x="530" y="60" width="56" height="160" rx="4" fill="#AFE0FF"/><rect x="592" y="112.9" width="56" height="107.1" rx="4" fill="#1DAFF7"/>
+      </g>
+      <g font-size="13" font-weight="700" fill="#03182B" text-anchor="middle">
+        <text x="138" y="120">61,5</text><text x="200" y="135">51,8</text>
+        <text x="348" y="86">84,1</text><text x="410" y="120">61,6</text>
+        <text x="558" y="53">106,7</text><text x="620" y="106">71,4</text>
+      </g>
+      <g font-size="14" fill="#03182B" text-anchor="middle"><text x="169" y="245">1-й год</text><text x="379" y="245">2-й год</text><text x="589" y="245">3-й год</text></g>
+    </svg>
+    <div class="legend"><span><i style="background:#AFE0FF"></i>Текущая конфигурация</span><span><i style="background:#1DAFF7"></i>Рекомендованная</span><span style="color:var(--color-text-muted)">млн руб., накопленным итогом</span></div>
+  </div>
+
+  <h2 class="section-title">Как запускаем</h2>
+  <div class="timeline">
+    <div class="step card"><h4>Сбор требований</h4><p>Модель, нагрузка, SLA и ограничения ЦОД</p><span class="dot">1</span></div>
+    <div class="step card"><h4>Тест на стенде</h4><p>Замеряем скорость инференса на GPU-стенде Т1</p><span class="dot">2</span></div>
+    <div class="step card"><h4>Расчёт TCO</h4><p>CAPEX, электричество, охлаждение, поддержка</p><span class="dot">3</span></div>
+    <div class="step card"><h4>Отчёт</h4><p>Сравнение вариантов и рекомендация для закупки</p><span class="dot">4</span></div>
+  </div>
+
+  <p class="demo-note">Цифры на экране — демонстрационные, для проверки стиля.</p>
+
+  <footer>
+    <svg viewBox="0 0 330 130" role="img" aria-label="Т1"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/><path fill="#000" d="M295.95 26L218 26L218 43.25L248.331 43.25L248.331 104L265.609 104L265.609 43.25L295.95 43.25L295.95 26ZM312.219 26L330 26L330 103.992L312.219 103.992L312.219 26Z"/></svg>
+    <span>Технологии больших идей</span>
+  </footer>
+</main>
+
+<script>
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+    c.parentElement.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    c.setAttribute('aria-pressed', 'true');
+  }));
+</script>
+</body>
+</html>
