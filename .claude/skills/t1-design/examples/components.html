@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ИИ-конфигуратор — компоненты</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Значения — из tokens/ai-configurator-theme.css (палитра слайда 29) */
+  :root {
+    --bg: #FFFFFF; --fg: #151515; --card: #ECF2F9; --muted: #5B6B7A; --border: #D5DFEA;
+    --primary: #0071FF; --link: #005FD6; --brand: #1DAFF7; --success: #7FFF64; --accent: #71F6FF;
+    --destructive: #FE519C; --destructive-text: #C2185B;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 Inter, Arial, sans-serif; }
+  .page { max-width: 1080px; margin: 0 auto; padding: 40px clamp(16px, 3.5vw, 52px) 64px; }
+  h1 { font-size: 32px; line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 40px 0 16px; }
+  .lead { color: var(--muted); margin: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  /* Чипы */
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .chip-ok { background: var(--success); }
+  .chip-bad { background: color-mix(in srgb, var(--destructive) 15%, white); color: var(--destructive-text); }
+  .chip-formula { background: var(--card); color: var(--muted); }
+  .chip-info { background: color-mix(in srgb, var(--brand) 15%, white); color: var(--link); }
+  .nodata { color: var(--muted); font-weight: 400; }
+
+  /* Кнопки */
+  .btn { height: 44px; padding: 0 20px; border-radius: 8px; border: 0; font: 700 16px Inter, Arial, sans-serif; cursor: pointer; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-secondary { background: var(--card); color: var(--fg); }
+  .btn-disabled { background: var(--card); color: var(--muted); cursor: not-allowed; }
+
+  /* Карточка варианта, как на слайде 11 */
+  .variant { border-radius: 12px; padding: 20px; border: 2px solid var(--success); }
+  .variant-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .variant-title { font-size: 20px; font-weight: 700; }
+  .price { text-align: right; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .price small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+  .metric { background: var(--card); border-radius: 12px; padding: 12px 14px; }
+  .metric span { display: block; font-size: 13px; color: var(--muted); }
+  .metric b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .variant-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+
+  /* Не подошли */
+  .notfit { margin-top: 16px; border-radius: 12px; padding: 16px 20px; background: color-mix(in srgb, var(--destructive) 8%, white); }
+  .notfit b { color: var(--fg); }
+  .notfit ul { margin: 8px 0 0; padding-left: 20px; }
+  .notfit em { font-style: normal; font-weight: 700; color: var(--destructive-text); }
+
+  [data-tip] { border-bottom: 1px dashed var(--muted); cursor: help; }
+  .logo { margin-top: 48px; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 768px) { .metrics { grid-template-columns: repeat(2, 1fr); } .price { text-align: left; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>ИИ-конфигуратор: компоненты</h1>
+  <p class="lead">Палитра и шрифт — слайд 29, раскладка — слайд 11, правила — скилл Т1. Цифры демонстрационные.</p>
+
+  <h2>Карточка варианта</h2>
+  <article class="variant">
+    <div class="variant-head">
+      <div class="row">
+        <span class="variant-title">Б · 4 × H100 PCIe</span>
+        <span class="chip chip-info">FP8: веса и KV-кэш</span>
+        <span class="chip chip-ok">TCO ниже</span>
+      </div>
+      <div class="price">24,7 млн ₽<small><span data-tip title="Стоимость владения">TCO</span> за 5 лет</small></div>
+    </div>
+    <div class="metrics">
+      <div class="metric"><span>Память</span><b>215 / 320 ГБ</b></div>
+      <div class="metric"><span>Питание стойки</span><b>2,3 из 8 кВт</b></div>
+      <div class="metric"><span data-tip title="Задержка следующего токена">Следующий токен</span><b>≈ 25 мс</b></div>
+      <div class="metric"><span data-tip title="Время до первого токена">Первый токен</span><b>≈ 0,16 с</b></div>
+    </div>
+    <div class="variant-foot">
+      <div class="row">1 сервер · CAPEX 17,7 млн ₽
+        <span class="chip chip-formula" title="Аналитическая оценка: расчёт по характеристикам GPU, без теста">ƒ по формуле</span>
+      </div>
+      <div class="row">
+        <button class="btn btn-secondary">Настроить</button>
+        <button class="btn btn-primary">Запросить тест</button>
+      </div>
+    </div>
+  </article>
+
+  <div class="notfit">
+    <b>Не подошли (3)</b>
+    <ul>
+      <li>В · 4 × H100, веса FP8, KV-кэш 16 бит — не помещается: нужно <em>108%</em> памяти</li>
+      <li>Qwen2.5-7B · 8 × H100 — модель не делится на 8 карт: 28 голов внимания</li>
+      <li>4 × MetaX C500, FP8 — карта не поддерживает FP8, выберите 16 бит</li>
+    </ul>
+  </div>
+
+  <h2>Статусы</h2>
+  <div class="row">
+    <span class="chip chip-ok">Помещается</span>
+    <span class="chip chip-ok">В лимите стойки</span>
+    <span class="chip chip-ok">Укладывается</span>
+    <span class="chip chip-bad">Не помещается</span>
+    <span class="chip chip-bad">Превышает</span>
+    <span class="chip chip-formula">ƒ по формуле</span>
+    <span class="chip chip-info">по 3 тестам</span>
+    <span class="chip chip-info">✓ тест</span>
+    <span>Пропускная способность: <span class="nodata">нет данных</span></span>
+  </div>
+
+  <h2>Кнопки</h2>
+  <div class="row">
+    <button class="btn btn-primary">Рассчитать</button>
+    <button class="btn btn-secondary">Сравнить Б и А</button>
+    <button class="btn btn-disabled" disabled>Похожая в тесте</button>
+    <a href="#" style="color:var(--link)">Ссылка #1042</a>
+  </div>
+
+  <div class="logo">
+    <svg viewBox="0 0 330 130" height="20" role="img" aria-label="Т1"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/><path fill="#000" d="M295.95 26L218 26L218 43.25L248.331 43.25L248.331 104L265.609 104L265.609 43.25L295.95 43.25L295.95 26ZM312.219 26L330 26L330 103.992L312.219 103.992L312.219 26Z"/></svg>
+    головной логотип Т1 — внизу бокового меню
+  </div>
+</main>
+</body>
+</html>
