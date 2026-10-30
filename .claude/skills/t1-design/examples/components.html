@@ -3,105 +3,237 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ИИ-конфигуратор — компоненты</title>
+<title>ИИ-конфигуратор — новый расчёт</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!-- Иконки Solar через Iconify; в React — пакет @iconify/react, компонент <Icon icon="solar:…" /> -->
+<!-- Иконки Solar через Iconify; в React — @iconify/react: <Icon icon="solar:…" /> -->
 <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
 <style>
-  /* Значения — из tokens/ai-configurator-theme.css (палитра слайда 29) */
+  /* Значения — из tokens/ai-configurator-theme.css (палитра слайда 29). Макет — слайд 11. */
   :root {
-    --bg: #FFFFFF; --fg: #151515; --card: #ECF2F9; --muted: #5B6B7A; --border: #D5DFEA;
+    --bg: #FFFFFF; --fg: #151515; --card: #ECF2F9; --muted: #5B6B7A; --border: #D5DFEA; --sidebar: #F7FAFD;
     --primary: #0071FF; --link: #005FD6; --brand: #1DAFF7; --success: #7FFF64; --accent: #71F6FF;
     --destructive: #FE519C; --destructive-text: #C2185B;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 Inter, Arial, sans-serif; }
-  .page { max-width: 1080px; margin: 0 auto; padding: 40px clamp(16px, 3.5vw, 52px) 64px; }
-  h1 { font-size: 32px; line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 8px; }
-  h2 { font-size: 20px; margin: 40px 0 16px; }
-  .lead { color: var(--muted); margin: 0; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  body { margin: 0; background: #EAF6FE; color: var(--fg); font: 15px/1.4 Inter, Arial, sans-serif; }
+  iconify-icon { font-size: 18px; vertical-align: -3px; }
+  button { font: inherit; }
 
-  /* Чипы */
-  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .app { display: grid; grid-template-columns: 240px 1fr; max-width: 1440px; min-height: 100vh; margin: 0 auto; background: var(--bg); }
+
+  /* Боковое меню */
+  .side { background: var(--sidebar); border-right: 1px solid var(--border); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px 16px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--primary); color: #fff; display: grid; place-items: center; }
+  .brand-mark iconify-icon { font-size: 22px; }
+  .brand b { display: block; font-size: 15px; } .brand small { color: var(--muted); font-size: 12px; }
+  .side-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--muted); padding: 14px 10px 6px; }
+  .side a { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; font-weight: 500; }
+  .side a iconify-icon { color: var(--muted); }
+  .side a.active { background: var(--bg); color: var(--primary); box-shadow: 0 0 0 1px var(--border); }
+  .side a.active iconify-icon { color: var(--primary); }
+  .side-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+  .user { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 10px; background: var(--bg); box-shadow: 0 0 0 1px var(--border); font-size: 13px; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--card); color: var(--primary); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  .user small { color: var(--muted); display: block; }
+  .t1 { padding: 0 10px; } .t1 svg { height: 18px; }
+
+  /* Шапка */
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--border); }
+  .crumbs { color: var(--muted); } .crumbs b { color: var(--fg); }
+  .badge { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; padding: 4px 10px; border-radius: 999px; box-shadow: 0 0 0 1px var(--border); color: var(--muted); }
+
+  .content { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; gap: 24px; padding: 24px; }
+
+  /* Форма */
+  .panel { border-radius: 12px; box-shadow: 0 0 0 1px var(--border); padding: 16px; align-self: start; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-radius: 10px; padding: 4px; margin-bottom: 16px; }
+  .tabs span { text-align: center; padding: 6px; border-radius: 8px; color: var(--muted); font-weight: 500; }
+  .tabs .on { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .input { height: 40px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); padding: 0 12px; display: flex; align-items: center; justify-content: space-between; }
+  .hint { margin: 14px 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--success) 22%, white); font-size: 13px; display: flex; gap: 8px; }
+  .hint iconify-icon { color: #1F9D3A; }
+  .more { border-radius: 10px; box-shadow: inset 0 0 0 1px var(--border); padding: 10px 12px; margin-bottom: 14px; }
+  .more-head { display: flex; justify-content: space-between; font-weight: 600; font-size: 13px; }
+  .more-head a { color: var(--link); font-weight: 500; text-decoration: none; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
+
+  /* Кнопки и чипы */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px; border: 0; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-outline { background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border); }
+  .btn-disabled { background: var(--card); color: var(--muted); cursor: not-allowed; }
+  .btn-wide { width: 100%; height: 44px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .chip iconify-icon { font-size: 14px; vertical-align: -2px; }
   .chip-ok { background: var(--success); }
   .chip-bad { background: color-mix(in srgb, var(--destructive) 15%, white); color: var(--destructive-text); }
-  .chip-formula { background: var(--card); color: var(--muted); }
+  .chip-gray { background: var(--bg); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
   .chip-info { background: color-mix(in srgb, var(--brand) 15%, white); color: var(--link); }
-  .nodata { color: var(--muted); font-weight: 400; }
 
-  /* Кнопки */
-  .btn { height: 44px; padding: 0 20px; border-radius: 8px; border: 0; font: 700 16px Inter, Arial, sans-serif; cursor: pointer; }
-  .btn-primary { background: var(--primary); color: #fff; }
-  .btn-secondary { background: var(--card); color: var(--fg); }
-  .btn-disabled { background: var(--card); color: var(--muted); cursor: not-allowed; }
+  /* Варианты */
+  .list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; color: var(--muted); }
+  .list-head b { color: var(--fg); }
+  .variant { border-radius: 12px; padding: 16px; box-shadow: 0 0 0 1px var(--border); margin-bottom: 12px; }
+  .variant.best { box-shadow: 0 0 0 2px var(--success); }
+  .v-head { display: flex; justify-content: space-between; gap: 12px; }
+  .v-title { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 18px; font-weight: 700; }
+  .price { text-align: right; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .price small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .metric { background: var(--card); border-radius: 10px; padding: 10px 12px; }
+  .metric span { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+  .metric span iconify-icon { font-size: 15px; }
+  .metric b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .ok { color: #1F9D3A; } .wait { color: var(--muted); }
+  .v-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-  /* Карточка варианта, как на слайде 11 */
-  .variant { border-radius: 12px; padding: 20px; border: 2px solid var(--success); }
-  .variant-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .variant-title { font-size: 20px; font-weight: 700; }
-  .price { text-align: right; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .price small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
-  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
-  .metric { background: var(--card); border-radius: 12px; padding: 12px 14px; }
-  .metric span { display: block; font-size: 13px; color: var(--muted); }
-  .metric b { font-size: 18px; font-variant-numeric: tabular-nums; }
-  .variant-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
-
-  /* Не подошли */
-  .notfit { margin-top: 16px; border-radius: 12px; padding: 16px 20px; background: color-mix(in srgb, var(--destructive) 8%, white); }
-  .notfit b { color: var(--fg); }
-  .notfit ul { margin: 8px 0 0; padding-left: 20px; }
+  .notfit { border-radius: 12px; padding: 12px 16px; background: color-mix(in srgb, var(--destructive) 7%, white); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destructive) 25%, white); font-size: 14px; }
+  .notfit b iconify-icon { color: var(--destructive); }
   .notfit em { font-style: normal; font-weight: 700; color: var(--destructive-text); }
+  .notfit small { display: block; color: var(--muted); margin: 2px 0 0 24px; }
 
-  iconify-icon { font-size: 18px; vertical-align: -3px; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; }
+  .actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 16px 24px; border-top: 1px solid var(--border); margin-top: auto; }
+  .saved { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .saved iconify-icon { color: #1F9D3A; }
   [data-tip] { border-bottom: 1px dashed var(--muted); cursor: help; }
-  .logo { margin-top: 48px; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
-  @media (max-width: 768px) { .metrics { grid-template-columns: repeat(2, 1fr); } .price { text-align: left; } }
+
+  /* Набор статусов под экраном */
+  .sheet { max-width: 1440px; margin: 0 auto; padding: 32px 24px 48px; background: var(--bg); border-top: 8px solid #EAF6FE; }
+  .sheet h2 { font-size: 18px; margin: 0 0 12px; }
+  .sheet .row + h2 { margin-top: 24px; }
+
+  @media (max-width: 1200px) { .content { grid-template-columns: 1fr; } }
+  @media (max-width: 1024px) {
+    .app { grid-template-columns: 64px 1fr; }
+    .brand div, .side-label, .side a span, .user div, .t1 { display: none; }
+    .side a { justify-content: center; }
+  }
+  @media (max-width: 768px) {
+    .app { grid-template-columns: 1fr; } .side { display: none; }
+    .metrics { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
-<main class="page">
-  <h1>ИИ-конфигуратор: компоненты</h1>
-  <p class="lead">Палитра и шрифт — слайд 29, раскладка — слайд 11, правила — скилл Т1. Цифры демонстрационные.</p>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark"><iconify-icon icon="solar:cpu-bolt-bold"></iconify-icon></div>
+      <div><b>ИИ-конфигуратор</b><small>подбор GPU и TCO</small></div>
+    </div>
+    <div class="side-label">РАСЧЁТЫ</div>
+    <a class="active" href="#"><iconify-icon icon="solar:calculator-linear"></iconify-icon><span>Новый расчёт</span></a>
+    <a href="#"><iconify-icon icon="solar:chart-2-linear"></iconify-icon><span>Сравнения</span></a>
+    <a href="#"><iconify-icon icon="solar:history-linear"></iconify-icon><span>История</span></a>
+    <div class="side-label">СПРАВОЧНИКИ</div>
+    <a href="#"><iconify-icon icon="solar:database-linear"></iconify-icon><span>Каталог</span></a>
+    <a href="#"><iconify-icon icon="solar:stopwatch-linear"></iconify-icon><span>Тесты скорости</span></a>
+    <div class="side-label">АДМИНИСТРАТОР</div>
+    <a href="#"><iconify-icon icon="solar:wallet-money-linear"></iconify-icon><span>Ставки и затраты</span></a>
+    <a href="#"><iconify-icon icon="solar:upload-linear"></iconify-icon><span>Импорт CSV</span></a>
+    <a href="#"><iconify-icon icon="solar:users-group-rounded-linear"></iconify-icon><span>Роли и версии</span></a>
+    <div class="side-bottom">
+      <div class="user"><div class="avatar">ПИ</div><div>Пресейл-инженер<small>роль: пользователь</small></div></div>
+      <div class="t1" title="Головной логотип Т1 — обязателен по гайду «Продуктовый брендинг»">
+        <svg viewBox="0 0 330 130" role="img" aria-label="Т1"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/><path fill="#000" d="M295.95 26L218 26L218 43.25L248.331 43.25L248.331 104L265.609 104L265.609 43.25L295.95 43.25L295.95 26ZM312.219 26L330 26L330 103.992L312.219 103.992L312.219 26Z"/></svg>
+      </div>
+    </div>
+  </aside>
 
-  <h2>Карточка варианта</h2>
-  <article class="variant">
-    <div class="variant-head">
-      <div class="row">
-        <span class="variant-title">Б · 4 × H100 PCIe</span>
-        <span class="chip chip-info">FP8: веса и KV-кэш</span>
-        <span class="chip chip-ok">TCO ниже</span>
-      </div>
-      <div class="price">24,7 млн ₽<small><span data-tip title="Стоимость владения">TCO</span> за 5 лет</small></div>
-    </div>
-    <div class="metrics">
-      <div class="metric"><span>Память</span><b>215 / 320 ГБ</b></div>
-      <div class="metric"><span>Питание стойки</span><b>2,3 из 8 кВт</b></div>
-      <div class="metric"><span data-tip title="Задержка следующего токена">Следующий токен</span><b>≈ 25 мс</b></div>
-      <div class="metric"><span data-tip title="Время до первого токена">Первый токен</span><b>≈ 0,16 с</b></div>
-    </div>
-    <div class="variant-foot">
-      <div class="row">1 сервер · CAPEX 17,7 млн ₽
-        <span class="chip chip-formula" title="Аналитическая оценка: расчёт по характеристикам GPU, без теста"><iconify-icon icon="solar:calculator-minimalistic-linear"></iconify-icon>по формуле</span>
-      </div>
-      <div class="row">
-        <button class="btn btn-secondary"><iconify-icon icon="solar:tuning-2-linear"></iconify-icon>Настроить</button>
-        <button class="btn btn-primary"><iconify-icon icon="solar:play-bold"></iconify-icon>Запросить тест</button>
-      </div>
-    </div>
-  </article>
+  <div class="main">
+    <header class="top">
+      <div class="crumbs">Расчёты <iconify-icon icon="solar:alt-arrow-right-linear"></iconify-icon> <b>Новый расчёт</b></div>
+      <span class="badge"><iconify-icon icon="solar:clock-circle-linear"></iconify-icon>настройки v3 · 24.10.2026</span>
+    </header>
 
-  <div class="notfit">
-    <b><iconify-icon icon="solar:danger-circle-bold" style="color:var(--destructive)"></iconify-icon> Не подошли (3)</b>
-    <ul>
-      <li>В · 4 × H100, веса FP8, KV-кэш 16 бит — не помещается: нужно <em>108%</em> памяти</li>
-      <li>Qwen2.5-7B · 8 × H100 — модель не делится на 8 карт: 28 голов внимания</li>
-      <li>4 × MetaX C500, FP8 — карта не поддерживает FP8, выберите 16 бит</li>
-    </ul>
+    <div class="content">
+      <section class="panel">
+        <div class="tabs"><span class="on">Новый подбор</span><span>Своё оборудование</span></div>
+        <div class="grid2">
+          <div><label>Тип нагрузки</label><div class="input">Инференс <iconify-icon icon="solar:alt-arrow-down-linear"></iconify-icon></div></div>
+          <div><label>Модель</label><div class="input">Llama 3.3 70B <iconify-icon icon="solar:alt-arrow-down-linear"></iconify-icon></div></div>
+          <div><label>GPU из каталога</label><div class="input">Авто · 3 модели <iconify-icon icon="solar:alt-arrow-down-linear"></iconify-icon></div></div>
+          <div><label><span data-tip title="Запросов в секунду">Пиковая нагрузка, RPS</span></label><div class="input">2,5</div></div>
+          <div><label>Сессий одновременно</label><div class="input">100</div></div>
+          <div><label>Контекст, токенов</label><div class="input">8 000</div></div>
+          <div><label>Запрос, токенов</label><div class="input">7 000</div></div>
+          <div><label>Ответ, токенов</label><div class="input">1 000</div></div>
+          <div><label><span data-tip title="Время до первого токена (TTFT)">Первый токен, 99%</span></label><div class="input">≤ 0,45 с</div></div>
+          <div><label><span data-tip title="Задержка следующего токена (TPOT)">Следующий токен, 99%</span></label><div class="input">≤ 40 мс</div></div>
+        </div>
+        <div class="hint"><iconify-icon icon="solar:check-circle-bold"></iconify-icon><span>Оценка: 100 сессий при среднем ответе ~40,5 с соответствуют примерно 2,5 запроса/с</span></div>
+        <div class="more">
+          <div class="more-head"><span><iconify-icon icon="solar:alt-arrow-down-linear"></iconify-icon> Дополнительно</span><a href="#"><iconify-icon icon="solar:pen-linear"></iconify-icon> модель вручную</a></div>
+          <div class="pills"><span class="pill">веса 16 бит</span><span class="pill">KV 16 бит</span><span class="pill">батч авто</span><span class="pill">запас +20%</span></div>
+        </div>
+        <button class="btn btn-primary btn-wide"><iconify-icon icon="solar:calculator-linear"></iconify-icon>Рассчитать</button>
+      </section>
+
+      <section>
+        <div class="list-head">
+          <span><b>По памяти: 2 из 3</b> · по возрастанию стоимости владения</span>
+          <button class="btn btn-outline"><iconify-icon icon="solar:sort-vertical-linear"></iconify-icon>TCO</button>
+        </div>
+
+        <article class="variant best">
+          <div class="v-head">
+            <div class="v-title">Б · 4 × H100 PCIe <span class="chip chip-info">FP8: веса и KV-кэш</span><span class="chip chip-ok">TCO ниже</span></div>
+            <div class="price">24,7 млн ₽<small><span data-tip title="Стоимость владения">TCO</span> за 5 лет</small></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span><iconify-icon class="ok" icon="solar:check-circle-bold"></iconify-icon>Память</span><b>215 / 320 ГБ</b></div>
+            <div class="metric"><span><iconify-icon class="ok" icon="solar:check-circle-bold"></iconify-icon>Питание стойки</span><b>2,3 из 8 кВт</b></div>
+            <div class="metric"><span><iconify-icon class="wait" icon="solar:clock-circle-linear"></iconify-icon>Следующий токен</span><b>≈ 25 мс</b></div>
+            <div class="metric"><span><iconify-icon class="wait" icon="solar:clock-circle-linear"></iconify-icon>Первый токен</span><b>≈ 0,16 с</b></div>
+          </div>
+          <div class="v-foot">
+            <div class="row">1 сервер · CAPEX 17,7 млн ₽ <span class="chip chip-gray" title="Аналитическая оценка: расчёт по характеристикам GPU, без теста"><iconify-icon icon="solar:calculator-minimalistic-linear"></iconify-icon>по формуле</span></div>
+            <div class="row"><button class="btn btn-outline"><iconify-icon icon="solar:tuning-2-linear"></iconify-icon>Настроить</button><button class="btn btn-primary"><iconify-icon icon="solar:play-bold"></iconify-icon>Запросить тест</button></div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <div class="v-head">
+            <div class="v-title">А · 8 × H100 PCIe <span class="chip chip-gray">16 бит</span></div>
+            <div class="price">47,0 млн ₽<small>TCO за 5 лет</small></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span><iconify-icon class="ok" icon="solar:check-circle-bold"></iconify-icon>Память</span><b>430 / 640 ГБ</b></div>
+            <div class="metric"><span><iconify-icon class="ok" icon="solar:check-circle-bold"></iconify-icon>Питание стойки</span><b>3,7 из 8 кВт</b></div>
+            <div class="metric"><span><iconify-icon class="wait" icon="solar:clock-circle-linear"></iconify-icon>Следующий токен</span><b>≈ 25 мс</b></div>
+            <div class="metric"><span><iconify-icon class="wait" icon="solar:clock-circle-linear"></iconify-icon>Первый токен</span><b>≈ 0,16 с</b></div>
+          </div>
+          <div class="v-foot">
+            <div class="row">1 сервер · CAPEX 33,6 млн ₽ <span class="chip chip-gray"><iconify-icon icon="solar:calculator-minimalistic-linear"></iconify-icon>по формуле</span></div>
+            <div class="row"><button class="btn btn-outline"><iconify-icon icon="solar:tuning-2-linear"></iconify-icon>Настроить</button><button class="btn btn-disabled" disabled><iconify-icon icon="solar:hourglass-linear"></iconify-icon>Похожая в тесте</button></div>
+          </div>
+        </article>
+
+        <div class="notfit">
+          <b><iconify-icon icon="solar:danger-circle-bold"></iconify-icon> Не подошли (1):</b> В · 4 × H100, веса FP8, KV-кэш 16 бит — нужно <em>108%</em> памяти
+          <small>80 сессий: запас ~0,8 ГБ — нужен тест; KV FP8 — вариант Б</small>
+        </div>
+      </section>
+    </div>
+
+    <footer class="actions">
+      <div class="row">
+        <button class="btn btn-outline"><iconify-icon icon="solar:chart-2-linear"></iconify-icon>Сравнить Б и А</button>
+        <button class="btn btn-outline"><iconify-icon icon="solar:download-minimalistic-linear"></iconify-icon>PDF · CSV</button>
+        <button class="btn btn-outline"><iconify-icon icon="solar:link-linear"></iconify-icon>Ссылка #1042</button>
+      </div>
+      <span class="saved"><iconify-icon icon="solar:check-circle-bold"></iconify-icon>сохранено · настройки v3</span>
+    </footer>
   </div>
+</div>
 
+<section class="sheet">
   <h2>Статусы</h2>
   <div class="row">
     <span class="chip chip-ok"><iconify-icon icon="solar:check-circle-bold"></iconify-icon>Помещается</span>
@@ -109,24 +241,20 @@
     <span class="chip chip-ok">Укладывается</span>
     <span class="chip chip-bad">Не помещается</span>
     <span class="chip chip-bad">Превышает</span>
-    <span class="chip chip-formula"><iconify-icon icon="solar:calculator-minimalistic-linear"></iconify-icon>по формуле</span>
+    <span class="chip chip-bad">Не делится на 8 карт</span>
+    <span class="chip chip-bad">FP8 не поддерживается</span>
+    <span class="chip chip-gray"><iconify-icon icon="solar:calculator-minimalistic-linear"></iconify-icon>по формуле</span>
     <span class="chip chip-info">по 3 тестам</span>
     <span class="chip chip-info"><iconify-icon icon="solar:verified-check-bold"></iconify-icon>тест</span>
-    <span>Пропускная способность: <span class="nodata">нет данных</span></span>
+    <span>Пропускная способность: <span style="color:var(--muted)">нет данных</span></span>
   </div>
-
   <h2>Кнопки</h2>
   <div class="row">
     <button class="btn btn-primary"><iconify-icon icon="solar:calculator-linear"></iconify-icon>Рассчитать</button>
-    <button class="btn btn-secondary"><iconify-icon icon="solar:chart-2-linear"></iconify-icon>Сравнить Б и А</button>
+    <button class="btn btn-outline"><iconify-icon icon="solar:tuning-2-linear"></iconify-icon>Настроить</button>
     <button class="btn btn-disabled" disabled><iconify-icon icon="solar:hourglass-linear"></iconify-icon>Похожая в тесте</button>
     <a href="#" style="color:var(--link)"><iconify-icon icon="solar:link-linear"></iconify-icon> Ссылка #1042</a>
   </div>
-
-  <div class="logo">
-    <svg viewBox="0 0 330 130" height="20" role="img" aria-label="Т1"><path fill="#1DAFF7" d="M78.049 51.894L129.78 51.894L129.78 78.236L78.049 78.236L78.049 130L51.732 130L51.732 78.236L0 78.236L0 51.894L51.732 51.894L51.732 0.13L78.049 0.13L78.049 51.894ZM156.032 0L156.032 130L182.349 130L182.349 0L156.032 0Z"/><path fill="#000" d="M295.95 26L218 26L218 43.25L248.331 43.25L248.331 104L265.609 104L265.609 43.25L295.95 43.25L295.95 26ZM312.219 26L330 26L330 103.992L312.219 103.992L312.219 26Z"/></svg>
-    головной логотип Т1 — внизу бокового меню
-  </div>
-</main>
+</section>
 </body>
 </html>
