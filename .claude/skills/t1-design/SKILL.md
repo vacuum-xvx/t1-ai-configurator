@@ -19,7 +19,8 @@ description: Верстка UI, лендингов, дашбордов и мак
 - `references/copy.md`: правила текстов (тон, «вы», Т1, названия продуктов, англицизмы, кавычки, тире). **Читать перед тем, как писать любой текст в интерфейсе.**
 - `references/brand.md`: логотипы и где какой, продуктовый логотип, 3D-иллюстрации, фирменные приёмы.
 - `assets/logo/*.svg`, `assets/fonts/*.woff2` (ALS Hauss 400/500/700/900), `assets/illustrations/*.webp` (3D в фирменном стиле).
-- `examples/gpu-configurator.html`: эталонный экран, на который стоит равняться.
+- `examples/gpu-configurator.png`: эталон вида — концепт экрана подбора со слайда 11 одобренной презентации. Остальные экраны — `examples/mockups/` (слайды 11–13, 29).
+- `examples/gpu-configurator.html`: справочник по компонентам Т1 (плашки, таблицы, кнопки); раскладку с него не копировать.
 
 ## Порядок работы
 0. Для ИИ-конфигуратора: `references/ai-configurator.md` и тема `tokens/ai-configurator-theme.css` вместо `shadcn-globals.css`.
