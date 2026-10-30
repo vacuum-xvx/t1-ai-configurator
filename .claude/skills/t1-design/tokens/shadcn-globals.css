@@ -19,14 +19,14 @@
   --background: #FFFFFF;
   --foreground: #03182B;
 
-  --card: #EBF2FA;            /* плашки Т1 — заливка, без теней и рамок */
+  --card: #ECF2F9;            /* плашки Т1 — заливка, без теней и рамок */
   --card-foreground: #03182B;
   --popover: #FFFFFF;
   --popover-foreground: #03182B;
 
   --primary: #017FAD;         /* кнопки/ссылки: доступный вариант фирменного голубого */
   --primary-foreground: #FFFFFF;
-  --secondary: #EBF2FA;
+  --secondary: #ECF2F9;
   --secondary-foreground: #03182B;
   --muted: #F4F4F4;
   --muted-foreground: #5B6B7A;
@@ -55,7 +55,7 @@
   --sidebar-foreground: #03182B;
   --sidebar-primary: #1DAFF7;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #EBF2FA;
+  --sidebar-accent: #ECF2F9;
   --sidebar-accent-foreground: #03182B;
   --sidebar-border: #E3EAF2;
   --sidebar-ring: #1DAFF7;

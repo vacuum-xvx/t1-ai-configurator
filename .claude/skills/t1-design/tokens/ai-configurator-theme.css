@@ -42,6 +42,11 @@
   --link: #005FD6;              /* [derived] ссылки и мелкий синий текст, 5.8:1 */
   --destructive-text: #C2185B;  /* [derived] текст ошибок, 5.9:1 */
 
+  /* Совместимость с рецептами references/components.md (там классы text-navy, bg-brand-deep и т. п.) */
+  --navy: #151515;              /* в нашем проекте «navy» = основной текст со слайда 29 */
+  --brand-deep: #0059AA;
+  --brand-sky: #AFE0FF;
+
   --chart-1: #0071FF;
   --chart-2: #1DAFF7;
   --chart-3: #71F6FF;
@@ -90,6 +95,9 @@
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-link: var(--link);
+  --color-navy: var(--navy);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-sky: var(--brand-sky);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
