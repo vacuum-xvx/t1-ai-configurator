@@ -23,8 +23,9 @@ async function request(endpoint, options = {}) {
 
 export const api = {
   getGpus: () => request('/gpus'),
-  calculate: (payload) => request('/calculate', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  }),
+  calculate: (payload) =>
+    request('/calculate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

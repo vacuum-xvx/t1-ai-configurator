@@ -79,7 +79,7 @@ export function Layout() {
             <div className="w-8 h-8 rounded-full bg-card text-primary grid place-items-center font-bold text-[12px] shrink-0">
               ПИ
             </div>
-            <div className='hidden lg:block'>
+            <div className="hidden lg:block">
               <div className="font-medium">Пресейл-инженер</div>
               <small className="text-muted-foreground block">роль: пользователь</small>
             </div>
