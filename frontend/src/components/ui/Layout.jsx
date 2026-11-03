@@ -1,10 +1,12 @@
-import { Outlet, NavLink } from 'react-router';
+import { Outlet, NavLink, useLocation } from 'react-router';
+import { pages } from '@/pages';
 import { Icon } from '@iconify/react';
 
 export function Layout() {
   const now = new Date();
+  const page = pages[useLocation().pathname] ?? pages['/'];
   return (
-    <div className="grid grid-cols-1 md:grid-cols-[64px_1fr] lg:grid-cols-[240px_1fr] min-h-screen max-w-[1440px] mx-auto bg-background text-foreground">
+    <div className="grid grid-cols-1 md:grid-cols-[64px_1fr] lg:grid-cols-[240px_1fr] min-h-screen bg-background text-foreground">
       <aside className="hidden md:flex flex-col bg-sidebar border-r border-border p-5 px-3 gap-1">
         <div className="flex gap-2.5 items-center px-2 pb-4">
           <div className="w-9 grid place-items-center" title="Т1">
@@ -15,8 +17,8 @@ export function Layout() {
               />
             </svg>
           </div>
-          <div className="hidden lg:block">
-            <b className="block text-[15px]">ИИ-конфигуратор</b>
+          <div className="hidden lg:flex flex-col leading-tight">
+            <b className="text-[15px]">ИИ-конфигуратор</b>
             <small className="text-muted-foreground text-[12px]">подбор GPU и TCO</small>
           </div>
         </div>
@@ -26,6 +28,7 @@ export function Layout() {
         </div>
         <NavLink
           to="/"
+          end
           className={({ isActive }) =>
             `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
           }
@@ -90,8 +93,8 @@ export function Layout() {
       <div className="flex flex-col min-w-0">
         <header className="flex justify-between items-center gap-3 px-6 py-4 border-b border-border">
           <div className="text-muted-foreground flex items-center gap-1">
-            Расчёты <Icon icon="solar:alt-arrow-right-linear" />{' '}
-            <b className="text-foreground">Новый расчёт</b>
+            {page.section} <Icon icon="solar:alt-arrow-right-linear" />{' '}
+            <b className="text-foreground">{page.title}</b>
           </div>
           <span className="inline-flex gap-1.5 items-center text-[13px] px-2.5 py-1 rounded-full border border-border text-muted-foreground">
             <Icon icon="solar:clock-circle-linear" /> настройки v3 ·{' '}

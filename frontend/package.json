@@ -4,7 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/icons.js",
     "dev": "vite",
+    "prebuild": "node scripts/icons.js",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -27,6 +29,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@iconify-json/solar": "^1.2.13",
+    "@iconify/utils": "^3.1.7",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
