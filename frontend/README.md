@@ -1,7 +1,7 @@
-# frontend
+## Как запустить
 
-React 19 + Vite на JavaScript, Tailwind CSS 4, shadcn/ui. Все запросы — в `src/api.js` с базовым адресом `/api`.
+1. Установи зависимости: `npm install`
+2. Запусти dev-сервер: `npm run dev`
+3. Открой в браузере: `http://localhost:5173`
 
-Дизайн — по скиллу `.claude/skills/t1-design/`, начинать с `references/ai-configurator.md` и макетов в `examples/mockups/`.
-
-Ведёт: фронтенд. Начинается с задачи 5 «Каркас фронтенда».
+Сборка для продакшена: `npm run build` (папка `dist/`). Упаковкой в Docker занимается DevOps (Никита).
