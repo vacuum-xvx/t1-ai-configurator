@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router';
 import { Layout } from './components/ui/Layout';
 import CalculatePage from './pages/CalculatePage';
-import CatalogPage from './pages/CatalogPage';
+import StubPage from './pages/StubPage';
 
 function App() {
   return (
@@ -9,7 +9,10 @@ function App() {
       <Routes>
         <Route path="/" element={<Layout />}>
           <Route index element={<CalculatePage />} />
-          <Route path="catalog" element={<CatalogPage />} />
+          <Route path="compare" element={<StubPage />} />
+          <Route path="history" element={<StubPage />} />
+          <Route path="catalog" element={<StubPage />} />
+          <Route path="tests" element={<StubPage />} />
         </Route>
       </Routes>
     </BrowserRouter>
