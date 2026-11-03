@@ -1,0 +1,4 @@
+virtual_machine:
+  hosts:
+    it-camp-5:
+      ansible_host: 10.10.144.105

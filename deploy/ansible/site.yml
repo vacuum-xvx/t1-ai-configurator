@@ -1,0 +1,67 @@
+- name: Настройка ВМ
+  hosts: virtual_machine
+  become: true
+  vars:
+    postgresql_version: 18
+    k3s_version: v1.37.1+k3s1
+  vars_files:
+    - secrets.yml
+  tasks:
+    # PostgreSQL
+    - name: Add PostgreSQL repository
+      ansible.builtin.deb822_repository:
+        name: pgdg
+        types: [deb]
+        uris: https://apt.postgresql.org/pub/repos/apt
+        suites: "{{ ansible_facts.distribution_release }}-pgdg"
+        components: [main]
+        signed_by: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+
+    - name: Install PostgreSQL
+      ansible.builtin.apt:
+        name: "postgresql-{{ postgresql_version }}"
+        state: present
+        update_cache: true
+
+    # k3s
+    - name: Install k3s
+      ansible.builtin.shell: curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION={{ k3s_version }} sh -
+      args:
+        creates: /usr/local/bin/k3s
+
+    # GitLab Runner
+    - name: Install Docker
+      ansible.builtin.apt:
+        name: docker.io
+        state: present
+
+    - name: Add GitLab Runner repository
+      ansible.builtin.deb822_repository:
+        name: gitlab-runner
+        types: [deb]
+        uris: https://packages.gitlab.com/runner/gitlab-runner/ubuntu/
+        suites: "{{ ansible_facts.distribution_release }}"
+        components: [main]
+        signed_by: https://packages.gitlab.com/runner/gitlab-runner/gpgkey
+
+    - name: Install GitLab Runner
+      ansible.builtin.apt:
+        name: gitlab-runner
+        state: present
+        update_cache: true
+
+    - name: Configure GitLab Runner
+      ansible.builtin.copy:
+        dest: /etc/gitlab-runner/config.toml
+        mode: "0600"
+        content: |
+          concurrent = 1
+
+          [[runners]]
+            name = "it-camp-5"
+            url = "https://it-camp.innoca.local"
+            token = "{{ runner_token }}"
+            executor = "docker"
+            [runners.docker]
+              image = "alpine:3"
+      no_log: true
