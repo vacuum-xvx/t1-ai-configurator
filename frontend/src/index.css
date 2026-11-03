@@ -4,67 +4,67 @@
    скилл t1-design. Положить в src/index.css (Vite) вместо стандартной темы.
    Значения с пометкой [derived] добавлены ради контраста, на слайде их нет.
    ========================================================================= */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
-@import "tailwindcss";
-@import "tw-animate-css";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+@import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
   --radius: 0.75rem; /* 12px — плашки */
 
-  --background: #FFFFFF;
+  --background: #ffffff;
   --foreground: #151515;
 
-  --card: #ECF2F9;              /* плашки: заливка, без теней и рамок */
+  --card: #ecf2f9; /* плашки: заливка, без теней и рамок */
   --card-foreground: #151515;
-  --popover: #FFFFFF;
+  --popover: #ffffff;
   --popover-foreground: #151515;
 
-  --primary: #0071FF;           /* кнопки: подписи bold ≥ 16px */
-  --primary-foreground: #FFFFFF;
-  --secondary: #ECF2F9;
+  --primary: #0071ff; /* кнопки: подписи bold ≥ 16px */
+  --primary-foreground: #ffffff;
+  --secondary: #ecf2f9;
   --secondary-foreground: #151515;
-  --muted: #ECF2F9;
-  --muted-foreground: #5B6B7A;  /* [derived] вторичный текст */
-  --accent: #71F6FF;            /* hover строк, подсветка */
+  --muted: #ecf2f9;
+  --muted-foreground: #5b6b7a; /* [derived] вторичный текст */
+  --accent: #71f6ff; /* hover строк, подсветка */
   --accent-foreground: #151515;
-  --destructive: #FE519C;       /* заливки и рамки ошибок */
+  --destructive: #fe519c; /* заливки и рамки ошибок */
 
-  --border: #D5DFEA;            /* [derived] рамки инпутов, линии таблиц */
-  --input: #D5DFEA;
-  --ring: #0071FF;
+  --border: #d5dfea; /* [derived] рамки инпутов, линии таблиц */
+  --input: #d5dfea;
+  --ring: #0071ff;
 
-  --brand: #1DAFF7;             /* бренд-плашки, иконки, заголовки карточек ≥ 18px bold */
-  --brand-foreground: #FFFFFF;
-  --success: #7FFF64;           /* чипы «помещается», «дешевле всех»; текст на нём — foreground */
+  --brand: #1daff7; /* бренд-плашки, иконки, заголовки карточек ≥ 18px bold */
+  --brand-foreground: #ffffff;
+  --success: #7fff64; /* чипы «помещается», «дешевле всех»; текст на нём — foreground */
   --success-foreground: #151515;
-  --link: #005FD6;              /* [derived] ссылки и мелкий синий текст, 5.8:1 */
-  --destructive-text: #C2185B;  /* [derived] текст ошибок, 5.9:1 */
+  --link: #005fd6; /* [derived] ссылки и мелкий синий текст, 5.8:1 */
+  --destructive-text: #c2185b; /* [derived] текст ошибок, 5.9:1 */
 
   /* Совместимость с рецептами references/components.md (там классы text-navy, bg-brand-deep и т. п.) */
-  --navy: #151515;              /* в нашем проекте «navy» = основной текст со слайда 29 */
-  --brand-deep: #0059AA;
-  --brand-sky: #AFE0FF;
+  --navy: #151515; /* в нашем проекте «navy» = основной текст со слайда 29 */
+  --brand-deep: #0059aa;
+  --brand-sky: #afe0ff;
 
-  --chart-1: #0071FF;
-  --chart-2: #1DAFF7;
-  --chart-3: #71F6FF;
-  --chart-4: #7FFF64;
+  --chart-1: #0071ff;
+  --chart-2: #1daff7;
+  --chart-3: #71f6ff;
+  --chart-4: #7fff64;
   --chart-5: #151515;
 
-  --sidebar: #F7FAFD;
+  --sidebar: #f7fafd;
   --sidebar-foreground: #151515;
-  --sidebar-primary: #0071FF;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #ECF2F9;
+  --sidebar-primary: #0071ff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ecf2f9;
   --sidebar-accent-foreground: #151515;
-  --sidebar-border: #E3EAF2;
-  --sidebar-ring: #0071FF;
+  --sidebar-border: #e3eaf2;
+  --sidebar-ring: #0071ff;
 }
 
 @theme inline {
-  --font-sans: "Inter", Arial, "Helvetica Neue", system-ui, sans-serif;
+  --font-sans: 'Inter', Arial, 'Helvetica Neue', system-ui, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 4px); /* 8px — кнопки и инпуты */
@@ -114,8 +114,19 @@
 }
 
 @layer base {
-  * { @apply border-border outline-ring/50; }
-  body { @apply bg-background text-foreground antialiased; }
-  h1, h2, h3 { @apply font-bold tracking-tight; line-height: 1.05; }
-  .tabular { font-variant-numeric: tabular-nums; }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-bold tracking-tight;
+    line-height: 1.05;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
