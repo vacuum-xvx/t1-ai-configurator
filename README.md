@@ -25,4 +25,15 @@
 6. Пароли и токены не коммитим: только `.env` (он в `.gitignore`), в репозитории лежит `.env.example`.
 
 ## Как запустить
-Появится вместе с задачей 6 (Docker и docker compose).
+Нужен Docker с Compose v2.
+
+```bash
+cp .env.example .env        # пароль базы для локального запуска
+docker compose up --build
+```
+
+- приложение — http://localhost:3000
+- документация API — http://localhost:3000/api/docs
+- состояние бэкенда — http://localhost:8081/actuator/health
+
+Остановить — `docker compose down`, с удалением базы — `docker compose down -v`.
