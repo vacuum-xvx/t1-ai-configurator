@@ -1,6 +1,11 @@
-backend-test:
+stages:
+  - test
+  - build
+
+test-backend:
+  stage: test
   image: eclipse-temurin:25-jdk
-  services: 
+  services:
     - postgres:18-alpine
   variables:
     POSTGRES_DB: test
@@ -13,10 +18,24 @@ backend-test:
     - cd backend
     - ./gradlew test --no-daemon
 
-frontend-check:
+test-frontend:
+  stage: test
   image: node:24-alpine
   script:
     - cd frontend
     - npm ci
     - npm run lint
     - npm run build
+
+build-images:
+  stage: build
+  image: docker:29-cli
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == "task-10-ci"   # временно, для проверки; убрать перед мержем
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA" backend
+    - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA" frontend
+    - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA"

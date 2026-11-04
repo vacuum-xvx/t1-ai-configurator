@@ -64,4 +64,5 @@
             executor = "docker"
             [runners.docker]
               image = "alpine:3"
+              volumes = ["/var/run/docker.sock:/var/run/docker.sock"]
       no_log: true
