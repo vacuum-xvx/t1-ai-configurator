@@ -1,0 +1,45 @@
+stages:
+  - test
+  - build
+
+test-backend:
+  stage: test
+  image: eclipse-temurin:25-jdk
+  services:
+    - postgres:18-alpine
+  variables:
+    POSTGRES_DB: test
+    POSTGRES_USER: test
+    POSTGRES_PASSWORD: test
+    DB_URL: jdbc:postgresql://postgres:5432/test
+    DB_USER: test
+    DB_PASSWORD: test
+    GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle-home
+  cache:
+    key: gradle
+    paths:
+      - .gradle-home
+  script:
+    - cd backend
+    - ./gradlew test --no-daemon
+
+test-frontend:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+    - npm run build
+
+build-images:
+  stage: build
+  image: docker:29-cli
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA" backend
+    - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA" frontend
+    - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA"

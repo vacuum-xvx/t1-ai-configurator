@@ -4,7 +4,7 @@ FROM eclipse-temurin:25-jdk AS build
 WORKDIR /app
 COPY . .
 
-RUN ./gradlew bootJar --no-daemon -x test
+RUN --mount=type=cache,target=/root/.gradle ./gradlew bootJar --no-daemon -x test
 
 # Этап запуска
 FROM eclipse-temurin:25-jre-alpine
