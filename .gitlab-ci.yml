@@ -1,4 +1,22 @@
-check-runner:
+backend-test:
+  image: eclipse-temurin:25-jdk
+  services: 
+    - postgres:18-alpine
+  variables:
+    POSTGRES_DB: test
+    POSTGRES_USER: test
+    POSTGRES_PASSWORD: test
+    DB_URL: jdbc:postgresql://postgres:5432/test
+    DB_USER: test
+    DB_PASSWORD: test
   script:
-    - echo "Раннер работает"
-    - ls
+    - cd backend
+    - ./gradlew test --no-daemon
+
+frontend-check:
+  image: node:24-alpine
+  script:
+    - cd frontend
+    - npm ci
+    - npi run lint
+    - npm run build
