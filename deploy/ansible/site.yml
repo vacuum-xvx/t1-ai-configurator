@@ -1,11 +1,15 @@
 - name: Настройка ВМ
   hosts: virtual_machine
   become: true
+  vars_files:
+    - secrets.yml
   vars:
     postgresql_version: 18
     k3s_version: v1.37.1+k3s1
-  vars_files:
-    - secrets.yml
+    databases:
+      - { name: configurator, password: "{{ db_password_prod }}" }
+      - { name: configurator_dev, password: "{{ db_password_dev }}" }
+
   tasks:
     # PostgreSQL
     - name: Add PostgreSQL repository
@@ -19,9 +23,60 @@
 
     - name: Install PostgreSQL
       ansible.builtin.apt:
-        name: "postgresql-{{ postgresql_version }}"
-        state: present
+        name:
+          - "postgresql-{{ postgresql_version }}"
+          - python3-psycopg2
         update_cache: true
+
+    - name: Create database users
+      community.postgresql.postgresql_user:
+        name: "{{ item.name }}"
+        password: "{{ item.password }}"
+      become_user: postgres
+      loop: "{{ databases }}"
+      no_log: true
+
+    - name: Create databases
+      community.postgresql.postgresql_db:
+        name: "{{ item.name }}"
+        owner: "{{ item.name }}"
+      become_user: postgres
+      loop: "{{ databases }}"
+
+    - name: Listen on VM address
+      community.postgresql.postgresql_set:
+        name: listen_addresses
+        value: "{{ ansible_host }}"
+      become_user: postgres
+      notify: Restart PostgreSQL
+
+    - name: Allow access only from k3s pods
+      community.postgresql.postgresql_pg_hba:
+        dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+        contype: host
+        databases: "{{ item.name }}"
+        users: "{{ item.name }}"
+        source: 10.42.0.0/16
+        method: scram-sha-256
+      loop: "{{ databases }}"
+      notify: Restart PostgreSQL
+
+    - name: Create backup directory
+      ansible.builtin.file:
+        path: /var/backups/postgresql
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: "0700"
+
+    - name: Nightly backup, one file per weekday
+      ansible.builtin.cron:
+        name: "pg_dump {{ item.name }}"
+        user: postgres
+        hour: "3"
+        minute: "0"
+        job: 'pg_dump -Fc {{ item.name }} > /var/backups/postgresql/{{ item.name }}-$(date +\%a).dump'
+      loop: "{{ databases }}"
 
     # k3s
     - name: Install k3s
@@ -30,11 +85,6 @@
         creates: /usr/local/bin/k3s
 
     # GitLab Runner
-    - name: Install Docker
-      ansible.builtin.apt:
-        name: docker.io
-        state: present
-
     - name: Add GitLab Runner repository
       ansible.builtin.deb822_repository:
         name: gitlab-runner
@@ -44,10 +94,11 @@
         components: [main]
         signed_by: https://packages.gitlab.com/runner/gitlab-runner/gpgkey
 
-    - name: Install GitLab Runner
+    - name: Install Docker and GitLab Runner
       ansible.builtin.apt:
-        name: gitlab-runner
-        state: present
+        name:
+          - docker.io
+          - gitlab-runner
         update_cache: true
 
     - name: Configure GitLab Runner
@@ -66,3 +117,9 @@
               image = "alpine:3"
               volumes = ["/var/run/docker.sock:/var/run/docker.sock", "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"]
       no_log: true
+
+  handlers:
+    - name: Restart PostgreSQL
+      ansible.builtin.service:
+        name: postgresql
+        state: restarted
