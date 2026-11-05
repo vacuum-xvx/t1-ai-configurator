@@ -6,6 +6,8 @@
   vars:
     postgresql_version: 18
     k3s_version: v1.37.1+k3s1
+    helm_version: v4.3.1
+    cert_manager_version: v1.21.3
     databases:
       - { name: configurator, password: "{{ db_password_prod }}" }
       - { name: configurator_dev, password: "{{ db_password_dev }}" }
@@ -34,6 +36,8 @@
         password: "{{ item.password }}"
       become_user: postgres
       loop: "{{ databases }}"
+      loop_control:
+        label: "{{ item.name }}"
       no_log: true
 
     - name: Create databases
@@ -42,10 +46,12 @@
         owner: "{{ item.name }}"
       become_user: postgres
       loop: "{{ databases }}"
+      loop_control:
+        label: "{{ item.name }}"
 
     - name: Listen on VM address
-      community.postgresql.postgresql_set:
-        name: listen_addresses
+      community.postgresql.postgresql_alter_system:
+        param: listen_addresses
         value: "{{ ansible_host }}"
       become_user: postgres
       notify: Restart PostgreSQL
@@ -59,6 +65,8 @@
         source: 10.42.0.0/16
         method: scram-sha-256
       loop: "{{ databases }}"
+      loop_control:
+        label: "{{ item.name }}"
       notify: Restart PostgreSQL
 
     - name: Create backup directory
@@ -77,12 +85,38 @@
         minute: "0"
         job: 'pg_dump -Fc {{ item.name }} > /var/backups/postgresql/{{ item.name }}-$(date +\%a).dump'
       loop: "{{ databases }}"
+      loop_control:
+        label: "{{ item.name }}"
 
     # k3s
     - name: Install k3s
       ansible.builtin.shell: curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION={{ k3s_version }} sh -
       args:
         creates: /usr/local/bin/k3s
+      
+    - name: Install Helm
+      ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | DESIRED_VERSION={{ helm_version }} bash
+      args:
+        creates: /usr/local/bin/helm
+    
+    - name: Install cert-manager
+      ansible.builtin.copy:
+        dest: /var/lib/rancher/k3s/server/manifests/cert-manager.yaml
+        content: |
+          apiVersion: helm.cattle.io/v1
+          kind: HelmChart
+          metadata:
+            name: cert-manager
+            namespace: kube-system
+          spec:
+            repo: https://charts.jetstack.io
+            chart: cert-manager
+            version: {{ cert_manager_version }}
+            targetNamespace: cert-manager
+            createNamespace: true
+            valuesContent: |-
+              crds:
+                enabled: true
 
     # GitLab Runner
     - name: Add GitLab Runner repository
