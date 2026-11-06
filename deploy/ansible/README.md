@@ -1,6 +1,9 @@
 # Ansible: настройка ВМ
 
-Одна команда ставит на ВМ стенда PostgreSQL 18, k3s и GitLab Runner.
+Одна команда ставит на ВМ стенда PostgreSQL 18, k3s, helm, cert-manager и GitLab Runner.
+
+cert-manager: наш корневой CA (`root-ca`, 10 лет) и ClusterIssuer `ca`, которым подписываются
+сертификаты сайтов. Приложение ставится Helm-чартом — [deploy/helm](../helm/README.md).
 
 PostgreSQL: базы `configurator` (prod) и `configurator_dev` (dev), у каждой свой пользователь.
 Подключиться можно только из подов k3s (`10.42.0.0/16`) и только к своей базе.
