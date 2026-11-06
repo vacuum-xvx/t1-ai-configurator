@@ -1,0 +1,4 @@
+host: dev.it-camp-5
+
+db:
+  name: configurator_dev
