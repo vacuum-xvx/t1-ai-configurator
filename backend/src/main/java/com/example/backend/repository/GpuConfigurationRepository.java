@@ -1,0 +1,26 @@
+package com.example.backend.repository;
+
+import java.util.List;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.example.backend.entity.GpuConfiguration;
+
+public interface GpuConfigurationRepository extends JpaRepository<GpuConfiguration, Long> {
+    @Query("""
+        SELECT c FROM GpuConfiguration c
+        WHERE (:search IS NULL OR :search = ''
+            OR LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%')))
+        AND (:loadType IS NULL OR :loadType = ''
+            OR LOWER(c.loadType) = LOWER(:loadType))
+        AND (:gpuName IS NULL OR :gpuName = ''
+            OR LOWER(c.gpu.name) LIKE LOWER(CONCAT('%', :gpuName, '%')))
+        """)
+    List<GpuConfiguration> search(
+            @Param("search") String search,
+            @Param("loadType") String loadType,
+            @Param("gpuName") String gpuName
+    );
+}
