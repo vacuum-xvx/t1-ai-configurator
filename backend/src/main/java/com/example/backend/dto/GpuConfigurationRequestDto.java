@@ -1,0 +1,51 @@
+package com.example.backend.dto;
+
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
+import lombok.Getter;
+import lombok.Setter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDate;
+
+@Getter
+@Setter
+@NoArgsConstructor
+public class GpuConfigurationRequestDto {
+
+    @NotBlank(message = "Название конфигурации обязательно")
+    @Size(max = 255, message = "Название конфигурации не должно превышать 255 символов")
+    private String name;
+
+    @NotBlank(message = "Тип нагрузки обязателен")
+    @Size(max = 100, message = "Тип нагрузки не должен превышать 100 символов")
+    private String loadType;
+
+    @NotBlank(message = "Название GPU обязательно")
+    @Size(max = 255, message = "Название GPU не должно превышать 255 символов")
+    private String gpuName;
+
+    @NotNull(message = "Количество карт на сервере обязательно")
+    @Positive(message = "Количество карт на сервере должно быть больше 0")
+    private Integer cardsPerServer;
+
+    @NotNull(message = "Количество серверов обязательно")
+    @Positive(message = "Количество серверов должно быть больше 0")
+    private Integer servers;
+
+    @NotNull(message = "Лимит мощности стойки обязателен")
+    @DecimalMin(value = "8.0", message = "Лимит стойки должен быть не менее 8 кВт")
+    @DecimalMax(value = "20.0", message = "Лимит стойки должен быть не более 20 кВт")
+    private Double rackLimitKw;
+
+    @NotBlank(message = "Источник информации обязателен")
+    private String source;
+
+    @NotNull(message = "Дата проверки источника обязательна")
+    private LocalDate sourceDate;
+}

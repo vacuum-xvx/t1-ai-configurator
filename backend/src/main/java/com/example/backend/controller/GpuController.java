@@ -1,0 +1,169 @@
+package com.example.backend.controller;
+
+import com.example.backend.dto.GpuRequestDto;
+import com.example.backend.dto.GpuResponseDto;
+import com.example.backend.entity.Gpu;
+import com.example.backend.service.GpuService;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import jakarta.validation.Valid;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/gpus")
+@RequiredArgsConstructor
+@Tag(name = "GPU", description = "Управление справочником видеокарт")
+public class GpuController {
+
+    private final GpuService gpuService;
+
+    @GetMapping
+    @Operation(summary = "Получить список видеокарт")
+    public ResponseEntity<List<GpuResponseDto>> getAll(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Integer minVramGb,
+            @RequestParam(required = false) Integer maxVramGb
+    ) {
+
+        List<GpuResponseDto> result = gpuService
+                .getAll(search, minVramGb, maxVramGb)
+                .stream()
+                .map(this::toDto)
+                .toList();
+
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Получить видеокарту по ID")
+    public ResponseEntity<GpuResponseDto> getById(
+            @PathVariable Long id
+    ) {
+        Gpu gpu = gpuService.getById(id);
+
+        return ResponseEntity.ok(toDto(gpu));
+    }
+
+    @PostMapping
+    @Operation(
+    summary = "Добавить видеокарту",
+    description = "Добавляет новую видеокарту в справочник GPU.",
+    requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+        required = true,
+        content = @io.swagger.v3.oas.annotations.media.Content(
+            mediaType = "application/json",
+            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
+                name = "NVIDIA H100 PCIe 80GB",
+                value = """
+                {
+                  "name": "NVIDIA H100 PCIe 80GB",
+                  "vramGb": 80,
+                  "memoryBandwidthTbS": 2.0,
+                  "tflopsFp16": 756,
+                  "tflopsFp8": 1513,
+                  "tflopsFp4": null,
+                  "powerW": 350,
+                  "formFactor": "PCIe",
+                  "priceRub": 3339700,
+                  "supportedPrecisions": "FP16;BF16;FP8;INT8",
+                  "source": "https://example.com/gpu",
+                  "sourceDate": "2026-11-03",
+                  "priceSource": "https://example.com/price",
+                  "priceDate": "2026-11-04"
+                }
+                """
+            )
+        )
+    )
+)
+    public ResponseEntity<GpuResponseDto> create(
+            @Valid @RequestBody GpuRequestDto dto
+    ) {
+        Gpu gpu = gpuService.create(dto);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(toDto(gpu));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(
+    summary = "Изменить видеокарту",
+    description = "Полностью обновляет характеристики видеокарты по ID.",
+    requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+        required = true,
+        content = @io.swagger.v3.oas.annotations.media.Content(
+            mediaType = "application/json",
+            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
+                name = "Обновление GPU",
+                value = """
+                {
+                  "name": "NVIDIA H100 PCIe 80GB",
+                  "vramGb": 80,
+                  "memoryBandwidthTbS": 2.0,
+                  "tflopsFp16": 756,
+                  "tflopsFp8": 1513,
+                  "tflopsFp4": null,
+                  "powerW": 350,
+                  "formFactor": "PCIe",
+                  "priceRub": 3339700,
+                  "supportedPrecisions": "FP16;BF16;FP8;INT8",
+                  "source": "https://example.com/gpu",
+                  "sourceDate": "2026-11-03",
+                  "priceSource": "https://example.com/price",
+                  "priceDate": "2026-11-04"
+                }
+                """
+            )
+        )
+    )
+)
+    public ResponseEntity<GpuResponseDto> update(
+            @PathVariable Long id,
+            @Valid @RequestBody GpuRequestDto dto
+    ) {
+        Gpu gpu = gpuService.update(id, dto);
+
+        return ResponseEntity.ok(toDto(gpu));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Удалить видеокарту")
+    public ResponseEntity<Void> delete(
+            @PathVariable Long id
+    ) {
+        gpuService.delete(id);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    private GpuResponseDto toDto(Gpu gpu) {
+
+        return new GpuResponseDto(
+                gpu.getId(),
+                gpu.getName(),
+                gpu.getVramGb(),
+                gpu.getMemoryBandwidthTbS(),
+                gpu.getTflopsFp16(),
+                gpu.getTflopsFp8(),
+                gpu.getTflopsFp4(),
+                gpu.getPowerW(),
+                gpu.getFormFactor(),
+                gpu.getPriceRub(),
+                gpu.getSupportedPrecisions(),
+                gpu.getSource(),
+                gpu.getSourceDate(),
+                gpu.getPriceSource(),
+                gpu.getPriceDate()
+        );
+    }
+}

@@ -1,0 +1,83 @@
+package com.example.backend.service;
+
+import com.example.backend.dto.AiModelRequestDto;
+import com.example.backend.entity.AiModel;
+import com.example.backend.repository.AiModelRepository;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class AiModelService {
+
+    private final AiModelRepository aiModelRepository;
+
+    @Transactional(readOnly = true)
+    public List<AiModel> getAll(String search) {
+        return aiModelRepository.search(search);
+    }
+
+    @Transactional(readOnly = true)
+    public AiModel getById(Long id) {
+        return aiModelRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Модель с ID " + id + " не найдена"
+                ));
+    }
+
+    public AiModel create(AiModelRequestDto dto) {
+
+        AiModel model = new AiModel();
+
+        model.setName(dto.getName());
+        model.setDeveloper(dto.getDeveloper());
+        model.setParamsMrd(dto.getParamsMrd());
+        model.setMaxContextTokens(dto.getMaxContextTokens());
+        model.setModality(dto.getModality());
+        model.setPrecisions(dto.getPrecisions());
+        model.setLayersCount(dto.getLayersCount());
+        model.setAttentionHeads(dto.getAttentionHeads());
+        model.setKvHeads(dto.getKvHeads());
+        model.setHeadSize(dto.getHeadSize());
+        model.setSource(dto.getSource());
+        model.setSourceDate(dto.getSourceDate());
+
+        return aiModelRepository.save(model);
+    }
+
+    public AiModel update(Long id, AiModelRequestDto dto) {
+
+        AiModel model = getById(id);
+
+        model.setName(dto.getName());
+        model.setDeveloper(dto.getDeveloper());
+        model.setParamsMrd(dto.getParamsMrd());
+        model.setMaxContextTokens(dto.getMaxContextTokens());
+        model.setModality(dto.getModality());
+        model.setPrecisions(dto.getPrecisions());
+        model.setLayersCount(dto.getLayersCount());
+        model.setAttentionHeads(dto.getAttentionHeads());
+        model.setKvHeads(dto.getKvHeads());
+        model.setHeadSize(dto.getHeadSize());
+        model.setSource(dto.getSource());
+        model.setSourceDate(dto.getSourceDate());
+
+        return aiModelRepository.save(model);
+    }
+
+    public void delete(Long id) {
+
+        AiModel model = getById(id);
+
+        aiModelRepository.delete(model);
+    }
+}

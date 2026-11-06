@@ -1,0 +1,29 @@
+package com.example.backend.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDate;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class AiModelResponseDto {
+
+    private Long id;
+    private String name;
+    private String developer;
+    private Double paramsMrd;
+    private Integer maxContextTokens;
+    private String modality;
+    private String precisions;
+    private Integer layersCount;
+    private Integer attentionHeads;
+    private Integer kvHeads;
+    private Integer headSize;
+    private String source;
+    private LocalDate sourceDate;
+}
