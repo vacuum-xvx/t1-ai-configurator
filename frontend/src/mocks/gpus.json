@@ -1,0 +1,16 @@
+[
+    {
+        "id": "h-100",
+        "name": "H100",
+        "memory_gb": 80,
+        "supported_precisions": ["FP64", "FP32", "TF32", "BF16", "FP16", "FP8", "INT8"],
+        "power_w": 350
+    },
+    {
+        "id": "a-100",
+        "name": "A100",
+        "memory_gb": 40,
+        "supported_precisions": ["FP64", "FP32", "TF32", "BF16", "FP16", "INT8", "INT4"],
+        "power_w": 300
+    }
+]

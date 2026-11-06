@@ -1,3 +1,5 @@
+import models from '@/mocks/models.json';
+import gpus from '@/mocks/gpus.json';
 const BASE_URL = '/api';
 
 /**
@@ -29,3 +31,15 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 };
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export async function getModels() {
+  await delay(300)
+  return models
+}
+
+export async function getGpus() {
+  await delay(300)
+  return gpus
+}
