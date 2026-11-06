@@ -32,14 +32,14 @@ export const api = {
     }),
 };
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function getModels() {
-  await delay(300)
-  return models
+  await delay(300);
+  return models;
 }
 
 export async function getGpus() {
-  await delay(300)
-  return gpus
+  await delay(300);
+  return gpus;
 }

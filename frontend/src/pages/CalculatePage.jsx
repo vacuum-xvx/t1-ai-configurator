@@ -3,7 +3,13 @@ import { useForm } from 'react-hook-form';
 import { Field, FieldLabel, FieldError, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select';
 
 export default function CalculatePage() {
   const form = useForm({
@@ -16,7 +22,7 @@ export default function CalculatePage() {
       request: '',
       response: '',
       ttft: '0.45',
-      tpot: '40', 
+      tpot: '40',
     },
     mode: 'onChange',
   });
@@ -27,7 +33,7 @@ export default function CalculatePage() {
 
   return (
     <section>
-      <Tabs defaultValue="new" className='flex flex-col gap-4'>
+      <Tabs defaultValue="new" className="flex flex-col gap-4">
         <TabsList>
           <TabsTrigger
             value="new"

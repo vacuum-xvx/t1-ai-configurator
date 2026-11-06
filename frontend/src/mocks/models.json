@@ -1,13 +1,13 @@
 [
-    {
-        "id": "llama-3.3-70b",
-        "name": "Llama 3.3 70B",
-        "params_b": 70,
-        "max_context": 128000,
-        "layers": 80,
-        "attention_heads": 64,
-        "kv_heads": 8,
-        "head_dim": 128,
-        "supported_precisions": ["FP16", "FP8", "INT8"]
-    }
+  {
+    "id": "llama-3.3-70b",
+    "name": "Llama 3.3 70B",
+    "params_b": 70,
+    "max_context": 128000,
+    "layers": 80,
+    "attention_heads": 64,
+    "kv_heads": 8,
+    "head_dim": 128,
+    "supported_precisions": ["FP16", "FP8", "INT8"]
+  }
 ]
