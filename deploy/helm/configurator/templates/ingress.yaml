@@ -2,7 +2,13 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: configurator
+  annotations:
+    cert-manager.io/cluster-issuer: ca
 spec:
+  tls:
+    - hosts:
+        - {{ .Values.host }}
+      secretName: tls
   rules:
     - host: {{ .Values.host }}
       http:
