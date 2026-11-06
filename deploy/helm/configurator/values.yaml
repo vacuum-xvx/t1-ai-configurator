@@ -1,0 +1,7 @@
+image:
+  repository:  it-camp.innoca.local:5050/ai-configurator-t1/ai-configurator
+  tag: ""
+db:
+  host: 10.10.144.105
+  name: configurator
+host: it-camp-5
