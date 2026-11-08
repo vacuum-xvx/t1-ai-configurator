@@ -5,6 +5,8 @@ services:
       POSTGRES_DB: configurator
       POSTGRES_USER: configurator
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
     volumes:
       - db-data:/var/lib/postgresql
     healthcheck:
@@ -15,7 +17,7 @@ services:
     build: ./backend
     environment:
       DB_URL: "jdbc:postgresql://db:5432/configurator"
-      DB_USER: configurator
+      DB_USERNAME: configurator
       DB_PASSWORD: ${DB_PASSWORD}
     ports:
       - "8080:8080"
