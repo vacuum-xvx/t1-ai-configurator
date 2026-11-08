@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { Field, FieldLabel, FieldError, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import modelsData from '@/mocks/models.json';
 import {
   Select,
   SelectTrigger,
@@ -23,6 +24,11 @@ export default function CalculatePage() {
       response: '',
       ttft: '0.45',
       tpot: '40',
+      layers: '',
+      heads: '',
+      kv_heads: '',
+      head_dim: '',
+      params_b: '',
     },
     mode: 'onChange',
   });
@@ -31,9 +37,33 @@ export default function CalculatePage() {
     console.log('Данные формы:', data);
   };
 
+  const handleModelChange = (value) => {
+    form.setValue('model', value, { shouldValidate: true });
+
+    if (value === 'manual') {
+      form.setValue('params_b', '', { shouldValidate: true });
+      form.setValue('context', '', { shouldValidate: true });
+      form.setValue('layers', '');
+      form.setValue('heads', '');
+      form.setValue('kv_heads', '');
+      form.setValue('head_dim', '');
+      return;
+    }
+
+    const selected = modelsData.find((m) => m.id === value);
+    if (selected) {
+      form.setValue('params_b', selected.params_b);
+      form.setValue('context', selected.max_context);
+      form.setValue('layers', selected.layers);
+      form.setValue('heads', selected.attention_heads);
+      form.setValue('kv_heads', selected.kv_heads);
+      form.setValue('head_dim', selected.head_dim);
+    }
+  };
+
   return (
     <section>
-      <Tabs defaultValue="new" className="flex flex-col gap-4">
+      <Tabs defaultValue="new" className="flex flex-col gap-4 m-8">
         <TabsList>
           <TabsTrigger
             value="new"
@@ -53,15 +83,9 @@ export default function CalculatePage() {
           <div className="grid grid-cols-1 lg:grid-cols-[400px_1fr] gap-6 mt-4">
             <div className="p-5 border border-border rounded-xl bg-background self-start">
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                {/* Модель — на всю ширину */}
                 <Field>
                   <FieldLabel htmlFor="model">Модель</FieldLabel>
-                  <Select
-                    value={form.watch('model')}
-                    onValueChange={(value) =>
-                      form.setValue('model', value, { shouldValidate: true })
-                    }
-                  >
+                  <Select value={form.watch('model')} onValueChange={handleModelChange}>
                     <SelectTrigger id="model">
                       <SelectValue placeholder="Выберите модель" />
                     </SelectTrigger>
@@ -73,6 +97,15 @@ export default function CalculatePage() {
                   {form.formState.errors.model && (
                     <FieldError>{form.formState.errors.model.message}</FieldError>
                   )}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="params_b">Число параметров, млрд</FieldLabel>
+                  <Input
+                    id="params_b"
+                    type="number"
+                    readOnly={form.watch('model') !== 'manual'}
+                    {...form.register('params_b')}
+                  />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="load">Тип нагрузки</FieldLabel>
@@ -147,6 +180,7 @@ export default function CalculatePage() {
                       id="context"
                       type="number"
                       placeholder="8000"
+                      readOnly={form.watch('model') !== 'manual'}
                       {...form.register('context', {
                         required: 'Заполните поле «Контекст»',
                         min: {
@@ -235,9 +269,81 @@ export default function CalculatePage() {
                       <FieldError>{form.formState.errors.tpot.message}</FieldError>
                     )}
                   </Field>
+                  {form.watch('model') === 'manual' && (
+                    <>
+                      <Field>
+                        <FieldLabel htmlFor="layers">Слои</FieldLabel>
+                        <Input
+                          id="layers"
+                          type="number"
+                          {...form.register('layers', {
+                            required: 'Заполните поле «Слои»',
+                            min: {
+                              value: 1,
+                              message: 'Значение должно быть больше нуля',
+                            },
+                          })}
+                        />
+                        {form.formState.errors.layers && (
+                          <FieldError>{form.formState.errors.layers.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="heads">Головы внимания</FieldLabel>
+                        <Input
+                          id="heads"
+                          type="number"
+                          {...form.register('heads', {
+                            required: 'Заполните поле «Головы внимания»',
+                            min: {
+                              value: 1,
+                              message: 'Значение должно быть больше нуля',
+                            },
+                          })}
+                        />
+                        {form.formState.errors.heads && (
+                          <FieldError>{form.formState.errors.heads.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="kv_heads">KV-головы</FieldLabel>
+                        <Input
+                          id="kv_heads"
+                          type="number"
+                          {...form.register('kv_heads', {
+                            required: 'Заполните поле «KV-головы»',
+                            min: {
+                              value: 1,
+                              message: 'Значение должно быть больше нуля',
+                            },
+                          })}
+                        />
+                        {form.formState.errors.kv_heads && (
+                          <FieldError>{form.formState.errors.kv_heads.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="head_dim">Длина головы</FieldLabel>
+                        <Input
+                          id="head_dim"
+                          type="number"
+                          {...form.register('head_dim', {
+                            required: 'Заполните поле «Длина головы»',
+                            min: {
+                              value: 1,
+                              message: 'Значение должно быть больше нуля',
+                            },
+                          })}
+                        />
+                        {form.formState.errors.head_dim && (
+                          <FieldError>{form.formState.errors.head_dim.message}</FieldError>
+                        )}
+                      </Field>
+                    </>
+                  )}
                 </FieldGroup>
 
-                <Button type="submit" className="w-full">
+                <Button type="submit" className="w-full" disabled={!form.formState.isValid}>
                   Рассчитать
                 </Button>
               </form>
