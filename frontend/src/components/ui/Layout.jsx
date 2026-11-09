@@ -1,10 +1,10 @@
-import { Outlet, NavLink, useLocation } from 'react-router';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router';
 import { pages } from '@/pages';
 import { Icon } from '@iconify/react';
 import { Button } from './button';
 
 export function Layout() {
-  const now = new Date();
+  const navigate = useNavigate();
   const page = pages[useLocation().pathname] ?? pages['/'];
   return (
     <div className="grid grid-cols-1 md:grid-cols-[64px_1fr] lg:grid-cols-[240px_1fr] min-h-screen bg-background text-foreground">
@@ -104,7 +104,7 @@ export function Layout() {
                   <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
                   Импорт CSV
                 </Button>
-                <Button>
+                <Button onClick={() => navigate('/catalog?add=true')}>
                   <Icon icon="solar:add-circle-linear" className="mr-2 text-[18px]" />
                   Добавить
                 </Button>

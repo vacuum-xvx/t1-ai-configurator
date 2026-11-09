@@ -5,6 +5,16 @@ import { Badge } from '@/components/ui/badge'
 import mockData from '@/mocks/config.json'
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
+import { Button } from '@/components/ui/button';
+import { useForm } from 'react-hook-form';
+import { Field, FieldLabel } from '@/components/ui/field';
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -14,19 +24,50 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from '@/components/ui/alert-dialog';
-
+import { useSearchParams } from 'react-router';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export default function CatalogPage() {
     const [data, setData] = useState(mockData);
     const [activeTab, setActiveTab] = useState('all');
     const [search, setSearch] = useState('');
     const [deletedId, setDeletedId] = useState(null);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const isAddModalOpen = searchParams.get('add') === 'true';
+    const closeModal = () => {
+        setSearchParams({})
+    }
     let filteredData = data.filter((item) =>{
         const matchesTab = activeTab === 'all' || item.type === activeTab;
         const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase());
 
         return matchesSearch && matchesTab
     })
+
+    const addForm = useForm({
+        defaultValues: {
+            type: 'model',
+            name: '',
+            specs: '',
+            source: '',
+            date: new Date().toISOString().split('T')[0],
+        }
+    });
+
+    const onAddSubmit = (formData) => {
+        const newItem = {
+            id: Date.now().toString(),
+            ...formData,
+        };
+        setData([newItem, ...formData]);
+        closeModal();
+        addForm.reset();
+    };
+
+    const handleDelete = (id) => {
+        setData(data.filter(item => item.id !== id));
+        setDeletedId(null);
+    };
     return (
     <>
         <div className="flex flex-col gap-6 p-6">
@@ -97,7 +138,9 @@ export default function CatalogPage() {
                                 {item.name}
                             </TableCell>
                             <TableCell className='py-3 px-4'>
-                                {item.specs ? item.specs.context : 'нет данных'}
+                                {item.specs 
+                                    ? (typeof item.specs === 'string' ? item.specs : item.specs.context) 
+                                    : <span className="text-muted-foreground">нет данных</span>}
                             </TableCell>
                             <TableCell className="py-3 px-4 text-sm text-muted-foreground">
                                 {item.source} · {item.date}
@@ -113,6 +156,41 @@ export default function CatalogPage() {
                 </Table>
             </div>
         </div>  
+        <Dialog open={isAddModalOpen} onOpenChange={(open) => !open && closeModal()}>
+            <DialogContent>
+                <form onSubmit={addForm.handleSubmit(onAddSubmit)} className="space-y-4">
+                    <Field>
+                    <FieldLabel>Тип записи</FieldLabel>
+                    <Select onValueChange={(val) => addForm.setValue('type', val)} defaultValue={addForm.watch('type')}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                        <SelectItem value="model">Модель</SelectItem>
+                        <SelectItem value="gpu">GPU</SelectItem>
+                        <SelectItem value="config">Конфигурация</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    </Field>
+                    <Field>
+                        <FieldLabel>Название</FieldLabel>
+                        <Input {...addForm.register('name', { required: 'Введите название' })} />
+                    </Field>
+                    <Field>
+                        <FieldLabel>Характеристики</FieldLabel>
+                        <Input {...addForm.register('specs')} placeholder="70 млрд · контекст 128K" />
+                    </Field>
+                    <Field>
+                        <FieldLabel>Источник</FieldLabel>
+                        <Input {...addForm.register('source')} />
+                    </Field>
+                    <Field>
+                        <FieldLabel>Дата сверки</FieldLabel>
+                        <Input type="date" {...addForm.register('date')} />
+                    </Field>
+
+                    <Button type="submit" className="w-full">Сохранить</Button>
+                </form>
+            </DialogContent>
+        </Dialog>
         <AlertDialog open={!!deletedId} onOpenChange={(open) => !open && setDeletedId(null)}>
             <AlertDialogContent>
                 <AlertDialogHeader>
