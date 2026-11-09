@@ -10,20 +10,39 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/calculations")
 @RequiredArgsConstructor
-@Tag(name = "Расчёты", description = "Расчёт видеопамяти и размещения моделей на GPU")
+@Tag(
+        name = "Расчёты",
+        description = "Расчёт памяти, скорости и энергопотребления GPU"
+)
 public class MemoryCalculationController {
+
     private final MemoryCalculationService memoryCalculationService;
 
-    @PostMapping("/memory")
-    @Operation(summary = "Рассчитать видеопамять и подобрать количество GPU")
+    @PostMapping("/calculate")
+    @Operation(
+            summary = "Рассчитать память, производительность и энергопотребление"
+    )
     public ResponseEntity<MemoryCalculationResult> calculate(
             @Valid @RequestBody MemoryCalculationRequest request) {
-        return ResponseEntity.ok(memoryCalculationService.calculate(request));
+
+        return ResponseEntity.ok(
+                memoryCalculationService.calculate(request)
+        );
+    }
+
+    @PostMapping("/calculations/memory")
+    @Operation(
+            summary = "Рассчитать видеопамять и подобрать количество GPU"
+    )
+    public ResponseEntity<MemoryCalculationResult> calculateMemory(
+            @Valid @RequestBody MemoryCalculationRequest request) {
+
+        return ResponseEntity.ok(
+                memoryCalculationService.calculate(request)
+        );
     }
 }

@@ -1,83 +1,522 @@
+
 package com.example.backend.calculator;
 
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class GpuMemoryCalculatorTest {
-    private final GpuMemoryCalculator calculator = new GpuMemoryCalculator();
 
-    private MemoryCalculationInput input(int sessions, String weights, String kv, int maxCards,
-                                         int attentionHeads, int kvHeads) {
+    private final GpuMemoryCalculator calculator =
+            new GpuMemoryCalculator();
+
+
+    private MemoryCalculationInput input(
+            int sessions,
+            String weights,
+            String kv,
+            int maxCards,
+            int attentionHeads,
+            int kvHeads) {
+
         return new MemoryCalculationInput(
-                new BigDecimal("70000000000"), 80, attentionHeads, kvHeads, 128,
-                128000, sessions, 7000, 1000, 128000, weights, kv, maxCards, 80,
-                "FP16;BF16;FP8;INT8", new BigDecimal("1.2"), new BigDecimal("0.92"));
+                new BigDecimal("70000000000"),
+                80,
+                attentionHeads,
+                kvHeads,
+                128,
+                128000,
+                sessions,
+                7000,
+                1000,
+                128000,
+                weights,
+                kv,
+                maxCards,
+                80,
+                "FP16;BF16;FP8;INT8",
+                new BigDecimal("1.2"),
+                new BigDecimal("0.92")
+        );
     }
 
+
+    private void assertDecimal(
+            String expected,
+            BigDecimal actual) {
+
+        assertEquals(
+                0,
+                new BigDecimal(expected).compareTo(actual),
+                () -> "Ожидалось " + expected
+                        + ", получено " + actual
+        );
+    }
+
+
+    /**
+     * Эталон А:
+     * Llama 3.3 70B, FP16, 8 H100.
+     */
     @Test
     void referenceA_fp16FitsOnEightH100() {
-        var result = calculator.calculateForGpuCount(input(100, "FP16", "FP16", 8, 64, 8), 8);
+
+        var result = calculator.calculateForGpuCount(
+                input(100, "FP16", "FP16", 8, 64, 8),
+                8
+        );
+
         assertTrue(result.fits());
-        assertEquals(new BigDecimal("168000000000.0"), result.weightBytes());
-        assertEquals(new BigDecimal("327680"), result.kvBytesPerToken());
-        assertEquals(new BigDecimal("262144000000"), result.totalKvBytes());
-        assertEquals(new BigDecimal("430144000000.0"), result.requiredBytes());
-        assertEquals(new BigDecimal("588800000000.00"), result.availableBytes());
+
+        assertDecimal(
+                "168000000000",
+                result.weightBytes()
+        );
+
+        assertDecimal(
+                "327680",
+                result.kvBytesPerToken()
+        );
+
+        assertDecimal(
+                "262144000000",
+                result.totalKvBytes()
+        );
+
+        assertDecimal(
+                "430144000000",
+                result.requiredBytes()
+        );
+
+        assertDecimal(
+                "588800000000",
+                result.availableBytes()
+        );
     }
 
+
+    /**
+     * Эталон Б:
+     * FP8-веса и FP8-KV, 4 GPU.
+     */
     @Test
     void referenceB_fp8FitsOnFourH100() {
-        var result = calculator.calculateForGpuCount(input(100, "FP8", "FP8", 4, 64, 8), 4);
+
+        var result = calculator.calculateForGpuCount(
+                input(100, "FP8", "FP8", 4, 64, 8),
+                4
+        );
+
         assertTrue(result.fits());
-        assertEquals(new BigDecimal("84000000000.0"), result.weightBytes());
-        assertEquals(new BigDecimal("163840"), result.kvBytesPerToken());
-        assertEquals(new BigDecimal("215072000000.0"), result.requiredBytes());
+
+        assertDecimal(
+                "84000000000",
+                result.weightBytes()
+        );
+
+        assertDecimal(
+                "163840",
+                result.kvBytesPerToken()
+        );
+
+        assertDecimal(
+                "215072000000",
+                result.requiredBytes()
+        );
+
+        assertDecimal(
+                "294400000000",
+                result.availableBytes()
+        );
     }
 
+
+    /**
+     * Эталон В:
+     * FP8-веса и FP16-KV, 4 GPU.
+     * Модель не помещается.
+     */
     @Test
-    void referenceV_doesNotFitOnFourH100AndReturnsShortage() {
-        var result = calculator.calculateForGpuCount(input(100, "FP8", "FP16", 4, 64, 8), 4);
+    void referenceV_doesNotFitOnFourH100() {
+
+        var result = calculator.calculateForGpuCount(
+                input(100, "FP8", "FP16", 4, 64, 8),
+                4
+        );
+
         assertFalse(result.fits());
-        assertEquals(new BigDecimal("346144000000.0"), result.requiredBytes());
-        assertEquals(new BigDecimal("294400000000.00"), result.availableBytes());
-        assertEquals(new BigDecimal("-51744000000.00"), result.freeBytes());
+
+        assertDecimal(
+                "346144000000",
+                result.requiredBytes()
+        );
+
+        assertDecimal(
+                "294400000000",
+                result.availableBytes()
+        );
+
+        assertDecimal(
+                "-51744000000",
+                result.freeBytes()
+        );
     }
 
+
+    /**
+     * Вариант В с 80 сессиями.
+     * Модель помещается, запас меньше 1 ГБ.
+     */
     @Test
-    void variantV_withEightySessionsFitsButHasLessThanOneGbFree() {
-        var result = calculator.calculateForGpuCount(input(80, "FP8", "FP16", 4, 64, 8), 4);
+    void variantV_withEightySessionsFits() {
+
+        var result = calculator.calculateForGpuCount(
+                input(80, "FP8", "FP16", 4, 64, 8),
+                4
+        );
+
         assertTrue(result.fits());
-        assertEquals(new BigDecimal("684800000.00"), result.freeBytes());
-        assertTrue(result.freeBytes().compareTo(new BigDecimal("1000000000")) < 0);
+
+        assertDecimal(
+                "684800000",
+                result.freeBytes()
+        );
+
+        assertTrue(
+                result.freeBytes().compareTo(
+                        new BigDecimal("1000000000")
+                ) < 0
+        );
     }
 
+
+    /**
+     * Автоматический подбор должен выбрать
+     * минимальное количество GPU, на котором модель помещается.
+     */
     @Test
-    void qwen28AttentionHeadsCannotBeSplitAcrossEightButCanAcrossFour() {
-        var input = input(1, "FP16", "FP16", 8, 28, 4);
-        var eight = calculator.calculateForGpuCount(input, 8);
-        var four = calculator.calculateForGpuCount(input, 4);
-        assertFalse(eight.divisible());
-        assertTrue(four.divisible());
+    void placementSelectsSmallestGpuCountThatFits() {
+
+        var result = calculator.calculatePlacement(
+                input(100, "FP8", "FP8", 8, 64, 8)
+        );
+
+        assertTrue(result.fits());
+
+        assertEquals(
+                4,
+                result.selectedGpuCount()
+        );
+
+        assertEquals(
+                List.of(1, 2, 4),
+                result.attempts().stream()
+                        .map(MemoryCalculation::gpuCount)
+                        .toList()
+        );
+
+        assertTrue(
+                result.message().contains("4 GPU")
+        );
     }
 
+
+    /**
+     * Проверка: модель не помещается даже на 8 GPU.
+     * Проверяем вердикт и точную нехватку памяти.
+     */
+    @Test
+    void placementReturnsShortageWhenModelDoesNotFitOnEightGpus() {
+
+        MemoryCalculationInput largeModel =
+                new MemoryCalculationInput(
+                        new BigDecimal("200000000000"),
+                        80,
+                        64,
+                        8,
+                        128,
+                        128000,
+                        100,
+                        7000,
+                        1000,
+                        128000,
+                        "FP16",
+                        "FP16",
+                        8,
+                        80,
+                        "FP16;BF16;FP8",
+                        new BigDecimal("1.2"),
+                        new BigDecimal("0.92")
+                );
+
+        var result =
+                calculator.calculatePlacement(largeModel);
+
+        assertFalse(result.fits());
+
+        assertNull(result.selectedGpuCount());
+
+        assertNotNull(result.selectedCalculation());
+
+        assertEquals(
+                8,
+                result.selectedCalculation().gpuCount()
+        );
+
+        assertFalse(
+                result.selectedCalculation().fits()
+        );
+
+        assertTrue(
+                result.selectedCalculation()
+                        .freeBytes().signum() < 0
+        );
+
+        assertTrue(
+                result.message().contains("на 8 GPU")
+        );
+
+        assertDecimal(
+                "153344000000",
+                result.selectedCalculation()
+                        .freeBytes().abs()
+        );
+    }
+
+
+    /**
+     * Проверка ограничения количества GPU в сервере.
+     * Если доступно максимум 4 карты, 8 карт не проверяются.
+     */
+    @Test
+    void placementRespectsMaximumCardsInServer() {
+
+        var result = calculator.calculatePlacement(
+                input(100, "FP8", "FP16", 4, 64, 8)
+        );
+
+        assertFalse(result.fits());
+
+        assertEquals(
+                List.of(1, 2, 4),
+                result.allowedGpuCounts()
+        );
+
+        assertEquals(
+                4,
+                result.selectedCalculation().gpuCount()
+        );
+
+        assertTrue(
+                result.message().contains("на 4 GPU")
+        );
+
+        assertDecimal(
+                "51744000000",
+                result.selectedCalculation()
+                        .freeBytes().abs()
+        );
+    }
+
+
+    /**
+     * Qwen2.5-7B:
+     * 28 голов внимания нельзя разделить на 8 GPU.
+     */
+    @Test
+    void qwen28AttentionHeadsCannotBeSplitAcrossEightGpus() {
+
+        MemoryCalculationInput qwen =
+                new MemoryCalculationInput(
+                        new BigDecimal("7000000000"),
+                        32,
+                        28,
+                        4,
+                        128,
+                        32768,
+                        3000,
+                        1000,
+                        1000,
+                        32768,
+                        "FP16",
+                        "FP16",
+                        8,
+                        80,
+                        "FP16;BF16;FP8",
+                        new BigDecimal("1.2"),
+                        new BigDecimal("0.92")
+                );
+
+        var eight =
+                calculator.calculateForGpuCount(qwen, 8);
+
+        var four =
+                calculator.calculateForGpuCount(qwen, 4);
+
+        var placement =
+                calculator.calculatePlacement(qwen);
+
+        assertFalse(eight.divisible());
+
+        assertTrue(four.divisible());
+
+        assertFalse(placement.fits());
+
+        assertEquals(
+                4,
+                placement.selectedCalculation().gpuCount()
+        );
+
+        assertTrue(
+                placement.attempts().stream()
+                        .anyMatch(a ->
+                                a.gpuCount() == 8
+                                        && !a.divisible())
+        );
+    }
+
+
+    /**
+     * Проверка превышения длины контекста.
+     */
     @Test
     void rejectsRequestLongerThanContext() {
-        assertThrows(IllegalArgumentException.class, () -> new MemoryCalculationInput(
-                new BigDecimal("70000000000"), 80, 64, 8, 128, 128000,
-                100, 127001, 1000, 128000, "FP16", "FP16", 8, 80,
-                "FP16;FP8", new BigDecimal("1.2"), new BigDecimal("0.92")));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MemoryCalculationInput(
+                        new BigDecimal("70000000000"),
+                        80,
+                        64,
+                        8,
+                        128,
+                        128000,
+                        100,
+                        127001,
+                        1000,
+                        128000,
+                        "FP16",
+                        "FP16",
+                        8,
+                        80,
+                        "FP16;FP8",
+                        new BigDecimal("1.2"),
+                        new BigDecimal("0.92")
+                )
+        );
     }
 
+
+    /**
+     * Проверка неподдерживаемой точности GPU.
+     */
     @Test
     void rejectsUnsupportedGpuPrecision() {
-        MemoryCalculationInput unsupported = new MemoryCalculationInput(
-                new BigDecimal("70000000000"), 80, 64, 8, 128, 128000,
-                100, 7000, 1000, 128000, "FP8", "FP16", 4, 80,
-                "FP16;BF16", new BigDecimal("1.2"), new BigDecimal("0.92"));
-        assertThrows(IllegalArgumentException.class,
-                () -> calculator.calculateForGpuCount(unsupported, 4));
+
+        MemoryCalculationInput unsupported =
+                new MemoryCalculationInput(
+                        new BigDecimal("70000000000"),
+                        80,
+                        64,
+                        8,
+                        128,
+                        128000,
+                        100,
+                        7000,
+                        1000,
+                        128000,
+                        "FP8",
+                        "FP16",
+                        4,
+                        80,
+                        "FP16;BF16",
+                        new BigDecimal("1.2"),
+                        new BigDecimal("0.92")
+                );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> calculator.calculateForGpuCount(
+                        unsupported, 4
+                )
+        );
+    }
+
+
+    /**
+     * Проверка запрета FP4 для KV-кэша.
+     */
+    @Test
+    void fp4IsNotAllowedForKvCache() {
+
+        MemoryCalculationInput unsupported =
+                input(1, "FP16", "FP4", 8, 64, 8);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> calculator.calculatePlacement(
+                        unsupported
+                )
+        );
+    }
+
+    /**
+     * Если запас памяти меньше 1 ГБ,
+     * калькулятор должен сформировать предупреждение.
+     */
+    @Test
+    void placementWarnsWhenFreeMemoryIsLessThanOneGb() {
+
+        var result = calculator.calculatePlacement(
+                input(80, "FP8", "FP16", 4, 64, 8)
+        );
+
+        assertTrue(result.fits());
+
+        assertEquals(4, result.selectedGpuCount());
+
+        assertTrue(
+                result.selectedCalculation()
+                        .freeBytes()
+                        .compareTo(new BigDecimal("1000000000")) < 0
+        );
+
+        assertTrue(
+                result.message().contains("ВНИМАНИЕ")
+        );
+
+        assertTrue(
+                result.message().contains("меньше 1 ГБ")
+        );
+    }
+
+
+    /**
+     * Если запас памяти больше 1 ГБ,
+     * предупреждение не должно появляться.
+     */
+    @Test
+    void placementDoesNotWarnWhenFreeMemoryIsAtLeastOneGb() {
+
+        var result = calculator.calculatePlacement(
+                input(100, "FP8", "FP8", 8, 64, 8)
+        );
+
+        assertTrue(result.fits());
+
+        assertEquals(4, result.selectedGpuCount());
+
+        assertTrue(
+                result.selectedCalculation()
+                        .freeBytes()
+                        .compareTo(new BigDecimal("1000000000")) >= 0
+        );
+
+        assertFalse(
+                result.message().contains("ВНИМАНИЕ")
+        );
     }
 }
