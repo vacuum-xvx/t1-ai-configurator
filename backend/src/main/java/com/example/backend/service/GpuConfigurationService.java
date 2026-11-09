@@ -1,5 +1,12 @@
 package com.example.backend.service;
 
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import com.example.backend.dto.GpuConfigurationRequestDto;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.GpuConfiguration;
@@ -7,13 +14,6 @@ import com.example.backend.repository.GpuConfigurationRepository;
 import com.example.backend.repository.GpuRepository;
 
 import lombok.RequiredArgsConstructor;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -102,5 +102,24 @@ public class GpuConfigurationService {
         GpuConfiguration configuration = getById(id);
 
         configurationRepository.delete(configuration);
+    }
+
+    public boolean existsByName(String name) {
+        return configurationRepository
+                .findByNameIgnoreCase(name)
+                .isPresent();
+    }
+
+    public GpuConfiguration saveOrUpdate(GpuConfigurationRequestDto dto) {
+
+        GpuConfiguration configuration = configurationRepository
+                .findByNameIgnoreCase(dto.getName())
+                .orElseGet(GpuConfiguration::new);
+
+        Gpu gpu = findGpu(dto.getGpuName());
+
+        fillConfiguration(configuration, dto, gpu);
+
+        return configurationRepository.save(configuration);
     }
 }
