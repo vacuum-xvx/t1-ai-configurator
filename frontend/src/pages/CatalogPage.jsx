@@ -289,7 +289,7 @@ export default function CatalogPage() {
             </Button>
             <input
               type="file"
-              accept=".csv"
+              accept=".csv, .txt, .xlsx"
               ref={fileInputRef}
               className="hidden"
               onChange={handleFileChange}
