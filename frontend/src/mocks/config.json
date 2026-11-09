@@ -1,0 +1,47 @@
+[
+  {
+    "id": "1",
+    "type": "model",
+    "name": "Llama 3.3 70B",
+    "specs": {
+      "vendor": "Meta",
+      "params": "70 млрд",
+      "context": "128K",
+      "precision": "16 бит / FP8"
+    },
+    "source": "карточка Meta",
+    "date": "24.10.2026"
+  },
+  {
+    "id": "2",
+    "type": "gpu",
+    "name": "H100 PCIe 80 ГБ",
+    "specs": {
+      "bandwidth": "2 ТБ/с",
+      "tflops": "756 TFLOPS",
+      "power": "350 Вт"
+    },
+    "source": "Lenovo · ServerFlow",
+    "date": "24.10.2026"
+  },
+  {
+    "id": "3",
+    "type": "config",
+    "name": "Инференс 70B · FP8",
+    "specs": {
+      "gpu": "4 × H100",
+      "servers": "1 сервер",
+      "power": "≈ 2,3 кВт"
+    },
+    "source": "расчёт сервиса",
+    "date": "24.10.2026"
+  },
+  {
+    "id": "4",
+    "type": "gpu",
+    "name": "M890",
+    "specs": null,
+    "source": "Lenovo Press",
+    "date": "24.10.2026"
+  }
+]

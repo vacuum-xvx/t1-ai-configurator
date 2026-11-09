@@ -1,9 +1,10 @@
-import { Outlet, NavLink, useLocation } from 'react-router';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router';
 import { pages } from '@/pages';
 import { Icon } from '@iconify/react';
+import { Button } from './button';
 
 export function Layout() {
-  const now = new Date();
+  const navigate = useNavigate();
   const page = pages[useLocation().pathname] ?? pages['/'];
   return (
     <div className="grid grid-cols-1 md:grid-cols-[64px_1fr] lg:grid-cols-[240px_1fr] min-h-screen bg-background text-foreground">
@@ -96,10 +97,20 @@ export function Layout() {
             {page.section} <Icon icon="solar:alt-arrow-right-linear" />{' '}
             <b className="text-foreground">{page.title}</b>
           </div>
-          <span className="inline-flex gap-1.5 items-center text-[13px] px-2.5 py-1 rounded-full border border-border text-muted-foreground">
-            <Icon icon="solar:clock-circle-linear" /> настройки v3 ·{' '}
-            {now.toLocaleDateString('ru-RU')}
-          </span>
+          <div className="flex items-center gap-3">
+            {page.title === 'Каталог' && (
+              <>
+                <Button variant="outline" onClick={() => navigate('/catalog?import=true')}>
+                  <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
+                  Импорт CSV
+                </Button>
+                <Button onClick={() => navigate('/catalog?add=true')}>
+                  <Icon icon="solar:add-circle-linear" className="mr-2 text-[18px]" />
+                  Добавить
+                </Button>
+              </>
+            )}
+          </div>
         </header>
 
         <main className="flex-1 flex flex-col">
