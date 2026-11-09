@@ -5,6 +5,15 @@ import { Badge } from '@/components/ui/badge'
 import mockData from '@/mocks/config.json'
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog';
 
 
 export default function CatalogPage() {
@@ -104,6 +113,19 @@ export default function CatalogPage() {
                 </Table>
             </div>
         </div>  
+        <AlertDialog open={!!deletedId} onOpenChange={(open) => !open && setDeletedId(null)}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Удалить запись?</AlertDialogTitle>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Отмена</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => handleDelete(deletedId)} className="bg-destructive text-white hover:bg-destructive/90">
+                        Удалить
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     </>       
     )
 }
