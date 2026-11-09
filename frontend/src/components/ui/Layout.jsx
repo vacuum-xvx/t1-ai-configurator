@@ -100,7 +100,7 @@ export function Layout() {
           <div className="flex items-center gap-3">
             {page.title === 'Каталог' && (
               <>
-                <Button variant="outline">
+                <Button variant="outline" onClick={() => navigate('/catalog?import=true')}>
                   <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
                   Импорт CSV
                 </Button>
