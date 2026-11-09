@@ -30,6 +30,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 export default function CatalogPage() {
     const [data, setData] = useState(mockData);
     const [activeTab, setActiveTab] = useState('all');
+    const [editingItem, setEditingItem] = useState(null);
     const [search, setSearch] = useState('');
     const [deletedId, setDeletedId] = useState(null);
     const [searchParams, setSearchParams] = useSearchParams();
@@ -54,19 +55,43 @@ export default function CatalogPage() {
         }
     });
 
-    const onAddSubmit = (formData) => {
-        const newItem = {
+    const onSubmit = (formData) => {
+        if (editingItem) {
+            const updatedData = data.map(item => 
+            item.id === editingItem.id ? { ...item, ...formData } : item
+            );
+            setData(updatedData);
+        } else {
+            const newItem = {
             id: Date.now().toString(),
             ...formData,
-        };
-        setData([newItem, ...formData]);
+            };
+            setData([newItem, ...data]);
+        }
+
         closeModal();
+        setEditingItem(null);
         addForm.reset();
     };
 
     const handleDelete = (id) => {
         setData(data.filter(item => item.id !== id));
         setDeletedId(null);
+    };
+
+    const handleEdit = (item) => {
+        setEditingItem(item);
+        
+        const specsString = item.specs 
+            ? (typeof item.specs === 'string' ? item.specs : Object.values(item.specs).join(' · '))
+            : '';
+
+        addForm.reset({
+            ...item,
+            specs: specsString,
+        });
+        
+        setSearchParams({});
     };
     return (
     <>
@@ -139,8 +164,10 @@ export default function CatalogPage() {
                             </TableCell>
                             <TableCell className='py-3 px-4'>
                                 {item.specs 
-                                    ? (typeof item.specs === 'string' ? item.specs : item.specs.context) 
-                                    : <span className="text-muted-foreground">нет данных</span>}
+                                    ? (typeof item.specs === 'string' 
+                                        ? item.specs 
+                                        : Object.values(item.specs).join(' · ')) 
+                                    : 'нет данных'}
                             </TableCell>
                             <TableCell className="py-3 px-4 text-sm text-muted-foreground">
                                 {item.source} · {item.date}
@@ -150,15 +177,34 @@ export default function CatalogPage() {
                                     className="text-muted-foreground hover:text-destructive transition-colors"
                                     onClick={() => setDeletedId(item.id)}></Icon>
                             </TableCell>
+                            <TableCell className="py-3 px-4 flex gap-2">
+                                <Icon 
+                                    icon="solar:pen-linear" 
+                                    className="text-muted-foreground hover:text-primary cursor-pointer transition-colors"
+                                    onClick={() => handleEdit(item)} 
+                                />
+                                <Icon 
+                                    icon="solar:trash-bin-trash-linear"
+                                    className="text-muted-foreground hover:text-destructive cursor-pointer transition-colors"
+                                    onClick={() => setDeletedId(item.id)} 
+                                />
+                            </TableCell>
                         </TableRow>
                     ))}
                     </TableBody>
                 </Table>
             </div>
         </div>  
-        <Dialog open={isAddModalOpen} onOpenChange={(open) => !open && closeModal()}>
+        <Dialog open={isAddModalOpen || !!editingItem} onOpenChange={(open) => {
+            if (!open) {
+                closeModal();
+                setEditingItem(null);
+                addForm.reset();
+            }
+        }}>
             <DialogContent>
-                <form onSubmit={addForm.handleSubmit(onAddSubmit)} className="space-y-4">
+                <DialogTitle>{editingItem ? 'Редактировать запись' : 'Добавить запись'}</DialogTitle>
+                <form onSubmit={addForm.handleSubmit(onSubmit)} className="space-y-4">
                     <Field>
                     <FieldLabel>Тип записи</FieldLabel>
                     <Select onValueChange={(val) => addForm.setValue('type', val)} defaultValue={addForm.watch('type')}>
@@ -187,7 +233,9 @@ export default function CatalogPage() {
                         <Input type="date" {...addForm.register('date')} />
                     </Field>
 
-                    <Button type="submit" className="w-full">Сохранить</Button>
+                    <Button type="submit" className="w-full">
+                        {editingItem ? 'Сохранить изменения' : 'Создать'}
+                    </Button>
                 </form>
             </DialogContent>
         </Dialog>
