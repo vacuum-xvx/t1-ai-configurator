@@ -1,5 +1,8 @@
 package com.example.backend.dto;
 
+import java.math.BigDecimal;
+
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import lombok.Getter;
@@ -10,6 +13,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class MemoryCalculationRequest {
+
     @NotNull(message = "ID модели обязателен")
     @Positive(message = "ID модели должен быть больше 0")
     private Long modelId;
@@ -40,4 +44,14 @@ public class MemoryCalculationRequest {
 
     private String weightsPrecision = "FP16";
     private String kvPrecision = "FP16";
+
+    @NotNull(message = "Целевое TTFT обязательно")
+    @DecimalMin(value = "0.05",
+            message = "Целевое TTFT должно быть не меньше 0,05 секунды")
+    private BigDecimal targetTtftSeconds = new BigDecimal("0.45");
+
+    @NotNull(message = "Целевой TPOT обязателен")
+    @DecimalMin(value = "5",
+            message = "Целевой TPOT должен быть не меньше 5 мс")
+    private BigDecimal targetTpotMs = new BigDecimal("40");
 }

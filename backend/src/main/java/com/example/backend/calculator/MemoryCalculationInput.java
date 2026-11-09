@@ -2,7 +2,6 @@ package com.example.backend.calculator;
 
 import java.math.BigDecimal;
 
-/** Immutable input for the pure GPU memory calculator. All memory values are calculated in bytes. */
 public record MemoryCalculationInput(
         BigDecimal parametersCount,
         int layersCount,
