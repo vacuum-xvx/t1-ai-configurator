@@ -1,17 +1,17 @@
 package com.example.backend.service;
 
-import com.example.backend.dto.AiModelRequestDto;
-import com.example.backend.entity.AiModel;
-import com.example.backend.repository.AiModelRepository;
-
-import lombok.RequiredArgsConstructor;
+import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
+import com.example.backend.dto.AiModelRequestDto;
+import com.example.backend.entity.AiModel;
+import com.example.backend.repository.AiModelRepository;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -79,5 +79,31 @@ public class AiModelService {
         AiModel model = getById(id);
 
         aiModelRepository.delete(model);
+    }
+
+    public boolean existsByName(String name) {
+        return aiModelRepository.findByNameIgnoreCase(name).isPresent();
+    }
+
+    public AiModel saveOrUpdate(AiModelRequestDto dto) {
+
+        AiModel model = aiModelRepository
+                .findByNameIgnoreCase(dto.getName())
+                .orElseGet(AiModel::new);
+
+        model.setName(dto.getName());
+        model.setDeveloper(dto.getDeveloper());
+        model.setParamsMrd(dto.getParamsMrd());
+        model.setMaxContextTokens(dto.getMaxContextTokens());
+        model.setModality(dto.getModality());
+        model.setPrecisions(dto.getPrecisions());
+        model.setLayersCount(dto.getLayersCount());
+        model.setAttentionHeads(dto.getAttentionHeads());
+        model.setKvHeads(dto.getKvHeads());
+        model.setHeadSize(dto.getHeadSize());
+        model.setSource(dto.getSource());
+        model.setSourceDate(dto.getSourceDate());
+
+        return aiModelRepository.save(model);
     }
 }

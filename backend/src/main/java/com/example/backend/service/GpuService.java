@@ -1,10 +1,6 @@
 package com.example.backend.service;
 
-import com.example.backend.dto.GpuRequestDto;
-import com.example.backend.entity.Gpu;
-import com.example.backend.repository.GpuRepository;
-
-import lombok.RequiredArgsConstructor;
+import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -12,7 +8,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
+import com.example.backend.dto.GpuRequestDto;
+import com.example.backend.entity.Gpu;
+import com.example.backend.repository.GpuRepository;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -128,5 +128,19 @@ public class GpuService {
                     "Нельзя удалить видеокарту: она используется в конфигурациях"
             );
         }
+    }
+
+    public boolean existsByName(String name) {
+        return gpuRepository.findByName(name).isPresent();
+    }
+
+    public Gpu saveOrUpdate(GpuRequestDto dto) {
+
+        Gpu gpu = gpuRepository.findByName(dto.getName())
+                .orElseGet(Gpu::new);
+
+        fillGpu(gpu, dto);
+
+        return gpuRepository.save(gpu);
     }
 }
