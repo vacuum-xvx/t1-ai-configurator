@@ -1,0 +1,44 @@
+{
+  "verdict": "Помещается",
+  "variants": [
+    {
+      "id": "variant-b",
+      "name": "Б · 4 × H100 PCIe",
+      "isBest": true,
+      "tco": "24,7 млн ₽",
+      "tcoPeriod": "TCO за 5 лет",
+      "memory": { "needed": 215, "available": 320, "unit": "ГБ" },
+      "power": { "value": 2.3, "limit": 8, "unit": "кВт" },
+      "ttft": "≈ 0,16 с",
+      "tpot": "≈ 25 мс",
+      "precision": "FP8: веса и KV-кэш",
+      "server": "1 сервер",
+      "capex": "17,7 млн ₽",
+      "speedSource": "по формуле"
+    },
+    {
+      "id": "variant-a",
+      "name": "А · 8 × H100 PCIe",
+      "isBest": false,
+      "tco": "47,0 млн ₽",
+      "tcoPeriod": "TCO за 5 лет",
+      "memory": { "needed": 430, "available": 640, "unit": "ГБ" },
+      "power": { "value": 3.7, "limit": 8, "unit": "кВт" },
+      "ttft": "≈ 0,16 с",
+      "tpot": "≈ 25 мс",
+      "precision": "16 бит",
+      "server": "1 сервер",
+      "capex": "33,6 млн ₽",
+      "speedSource": "по формуле",
+      "status": "similar_in_test"
+    }
+  ],
+  "rejected": [
+    {
+      "id": "variant-v",
+      "name": "В · 4 × H100, веса FP8, KV-кэш 16 бит",
+      "reason": "Не помещается: нужно 108% памяти",
+      "details": "80 сессий: запас ~0,8 ГБ — нужен тест; KV FP8 — вариант Б"
+    }
+  ]
+}
