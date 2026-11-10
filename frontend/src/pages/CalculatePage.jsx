@@ -4,6 +4,7 @@ import { Field, FieldLabel, FieldError, FieldGroup } from '@/components/ui/field
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import modelsData from '@/mocks/models.json';
+import mockResults from '@/mocks/result.json';
 import {
   Select,
   SelectTrigger,
@@ -11,8 +12,10 @@ import {
   SelectContent,
   SelectItem,
 } from '@/components/ui/select';
+import { useState } from 'react';
 
 export default function CalculatePage() {
+  const [results, setResults] = useState(null);
   const form = useForm({
     defaultValues: {
       model: '',
@@ -34,6 +37,7 @@ export default function CalculatePage() {
   });
 
   const onSubmit = (data) => {
+    setResults(mockResults);
     console.log('Данные формы:', data);
   };
 
@@ -349,7 +353,16 @@ export default function CalculatePage() {
               </form>
             </div>
             <div className="hidden lg:flex items-center justify-center border border-dashed border-border rounded-xl text-muted-foreground">
-              Здесь появятся результаты расчёта
+              {results ? (
+                <div className="space-y-4">
+                  <h2 className="text-2xl font-bold text-success">{results.verdict}</h2>
+                  <p className="text-muted-foreground">Найдено вариантов: {results.variants.length}</p>
+                </div>
+              ) : (
+                <div className="hidden lg:flex items-center justify-center border border-dashed border-border rounded-xl text-muted-foreground">
+                  Здесь появятся результаты расчёта
+                </div>
+              )}
             </div>
           </div>
         </TabsContent>
