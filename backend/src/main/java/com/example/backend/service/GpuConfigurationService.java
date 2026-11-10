@@ -112,11 +112,26 @@ public class GpuConfigurationService {
 
     public GpuConfiguration saveOrUpdate(GpuConfigurationRequestDto dto) {
 
-        GpuConfiguration configuration = configurationRepository
-                .findByNameIgnoreCase(dto.getName())
-                .orElseGet(GpuConfiguration::new);
-
         Gpu gpu = findGpu(dto.getGpuName());
+
+        List<GpuConfiguration> matches =
+                configurationRepository
+                        .findAllByNameIgnoreCaseAndLoadTypeIgnoreCaseAndGpu_NameIgnoreCaseAndCardsPerServerAndServersAndRackLimitKw(
+                                dto.getName(),
+                                dto.getLoadType(),
+                                dto.getGpuName(),
+                                dto.getCardsPerServer(),
+                                dto.getServers(),
+                                dto.getRackLimitKw()
+                        );
+
+        GpuConfiguration configuration;
+
+        if (matches.isEmpty()) {
+            configuration = new GpuConfiguration();
+        } else {
+            configuration = matches.get(0);
+        }
 
         fillConfiguration(configuration, dto, gpu);
 

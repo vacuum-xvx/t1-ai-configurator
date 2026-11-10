@@ -1,11 +1,17 @@
 package com.example.backend.entity;
 
-import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.Setter;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import lombok.Getter;
+import lombok.Setter;
 
 @Getter
 @Setter
@@ -22,10 +28,10 @@ public class Gpu {
     @Column(name = "vram_gb", nullable = false)
     private Integer vramGb;
 
-    @Column(name = "memory_bandwidth_tb_s", nullable = false)
+    @Column(name = "memory_bandwidth_tb_s")
     private Double memoryBandwidthTbS;
 
-    @Column(name = "tflops_fp16", nullable = false)
+    @Column(name = "tflops_fp16")
     private Double tflopsFp16;
 
     @Column(name = "tflops_fp8")
@@ -34,13 +40,13 @@ public class Gpu {
     @Column(name = "tflops_fp4")
     private Double tflopsFp4;
 
-    @Column(name = "power_w", nullable = false)
+    @Column(name = "power_w")
     private Integer powerW;
 
     @Column(name = "form_factor", nullable = false, length = 50)
     private String formFactor;
 
-    @Column(name = "price_rub", nullable = false, precision = 15, scale = 2)
+    @Column(name = "price_rub", precision = 15, scale = 2)
     private BigDecimal priceRub;
 
     @Column(name = "supported_precisions", nullable = false, length = 100)
