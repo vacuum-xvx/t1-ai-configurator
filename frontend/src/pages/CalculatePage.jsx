@@ -113,7 +113,7 @@ export default function CalculatePage() {
                       <FieldError>{form.formState.errors.model.message}</FieldError>
                     )}
                   </Field>
-                  
+
                   <Field>
                     <FieldLabel htmlFor="params_b">Число параметров, млрд</FieldLabel>
                     <Input
@@ -229,10 +229,12 @@ export default function CalculatePage() {
                       <FieldError>{form.formState.errors.sessions.message}</FieldError>
                     )}
                   </Field>
-                  
+
                   <Field className="col-span-2">
                     <FieldLabel htmlFor="context">
-                      {form.watch('model') === 'manual' ? 'Макс. контекст модели, токенов' : 'Контекст, токенов'}
+                      {form.watch('model') === 'manual'
+                        ? 'Макс. контекст модели, токенов'
+                        : 'Контекст, токенов'}
                     </FieldLabel>
                     <Input
                       id="context"
@@ -248,7 +250,7 @@ export default function CalculatePage() {
                       <FieldError>{form.formState.errors.context.message}</FieldError>
                     )}
                   </Field>
-                  
+
                   <Field>
                     <FieldLabel htmlFor="request">Запрос, токенов</FieldLabel>
                     <Input
@@ -283,7 +285,12 @@ export default function CalculatePage() {
                     Требования к задержке
                   </div>
                   <Field>
-                    <FieldLabel htmlFor="ttft" className="min-h-[40px] flex items-start leading-tight">Первый токен (p99), с</FieldLabel>
+                    <FieldLabel
+                      htmlFor="ttft"
+                      className="min-h-[40px] flex items-start leading-tight"
+                    >
+                      Первый токен (p99), с
+                    </FieldLabel>
                     <Input
                       id="ttft"
                       step="0.01"
@@ -299,7 +306,12 @@ export default function CalculatePage() {
                     )}
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="tpot" className="min-h-[40px] flex items-start leading-tight">Следующий токен (p99), мс</FieldLabel>
+                    <FieldLabel
+                      htmlFor="tpot"
+                      className="min-h-[40px] flex items-start leading-tight"
+                    >
+                      Следующий токен (p99), мс
+                    </FieldLabel>
                     <Input
                       id="tpot"
                       type="number"
@@ -375,7 +387,6 @@ export default function CalculatePage() {
                       {...form.register('batch_size')}
                     />
                   </Field>
-
                 </FieldGroup>
 
                 <Button type="submit" className="w-full mt-6" disabled={!form.formState.isValid}>
@@ -404,10 +415,13 @@ export default function CalculatePage() {
                       <span className="text-foreground">TCO</span>
                     </Button>
                   </div>
-                  
+
                   {results.variants.length === 0 ? (
                     <div className="flex flex-col items-center justify-center p-8 bg-card rounded-xl border border-border mt-4">
-                      <Icon icon="solar:danger-circle-linear" className="text-destructive text-4xl mb-3" />
+                      <Icon
+                        icon="solar:danger-circle-linear"
+                        className="text-destructive text-4xl mb-3"
+                      />
                       <h3 className="text-lg font-bold">Ничего не подошло</h3>
                       <p className="text-muted-foreground text-sm text-center">
                         Попробуйте изменить параметры нагрузки или выбрать другую модель
@@ -418,7 +432,7 @@ export default function CalculatePage() {
                       <ResultVariantCard key={variant.id} variant={variant} />
                     ))
                   )}
-                  
+
                   <RejectedVariants rejected={results.rejected} />
                 </div>
               ) : (

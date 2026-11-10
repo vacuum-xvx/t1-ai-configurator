@@ -60,13 +60,30 @@ export default function CatalogPage() {
       type: 'model',
       name: '',
       source: '',
-      link: '', 
+      link: '',
       date: new Date().toISOString().split('T')[0],
-      vendor: '', params: '', context: '', modality: '', precision: '',
-      layers: '', heads: '', kv_heads: '', head_dim: '',
-      memory: '', bandwidth: '', tflops_fp16: '', tflops_fp8: '',
-      power: '', form_factor: '', price: '', precisions: '',
-      gpu: '', cards: '', servers: '', load_type: '', rack_limit: '',
+      vendor: '',
+      params: '',
+      context: '',
+      modality: '',
+      precision: '',
+      layers: '',
+      heads: '',
+      kv_heads: '',
+      head_dim: '',
+      memory: '',
+      bandwidth: '',
+      tflops_fp16: '',
+      tflops_fp8: '',
+      power: '',
+      form_factor: '',
+      price: '',
+      precisions: '',
+      gpu: '',
+      cards: '',
+      servers: '',
+      load_type: '',
+      rack_limit: '',
     },
   });
 
@@ -75,20 +92,35 @@ export default function CatalogPage() {
 
     if (formData.type === 'model') {
       specs = {
-        vendor: formData.vendor, params: formData.params, context: formData.context,
-        modality: formData.modality, precision: formData.precision,
-        layers: formData.layers, heads: formData.heads, kv_heads: formData.kv_heads, head_dim: formData.head_dim,
+        vendor: formData.vendor,
+        params: formData.params,
+        context: formData.context,
+        modality: formData.modality,
+        precision: formData.precision,
+        layers: formData.layers,
+        heads: formData.heads,
+        kv_heads: formData.kv_heads,
+        head_dim: formData.head_dim,
       };
     } else if (formData.type === 'gpu') {
       specs = {
-        memory: formData.memory, bandwidth: formData.bandwidth,
-        tflops_fp16: formData.tflops_fp16, tflops_fp8: formData.tflops_fp8,
-        power: formData.power, form_factor: formData.form_factor, price: formData.price, precisions: formData.precisions,
+        memory: formData.memory,
+        bandwidth: formData.bandwidth,
+        tflops_fp16: formData.tflops_fp16,
+        tflops_fp8: formData.tflops_fp8,
+        power: formData.power,
+        form_factor: formData.form_factor,
+        price: formData.price,
+        precisions: formData.precisions,
       };
     } else if (formData.type === 'config') {
       specs = {
-        gpu: formData.gpu, cards: formData.cards, servers: formData.servers,
-        load_type: formData.load_type, rack_limit: formData.rack_limit, power: formData.power,
+        gpu: formData.gpu,
+        cards: formData.cards,
+        servers: formData.servers,
+        load_type: formData.load_type,
+        rack_limit: formData.rack_limit,
+        power: formData.power,
       };
     }
 
@@ -103,11 +135,11 @@ export default function CatalogPage() {
     };
 
     if (editingItem) {
-      setData(data.map(item => item.id === editingItem.id ? newItem : item));
+      setData(data.map((item) => (item.id === editingItem.id ? newItem : item)));
     } else {
       setData([newItem, ...data]);
     }
-    
+
     closeModal();
     setEditingItem(null);
     addForm.reset();
@@ -217,7 +249,7 @@ export default function CatalogPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="py-3 px-4">{item.name}</TableCell>
-                  <TableCell className='py-3 px-4 text-sm text-muted-foreground'>
+                  <TableCell className="py-3 px-4 text-sm text-muted-foreground">
                     {item.specs ? (
                       item.type === 'model' ? (
                         `${item.specs.vendor} · ${item.specs.params} · ${item.specs.context}`
@@ -268,8 +300,13 @@ export default function CatalogPage() {
           <form onSubmit={addForm.handleSubmit(onSubmit)} className="space-y-4">
             <Field>
               <FieldLabel>Тип записи</FieldLabel>
-              <Select onValueChange={(val) => addForm.setValue('type', val)} value={addForm.watch('type')}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+              <Select
+                onValueChange={(val) => addForm.setValue('type', val)}
+                value={addForm.watch('type')}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="model">Модель</SelectItem>
                   <SelectItem value="gpu">GPU</SelectItem>
@@ -298,39 +335,108 @@ export default function CatalogPage() {
             <div className="grid grid-cols-2 gap-4 border-t border-border pt-4 mt-4">
               {addForm.watch('type') === 'model' && (
                 <>
-                  <Field><FieldLabel>Разработчик</FieldLabel><Input {...addForm.register('vendor')} /></Field>
-                  <Field><FieldLabel>Параметры (млрд)</FieldLabel><Input {...addForm.register('params')} /></Field>
-                  <Field><FieldLabel>Контекст</FieldLabel><Input {...addForm.register('context')} /></Field>
-                  <Field><FieldLabel>Модальность</FieldLabel><Input {...addForm.register('modality')} /></Field>
-                  <Field><FieldLabel>Точность</FieldLabel><Input {...addForm.register('precision')} /></Field>
-                  <Field><FieldLabel>Слои</FieldLabel><Input {...addForm.register('layers')} /></Field>
-                  <Field><FieldLabel>Головы</FieldLabel><Input {...addForm.register('heads')} /></Field>
-                  <Field><FieldLabel>KV-головы</FieldLabel><Input {...addForm.register('kv_heads')} /></Field>
-                  <Field><FieldLabel>Размер головы</FieldLabel><Input {...addForm.register('head_dim')} /></Field>
+                  <Field>
+                    <FieldLabel>Разработчик</FieldLabel>
+                    <Input {...addForm.register('vendor')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Параметры (млрд)</FieldLabel>
+                    <Input {...addForm.register('params')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Контекст</FieldLabel>
+                    <Input {...addForm.register('context')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Модальность</FieldLabel>
+                    <Input {...addForm.register('modality')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Точность</FieldLabel>
+                    <Input {...addForm.register('precision')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Слои</FieldLabel>
+                    <Input {...addForm.register('layers')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Головы</FieldLabel>
+                    <Input {...addForm.register('heads')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>KV-головы</FieldLabel>
+                    <Input {...addForm.register('kv_heads')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Размер головы</FieldLabel>
+                    <Input {...addForm.register('head_dim')} />
+                  </Field>
                 </>
               )}
 
               {addForm.watch('type') === 'gpu' && (
                 <>
-                  <Field><FieldLabel>Память (ГБ)</FieldLabel><Input {...addForm.register('memory')} /></Field>
-                  <Field><FieldLabel>Пропускная (ТБ/с)</FieldLabel><Input {...addForm.register('bandwidth')} /></Field>
-                  <Field><FieldLabel>TFLOPS FP16</FieldLabel><Input {...addForm.register('tflops_fp16')} /></Field>
-                  <Field><FieldLabel>TFLOPS FP8</FieldLabel><Input {...addForm.register('tflops_fp8')} /></Field>
-                  <Field><FieldLabel>Мощность (Вт)</FieldLabel><Input {...addForm.register('power')} /></Field>
-                  <Field><FieldLabel>Форм-фактор</FieldLabel><Input {...addForm.register('form_factor')} /></Field>
-                  <Field><FieldLabel>Цена (₽)</FieldLabel><Input {...addForm.register('price')} /></Field>
-                  <Field><FieldLabel>Точности</FieldLabel><Input {...addForm.register('precisions')} /></Field>
+                  <Field>
+                    <FieldLabel>Память (ГБ)</FieldLabel>
+                    <Input {...addForm.register('memory')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Пропускная (ТБ/с)</FieldLabel>
+                    <Input {...addForm.register('bandwidth')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>TFLOPS FP16</FieldLabel>
+                    <Input {...addForm.register('tflops_fp16')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>TFLOPS FP8</FieldLabel>
+                    <Input {...addForm.register('tflops_fp8')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Мощность (Вт)</FieldLabel>
+                    <Input {...addForm.register('power')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Форм-фактор</FieldLabel>
+                    <Input {...addForm.register('form_factor')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Цена (₽)</FieldLabel>
+                    <Input {...addForm.register('price')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Точности</FieldLabel>
+                    <Input {...addForm.register('precisions')} />
+                  </Field>
                 </>
               )}
 
               {addForm.watch('type') === 'config' && (
                 <>
-                  <Field><FieldLabel>GPU</FieldLabel><Input {...addForm.register('gpu')} /></Field>
-                  <Field><FieldLabel>Карт</FieldLabel><Input {...addForm.register('cards')} /></Field>
-                  <Field><FieldLabel>Серверов</FieldLabel><Input {...addForm.register('servers')} /></Field>
-                  <Field><FieldLabel>Тип нагрузки</FieldLabel><Input {...addForm.register('load_type')} /></Field>
-                  <Field><FieldLabel>Лимит стойки</FieldLabel><Input {...addForm.register('rack_limit')} /></Field>
-                  <Field><FieldLabel>Потребление (кВт)</FieldLabel><Input {...addForm.register('power')} /></Field>
+                  <Field>
+                    <FieldLabel>GPU</FieldLabel>
+                    <Input {...addForm.register('gpu')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Карт</FieldLabel>
+                    <Input {...addForm.register('cards')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Серверов</FieldLabel>
+                    <Input {...addForm.register('servers')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Тип нагрузки</FieldLabel>
+                    <Input {...addForm.register('load_type')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Лимит стойки</FieldLabel>
+                    <Input {...addForm.register('rack_limit')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Потребление (кВт)</FieldLabel>
+                    <Input {...addForm.register('power')} />
+                  </Field>
                 </>
               )}
             </div>
