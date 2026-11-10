@@ -137,18 +137,20 @@ public class CsvImportService {
     private AiModelRequestDto mapModel(CSVRecord record, List<String> headers) {
         AiModelRequestDto dto = new AiModelRequestDto();
 
-        dto.setName(value(record, headers,"название_модели", "name"));
+        dto.setName(value(record, headers,
+                "название", "название_модели", "name"));
 
-        dto.setDeveloper(value(record, headers,"разработчик", "developer"));
+        dto.setDeveloper(value(record, headers,
+                "разработчик", "developer"));
 
-        dto.setParamsMrd(parseDouble(value(record, headers,"параметры_млрд", "paramsMrd")));
+        dto.setParamsMrd(parseDouble(value(record, headers,
+                "параметры_млрд", "paramsMrd")));
 
-        dto.setMaxContextTokens(parseInteger(value(record, headers, "макс_контекст_токенов", "maxContextTokens")));
+        dto.setMaxContextTokens(parseInteger(value(record, headers,
+                "макс_контекст_токенов", "maxContextTokens")));
 
         String input = value(record, headers, "модальность_входа");
-
-        String output = value(record, headers,
-                "модальность_выхода");
+        String output = value(record, headers, "модальность_выхода");
 
         String modality = joinValues(input, output);
 
@@ -172,8 +174,7 @@ public class CsvImportService {
                 "число_голов_внимания", "attentionHeads")));
 
         dto.setKvHeads(parseInteger(value(record, headers,
-                "число_kv_голов", "число_kv_голов",
-                "kvHeads")));
+                "kv_голов", "число_kv_голов", "kvHeads")));
 
         dto.setHeadSize(parseInteger(value(record, headers,
                 "размер_головы", "headSize")));
@@ -181,7 +182,7 @@ public class CsvImportService {
         dto.setSource(collectSources(record, headers));
 
         dto.setSourceDate(parseDate(value(record, headers,
-                "дата_проверки", "sourceDate")));
+                "дата", "дата_проверки", "sourceDate")));
 
         return dto;
     }
@@ -190,70 +191,70 @@ public class CsvImportService {
         GpuRequestDto dto = new GpuRequestDto();
 
         dto.setName(value(record, headers,
-                "gpu", "название_gpu", "name"));
+                "название", "gpu", "название_gpu", "name"));
 
         dto.setVramGb(parseInteger(value(record, headers,
                 "память_гб", "vramGb")));
 
         dto.setMemoryBandwidthTbS(parseDouble(value(record, headers,
+                "пропускная_способность_тб_с",
                 "пропускная_способность_памяти_тб_с",
                 "memoryBandwidthTbS")));
 
         dto.setTflopsFp16(parseDouble(value(record, headers,
-                "fp16_bf16_tflops", "tflopsFp16")));
+                "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16")));
 
         dto.setTflopsFp8(parseDouble(value(record, headers,
-                "fp8_tflops", "tflopsFp8")));
+                "tflops_fp8", "fp8_tflops", "tflopsFp8")));
 
         dto.setTflopsFp4(parseDouble(value(record, headers,
-                "fp4_tflops", "tflopsFp4")));
+                "tflops_fp4", "fp4_tflops", "tflopsFp4")));
 
         dto.setPowerW(parseInteger(value(record, headers,
-                "мощность_gpu_вт", "powerW")));
+                "мощность_вт", "мощность_gpu_вт", "powerW")));
 
         dto.setFormFactor(value(record, headers,
                 "форм_фактор", "formFactor"));
 
-        String priceRub = value(record, headers,
-                "цена_руб", "priceRub");
+        dto.setPriceRub(parseBigDecimal(value(record, headers,
+                "цена_руб", "priceRub")));
 
-        dto.setPriceRub(parseBigDecimal(priceRub));
-
-        dto.setSupportedPrecisions(
-                collectGpuPrecisions(record, headers)
-        );
+        dto.setSupportedPrecisions(value(record, headers,
+                "поддерживаемые_точности", "supportedPrecisions"));
 
         dto.setSource(value(record, headers,
-                "источник_характеристик", "source"));
+                "источник", "источник_характеристик", "source"));
 
         LocalDate date = parseDate(value(record, headers,
-                "дата_проверки", "sourceDate"));
+                "дата", "дата_проверки", "sourceDate"));
 
         dto.setSourceDate(date);
-
         dto.setPriceSource(value(record, headers,
                 "источник_цены", "priceSource"));
-
-        dto.setPriceDate(date);
+        dto.setPriceDate(parseDate(value(record, headers,
+                "дата_цены",
+                "дата_проверки_цены",
+                "priceDate")));
 
         return dto;
     }
 
     private GpuConfigurationRequestDto mapConfiguration(CSVRecord record, List<String> headers) {
+
         GpuConfigurationRequestDto dto = new GpuConfigurationRequestDto();
 
         dto.setName(value(record, headers,
-                "название_модели", "название_конфигурации", "name"));
+                "название", "название_модели",
+                "название_конфигурации", "name"));
 
         dto.setLoadType(value(record, headers,
-                "сценарий", "loadType"));
+                "тип_нагрузки", "сценарий", "loadType"));
 
         dto.setGpuName(value(record, headers,
-                "gpu_или_система", "gpuName"));
+                "gpu", "gpu_или_система", "gpuName"));
 
         dto.setCardsPerServer(parseInteger(value(record, headers,
-                "gpu_в_сервере", "карт_в_сервере",
-                "cardsPerServer")));
+                "карт_в_сервере", "gpu_в_сервере", "cardsPerServer")));
 
         dto.setServers(parseInteger(value(record, headers,
                 "серверов", "servers")));
@@ -264,7 +265,7 @@ public class CsvImportService {
         dto.setSource(collectSources(record, headers));
 
         dto.setSourceDate(parseDate(value(record, headers,
-                "дата_проверки", "sourceDate")));
+                "дата", "дата_проверки", "sourceDate")));
 
         return dto;
     }

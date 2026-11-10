@@ -1,10 +1,21 @@
 package com.example.backend.service;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Locale;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import com.example.backend.calculator.GpuMemoryCalculator;
+import com.example.backend.calculator.GpuMemoryCalculator.PlacementCalculation;
 import com.example.backend.calculator.GpuPerformanceCalculator;
 import com.example.backend.calculator.MemoryCalculation;
 import com.example.backend.calculator.MemoryCalculationInput;
-import com.example.backend.calculator.GpuMemoryCalculator.PlacementCalculation;
 import com.example.backend.dto.MemoryCalculationRequest;
 import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
@@ -12,17 +23,8 @@ import com.example.backend.entity.Gpu;
 import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.GpuRepository;
 import com.example.backend.repository.SettingRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-import java.math.RoundingMode;
-import java.util.List;
-import java.util.Locale;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -214,14 +216,9 @@ public class MemoryCalculationService {
 
         // 10. Проверяем пропускную способность памяти видеокарты.
 
-        BigDecimal bandwidth = decimal(gpu.getMemoryBandwidthTbS());
-
-        if (bandwidth.signum() <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Пропускная способность памяти GPU должна быть больше 0"
-            );
-        }
+        BigDecimal bandwidth = gpu.getMemoryBandwidthTbS() == null
+                ? null
+                : BigDecimal.valueOf(gpu.getMemoryBandwidthTbS());
 
         // 11. Рассчитываем производительность и питание.
 
@@ -241,7 +238,9 @@ public class MemoryCalculationService {
                             bandwidth,
                             tflops,
 
-                            BigDecimal.valueOf(gpu.getPowerW()),
+                            gpu.getPowerW() == null
+                                ? null
+                                : BigDecimal.valueOf(gpu.getPowerW()),
                             cpuPowerW,
                             otherPowerKw
                     )
@@ -255,52 +254,69 @@ public class MemoryCalculationService {
 
         // 12. Переводим TPOT из секунд в миллисекунды.
 
-        BigDecimal tpotMs = performance.tpotSeconds().multiply(THOUSAND, MC);
+        BigDecimal tpotMs = performance.tpotSeconds() == null
+                ? null
+                : performance.tpotSeconds().multiply(THOUSAND, MC);
 
         BigDecimal ttftSeconds = performance.ttftSeconds();
 
-        BigDecimal outputTokensPerSecond = performance.outputTokensPerSecond();
+        BigDecimal outputTokensPerSecond =
+                performance.outputTokensPerSecond();
 
         BigDecimal serverPowerKw = performance.serverPowerKw();
 
         // 13. Сравниваем расчётные значения с требованиями.
 
-        String tpotStatus =
-                tpotMs.compareTo(request.getTargetTpotMs()) <= 0
-                        ? "укладывается"
-                        : "не укладывается";
+        String tpotStatus;
+
+        if (tpotMs == null) {
+        tpotStatus = "нет данных";
+        } else {
+        tpotStatus = tpotMs.compareTo(request.getTargetTpotMs()) <= 0
+                ? "укладывается"
+                : "не укладывается";
+        }
 
         String ttftStatus;
 
         if (ttftSeconds == null) {
-            ttftStatus = "нет данных";
+        ttftStatus = "нет данных";
         } else {
-            ttftStatus =
-                    ttftSeconds.compareTo(
-                            request.getTargetTtftSeconds()
-                    ) <= 0
-                            ? "укладывается"
-                            : "не укладывается";
+        ttftStatus =
+                ttftSeconds.compareTo(request.getTargetTtftSeconds()) <= 0
+                        ? "укладывается"
+                        : "не укладывается";
         }
+
+        String speedStatus = outputTokensPerSecond == null
+                ? "нет данных"
+                : "оценка";
 
         // 14. Проверяем мощность сервера относительно лимита стойки.
 
-        String rackPowerStatus =
-                serverPowerKw.compareTo(rackLimitKw) <= 0
-                        ? "в пределах"
-                        : "превышает";
+        String rackPowerStatus;
+
+        if (serverPowerKw == null) {
+        rackPowerStatus = "нет данных";
+        } else {
+        rackPowerStatus = serverPowerKw.compareTo(rackLimitKw) <= 0
+                ? "в пределах"
+                : "превышает";
+        }
 
         // 15. Формируем вердикт размещения.
 
         boolean memoryFits = selected.fits();
 
-        String placementVerdict = memoryFits ? "помещается" : "не помещается";
+        String placementVerdict = memoryFits
+                ? "помещается"
+                : "не помещается";
 
         String message = placement.message();
 
         if (memoryFits && selected.freeBytes().compareTo(BILLION) < 0) {
-            message += " ВНИМАНИЕ: запас видеопамяти меньше 1 ГБ. "
-                    + "Рекомендуется дополнительная проверка конфигурации.";
+        message += " ВНИМАНИЕ: запас видеопамяти меньше 1 ГБ. "
+                + "Рекомендуется дополнительная проверка конфигурации.";
         }
 
         // 16. Формируем итоговый ответ API.
@@ -327,7 +343,9 @@ public class MemoryCalculationService {
                 gb(selected.freeBytes()),
                 gb(shortage),
 
-                tpotMs.setScale(3, RoundingMode.HALF_UP),
+                tpotMs == null
+                        ? null
+                        : tpotMs.setScale(3, RoundingMode.HALF_UP),
                 tpotStatus,
 
                 ttftSeconds == null
@@ -335,10 +353,14 @@ public class MemoryCalculationService {
                         : ttftSeconds.setScale(5, RoundingMode.HALF_UP),
                 ttftStatus,
 
-                outputTokensPerSecond.setScale(2, RoundingMode.HALF_UP),
-                "оценка",
+                outputTokensPerSecond == null
+                        ? null
+                        : outputTokensPerSecond.setScale(2, RoundingMode.HALF_UP),
+                speedStatus,
 
-                serverPowerKw.setScale(3, RoundingMode.HALF_UP),
+                serverPowerKw == null
+                        ? null
+                        : serverPowerKw.setScale(3, RoundingMode.HALF_UP),
                 rackLimitKw,
                 rackPowerStatus,
 
@@ -424,14 +446,21 @@ public class MemoryCalculationService {
 
     private BigDecimal performanceForPrecision(Gpu gpu, String precision) {
 
-        return switch (normalize(precision)) {
+    return switch (normalize(precision)) {
             case "FP16", "BF16" ->
-                    decimal(gpu.getTflopsFp16());
+                    gpu.getTflopsFp16() == null
+                            ? null
+                            : decimal(gpu.getTflopsFp16());
 
             case "FP8", "INT8" ->
                     gpu.getTflopsFp8() == null
                             ? null
                             : decimal(gpu.getTflopsFp8());
+
+            case "FP4" ->
+                    gpu.getTflopsFp4() == null
+                            ? null
+                            : decimal(gpu.getTflopsFp4());
 
             default -> null;
         };

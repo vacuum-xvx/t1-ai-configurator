@@ -1,16 +1,15 @@
 package com.example.backend.dto;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-
 import lombok.Getter;
-import lombok.Setter;
 import lombok.NoArgsConstructor;
-
-import java.math.BigDecimal;
-import java.time.LocalDate;
+import lombok.Setter;
 
 @Getter
 @Setter
@@ -25,11 +24,9 @@ public class GpuRequestDto {
     @Positive(message = "Объём видеопамяти должен быть больше 0")
     private Integer vramGb;
 
-    @NotNull(message = "Пропускная способность памяти обязательна")
     @Positive(message = "Пропускная способность должна быть больше 0")
     private Double memoryBandwidthTbS;
 
-    @NotNull(message = "Производительность FP16 обязательна")
     @Positive(message = "Производительность FP16 должна быть больше 0")
     private Double tflopsFp16;
 
@@ -39,7 +36,6 @@ public class GpuRequestDto {
     @Positive(message = "Производительность FP4 должна быть больше 0")
     private Double tflopsFp4;
 
-    @NotNull(message = "Мощность видеокарты обязательна")
     @Positive(message = "Мощность должна быть больше 0")
     private Integer powerW;
 
@@ -47,7 +43,6 @@ public class GpuRequestDto {
     @Size(max = 50, message = "Форм-фактор не должен превышать 50 символов")
     private String formFactor;
 
-    @NotNull(message = "Цена видеокарты обязательна")
     @Positive(message = "Цена должна быть больше 0")
     private BigDecimal priceRub;
 

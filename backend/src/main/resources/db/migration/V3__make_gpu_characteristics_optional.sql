@@ -1,0 +1,5 @@
+ALTER TABLE gpus
+    ALTER COLUMN memory_bandwidth_tb_s DROP NOT NULL,
+    ALTER COLUMN tflops_fp16 DROP NOT NULL,
+    ALTER COLUMN power_w DROP NOT NULL,
+    ALTER COLUMN price_rub DROP NOT NULL;
