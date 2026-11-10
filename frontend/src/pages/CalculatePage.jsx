@@ -382,7 +382,9 @@ export default function CalculatePage() {
                   <RejectedVariants rejected={results.rejected} />
                 </div>
               ) : (
-                <p>заглушка</p>
+                <div className="flex items-center justify-center border border-dashed border-border rounded-xl text-muted-foreground min-h-[400px]">
+                  Заполните форму и нажмите «Рассчитать»
+                </div>
               )}
             </div>
           </div>
