@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router';
 import { Layout } from './components/ui/Layout';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import CalculatePage from './pages/CalculatePage';
 import CatalogPage from './pages/CatalogPage';
 import StubPage from './pages/StubPage';
@@ -7,7 +8,7 @@ import { Toaster } from './components/ui/sonner';
 
 function App() {
   return (
-    <>
+    <TooltipProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Layout />}>
@@ -20,7 +21,7 @@ function App() {
         </Routes>
       </BrowserRouter>
       <Toaster position="bottom-right" richColors />
-    </>
+    </TooltipProvider>
   );
 }
 

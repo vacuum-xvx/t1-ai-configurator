@@ -11,6 +11,7 @@
       "power": { "value": 2.3, "limit": 8, "unit": "кВт" },
       "ttft": "≈ 0,16 с",
       "tpot": "≈ 25 мс",
+      "precision": "FP8: веса и KV-кэш",
       "server": "1 сервер",
       "capex": "17,7 млн ₽",
       "speedSource": "по формуле"
@@ -25,9 +26,11 @@
       "power": { "value": 3.7, "limit": 8, "unit": "кВт" },
       "ttft": "≈ 0,16 с",
       "tpot": "≈ 25 мс",
+      "precision": "16 бит",
       "server": "1 сервер",
       "capex": "33,6 млн ₽",
-      "speedSource": "по формуле"
+      "speedSource": "по формуле",
+      "status": "similar_in_test"
     }
   ],
   "rejected": [

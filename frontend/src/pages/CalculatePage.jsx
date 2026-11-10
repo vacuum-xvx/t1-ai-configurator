@@ -2,9 +2,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useForm } from 'react-hook-form';
 import { Field, FieldLabel, FieldError, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import modelsData from '@/mocks/models.json';
 import mockResults from '@/mocks/result.json';
+import { ResultVariantCard } from '@/components/result/result-variant-card';
+import { RejectedVariants } from '@/components/result/rejected-variant-card';
 import {
   Select,
   SelectTrigger,
@@ -352,16 +355,28 @@ export default function CalculatePage() {
                 </Button>
               </form>
             </div>
-            <div className="hidden lg:flex items-center justify-center border border-dashed border-border rounded-xl text-muted-foreground">
+            <div className="flex flex-col w-full">
               {results ? (
-                <div className="space-y-4">
-                  <h2 className="text-2xl font-bold text-success">{results.verdict}</h2>
-                  <p className="text-muted-foreground">Найдено вариантов: {results.variants.length}</p>
+                <div className="flex flex-col gap-4">
+                  <div className={`p-4 rounded-xl font-bold text-xl ${results.verdict === 'Помещается' ? 'bg-success/20 text-green-700' : 'bg-destructive/15 text-destructive-text'}`}>
+                    {results.verdict}
+                  </div>
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="text-muted-foreground">
+                      <b className="text-foreground">По памяти: {results.variants.length} из {results.variants.length + results.rejected.length}</b> · по возрастанию стоимости
+                    </span>
+                    <Button variant="outline" size="sm">
+                      <Icon icon="solar:sort-vertical-linear" className="mr-2" /> 
+                      <span className='text-foreground'>TCO</span>
+                    </Button>
+                  </div>
+                  {results.variants.map(variant => (
+                    <ResultVariantCard key={variant.id} variant={variant} />
+                  ))}
+                  <RejectedVariants rejected={results.rejected} />
                 </div>
               ) : (
-                <div className="hidden lg:flex items-center justify-center border border-dashed border-border rounded-xl text-muted-foreground">
-                  Здесь появятся результаты расчёта
-                </div>
+                <p>заглушка</p>
               )}
             </div>
           </div>
