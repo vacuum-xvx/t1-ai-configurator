@@ -58,8 +58,8 @@ deploy-dev:
   script:
     - helm upgrade --install configurator deploy/helm/configurator -n dev -f deploy/helm/configurator/values-dev.yaml --set image.tag=$CI_COMMIT_SHORT_SHA --rollback-on-failure --timeout 5m
     - |
-      if ! curl -fsS --cacert docs/root-ca.crt --resolve dev.it-camp-5:443:10.10.144.105 -o /dev/null https://dev.it-camp-5/ ||
-         ! curl -fsS --cacert docs/root-ca.crt --resolve dev.it-camp-5:443:10.10.144.105 -o /dev/null https://dev.it-camp-5/api/docs; then
+      if ! curl -fsS --retry 5 --retry-delay 3 --cacert docs/root-ca.crt --resolve dev.it-camp-5:443:10.10.144.105 -o /dev/null https://dev.it-camp-5/ ||
+         ! curl -fsS --retry 5 --retry-delay 3 --cacert docs/root-ca.crt --resolve dev.it-camp-5:443:10.10.144.105 -o /dev/null https://dev.it-camp-5/api/docs; then
         helm rollback configurator -n dev
         exit 1
       fi
