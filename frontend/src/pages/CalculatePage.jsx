@@ -240,13 +240,14 @@ export default function CalculatePage() {
                     <FieldLabel htmlFor="ttft">Первый токен, 99%</FieldLabel>
                     <Input
                       id="ttft"
+                      step="0.01"
                       type="number"
                       placeholder="0,45"
                       {...form.register('ttft', {
                         required: 'Заполните поле «Первый токен»',
                         min: {
-                          value: 0.001,
-                          message: 'Значение должно быть больше нуля',
+                          value: 0.05,
+                          message: 'Значение должно быть больше 0.05',
                         },
                       })}
                     />
