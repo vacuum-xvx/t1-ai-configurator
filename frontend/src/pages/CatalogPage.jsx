@@ -59,25 +59,55 @@ export default function CatalogPage() {
     defaultValues: {
       type: 'model',
       name: '',
-      specs: '',
       source: '',
+      link: '', 
       date: new Date().toISOString().split('T')[0],
+      vendor: '', params: '', context: '', modality: '', precision: '',
+      layers: '', heads: '', kv_heads: '', head_dim: '',
+      memory: '', bandwidth: '', tflops_fp16: '', tflops_fp8: '',
+      power: '', form_factor: '', price: '', precisions: '',
+      gpu: '', cards: '', servers: '', load_type: '', rack_limit: '',
     },
   });
 
   const onSubmit = (formData) => {
-    if (editingItem) {
-      const updatedData = data.map((item) =>
-        item.id === editingItem.id ? { ...item, ...formData } : item
-      );
-      setData(updatedData);
-    } else {
-      const newItem = {
-        id: Date.now().toString(),
-        ...formData,
+    let specs = null;
+
+    if (formData.type === 'model') {
+      specs = {
+        vendor: formData.vendor, params: formData.params, context: formData.context,
+        modality: formData.modality, precision: formData.precision,
+        layers: formData.layers, heads: formData.heads, kv_heads: formData.kv_heads, head_dim: formData.head_dim,
       };
+    } else if (formData.type === 'gpu') {
+      specs = {
+        memory: formData.memory, bandwidth: formData.bandwidth,
+        tflops_fp16: formData.tflops_fp16, tflops_fp8: formData.tflops_fp8,
+        power: formData.power, form_factor: formData.form_factor, price: formData.price, precisions: formData.precisions,
+      };
+    } else if (formData.type === 'config') {
+      specs = {
+        gpu: formData.gpu, cards: formData.cards, servers: formData.servers,
+        load_type: formData.load_type, rack_limit: formData.rack_limit, power: formData.power,
+      };
+    }
+
+    const newItem = {
+      id: editingItem ? editingItem.id : Date.now().toString(),
+      type: formData.type,
+      name: formData.name,
+      source: formData.source,
+      link: formData.link,
+      date: formData.date,
+      specs,
+    };
+
+    if (editingItem) {
+      setData(data.map(item => item.id === editingItem.id ? newItem : item));
+    } else {
       setData([newItem, ...data]);
     }
+    
     closeModal();
     setEditingItem(null);
     addForm.reset();
@@ -90,14 +120,13 @@ export default function CatalogPage() {
 
   const handleEdit = (item) => {
     setEditingItem(item);
-    const specsString = item.specs
-      ? typeof item.specs === 'string'
-        ? item.specs
-        : Object.values(item.specs).join(' · ')
-      : '';
     addForm.reset({
-      ...item,
-      specs: specsString,
+      type: item.type,
+      name: item.name,
+      source: item.source,
+      link: item.link || '',
+      date: item.date,
+      ...(item.specs || {}),
     });
     setSearchParams({});
   };
@@ -188,12 +217,14 @@ export default function CatalogPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="py-3 px-4">{item.name}</TableCell>
-                  <TableCell className="py-3 px-4">
+                  <TableCell className='py-3 px-4 text-sm text-muted-foreground'>
                     {item.specs ? (
-                      typeof item.specs === 'string' ? (
-                        item.specs
+                      item.type === 'model' ? (
+                        `${item.specs.vendor} · ${item.specs.params} · ${item.specs.context}`
+                      ) : item.type === 'gpu' ? (
+                        `${item.specs.memory} · ${item.specs.tflops_fp16 || 'нет данных'} · ${item.specs.power || 'нет данных'}`
                       ) : (
-                        Object.values(item.specs).join(' · ')
+                        `${item.specs.gpu} · ${item.specs.cards} · ${item.specs.power} из ${item.specs.rack_limit}`
                       )
                     ) : (
                       <span className="text-muted-foreground">нет данных</span>
@@ -230,20 +261,15 @@ export default function CatalogPage() {
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <DialogHeader>
             <DialogTitle>{editingItem ? 'Редактировать запись' : 'Добавить запись'}</DialogTitle>
           </DialogHeader>
           <form onSubmit={addForm.handleSubmit(onSubmit)} className="space-y-4">
             <Field>
               <FieldLabel>Тип записи</FieldLabel>
-              <Select
-                onValueChange={(val) => addForm.setValue('type', val)}
-                defaultValue={addForm.watch('type')}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+              <Select onValueChange={(val) => addForm.setValue('type', val)} value={addForm.watch('type')}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="model">Модель</SelectItem>
                   <SelectItem value="gpu">GPU</SelectItem>
@@ -255,20 +281,61 @@ export default function CatalogPage() {
               <FieldLabel>Название</FieldLabel>
               <Input {...addForm.register('name', { required: 'Введите название' })} />
             </Field>
-            <Field>
-              <FieldLabel>Характеристики</FieldLabel>
-              <Input {...addForm.register('specs')} placeholder="70 млрд · контекст 128K" />
-            </Field>
-            <Field>
-              <FieldLabel>Источник</FieldLabel>
-              <Input {...addForm.register('source')} />
-            </Field>
+            <div className="grid grid-cols-2 gap-4">
+              <Field>
+                <FieldLabel>Источник</FieldLabel>
+                <Input {...addForm.register('source')} placeholder="Например, Lenovo Press" />
+              </Field>
+              <Field>
+                <FieldLabel>Ссылка (URL)</FieldLabel>
+                <Input {...addForm.register('link')} placeholder="https://..." />
+              </Field>
+            </div>
             <Field>
               <FieldLabel>Дата сверки</FieldLabel>
               <Input type="date" {...addForm.register('date')} />
             </Field>
+            <div className="grid grid-cols-2 gap-4 border-t border-border pt-4 mt-4">
+              {addForm.watch('type') === 'model' && (
+                <>
+                  <Field><FieldLabel>Разработчик</FieldLabel><Input {...addForm.register('vendor')} /></Field>
+                  <Field><FieldLabel>Параметры (млрд)</FieldLabel><Input {...addForm.register('params')} /></Field>
+                  <Field><FieldLabel>Контекст</FieldLabel><Input {...addForm.register('context')} /></Field>
+                  <Field><FieldLabel>Модальность</FieldLabel><Input {...addForm.register('modality')} /></Field>
+                  <Field><FieldLabel>Точность</FieldLabel><Input {...addForm.register('precision')} /></Field>
+                  <Field><FieldLabel>Слои</FieldLabel><Input {...addForm.register('layers')} /></Field>
+                  <Field><FieldLabel>Головы</FieldLabel><Input {...addForm.register('heads')} /></Field>
+                  <Field><FieldLabel>KV-головы</FieldLabel><Input {...addForm.register('kv_heads')} /></Field>
+                  <Field><FieldLabel>Размер головы</FieldLabel><Input {...addForm.register('head_dim')} /></Field>
+                </>
+              )}
 
-            <Button type="submit" className="w-full">
+              {addForm.watch('type') === 'gpu' && (
+                <>
+                  <Field><FieldLabel>Память (ГБ)</FieldLabel><Input {...addForm.register('memory')} /></Field>
+                  <Field><FieldLabel>Пропускная (ТБ/с)</FieldLabel><Input {...addForm.register('bandwidth')} /></Field>
+                  <Field><FieldLabel>TFLOPS FP16</FieldLabel><Input {...addForm.register('tflops_fp16')} /></Field>
+                  <Field><FieldLabel>TFLOPS FP8</FieldLabel><Input {...addForm.register('tflops_fp8')} /></Field>
+                  <Field><FieldLabel>Мощность (Вт)</FieldLabel><Input {...addForm.register('power')} /></Field>
+                  <Field><FieldLabel>Форм-фактор</FieldLabel><Input {...addForm.register('form_factor')} /></Field>
+                  <Field><FieldLabel>Цена (₽)</FieldLabel><Input {...addForm.register('price')} /></Field>
+                  <Field><FieldLabel>Точности</FieldLabel><Input {...addForm.register('precisions')} /></Field>
+                </>
+              )}
+
+              {addForm.watch('type') === 'config' && (
+                <>
+                  <Field><FieldLabel>GPU</FieldLabel><Input {...addForm.register('gpu')} /></Field>
+                  <Field><FieldLabel>Карт</FieldLabel><Input {...addForm.register('cards')} /></Field>
+                  <Field><FieldLabel>Серверов</FieldLabel><Input {...addForm.register('servers')} /></Field>
+                  <Field><FieldLabel>Тип нагрузки</FieldLabel><Input {...addForm.register('load_type')} /></Field>
+                  <Field><FieldLabel>Лимит стойки</FieldLabel><Input {...addForm.register('rack_limit')} /></Field>
+                  <Field><FieldLabel>Потребление (кВт)</FieldLabel><Input {...addForm.register('power')} /></Field>
+                </>
+              )}
+            </div>
+
+            <Button type="submit" className="w-full mt-4">
               {editingItem ? 'Сохранить изменения' : 'Создать'}
             </Button>
           </form>

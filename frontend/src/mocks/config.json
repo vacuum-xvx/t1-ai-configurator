@@ -6,42 +6,123 @@
     "specs": {
       "vendor": "Meta",
       "params": "70 млрд",
-      "context": "128K",
-      "precision": "16 бит / FP8"
+      "context": "128 000 токенов",
+      "modality": "текст",
+      "precision": "16 бит / FP8",
+      "layers": "80",
+      "heads": "64",
+      "kv_heads": "8",
+      "head_dim": "128"
     },
     "source": "карточка Meta",
+    "link": "https://huggingface.co/meta-llama",
     "date": "24.10.2026"
   },
   {
     "id": "2",
-    "type": "gpu",
-    "name": "H100 PCIe 80 ГБ",
+    "type": "model",
+    "name": "Qwen2.5-7B",
     "specs": {
-      "bandwidth": "2 ТБ/с",
-      "tflops": "756 TFLOPS",
-      "power": "350 Вт"
+      "vendor": "Alibaba / Qwen",
+      "params": "7.61 млрд",
+      "context": "32 768 токенов",
+      "modality": "текст",
+      "precision": "BF16 / FP16",
+      "layers": "28",
+      "heads": "28",
+      "kv_heads": "4",
+      "head_dim": "128"
     },
-    "source": "Lenovo · ServerFlow",
+    "source": "лифлет Qwen",
+    "link": "https://huggingface.co/Qwen",
     "date": "24.10.2026"
   },
   {
     "id": "3",
-    "type": "config",
-    "name": "Инференс 70B · FP8",
+    "type": "gpu",
+    "name": "H100 PCIe 80 ГБ",
     "specs": {
-      "gpu": "4 × H100",
-      "servers": "1 сервер",
-      "power": "≈ 2,3 кВт"
+      "memory": "80 ГБ",
+      "bandwidth": "2 ТБ/с",
+      "tflops_fp16": "756 TFLOPS",
+      "tflops_fp8": "1513 TFLOPS",
+      "power": "350 Вт",
+      "form_factor": "PCIe",
+      "price": "3 339 700 ₽",
+      "precisions": "FP16 / FP8 / INT8"
     },
-    "source": "расчёт сервиса",
+    "source": "Lenovo Press",
+    "link": "https://lenovo.com",
     "date": "24.10.2026"
   },
   {
     "id": "4",
     "type": "gpu",
     "name": "M890",
-    "specs": null,
-    "source": "Lenovo Press",
+    "specs": {
+      "memory": "144 ГБ HBM",
+      "bandwidth": null,
+      "tflops_fp16": null,
+      "tflops_fp8": null,
+      "power": null,
+      "form_factor": null,
+      "price": null,
+      "precisions": "FP32 - FP4"
+    },
+    "source": "Лифлет T-Head",
+    "link": "https://t-head.cn",
+    "date": "24.10.2026"
+  },
+  {
+    "id": "5",
+    "type": "gpu",
+    "name": "MetaX C500",
+    "specs": {
+      "memory": "64 ГБ",
+      "bandwidth": "1.6 ТБ/с",
+      "tflops_fp16": "256 TFLOPS",
+      "tflops_fp8": null,
+      "power": "350 Вт",
+      "form_factor": "PCIe",
+      "price": null,
+      "precisions": "FP16 / INT8"
+    },
+    "source": "MetaX",
+    "link": "https://metax-tech.com",
+    "date": "24.10.2026"
+  },
+  {
+    "id": "6",
+    "type": "gpu",
+    "name": "MetaX C550",
+    "specs": {
+      "memory": "64 ГБ",
+      "bandwidth": null,
+      "tflops_fp16": null,
+      "tflops_fp8": null,
+      "power": "400 Вт",
+      "form_factor": "PCIe",
+      "price": null,
+      "precisions": "FP16 / INT8"
+    },
+    "source": "MetaX",
+    "link": "https://metax-tech.com",
+    "date": "24.10.2026"
+  },
+  {
+    "id": "7",
+    "type": "config",
+    "name": "Инференс 70B · FP8",
+    "specs": {
+      "gpu": "H100 PCIe 80 ГБ",
+      "cards": "4 карты",
+      "servers": "1 сервер",
+      "load_type": "Инференс",
+      "rack_limit": "8 кВт",
+      "power": "2,3 кВт"
+    },
+    "source": "расчёт сервиса",
+    "link": null,
     "date": "24.10.2026"
   }
 ]
