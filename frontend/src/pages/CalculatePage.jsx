@@ -80,7 +80,7 @@ export default function CalculatePage() {
           </TabsTrigger>
           <TabsTrigger
             value="own"
-            className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+            className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 rounded-lg"
           >
             Своё оборудование
           </TabsTrigger>
@@ -141,7 +141,7 @@ export default function CalculatePage() {
                       id="rps"
                       type="number"
                       step="0.01"
-                      placeholder="2.5"
+                      placeholder="Например, 2.5"
                       {...form.register('rps', {
                         required: 'Заполните поле «Пиковая нагрузка»',
                         min: {
@@ -164,7 +164,7 @@ export default function CalculatePage() {
                     <Input
                       id="sessions"
                       type="number"
-                      placeholder="100"
+                      placeholder="Например, 100"
                       {...form.register('sessions', {
                         required: 'Заполните поле «Число сессий»',
                         min: {
@@ -205,7 +205,7 @@ export default function CalculatePage() {
                     <Input
                       id="request"
                       type="number"
-                      placeholder="7000"
+                      placeholder=" Например, 7000"
                       {...form.register('request', {
                         required: 'Заполните поле «Запрос, токенов»',
                         min: {
@@ -223,7 +223,7 @@ export default function CalculatePage() {
                     <Input
                       id="response"
                       type="number"
-                      placeholder="1000"
+                      placeholder="Например, 1000"
                       {...form.register('response', {
                         required: 'Заполните поле «Ответ, токенов»',
                         min: {
@@ -242,7 +242,7 @@ export default function CalculatePage() {
                       id="ttft"
                       step="0.01"
                       type="number"
-                      placeholder="0,45"
+                      placeholder="Например, 0,45"
                       {...form.register('ttft', {
                         required: 'Заполните поле «Первый токен»',
                         min: {
@@ -260,7 +260,7 @@ export default function CalculatePage() {
                     <Input
                       id="tpot"
                       type="number"
-                      placeholder="40"
+                      placeholder="Например, 40"
                       {...form.register('tpot', {
                         required: 'Заполните поле «Следующий токен»',
                         min: {
