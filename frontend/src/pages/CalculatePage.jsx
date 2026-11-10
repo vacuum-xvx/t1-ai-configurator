@@ -74,7 +74,7 @@ export default function CalculatePage() {
         <TabsList>
           <TabsTrigger
             value="new"
-            className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+            className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 rounded-lg"
           >
             Новый подбор
           </TabsTrigger>
