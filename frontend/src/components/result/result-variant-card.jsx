@@ -6,8 +6,9 @@ import { Icon } from '@iconify/react';
 
 export function ResultVariantCard({ variant }) {
   return (
-    <Card className={`p-4 rounded-xl border-0 bg-background ${variant.isBest ? 'ring-2 ring-success' : 'ring-1 ring-border'}`}>
-
+    <Card
+      className={`p-4 rounded-xl border-0 bg-background ${variant.isBest ? 'ring-2 ring-success' : 'ring-1 ring-border'}`}
+    >
       <div className="flex justify-between items-start mb-4">
         <div>
           <h3 className="text-lg font-bold flex items-center gap-2">
@@ -17,7 +18,9 @@ export function ResultVariantCard({ variant }) {
                 {variant.precision}
               </Badge>
             )}
-            {variant.isBest && <Badge className="bg-success text-foreground hover:bg-success">TCO ниже</Badge>}
+            {variant.isBest && (
+              <Badge className="bg-success text-foreground hover:bg-success">TCO ниже</Badge>
+            )}
           </h3>
         </div>
         <div className="text-right">
@@ -59,7 +62,9 @@ export function ResultVariantCard({ variant }) {
 
       <div className="flex flex-wrap justify-between items-center gap-2 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
-          <span>{variant.server} · CAPEX {variant.capex}</span>
+          <span>
+            {variant.server} · CAPEX {variant.capex}
+          </span>
           <Tooltip>
             <TooltipTrigger asChild>
               <Badge variant="secondary" className="cursor-help font-normal gap-1">
@@ -72,9 +77,11 @@ export function ResultVariantCard({ variant }) {
             </TooltipContent>
           </Tooltip>
         </div>
-        
+
         <div className="flex gap-2">
-          <Button variant="outline" size="sm">Настроить</Button>
+          <Button variant="outline" size="sm">
+            Настроить
+          </Button>
           {variant.status === 'similar_in_test' ? (
             <Button disabled variant="secondary" size="sm">
               <Icon icon="solar:hourglass-linear" className="mr-1" /> Похожая в тесте

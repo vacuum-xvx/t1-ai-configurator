@@ -358,19 +358,25 @@ export default function CalculatePage() {
             <div className="flex flex-col w-full">
               {results ? (
                 <div className="flex flex-col gap-4">
-                  <div className={`p-4 rounded-xl font-bold text-xl ${results.verdict === 'Помещается' ? 'bg-success/20 text-green-700' : 'bg-destructive/15 text-destructive-text'}`}>
+                  <div
+                    className={`p-4 rounded-xl font-bold text-xl ${results.verdict === 'Помещается' ? 'bg-success/20 text-green-700' : 'bg-destructive/15 text-destructive-text'}`}
+                  >
                     {results.verdict}
                   </div>
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-muted-foreground">
-                      <b className="text-foreground">По памяти: {results.variants.length} из {results.variants.length + results.rejected.length}</b> · по возрастанию стоимости
+                      <b className="text-foreground">
+                        По памяти: {results.variants.length} из{' '}
+                        {results.variants.length + results.rejected.length}
+                      </b>{' '}
+                      · по возрастанию стоимости
                     </span>
                     <Button variant="outline" size="sm">
-                      <Icon icon="solar:sort-vertical-linear" className="mr-2" /> 
-                      <span className='text-foreground'>TCO</span>
+                      <Icon icon="solar:sort-vertical-linear" className="mr-2" />
+                      <span className="text-foreground">TCO</span>
                     </Button>
                   </div>
-                  {results.variants.map(variant => (
+                  {results.variants.map((variant) => (
                     <ResultVariantCard key={variant.id} variant={variant} />
                   ))}
                   <RejectedVariants rejected={results.rejected} />
