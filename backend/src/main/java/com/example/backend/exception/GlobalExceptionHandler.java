@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -230,6 +231,16 @@ public class GlobalExceptionHandler {
                         ex.getMessage() != null
                                 ? ex.getMessage()
                                 : "Некорректные входные данные",
+                        Map.of(),
+                        request
+                );
+        }
+
+        @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+        public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+                return buildResponse(
+                        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "Неподдерживаемый формат данных. Ожидается application/json.",
                         Map.of(),
                         request
                 );
