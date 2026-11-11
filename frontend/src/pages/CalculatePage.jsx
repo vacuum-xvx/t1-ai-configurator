@@ -20,7 +20,7 @@ import { toast } from 'sonner';
 export default function CalculatePage() {
   const [results, setResults] = useState(null);
   const [models, setModels] = useState([]);
-  const [gpus, setGpus] = useState([]);
+  const [gpus] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const form = useForm({
