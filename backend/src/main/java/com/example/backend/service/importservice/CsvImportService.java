@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -42,10 +43,13 @@ public class CsvImportService {
 
     public ImportReportDto importModels(MultipartFile file) {
         ImportReportDto report = new ImportReportDto();
+        Set<String> seenNames = new HashSet<>();
 
         processFile(file, report, (record, headers) -> {
             AiModelRequestDto dto = mapModel(record, headers);
             validate(dto);
+
+            checkDuplicateName(dto.getName(), seenNames, "модели");
 
             boolean exists = aiModelService.existsByName(dto.getName());
 
@@ -59,10 +63,13 @@ public class CsvImportService {
 
     public ImportReportDto importGpus(MultipartFile file) {
         ImportReportDto report = new ImportReportDto();
+        Set<String> seenNames = new HashSet<>();
 
         processFile(file, report, (record, headers) -> {
             GpuRequestDto dto = mapGpu(record, headers);
             validate(dto);
+
+            checkDuplicateName(dto.getName(), seenNames, "видеокарты");
 
             boolean exists = gpuService.existsByName(dto.getName());
 
@@ -76,12 +83,15 @@ public class CsvImportService {
 
     public ImportReportDto importConfigurations(MultipartFile file) {
         ImportReportDto report = new ImportReportDto();
+        Set<String> seenNames = new HashSet<>();
 
         processFile(file, report, (record, headers) -> {
             GpuConfigurationRequestDto dto =
                     mapConfiguration(record, headers);
 
             validate(dto);
+
+            checkDuplicateName(dto.getName(), seenNames, "конфигурации");
 
             boolean exists =
                     configurationService.existsByName(dto.getName());
@@ -94,8 +104,23 @@ public class CsvImportService {
         return report;
     }
 
+    private void checkDuplicateName(String name, Set<String> seenNames, String entityName) {
+        String normalizedName = name.trim().toLowerCase(Locale.ROOT);
+
+        if (!seenNames.add(normalizedName)) {
+            throw new IllegalArgumentException(
+                    "Название " + entityName
+                            + " '" + name + "' повторяется внутри CSV-файла"
+            );
+        }
+    }
+
     private void processFile(MultipartFile file, ImportReportDto report, RowProcessor processor) {
-        if (file == null || file.isEmpty()) {
+        if (file == null) {
+            throw new IllegalArgumentException("Файл не передан");
+        }
+
+        if (file.isEmpty()) {
             throw new IllegalArgumentException("CSV-файл пуст");
         }
 
@@ -415,11 +440,21 @@ public class CsvImportService {
             return null;
         }
 
-        String normalized = value
-                .replace(" ", "")
-                .replace(",", ".");
+        String normalized = value.replaceAll("\\s+", "");
 
-        return Double.parseDouble(normalized);
+        if (normalized.contains(",")) {
+            throw new IllegalArgumentException(
+                    "Дробные числа должны записываться через точку: '" + value + "'"
+            );
+        }
+
+        try {
+            return Double.parseDouble(normalized);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(
+                    "Значение '" + value + "' должно быть числом"
+            );
+        }
     }
 
     private BigDecimal parseBigDecimal(String value) {
@@ -427,7 +462,21 @@ public class CsvImportService {
             return null;
         }
 
-        return new BigDecimal(value.replace(" ", "").replace(",", "."));
+        String normalized = value.replaceAll("\\s+", "");
+
+        if (normalized.contains(",")) {
+            throw new IllegalArgumentException(
+                    "Дробные числа должны записываться через точку: '" + value + "'"
+            );
+        }
+
+        try {
+            return new BigDecimal(normalized);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(
+                    "Значение '" + value + "' должно быть числом"
+            );
+        }
     }
 
     private LocalDate parseDate(String value) {
@@ -436,22 +485,35 @@ public class CsvImportService {
         }
 
         try {
-            return LocalDate.parse(value);
-        } catch (DateTimeParseException ignored) {
             return LocalDate.parse(
                     value,
-                    DateTimeFormatter.ofPattern("dd.MM.yyyy")
+                    DateTimeFormatter.ISO_LOCAL_DATE
+            );
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException(
+                    "Дата '" + value
+                            + "' должна быть в формате ГГГГ-ММ-ДД"
             );
         }
     }
 
     private String getErrorMessage(Exception exception) {
-        if (exception.getMessage() != null
-                && !exception.getMessage().isBlank()) {
-            return exception.getMessage();
+
+        String message = exception.getMessage();
+
+        if (exception instanceof NumberFormatException) {
+            return "Неверный числовой формат";
         }
 
-        return "Неизвестная ошибка обработки строки";
+        if (message == null || message.isBlank()) {
+            return "Неизвестная ошибка обработки строки";
+        }
+
+        if (message.contains("For input string")) {
+            return "Некорректное числовое значение";
+        }
+
+        return message;
     }
 
     @FunctionalInterface
