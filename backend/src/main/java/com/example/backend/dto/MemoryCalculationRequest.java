@@ -14,9 +14,31 @@ import lombok.Setter;
 @NoArgsConstructor
 public class MemoryCalculationRequest {
 
-    @NotNull(message = "ID модели обязателен")
+    // Если модель выбрана из каталога — передаём ID.
+    // При ручном вводе поле остаётся null.
     @Positive(message = "ID модели должен быть больше 0")
     private Long modelId;
+
+    // Поля для ручного ввода модели.
+    private String modelName;
+
+    @DecimalMin(value = "0.1", message = "Количество параметров должно быть не меньше 0,1 млрд")
+    private BigDecimal paramsMrd;
+
+    @Positive(message = "Количество слоёв должно быть больше 0")
+    private Integer layersCount;
+
+    @Positive(message = "Количество голов внимания должно быть больше 0")
+    private Integer attentionHeads;
+
+    @Positive(message = "Количество KV-голов должно быть больше 0")
+    private Integer kvHeads;
+
+    @Positive(message = "Размер головы должен быть больше 0")
+    private Integer headSize;
+
+    @Positive(message = "Максимальный контекст должен быть больше 0")
+    private Integer maxContextTokens;
 
     @NotNull(message = "ID видеокарты обязателен")
     @Positive(message = "ID видеокарты должен быть больше 0")
@@ -46,12 +68,10 @@ public class MemoryCalculationRequest {
     private String kvPrecision = "FP16";
 
     @NotNull(message = "Целевое TTFT обязательно")
-    @DecimalMin(value = "0.05",
-            message = "Целевое TTFT должно быть не меньше 0,05 секунды")
+    @DecimalMin(value = "0.05", message = "Целевое TTFT должно быть не меньше 0,05 секунды")
     private BigDecimal targetTtftSeconds = new BigDecimal("0.45");
 
     @NotNull(message = "Целевой TPOT обязателен")
-    @DecimalMin(value = "5",
-            message = "Целевой TPOT должен быть не меньше 5 мс")
+    @DecimalMin(value = "5", message = "Целевой TPOT должен быть не меньше 5 мс")
     private BigDecimal targetTpotMs = new BigDecimal("40");
 }
