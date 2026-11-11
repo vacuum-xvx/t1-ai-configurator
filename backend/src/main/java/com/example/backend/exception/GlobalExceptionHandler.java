@@ -17,7 +17,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.example.backend.dto.ApiErrorResponse;
-import com.fasterxml.jackson.databind.JsonMappingException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -72,58 +71,50 @@ public class GlobalExceptionHandler {
         );
     }
 
+
         @ExceptionHandler(HttpMessageNotReadableException.class)
         public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
                 HttpMessageNotReadableException ex,
                 HttpServletRequest request
         ) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
 
-                Map<String, String> fieldErrors = new LinkedHashMap<>();
+        String field = null;
+        String message = null;
 
-                JsonMappingException mappingException = findJsonMappingException(ex);
-
-                if (mappingException != null && !mappingException.getPath().isEmpty()) {
-
-                        String field = mappingException.getPath()
-                                .get(mappingException.getPath().size() - 1)
-                                .getFieldName();
-
-                        if (field != null) {
-                        if ("cardsPerServer".equals(field)) {
-                                fieldErrors.put(
-                                        field,
-                                        "должно быть целым числом"
-                                );
-                        } else {
-                                fieldErrors.put(
-                                        field,
-                                        "имеет неверный формат данных"
-                                );
-                        }
-                        }
-                }
-
-                return buildResponse(
-                        HttpStatus.BAD_REQUEST,
-                        "Ошибка проверки входных данных",
-                        fieldErrors,
-                        request
-                );
-        }
-
-        private JsonMappingException findJsonMappingException(Throwable exception) {
-
-        Throwable current = exception;
+        Throwable current = ex;
 
         while (current != null) {
-                if (current instanceof JsonMappingException mappingException) {
-                return mappingException;
+                String causeMessage = current.getMessage();
+
+                if (causeMessage != null &&
+                        causeMessage.contains("должно быть целым числом")) {
+
+                message = "Должно быть целым числом";
+
+                int start = causeMessage.indexOf("Поле '");
+                int end = causeMessage.indexOf("'", start + 6);
+
+                if (start >= 0 && end > start) {
+                        field = causeMessage.substring(start + 6, end);
+                }
+
+                break;
                 }
 
                 current = current.getCause();
         }
 
-        return null;
+        if (field != null) {
+                fieldErrors.put(field, message);
+        }
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Ошибка проверки входных данных",
+                fieldErrors,
+                request
+        );
         }
 
     @ExceptionHandler(ResponseStatusException.class)

@@ -19,4 +19,8 @@ public interface AiModelRepository extends JpaRepository<AiModel, Long>{
     List<AiModel> search(@Param("search") String search);
 
     Optional<AiModel> findByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }

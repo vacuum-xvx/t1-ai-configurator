@@ -3,7 +3,6 @@ package com.example.backend.dto;
 import java.time.LocalDate;
 
 import com.example.backend.serializer.StrictIntegerDeserializer;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -14,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Getter
 @Setter
@@ -39,6 +39,7 @@ public class GpuConfigurationRequestDto {
 
     @NotNull(message = "Количество серверов обязательно")
     @Positive(message = "Количество серверов должно быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer servers;
 
     @NotNull(message = "Лимит мощности стойки обязателен")
