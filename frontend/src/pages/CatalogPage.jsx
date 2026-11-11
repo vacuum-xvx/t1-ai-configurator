@@ -159,62 +159,67 @@ export default function CatalogPage() {
     },
   });
 
-  const onSubmit = (formData) => {
-    let specs = null;
-
-    if (formData.type === 'model') {
-      specs = {
-        vendor: formData.vendor,
-        params: formData.params,
-        context: formData.context,
-        modality: formData.modality,
-        precision: formData.precision,
-        layers: formData.layers,
-        heads: formData.heads,
-        kv_heads: formData.kv_heads,
-        head_dim: formData.head_dim,
-      };
-    } else if (formData.type === 'gpu') {
-      specs = {
-        memory: formData.memory,
-        bandwidth: formData.bandwidth,
-        tflops_fp16: formData.tflops_fp16,
-        tflops_fp8: formData.tflops_fp8,
-        power: formData.power,
-        form_factor: formData.form_factor,
-        price: formData.price,
-        precisions: formData.precisions,
-      };
-    } else if (formData.type === 'config') {
-      specs = {
-        gpu: formData.gpu,
-        cards: formData.cards,
-        servers: formData.servers,
-        load_type: formData.load_type,
-        rack_limit: formData.rack_limit,
-        power: formData.power,
-      };
-    }
-
-    const newItem = {
-      id: editingItem ? editingItem.id : Date.now().toString(),
+      const onSubmit = async (formData) => {
+    // Здесь мы собираем данные для сохранения в каталог (Модель/GPU/Конфиг)
+    const payload = {
       type: formData.type,
       name: formData.name,
       source: formData.source,
       link: formData.link,
-      date: formData.date,
-      specs,
+      sourceDate: formData.date,
+      // Собираем поля в зависимости от типа
+      ...(formData.type === 'model' && {
+        developer: formData.vendor,
+        paramsMrd: Number(formData.params) || null,
+        maxContextTokens: Number(formData.context) || null,
+        modality: formData.modality,
+        precisions: formData.precision,
+        layersCount: Number(formData.layers) || null,
+        attentionHeads: Number(formData.heads) || null,
+        kvHeads: Number(formData.kv_heads) || null,
+        headSize: Number(formData.head_dim) || null,
+      }),
+      ...(formData.type === 'gpu' && {
+        vramGb: Number(formData.memory) || null,
+        memoryBandwidthTbS: Number(formData.bandwidth) || null,
+        tflopsFp16: Number(formData.tflops_fp16) || null,
+        tflopsFp8: Number(formData.tflops_fp8) || null,
+        powerW: Number(formData.power) || null,
+        formFactor: formData.form_factor,
+        priceRub: Number(formData.price) || null,
+        supportedPrecisions: formData.precisions,
+      }),
+      ...(formData.type === 'config' && {
+        gpuName: formData.gpu,
+        cardsInServer: Number(formData.cards) || null,
+        serversCount: Number(formData.servers) || null,
+        loadType: formData.load_type,
+        rackLimitKw: Number(formData.rack_limit) || null,
+        powerKw: Number(formData.power) || null,
+      })
     };
 
-    if (editingItem) {
-      setData(data.map((item) => (item.id === editingItem.id ? newItem : item)));
-    } else {
-      setData([newItem, ...data]);
+    try {
+      // ВНИМАНИЕ: Здесь мы используем методы для каталога, а не для расчета!
+      // Тебе нужно добавить их в api.js (см. ниже)
+      if (editingItem) {
+        await api.updateItem(editingItem.type, editingItem.rawId, payload);
+        toast.success('Запись обновлена');
+      } else {
+        await api.createItem(formData.type, payload);
+        toast.success('Запись создана');
+      }
+      
+      // Перезагружаем страницу, чтобы подтянуть новые данные с сервера
+      window.location.reload(); 
+      
+      closeModal();
+      setEditingItem(null);
+      addForm.reset();
+    } catch (error) {
+      console.error('Ошибка сохранения:', error);
+      toast.error('Не удалось сохранить запись. Проверьте поля.');
     }
-
-    closeModal();
-    setEditingItem(null);
-    addForm.reset();
   };
 
   const handleDelete = (id) => {

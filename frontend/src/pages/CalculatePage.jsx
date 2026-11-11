@@ -63,11 +63,9 @@ export default function CalculatePage() {
   const handleModelChange = (value) => {
     form.setValue('model', value, { shouldValidate: true });
     
-    // Ищем модель в массиве, который пришел с бэкенда
     const selected = models.find((m) => String(m.id) === value);
     
     if (selected) {
-      // Подставляем реальные поля из ответа бэкенда
       form.setValue('params_b', selected.paramsMrd);
       form.setValue('context', selected.maxContextTokens);
       form.setValue('layers', selected.layersCount);
@@ -77,109 +75,89 @@ export default function CalculatePage() {
     }
   };
 
-  const onSubmit = async (data) => {
+    const onSubmit = async (data) => {
     setIsLoading(true);
-    const autoGpuId = gpus.length > 0 ? gpus[0].id : 1;
-    const basePayload = {
+    
+    const payload = {
       modelId: Number(data.model),
-      gpuId: (!data.gpu || data.gpu === 'auto') ? autoGpuId : Number(data.gpu),
-      cardsPerServer: Number(data.cards) || 4,
+      // Если "Авто", берем ID первой карты (или null, если бэкенд научился)
+      gpuId: (!data.gpu || data.gpu === 'auto') ? (gpus[0]?.id || 1) : Number(data.gpu),
+      // cardsPerServer лучше передать null или 0, чтобы бэкенд сам перебрал 1/2/4/8. 
+      // Если бэкенд требует конкретное число, попробуй передать 0.
+      cardsPerServer: 8, 
       sessions: Number(data.sessions),
       inputTokens: Number(data.request),
       outputTokens: Number(data.response),
       contextTokens: Number(data.context),
       weightsPrecision: data.weight_precision ? data.weight_precision.toUpperCase() : 'FP16',
-      kvPrecision: data.kv_precision ? data.kv_precision.toUpperCase() : 'FP16',
+      kvPrecision: data.kv_precision ? data.kv_precision.toUpperCase() : 'FP16', // поправь если поле называется иначе
       targetTtftSeconds: Number(data.ttft),
       targetTpotMs: Number(data.tpot),
     };
-    console.log('Отправляем на бэкенд:', basePayload);
-
-    const altPayload = { ...basePayload, cardsPerServer: basePayload.cardsPerServer * 2 };
 
     try {
-
-      const [resBase, resAlt] = await Promise.all([
-        api.calculate(basePayload),
-        api.calculate(altPayload),
-      ]);
-
+      const res = await api.calculate(payload);
+      
       const variants = [];
       const rejected = [];
 
-      if (resBase.fits) {
+      // 1. ОБРАБАТЫВАЕМ УСПЕШНЫЙ ВАРИАНТ (из корня ответа)
+      if (res.fits) {
         variants.push({
-          id: 'variant-b',
-          name: `${resBase.gpuName} × ${resBase.selectedGpuCount}`,
+          id: `variant-${res.selectedGpuCount}`,
+          name: `${res.gpuName} × ${res.selectedGpuCount}`,
           isBest: true,
           precision: data.weight_precision === 'fp8' ? 'FP8: веса и KV-кэш' : '16 бит',
           tco: 'Нет данных',
           tcoPeriod: 'TCO за 5 лет',
-          memory: { needed: Math.round(resBase.requiredMemoryGb), available: Math.round(resBase.availableMemoryGb), unit: 'ГБ' },
-          power: { value: resBase.serverPowerKw, limit: resBase.rackLimitKw, unit: 'кВт' },
-          ttft: `≈ ${resBase.ttftSeconds.toFixed(2)} с`,
-          tpot: `≈ ${resBase.tpotMs} мс`,
+          memory: { 
+            needed: Math.round(res.requiredMemoryGb), 
+            available: Math.round(res.availableMemoryGb), 
+            unit: 'ГБ' 
+          },
+          power: { 
+            value: res.serverPowerKw, 
+            limit: res.rackLimitKw, 
+            unit: 'кВт' 
+          },
+          ttft: `≈ ${res.ttftSeconds.toFixed(2)} с`,
+          tpot: `≈ ${Math.round(res.tpotMs)} мс`, // <--- ОКРУГЛИЛИ
           server: '1 сервер',
           capex: 'Нет данных',
           speedSource: 'по формуле',
-          status: 'available',
-        });
-      } else {
-        rejected.push({
-          id: 'rejected-base',
-          name: `${resBase.gpuName} × ${resBase.selectedGpuCount}`,
-          reason: resBase.message || `Не помещается: нужно ${Math.round(resBase.requiredMemoryGb)} ГБ`,
-          details: `Доступно: ${Math.round(resBase.availableMemoryGb)} ГБ`,
+          status: 'available', // Можно менять на 'similar_in_test', если нужно
         });
       }
 
-      if (resAlt.fits) {
-        variants.push({
-          id: 'variant-a',
-          name: `${resAlt.gpuName} × ${resAlt.selectedGpuCount}`,
-          isBest: false,
-          precision: data.weight_precision === 'fp8' ? 'FP8: веса и KV-кэш' : '16 бит',
-          tco: 'Нет данных',
-          tcoPeriod: 'TCO за 5 лет',
-          memory: { needed: Math.round(resAlt.requiredMemoryGb), available: Math.round(resAlt.availableMemoryGb), unit: 'ГБ' },
-          power: { value: resAlt.serverPowerKw, limit: resAlt.rackLimitKw, unit: 'кВт' },
-          ttft: `≈ ${resAlt.ttftSeconds.toFixed(2)} с`,
-          tpot: `≈ ${resAlt.tpotMs} мс`,
-          server: '1 сервер',
-          capex: 'Нет данных',
-          speedSource: 'по формуле',
-          status: 'similar_in_test',
-        });
-      } else {
-        rejected.push({
-          id: 'rejected-alt',
-          name: `${resAlt.gpuName} × ${resAlt.selectedGpuCount}`,
-          reason: resAlt.message || `Не помещается: нужно ${Math.round(resAlt.requiredMemoryGb)} ГБ`,
-          details: `Доступно: ${Math.round(resAlt.availableMemoryGb)} ГБ`,
+      // 2. ОБРАБАТЫВАЕМ НЕПОДОШЕДШИЕ ВАРИАНТЫ (из массива attempts)
+      if (res.attempts && res.attempts.length > 0) {
+        res.attempts.forEach((attempt) => {
+          if (!attempt.fits) {
+            rejected.push({
+              id: `rejected-${attempt.gpuCount}`,
+              name: `${res.gpuName} × ${attempt.gpuCount}`,
+              // Берем чистое поле missingMemoryGb и округляем!
+              reason: attempt.divisionError || `Не помещается: не хватает ${Math.round(attempt.missingMemoryGb)} ГБ памяти`,
+              details: `Доступно: ${Math.round(attempt.availableMemoryGb)} ГБ`
+            });
+          }
         });
       }
-      if (variants.length === 0) {
-        const allAttempts = [...(resBase.attempts || []), ...(resAlt.attempts || [])];
-        allAttempts.filter(a => !a.fits).forEach((attempt, idx) => {
-          rejected.push({
-            id: `attempt-${idx}`,
-            name: `${resBase.gpuName} × ${attempt.gpuCount}`,
-            reason: attempt.message || attempt.divisionError || `Не помещается`,
-            details: `Доступно: ${Math.round(attempt.availableMemoryGb)} ГБ`,
-          });
-        });
+
+      // Если ничего не подошло (корень res.fits === false)
+      if (!res.fits && variants.length === 0) {
+        // Просто оставляем массив rejected заполненным, вердикт будет "Не помещается"
       }
 
       setResults({
-        verdict: variants.length > 0 ? 'Помещается' : 'Не помещается',
+        verdict: res.fits ? 'Помещается' : 'Не помещается',
         variants,
         rejected,
       });
 
     } catch (error) {
       console.error(error);
-      toast.error('Сервер недоступен, попробуйте позже');
-      setResults(null);
+      toast.error('Сервер недоступен или ошибка в данных');
     } finally {
       setIsLoading(false);
     }
