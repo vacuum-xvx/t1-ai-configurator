@@ -36,9 +36,18 @@ public class AiModelService {
 
     public AiModel create(AiModelRequestDto dto) {
 
+        String name = dto.getName().trim();
+
+        if (aiModelRepository.existsByNameIgnoreCase(name)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Модель с названием '" + name + "' уже существует"
+            );
+        }
+
         AiModel model = new AiModel();
 
-        model.setName(dto.getName());
+        model.setName(name);
         model.setDeveloper(dto.getDeveloper());
         model.setParamsMrd(dto.getParamsMrd());
         model.setMaxContextTokens(dto.getMaxContextTokens());
@@ -58,7 +67,16 @@ public class AiModelService {
 
         AiModel model = getById(id);
 
-        model.setName(dto.getName());
+        String name = dto.getName().trim();
+
+        if (aiModelRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Модель с названием '" + name + "' уже существует"
+            );
+        }
+
+        model.setName(name);
         model.setDeveloper(dto.getDeveloper());
         model.setParamsMrd(dto.getParamsMrd());
         model.setMaxContextTokens(dto.getMaxContextTokens());

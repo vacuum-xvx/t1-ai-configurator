@@ -2,6 +2,8 @@ package com.example.backend.dto;
 
 import java.time.LocalDate;
 
+import com.example.backend.serializer.StrictIntegerDeserializer;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -9,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Getter
 @Setter
@@ -29,6 +32,7 @@ public class AiModelRequestDto {
 
     @NotNull(message = "Максимальный размер контекста обязателен")
     @Positive(message = "Максимальный размер контекста должен быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer maxContextTokens;
 
     @NotBlank(message = "Модальность обязательна")
@@ -40,15 +44,19 @@ public class AiModelRequestDto {
     private String precisions;
 
     @Positive(message = "Количество слоёв должно быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer layersCount;
 
     @Positive(message = "Количество голов внимания должно быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer attentionHeads;
 
     @Positive(message = "Количество KV-голов должно быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer kvHeads;
 
     @Positive(message = "Размер головы должен быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer headSize;
 
     @NotBlank(message = "Источник информации обязателен")

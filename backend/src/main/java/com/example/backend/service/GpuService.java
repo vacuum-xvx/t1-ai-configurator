@@ -63,13 +63,17 @@ public class GpuService {
 
     public Gpu create(GpuRequestDto dto) {
 
-        if (gpuRepository.findByName(dto.getName()).isPresent()) {
+        String name = dto.getName().trim();
+
+        if (gpuRepository.findByNameIgnoreCase(name).isPresent()) { 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Видеокарта с названием '" + dto.getName()
                             + "' уже существует"
             );
         }
+
+        dto.setName(name);
 
         Gpu gpu = new Gpu();
 
@@ -82,15 +86,19 @@ public class GpuService {
 
         Gpu gpu = getById(id);
 
-        gpuRepository.findByName(dto.getName())
+        String name = dto.getName().trim();
+
+        gpuRepository.findByNameIgnoreCase(name)
                 .filter(existing -> !existing.getId().equals(id))
                 .ifPresent(existing -> {
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
-                            "Видеокарта с названием '" + dto.getName()
+                            "Видеокарта с названием '" + name
                                     + "' уже существует"
                     );
                 });
+
+        dto.setName(name);
 
         fillGpu(gpu, dto);
 

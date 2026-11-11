@@ -3,6 +3,8 @@ package com.example.backend.dto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+import com.example.backend.serializer.StrictIntegerDeserializer;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -10,6 +12,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Getter
 @Setter
@@ -22,6 +25,7 @@ public class GpuRequestDto {
 
     @NotNull(message = "Объём видеопамяти обязателен")
     @Positive(message = "Объём видеопамяти должен быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer vramGb;
 
     @Positive(message = "Пропускная способность должна быть больше 0")
@@ -37,6 +41,7 @@ public class GpuRequestDto {
     private Double tflopsFp4;
 
     @Positive(message = "Мощность должна быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer powerW;
 
     @NotBlank(message = "Форм-фактор обязателен")

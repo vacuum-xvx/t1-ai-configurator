@@ -11,6 +11,7 @@ import com.example.backend.entity.Gpu;
 
 public interface GpuRepository extends JpaRepository<Gpu, Long> {
     Optional<Gpu> findByName(String name);
+    Optional<Gpu> findByNameIgnoreCase(String name);
 
     @Query("""
         SELECT g FROM Gpu g
