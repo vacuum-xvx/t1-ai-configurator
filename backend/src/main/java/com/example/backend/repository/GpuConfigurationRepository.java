@@ -28,11 +28,13 @@ public interface GpuConfigurationRepository extends JpaRepository<GpuConfigurati
     Optional<GpuConfiguration> findByNameIgnoreCase(String name);
 
     List<GpuConfiguration>findAllByNameIgnoreCaseAndLoadTypeIgnoreCaseAndGpu_NameIgnoreCaseAndCardsPerServerAndServersAndRackLimitKw(
-        String name,
-        String loadType,
-        String gpuName,
-        Integer cardsPerServer,
-        Integer servers,
-        Double rackLimitKw
-);
+            String name,
+            String loadType,
+            String gpuName,
+            Integer cardsPerServer,
+            Integer servers,
+            Double rackLimitKw
+    );
+
+    boolean existsByNameIgnoreCase(String name);
 }

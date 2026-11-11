@@ -24,40 +24,25 @@ public class ImportController {
 
     private final CsvImportService csvImportService;
 
-    @PostMapping(
-            value = "/models",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
-    )
+    @PostMapping(value = "/models", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Импорт моделей ИИ из CSV")
-    public ResponseEntity<ImportReportDto> importModels(
-            @RequestParam("file") MultipartFile file
-    ) {
+    public ResponseEntity<ImportReportDto> importModels(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(
                 csvImportService.importModels(file)
         );
     }
 
-    @PostMapping(
-            value = "/gpus",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
-    )
+    @PostMapping(value = "/gpus", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Импорт GPU из CSV")
-    public ResponseEntity<ImportReportDto> importGpus(
-            @RequestParam("file") MultipartFile file
-    ) {
+    public ResponseEntity<ImportReportDto> importGpus(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(
                 csvImportService.importGpus(file)
         );
     }
 
-    @PostMapping(
-            value = "/configurations",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
-    )
+    @PostMapping(value = "/configurations", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Импорт конфигураций из CSV")
-    public ResponseEntity<ImportReportDto> importConfigurations(
-            @RequestParam("file") MultipartFile file
-    ) {
+    public ResponseEntity<ImportReportDto> importConfigurations(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(
                 csvImportService.importConfigurations(file)
         );

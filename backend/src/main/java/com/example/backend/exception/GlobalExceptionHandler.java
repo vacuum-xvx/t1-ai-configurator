@@ -1,26 +1,26 @@
 package com.example.backend.exception;
 
-import com.example.backend.dto.ApiErrorResponse;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.ConstraintViolationException;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
-
 import org.springframework.web.servlet.resource.NoResourceFoundException;
-import org.springframework.web.HttpRequestMethodNotSupportedException;
 
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.example.backend.dto.ApiErrorResponse;
+import com.fasterxml.jackson.databind.JsonMappingException;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -72,20 +72,59 @@ public class GlobalExceptionHandler {
         );
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
-            HttpMessageNotReadableException ex,
-            HttpServletRequest request
-    ) {
+        @ExceptionHandler(HttpMessageNotReadableException.class)
+        public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
+                HttpMessageNotReadableException ex,
+                HttpServletRequest request
+        ) {
 
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                "Некорректный JSON или неверный формат данных. " +
-                        "Проверьте структуру запроса и форматы дат.",
-                Map.of(),
-                request
-        );
-    }
+                Map<String, String> fieldErrors = new LinkedHashMap<>();
+
+                JsonMappingException mappingException = findJsonMappingException(ex);
+
+                if (mappingException != null && !mappingException.getPath().isEmpty()) {
+
+                        String field = mappingException.getPath()
+                                .get(mappingException.getPath().size() - 1)
+                                .getFieldName();
+
+                        if (field != null) {
+                        if ("cardsPerServer".equals(field)) {
+                                fieldErrors.put(
+                                        field,
+                                        "должно быть целым числом"
+                                );
+                        } else {
+                                fieldErrors.put(
+                                        field,
+                                        "имеет неверный формат данных"
+                                );
+                        }
+                        }
+                }
+
+                return buildResponse(
+                        HttpStatus.BAD_REQUEST,
+                        "Ошибка проверки входных данных",
+                        fieldErrors,
+                        request
+                );
+        }
+
+        private JsonMappingException findJsonMappingException(Throwable exception) {
+
+        Throwable current = exception;
+
+        while (current != null) {
+                if (current instanceof JsonMappingException mappingException) {
+                return mappingException;
+                }
+
+                current = current.getCause();
+        }
+
+        return null;
+        }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiErrorResponse> handleResponseStatus(
@@ -173,10 +212,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleNotFound(
-            NoResourceFoundException ex,
-            HttpServletRequest request
-    ) {
+    public ResponseEntity<ApiErrorResponse> handleNotFound(NoResourceFoundException ex, HttpServletRequest request) {
         return buildResponse(
                 HttpStatus.NOT_FOUND,
                 "Запрашиваемый адрес не найден",
@@ -186,10 +222,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiErrorResponse> handleMethodNotAllowed(
-            HttpRequestMethodNotSupportedException ex,
-            HttpServletRequest request
-    ) {
+    public ResponseEntity<ApiErrorResponse> handleMethodNotAllowed(HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
         return buildResponse(
                 HttpStatus.METHOD_NOT_ALLOWED,
                 "HTTP-метод не поддерживается для данного адреса",
@@ -197,4 +230,17 @@ public class GlobalExceptionHandler {
                 request
         );
     }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+        public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
+
+                return buildResponse(
+                        HttpStatus.BAD_REQUEST,
+                        ex.getMessage() != null
+                                ? ex.getMessage()
+                                : "Некорректные входные данные",
+                        Map.of(),
+                        request
+                );
+        }
 }
