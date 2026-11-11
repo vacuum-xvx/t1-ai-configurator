@@ -132,8 +132,6 @@ export default function CalculatePage() {
           }
         });
       }
-      if (!res.fits && variants.length === 0) {
-      }
 
       setResults({
         verdict: res.fits ? 'Помещается' : 'Не помещается',
@@ -257,7 +255,12 @@ export default function CalculatePage() {
                     Требования к задержке
                   </div>
                   <Field>
-                    <FieldLabel className="min-h-[40px] flex items-start leading-tight" htmlFor="ttft">Первый токен (p99), с</FieldLabel>
+                    <FieldLabel
+                      className="min-h-[40px] flex items-start leading-tight"
+                      htmlFor="ttft"
+                    >
+                      Первый токен (p99), с
+                    </FieldLabel>
                     <Input
                       id="ttft"
                       step="0.01"
@@ -273,7 +276,12 @@ export default function CalculatePage() {
                     )}
                   </Field>
                   <Field>
-                    <FieldLabel className="min-h-[40px] flex items-start leading-tight" htmlFor="tpot">Следующий токен (p99), мс</FieldLabel>
+                    <FieldLabel
+                      className="min-h-[40px] flex items-start leading-tight"
+                      htmlFor="tpot"
+                    >
+                      Следующий токен (p99), мс
+                    </FieldLabel>
                     <Input
                       id="tpot"
                       type="number"
