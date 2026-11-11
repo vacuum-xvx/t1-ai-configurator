@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -52,7 +53,20 @@ public class CsvImportService {
             aiModelService.saveOrUpdate(dto);
 
             return exists;
-        });
+        }, Set.of(
+                "название", "название_модели", "name",
+                "разработчик", "developer",
+                "параметры_млрд", "paramsMrd",
+                "макс_контекст_токенов", "maxContextTokens",
+                "модальность", "модальность_входа", "модальность_выхода",
+                "варианты_точности", "вариант_точности",
+                "число_слоёв", "число_слоев", "layersCount",
+                "число_голов_внимания", "attentionHeads",
+                "kv_голов", "число_kv_голов", "kvHeads",
+                "размер_головы", "headSize",
+                "источник", "source",
+                "дата", "дата_проверки", "sourceDate"
+        ));
 
         return report;
     }
@@ -69,7 +83,24 @@ public class CsvImportService {
             gpuService.saveOrUpdate(dto);
 
             return exists;
-        });
+        }, Set.of(
+                "название", "gpu", "название_gpu", "name",
+                "память_гб", "vramGb",
+                "пропускная_способность_тб_с",
+                "пропускная_способность_памяти_тб_с",
+                "memoryBandwidthTbS",
+                "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16",
+                "tflops_fp8", "fp8_tflops", "tflopsFp8",
+                "tflops_fp4", "fp4_tflops", "tflopsFp4",
+                "мощность_вт", "мощность_gpu_вт", "powerW",
+                "форм_фактор", "formFactor",
+                "цена_руб", "priceRub",
+                "поддерживаемые_точности", "supportedPrecisions",
+                "источник", "источник_характеристик", "source",
+                "дата", "дата_проверки", "sourceDate",
+                "источник_цены", "priceSource",
+                "дата_цены", "дата_проверки_цены", "priceDate"
+        ));
 
         return report;
     }
@@ -89,12 +120,22 @@ public class CsvImportService {
             configurationService.saveOrUpdate(dto);
 
             return exists;
-        });
+        }, Set.of(
+                "название", "название_модели",
+                "название_конфигурации", "name",
+                "тип_нагрузки", "сценарий", "loadType",
+                "gpu", "gpu_или_система", "gpuName",
+                "карт_в_сервере", "gpu_в_сервере", "cardsPerServer",
+                "серверов", "servers",
+                "лимит_стойки_квт", "rackLimitKw",
+                "источник", "source",
+                "дата", "дата_проверки", "sourceDate"
+        ));
 
         return report;
     }
 
-    private void processFile(MultipartFile file, ImportReportDto report, RowProcessor processor) {
+    private void processFile(MultipartFile file, ImportReportDto report, RowProcessor processor, Set<String> allowedHeaders) {
         if (file == null) {
             throw new IllegalArgumentException("Файл не передан");
         }
@@ -103,16 +144,19 @@ public class CsvImportService {
             throw new IllegalArgumentException("CSV-файл пуст");
         }
 
-        try (Reader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8));
+        try (Reader reader = new BufferedReader(
+                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8));
                 CSVParser parser = CSVFormat.DEFAULT.builder()
                         .setHeader()
                         .setSkipHeaderRecord(true)
                         .setTrim(true)
                         .setIgnoreEmptyLines(true)
                         .get()
-                        .parse(reader)
-        ) {
+                        .parse(reader)) {
+
             List<String> headers = new ArrayList<>(parser.getHeaderNames());
+
+            validateHeaders(headers, allowedHeaders);
 
             for (CSVRecord record : parser) {
                 report.incrementTotalRows();
@@ -133,8 +177,32 @@ public class CsvImportService {
                 }
             }
 
+        } catch (IllegalArgumentException exception) {
+            throw exception;
+
         } catch (Exception exception) {
             throw new IllegalArgumentException("Не удалось прочитать CSV-файл: " + getErrorMessage(exception), exception);
+        }
+    }
+
+    private void validateHeaders(List<String> headers, Set<String> allowedHeaders) {
+        Set<String> actualHeaders = new HashSet<>();
+        Set<String> normalizedAllowedHeaders = new HashSet<>();
+
+        for (String allowedHeader : allowedHeaders) {
+            normalizedAllowedHeaders.add(normalize(allowedHeader));
+        }
+
+        for (String header : headers) {
+            String normalizedHeader = normalize(header);
+
+            if (!actualHeaders.add(normalizedHeader)) {
+                throw new IllegalArgumentException("Повторяющаяся колонка CSV: " + header);
+            }
+
+            if (!normalizedAllowedHeaders.contains(normalizedHeader)) {
+                throw new IllegalArgumentException("Неизвестная колонка CSV: " + header);
+            }
         }
     }
 
@@ -337,13 +405,11 @@ public class CsvImportService {
         for (String header : headers) {
             String normalized = normalize(header);
 
-            if (normalized.contains("источник")
-                    || normalized.equals("source")) {
+            if (normalized.contains("источник") || normalized.equals("source")) {
 
                 String source = clean(record.get(header));
 
-                if (!source.isBlank()
-                        && !source.equalsIgnoreCase("нет данных")) {
+                if (!source.isBlank() && !source.equalsIgnoreCase("нет данных")) {
                     sources.add(source);
                 }
             }
