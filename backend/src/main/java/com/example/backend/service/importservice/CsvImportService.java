@@ -485,9 +485,14 @@ public class CsvImportService {
             return null;
         }
 
-        String normalized = value
-                .replace(" ", "")
-                .replace(",", ".");
+        String normalized = value.replace(" ", "");
+
+        if (normalized.contains(",")) {
+            throw new IllegalArgumentException(
+                    "Некорректный формат числа: '" + value
+                    + "'. Используйте точку в качестве десятичного разделителя."
+            );
+        }
 
         return Double.parseDouble(normalized);
     }

@@ -1,5 +1,20 @@
 package com.example.backend.controller;
 
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.example.backend.dto.GpuConfigurationRequestDto;
 import com.example.backend.dto.GpuConfigurationResponseDto;
 import com.example.backend.entity.GpuConfiguration;
@@ -7,16 +22,8 @@ import com.example.backend.service.GpuConfigurationService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.validation.Valid;
-
 import lombok.RequiredArgsConstructor;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/configurations")
@@ -55,7 +62,7 @@ public class GpuConfigurationController {
         return ResponseEntity.ok(toDto(configuration));
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
     summary = "Создать конфигурацию",
     description = "Создаёт готовую конфигурацию GPU.",
@@ -93,7 +100,7 @@ public class GpuConfigurationController {
                 .body(toDto(configuration));
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
     summary = "Изменить конфигурацию",
     description = "Полностью обновляет конфигурацию по ID.",
