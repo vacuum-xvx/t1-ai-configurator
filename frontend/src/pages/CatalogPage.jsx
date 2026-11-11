@@ -1,5 +1,6 @@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
+import { api } from '@/api';
 import {
   TableHeader,
   TableHead,
@@ -9,8 +10,7 @@ import {
   TableCell,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import mockData from '@/mocks/config.json';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { useForm } from 'react-hook-form';
@@ -36,7 +36,8 @@ import { useSearchParams } from 'react-router';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export default function CatalogPage() {
-  const [data, setData] = useState(mockData);
+  const [data, setData] = useState([]);
+  const [importType, setImportType] = useState('models');
   const [activeTab, setActiveTab] = useState('all');
   const [editingItem, setEditingItem] = useState(null);
   const [search, setSearch] = useState('');
@@ -48,6 +49,77 @@ export default function CatalogPage() {
   const fileInputRef = useRef(null);
 
   const closeModal = () => setSearchParams({});
+
+  const loadData = () => {
+    Promise.all([api.getModels(), api.getGpus(), api.getConfigurations()])
+      .then(([models, gpus, configs]) => {
+        const mappedModels = models.map((m) => ({
+          id: `model-${m.id}`,
+          rawId: m.id,
+          type: 'model',
+          name: m.name,
+          source: m.source || 'Нет источника',
+          date: m.sourceDate || '',
+          specs: {
+            vendor: m.developer,
+            params: m.paramsMrd ? `${m.paramsMrd} млрд` : null,
+            context: m.maxContextTokens ? `${m.maxContextTokens} токенов` : null,
+            modality: m.modality,
+            precision: m.precisions,
+            layers: m.layersCount,
+            heads: m.attentionHeads,
+            kv_heads: m.kvHeads,
+            head_dim: m.headSize,
+          },
+        }));
+
+        const mappedGpus = gpus.map((g) => ({
+          id: `gpu-${g.id}`,
+          rawId: g.id,
+          type: 'gpu',
+          name: g.name,
+          source: g.source || 'Нет источника',
+          date: g.sourceDate || '',
+          specs: {
+            memory: g.vramGb ? `${g.vramGb} ГБ` : null,
+            bandwidth: g.memoryBandwidthTbS ? `${g.memoryBandwidthTbS} ТБ/с` : null,
+            tflops_fp16: g.tflopsFp16 ? `${g.tflopsFp16} TFLOPS` : null,
+            tflops_fp8: g.tflopsFp8 ? `${g.tflopsFp8} TFLOPS` : null,
+            power: g.powerW ? `${g.powerW} Вт` : null,
+            form_factor: g.formFactor,
+            price: g.priceRub ? `${g.priceRub.toLocaleString('ru-RU')} ₽` : null,
+            precisions: g.supportedPrecisions,
+          },
+        }));
+
+        const mappedConfigs = configs.map((c) => ({
+          id: `config-${c.id}`,
+          rawId: c.id,
+          type: 'config',
+          name: c.name,
+          source: c.source || 'Нет источника',
+          date: c.sourceDate || '',
+          specs: {
+            gpu: c.gpuName || 'GPU',
+            cards: c.cardsPerServer ? `${c.cardsPerServer} карт` : 'нет данных',
+            servers: c.servers ? `${c.servers} серверов` : 'нет данных',
+            rack_limit: c.rackLimitKw ? `${c.rackLimitKw} кВт` : 'нет данных',
+            power: 'нет данных',
+            load_type: c.loadType,
+          },
+        }));
+
+        setData([...mappedModels, ...mappedGpus, ...mappedConfigs]);
+      })
+      .catch((err) => {
+        console.error(err);
+        toast.error('Не удалось загрузить каталог. Сервер недоступен.');
+      });
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
 
   let filteredData = data.filter((item) => {
     const matchesTab = activeTab === 'all' || item.type === activeTab;
@@ -87,78 +159,113 @@ export default function CatalogPage() {
     },
   });
 
-  const onSubmit = (formData) => {
-    let specs = null;
-
-    if (formData.type === 'model') {
-      specs = {
-        vendor: formData.vendor,
-        params: formData.params,
-        context: formData.context,
-        modality: formData.modality,
-        precision: formData.precision,
-        layers: formData.layers,
-        heads: formData.heads,
-        kv_heads: formData.kv_heads,
-        head_dim: formData.head_dim,
-      };
-    } else if (formData.type === 'gpu') {
-      specs = {
-        memory: formData.memory,
-        bandwidth: formData.bandwidth,
-        tflops_fp16: formData.tflops_fp16,
-        tflops_fp8: formData.tflops_fp8,
-        power: formData.power,
-        form_factor: formData.form_factor,
-        price: formData.price,
-        precisions: formData.precisions,
-      };
-    } else if (formData.type === 'config') {
-      specs = {
-        gpu: formData.gpu,
-        cards: formData.cards,
-        servers: formData.servers,
-        load_type: formData.load_type,
-        rack_limit: formData.rack_limit,
-        power: formData.power,
-      };
-    }
-
-    const newItem = {
-      id: editingItem ? editingItem.id : Date.now().toString(),
-      type: formData.type,
+  const onSubmit = async (formData) => {
+    const payload = {
       name: formData.name,
       source: formData.source,
-      link: formData.link,
-      date: formData.date,
-      specs,
+      sourceDate: formData.date,
+
+      ...(formData.type === 'model' && {
+        developer: formData.vendor,
+        paramsMrd: Number(formData.params) || null,
+        maxContextTokens: Number(formData.context) || null,
+        modality: formData.modality,
+        precisions: formData.precision,
+        layersCount: Number(formData.layers) || null,
+        attentionHeads: Number(formData.heads) || null,
+        kvHeads: Number(formData.kv_heads) || null,
+        headSize: Number(formData.head_dim) || null,
+      }),
+
+      ...(formData.type === 'gpu' && {
+        vramGb: Number(formData.memory) || null,
+        memoryBandwidthTbS: Number(formData.bandwidth) || null,
+        tflopsFp16: Number(formData.tflops_fp16) || null,
+        tflopsFp8: Number(formData.tflops_fp8) || null,
+        powerW: Number(formData.power) || null,
+        formFactor: formData.form_factor,
+        priceRub: Number(formData.price) || null,
+        supportedPrecisions: formData.precisions,
+      }),
+
+      ...(formData.type === 'config' && {
+        gpuName: formData.gpu,
+        cardsPerServer: Number(formData.cards) || null,
+        servers: Number(formData.servers) || null,
+        loadType: formData.load_type,
+        rackLimitKw: Number(formData.rack_limit) || null,
+      }),
     };
 
-    if (editingItem) {
-      setData(data.map((item) => (item.id === editingItem.id ? newItem : item)));
-    } else {
-      setData([newItem, ...data]);
-    }
+    try {
+      if (editingItem) {
+        await api.updateItem(editingItem.type, editingItem.rawId, payload);
+        toast.success('Запись обновлена');
+      } else {
+        await api.createItem(formData.type, payload);
+        toast.success('Запись создана');
+      }
 
-    closeModal();
-    setEditingItem(null);
-    addForm.reset();
+      closeModal();
+      setEditingItem(null);
+      addForm.reset();
+      loadData();
+    } catch (error) {
+      console.error('Ошибка сохранения:', error);
+      toast.error('Не удалось сохранить запись. Проверьте поля.');
+    }
   };
 
-  const handleDelete = (id) => {
-    setData(data.filter((item) => item.id !== id));
-    setDeletedId(null);
+  const handleDelete = async (id) => {
+    const itemToDelete = data.find((item) => item.id === id);
+    if (!itemToDelete) return;
+
+    try {
+      await api.deleteItem(itemToDelete.type, itemToDelete.rawId);
+      toast.success('Запись удалена');
+      loadData();
+      setDeletedId(null);
+    } catch (error) {
+      console.error('Ошибка удаления:', error);
+      toast.error('Не удалось удалить запись. Возможно, она используется в других конфигурациях.');
+    }
   };
 
   const handleEdit = (item) => {
     setEditingItem(item);
+
+    const cleanNumber = (str) => (str ? String(str).replace(/[^0-9.]/g, '') : '');
+
     addForm.reset({
       type: item.type,
       name: item.name,
       source: item.source,
       link: item.link || '',
       date: item.date,
-      ...(item.specs || {}),
+      vendor: item.specs?.vendor || '',
+      params: cleanNumber(item.specs?.params),
+      context: cleanNumber(item.specs?.context),
+      modality: item.specs?.modality || '',
+      precision: item.specs?.precision || '',
+      layers: cleanNumber(item.specs?.layers),
+      heads: cleanNumber(item.specs?.heads),
+      kv_heads: cleanNumber(item.specs?.kv_heads),
+      head_dim: cleanNumber(item.specs?.head_dim),
+
+      memory: cleanNumber(item.specs?.memory),
+      bandwidth: cleanNumber(item.specs?.bandwidth),
+      tflops_fp16: cleanNumber(item.specs?.tflops_fp16),
+      tflops_fp8: cleanNumber(item.specs?.tflops_fp8),
+      power: cleanNumber(item.specs?.power),
+      form_factor: item.specs?.form_factor || '',
+      price: cleanNumber(item.specs?.price),
+      precisions: item.specs?.precisions || '',
+
+      gpu: item.specs?.gpu || '',
+      cards: cleanNumber(item.specs?.cards),
+      servers: cleanNumber(item.specs?.servers),
+      load_type: item.specs?.load_type || '',
+      rack_limit: cleanNumber(item.specs?.rack_limit),
     });
     setSearchParams({});
   };
@@ -167,12 +274,17 @@ export default function CatalogPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    toast.promise(new Promise((resolve) => setTimeout(resolve, 1500)), {
-      loading: 'Загрузка файла...',
-      success: () => `Файл ${file.name} обработан. Загружено: 3 строки, Ошибки: 0.`,
-      error: 'Ошибка загрузки',
+    toast.promise(api.importCsv(importType, file), {
+      loading: 'Загрузка и импорт файла...',
+      success: (data) => {
+        let msg = `Импорт завершен. Всего: ${data.totalRows || 0}, Создано: ${data.created || 0}, Обновлено: ${data.updated || 0}.`;
+        if (data.errors && data.errors.length > 0) {
+          msg += ` Ошибок: ${data.errors.length}`;
+        }
+        return msg;
+      },
+      error: (err) => `Ошибка импорта: ${err.message || 'Сервер недоступен'}`,
     });
-
     closeModal();
     e.target.value = '';
   };
@@ -256,7 +368,7 @@ export default function CatalogPage() {
                       ) : item.type === 'gpu' ? (
                         `${item.specs.memory} · ${item.specs.tflops_fp16 || 'нет данных'} · ${item.specs.power || 'нет данных'}`
                       ) : (
-                        `${item.specs.gpu} · ${item.specs.cards} · ${item.specs.power} из ${item.specs.rack_limit}`
+                        `${item.specs.gpu} · ${item.specs.cards} · ${item.specs.servers} · лимит ${item.specs.rack_limit}`
                       )
                     ) : (
                       <span className="text-muted-foreground">нет данных</span>
@@ -283,6 +395,7 @@ export default function CatalogPage() {
           </Table>
         </div>
       </div>
+
       <Dialog
         open={isAddModalOpen || !!editingItem}
         onOpenChange={(open) => {
@@ -332,6 +445,7 @@ export default function CatalogPage() {
               <FieldLabel>Дата сверки</FieldLabel>
               <Input type="date" {...addForm.register('date')} />
             </Field>
+
             <div className="grid grid-cols-2 gap-4 border-t border-border pt-4 mt-4">
               {addForm.watch('type') === 'model' && (
                 <>
@@ -433,10 +547,6 @@ export default function CatalogPage() {
                     <FieldLabel>Лимит стойки</FieldLabel>
                     <Input {...addForm.register('rack_limit')} />
                   </Field>
-                  <Field>
-                    <FieldLabel>Потребление (кВт)</FieldLabel>
-                    <Input {...addForm.register('power')} />
-                  </Field>
                 </>
               )}
             </div>
@@ -447,6 +557,7 @@ export default function CatalogPage() {
           </form>
         </DialogContent>
       </Dialog>
+
       <Dialog open={isImportModalOpen} onOpenChange={(open) => !open && closeModal()}>
         <DialogContent>
           <DialogHeader>
@@ -454,15 +565,25 @@ export default function CatalogPage() {
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Выберите файл в формате CSV для загрузки данных в каталог.
+              Выберите тип данных и файл в формате CSV.
             </p>
+            <Select value={importType} onValueChange={setImportType}>
+              <SelectTrigger>
+                <SelectValue placeholder="Что импортируем?" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="models">Модели</SelectItem>
+                <SelectItem value="gpus">GPU</SelectItem>
+                <SelectItem value="configurations">Конфигурации</SelectItem>
+              </SelectContent>
+            </Select>
             <Button onClick={() => fileInputRef.current.click()} className="w-full">
               <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
               Выбрать файл
             </Button>
             <input
               type="file"
-              accept=".csv, .txt, .xlsx"
+              accept=".csv"
               ref={fileInputRef}
               className="hidden"
               onChange={handleFileChange}
