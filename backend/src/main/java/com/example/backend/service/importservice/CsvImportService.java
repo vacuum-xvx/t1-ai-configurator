@@ -511,11 +511,12 @@ public class CsvImportService {
         }
 
         try {
-            return LocalDate.parse(value);
-        } catch (DateTimeParseException ignored) {
-            return LocalDate.parse(
-                    value,
-                    DateTimeFormatter.ofPattern("dd.MM.yyyy")
+            return LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE
+            );
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException(
+                    "Некорректный формат даты: '" + value
+                    + "'. Используйте формат YYYY-MM-DD."
             );
         }
     }
