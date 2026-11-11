@@ -15,11 +15,22 @@ async function request(endpoint, options = {}) {
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => null);
-    console.error('Детали ошибки от бэкенда:', errorData);
-    throw new Error(`Ошибка сервера: ${response.status}`);
+    let errorMessage = `Ошибка сервера: ${response.status}`;
+    try {
+      const text = await response.text();
+      if (text) {
+        const errorData = JSON.parse(text);
+        errorMessage = errorData.message || errorData.error || errorMessage;
+      }
+    } catch (e) {
+      // Игнорируем ошибки парсинга
+    }
+    throw new Error(errorMessage);
   }
-  return response.json();
+
+  // Безопасное чтение тела ответа (чтобы не падать на пустых ответах при DELETE)
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
 }
 
 export const api = {
@@ -44,5 +55,28 @@ export const api = {
       throw new Error(`Ошибка импорта: ${response.status}`);
     }
     return response.json();
+  },
+
+  createItem: (type, data) => {
+    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
+    return request(`/${endpoint}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  updateItem: (type, id, data) => {
+    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
+    return request(`/${endpoint}/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  deleteItem: (type, id) => {
+    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
+    return request(`/${endpoint}/${id}`, {
+      method: 'DELETE',
+    });
   },
 };
