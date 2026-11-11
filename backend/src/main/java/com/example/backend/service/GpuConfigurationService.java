@@ -48,6 +48,15 @@ public class GpuConfigurationService {
 
     public GpuConfiguration create(GpuConfigurationRequestDto dto) {
 
+        if (configurationRepository.existsByNameIgnoreCase(dto.getName().trim())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Конфигурация с названием '"
+                            + dto.getName()
+                            + "' уже существует"
+            );
+        }
+
         Gpu gpu = findGpu(dto.getGpuName());
 
         GpuConfiguration configuration = new GpuConfiguration();
@@ -105,9 +114,7 @@ public class GpuConfigurationService {
     }
 
     public boolean existsByName(String name) {
-        return configurationRepository
-                .findByNameIgnoreCase(name)
-                .isPresent();
+        return configurationRepository.existsByNameIgnoreCase(name.trim());
     }
 
     public GpuConfiguration saveOrUpdate(GpuConfigurationRequestDto dto) {
