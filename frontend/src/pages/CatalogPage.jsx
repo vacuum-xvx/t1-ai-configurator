@@ -50,7 +50,6 @@ export default function CatalogPage() {
 
   const closeModal = () => setSearchParams({});
 
-  // 1. ВЫНОСИМ ЗАГРУЗКУ ДАННЫХ В ОТДЕЛЬНУЮ ФУНКЦИЮ
   const loadData = () => {
     Promise.all([api.getModels(), api.getGpus(), api.getConfigurations()])
       .then(([models, gpus, configs]) => {
@@ -135,11 +134,28 @@ export default function CatalogPage() {
       source: '',
       link: '',
       date: new Date().toISOString().split('T')[0],
-      vendor: '', params: '', context: '', modality: '', precision: '',
-      layers: '', heads: '', kv_heads: '', head_dim: '',
-      memory: '', bandwidth: '', tflops_fp16: '', tflops_fp8: '',
-      power: '', form_factor: '', price: '', precisions: '',
-      gpu: '', cards: '', servers: '', load_type: '', rack_limit: '',
+      vendor: '',
+      params: '',
+      context: '',
+      modality: '',
+      precision: '',
+      layers: '',
+      heads: '',
+      kv_heads: '',
+      head_dim: '',
+      memory: '',
+      bandwidth: '',
+      tflops_fp16: '',
+      tflops_fp8: '',
+      power: '',
+      form_factor: '',
+      price: '',
+      precisions: '',
+      gpu: '',
+      cards: '',
+      servers: '',
+      load_type: '',
+      rack_limit: '',
     },
   });
 
@@ -148,7 +164,7 @@ export default function CatalogPage() {
       name: formData.name,
       source: formData.source,
       sourceDate: formData.date,
-      
+
       ...(formData.type === 'model' && {
         developer: formData.vendor,
         paramsMrd: Number(formData.params) || null,
@@ -160,7 +176,7 @@ export default function CatalogPage() {
         kvHeads: Number(formData.kv_heads) || null,
         headSize: Number(formData.head_dim) || null,
       }),
-      
+
       ...(formData.type === 'gpu' && {
         vramGb: Number(formData.memory) || null,
         memoryBandwidthTbS: Number(formData.bandwidth) || null,
@@ -171,14 +187,14 @@ export default function CatalogPage() {
         priceRub: Number(formData.price) || null,
         supportedPrecisions: formData.precisions,
       }),
-      
+
       ...(formData.type === 'config' && {
         gpuName: formData.gpu,
-        cardsPerServer: Number(formData.cards) || null, // ИСПРАВЛЕНО
-        servers: Number(formData.servers) || null,      // ИСПРАВЛЕНО
+        cardsPerServer: Number(formData.cards) || null,
+        servers: Number(formData.servers) || null,
         loadType: formData.load_type,
         rackLimitKw: Number(formData.rack_limit) || null,
-      })
+      }),
     };
 
     try {
@@ -189,12 +205,11 @@ export default function CatalogPage() {
         await api.createItem(formData.type, payload);
         toast.success('Запись создана');
       }
-      
+
       closeModal();
       setEditingItem(null);
       addForm.reset();
-      loadData(); // Вместо window.location.reload()
-      
+      loadData();
     } catch (error) {
       console.error('Ошибка сохранения:', error);
       toast.error('Не удалось сохранить запись. Проверьте поля.');
@@ -202,13 +217,13 @@ export default function CatalogPage() {
   };
 
   const handleDelete = async (id) => {
-    const itemToDelete = data.find(item => item.id === id);
+    const itemToDelete = data.find((item) => item.id === id);
     if (!itemToDelete) return;
 
     try {
       await api.deleteItem(itemToDelete.type, itemToDelete.rawId);
       toast.success('Запись удалена');
-      loadData(); 
+      loadData();
       setDeletedId(null);
     } catch (error) {
       console.error('Ошибка удаления:', error);
@@ -218,10 +233,9 @@ export default function CatalogPage() {
 
   const handleEdit = (item) => {
     setEditingItem(item);
-    
-    // Функция для очистки чисел от текста ("80 ГБ" -> "80")
-    const cleanNumber = (str) => str ? String(str).replace(/[^0-9.]/g, '') : '';
-    
+
+    const cleanNumber = (str) => (str ? String(str).replace(/[^0-9.]/g, '') : '');
+
     addForm.reset({
       type: item.type,
       name: item.name,
@@ -237,7 +251,7 @@ export default function CatalogPage() {
       heads: cleanNumber(item.specs?.heads),
       kv_heads: cleanNumber(item.specs?.kv_heads),
       head_dim: cleanNumber(item.specs?.head_dim),
-      
+
       memory: cleanNumber(item.specs?.memory),
       bandwidth: cleanNumber(item.specs?.bandwidth),
       tflops_fp16: cleanNumber(item.specs?.tflops_fp16),
@@ -246,7 +260,7 @@ export default function CatalogPage() {
       form_factor: item.specs?.form_factor || '',
       price: cleanNumber(item.specs?.price),
       precisions: item.specs?.precisions || '',
-      
+
       gpu: item.specs?.gpu || '',
       cards: cleanNumber(item.specs?.cards),
       servers: cleanNumber(item.specs?.servers),
@@ -283,16 +297,28 @@ export default function CatalogPage() {
             <div className="flex items-center justify-between">
               <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col gap-4">
                 <TabsList>
-                  <TabsTrigger value="all" className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1">
+                  <TabsTrigger
+                    value="all"
+                    className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1"
+                  >
                     Все
                   </TabsTrigger>
-                  <TabsTrigger value="model" className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1">
+                  <TabsTrigger
+                    value="model"
+                    className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1"
+                  >
                     Модели
                   </TabsTrigger>
-                  <TabsTrigger value="gpu" className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1">
+                  <TabsTrigger
+                    value="gpu"
+                    className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1"
+                  >
                     GPU
                   </TabsTrigger>
-                  <TabsTrigger value="config" className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1">
+                  <TabsTrigger
+                    value="config"
+                    className="data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 px-6 py-1"
+                  >
                     Конфигурации
                   </TabsTrigger>
                 </TabsList>
@@ -370,7 +396,6 @@ export default function CatalogPage() {
         </div>
       </div>
 
-      {/* МОДАЛКА ДОБАВЛЕНИЯ/РЕДАКТИРОВАНИЯ */}
       <Dialog
         open={isAddModalOpen || !!editingItem}
         onOpenChange={(open) => {
@@ -420,42 +445,108 @@ export default function CatalogPage() {
               <FieldLabel>Дата сверки</FieldLabel>
               <Input type="date" {...addForm.register('date')} />
             </Field>
-            
+
             <div className="grid grid-cols-2 gap-4 border-t border-border pt-4 mt-4">
               {addForm.watch('type') === 'model' && (
                 <>
-                  <Field><FieldLabel>Разработчик</FieldLabel><Input {...addForm.register('vendor')} /></Field>
-                  <Field><FieldLabel>Параметры (млрд)</FieldLabel><Input {...addForm.register('params')} /></Field>
-                  <Field><FieldLabel>Контекст</FieldLabel><Input {...addForm.register('context')} /></Field>
-                  <Field><FieldLabel>Модальность</FieldLabel><Input {...addForm.register('modality')} /></Field>
-                  <Field><FieldLabel>Точность</FieldLabel><Input {...addForm.register('precision')} /></Field>
-                  <Field><FieldLabel>Слои</FieldLabel><Input {...addForm.register('layers')} /></Field>
-                  <Field><FieldLabel>Головы</FieldLabel><Input {...addForm.register('heads')} /></Field>
-                  <Field><FieldLabel>KV-головы</FieldLabel><Input {...addForm.register('kv_heads')} /></Field>
-                  <Field><FieldLabel>Размер головы</FieldLabel><Input {...addForm.register('head_dim')} /></Field>
+                  <Field>
+                    <FieldLabel>Разработчик</FieldLabel>
+                    <Input {...addForm.register('vendor')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Параметры (млрд)</FieldLabel>
+                    <Input {...addForm.register('params')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Контекст</FieldLabel>
+                    <Input {...addForm.register('context')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Модальность</FieldLabel>
+                    <Input {...addForm.register('modality')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Точность</FieldLabel>
+                    <Input {...addForm.register('precision')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Слои</FieldLabel>
+                    <Input {...addForm.register('layers')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Головы</FieldLabel>
+                    <Input {...addForm.register('heads')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>KV-головы</FieldLabel>
+                    <Input {...addForm.register('kv_heads')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Размер головы</FieldLabel>
+                    <Input {...addForm.register('head_dim')} />
+                  </Field>
                 </>
               )}
 
               {addForm.watch('type') === 'gpu' && (
                 <>
-                  <Field><FieldLabel>Память (ГБ)</FieldLabel><Input {...addForm.register('memory')} /></Field>
-                  <Field><FieldLabel>Пропускная (ТБ/с)</FieldLabel><Input {...addForm.register('bandwidth')} /></Field>
-                  <Field><FieldLabel>TFLOPS FP16</FieldLabel><Input {...addForm.register('tflops_fp16')} /></Field>
-                  <Field><FieldLabel>TFLOPS FP8</FieldLabel><Input {...addForm.register('tflops_fp8')} /></Field>
-                  <Field><FieldLabel>Мощность (Вт)</FieldLabel><Input {...addForm.register('power')} /></Field>
-                  <Field><FieldLabel>Форм-фактор</FieldLabel><Input {...addForm.register('form_factor')} /></Field>
-                  <Field><FieldLabel>Цена (₽)</FieldLabel><Input {...addForm.register('price')} /></Field>
-                  <Field><FieldLabel>Точности</FieldLabel><Input {...addForm.register('precisions')} /></Field>
+                  <Field>
+                    <FieldLabel>Память (ГБ)</FieldLabel>
+                    <Input {...addForm.register('memory')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Пропускная (ТБ/с)</FieldLabel>
+                    <Input {...addForm.register('bandwidth')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>TFLOPS FP16</FieldLabel>
+                    <Input {...addForm.register('tflops_fp16')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>TFLOPS FP8</FieldLabel>
+                    <Input {...addForm.register('tflops_fp8')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Мощность (Вт)</FieldLabel>
+                    <Input {...addForm.register('power')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Форм-фактор</FieldLabel>
+                    <Input {...addForm.register('form_factor')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Цена (₽)</FieldLabel>
+                    <Input {...addForm.register('price')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Точности</FieldLabel>
+                    <Input {...addForm.register('precisions')} />
+                  </Field>
                 </>
               )}
 
               {addForm.watch('type') === 'config' && (
                 <>
-                  <Field><FieldLabel>GPU</FieldLabel><Input {...addForm.register('gpu')} /></Field>
-                  <Field><FieldLabel>Карт</FieldLabel><Input {...addForm.register('cards')} /></Field>
-                  <Field><FieldLabel>Серверов</FieldLabel><Input {...addForm.register('servers')} /></Field>
-                  <Field><FieldLabel>Тип нагрузки</FieldLabel><Input {...addForm.register('load_type')} /></Field>
-                  <Field><FieldLabel>Лимит стойки</FieldLabel><Input {...addForm.register('rack_limit')} /></Field>
+                  <Field>
+                    <FieldLabel>GPU</FieldLabel>
+                    <Input {...addForm.register('gpu')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Карт</FieldLabel>
+                    <Input {...addForm.register('cards')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Серверов</FieldLabel>
+                    <Input {...addForm.register('servers')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Тип нагрузки</FieldLabel>
+                    <Input {...addForm.register('load_type')} />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Лимит стойки</FieldLabel>
+                    <Input {...addForm.register('rack_limit')} />
+                  </Field>
                 </>
               )}
             </div>
@@ -467,14 +558,15 @@ export default function CatalogPage() {
         </DialogContent>
       </Dialog>
 
-      {/* МОДАЛКА ИМПОРТА */}
       <Dialog open={isImportModalOpen} onOpenChange={(open) => !open && closeModal()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Импорт CSV</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Выберите тип данных и файл в формате CSV.</p>
+            <p className="text-sm text-muted-foreground">
+              Выберите тип данных и файл в формате CSV.
+            </p>
             <Select value={importType} onValueChange={setImportType}>
               <SelectTrigger>
                 <SelectValue placeholder="Что импортируем?" />
@@ -500,7 +592,6 @@ export default function CatalogPage() {
         </DialogContent>
       </Dialog>
 
-      {/* МОДАЛКА УДАЛЕНИЯ */}
       <AlertDialog open={!!deletedId} onOpenChange={(open) => !open && setDeletedId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -22,13 +22,12 @@ async function request(endpoint, options = {}) {
         const errorData = JSON.parse(text);
         errorMessage = errorData.message || errorData.error || errorMessage;
       }
-    } catch (e) {
-      // Игнорируем ошибки парсинга
+    } catch {
+      console.error('Не удалось прочитать тело ошибки');
     }
     throw new Error(errorMessage);
   }
 
-  // Безопасное чтение тела ответа (чтобы не падать на пустых ответах при DELETE)
   const text = await response.text();
   return text ? JSON.parse(text) : null;
 }
