@@ -1,5 +1,3 @@
-import models from '@/mocks/models.json';
-import gpus from '@/mocks/gpus.json';
 const BASE_URL = '/api';
 
 /**
@@ -17,29 +15,34 @@ async function request(endpoint, options = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    const errorData = await response.json().catch(() => null);
+    console.error('Детали ошибки от бэкенда:', errorData);
+    throw new Error(`Ошибка сервера: ${response.status}`);
   }
-
   return response.json();
 }
 
 export const api = {
+  getModels: () => request('/models'),
   getGpus: () => request('/gpus'),
+  getConfigurations: () => request('/configurations'),
   calculate: (payload) =>
     request('/calculate', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  importCsv: async (type, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch(`${BASE_URL}/import/${type}`, {
+      method: 'POST',
+      body: formData, 
+    });
+
+    if (!response.ok) {
+      throw new Error(`Ошибка импорта: ${response.status}`);
+    }
+    return response.json();
+  },
 };
-
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export async function getModels() {
-  await delay(300);
-  return models;
-}
-
-export async function getGpus() {
-  await delay(300);
-  return gpus;
-}

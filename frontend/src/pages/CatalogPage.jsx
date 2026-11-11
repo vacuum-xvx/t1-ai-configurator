@@ -1,5 +1,6 @@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
+import { api } from '@/api';
 import {
   TableHeader,
   TableHead,
@@ -9,11 +10,11 @@ import {
   TableCell,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import mockData from '@/mocks/config.json';
 import { useState, useRef } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { useForm } from 'react-hook-form';
+import { useEffect } from 'react';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { toast } from 'sonner';
 import {
@@ -36,7 +37,8 @@ import { useSearchParams } from 'react-router';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export default function CatalogPage() {
-  const [data, setData] = useState(mockData);
+  const [data, setData] = useState([]);
+  const [importType, setImportType] = useState('models');
   const [activeTab, setActiveTab] = useState('all');
   const [editingItem, setEditingItem] = useState(null);
   const [search, setSearch] = useState('');
@@ -48,7 +50,77 @@ export default function CatalogPage() {
   const fileInputRef = useRef(null);
 
   const closeModal = () => setSearchParams({});
+  useEffect(() => {
+    Promise.all([
+      api.getModels(),
+      api.getGpus(),
+      api.getConfigurations()
+    ])
+      .then(([models, gpus, configs]) => {
+        // 2. МАППЕР: Превращаем ответы бэкенда в единый формат для таблицы
+        const mappedModels = models.map(m => ({
+          id: `model-${m.id}`,
+          rawId: m.id,
+          type: 'model',
+          name: m.name,
+          source: m.source || 'Нет источника',
+          date: m.sourceDate || '',
+          specs: {
+            vendor: m.developer,
+            params: m.paramsMrd ? `${m.paramsMrd} млрд` : null,
+            context: m.maxContextTokens ? `${m.maxContextTokens} токенов` : null,
+            modality: m.modality,
+            precision: m.precisions,
+            layers: m.layersCount,
+            heads: m.attentionHeads,
+            kv_heads: m.kvHeads,
+            head_dim: m.headSize
+          }
+        }));
 
+        const mappedGpus = gpus.map(g => ({
+          id: `gpu-${g.id}`,
+          rawId: g.id,
+          type: 'gpu',
+          name: g.name,
+          source: g.source || 'Нет источника',
+          date: g.sourceDate || '',
+          specs: {
+            memory: g.vramGb ? `${g.vramGb} ГБ` : null,
+            bandwidth: g.memoryBandwidthTbS ? `${g.memoryBandwidthTbS} ТБ/с` : null,
+            tflops_fp16: g.tflopsFp16 ? `${g.tflopsFp16} TFLOPS` : null,
+            tflops_fp8: g.tflopsFp8 ? `${g.tflopsFp8} TFLOPS` : null,
+            power: g.powerW ? `${g.powerW} Вт` : null,
+            form_factor: g.formFactor,
+            price: g.priceRub ? `${g.priceRub.toLocaleString('ru-RU')} ₽` : null,
+            precisions: g.supportedPrecisions
+          }
+        }));
+
+        const mappedConfigs = configs.map(c => ({
+          id: `config-${c.id}`,
+          rawId: c.id,
+          type: 'config',
+          name: c.name,
+          source: c.source || 'Нет источника',
+          date: c.sourceDate || '',
+          specs: {
+            gpu: c.gpuName || c.gpu,
+            cards: c.cardsInServer ? `${c.cardsInServer} карт` : null,
+            servers: c.serversCount ? `${c.serversCount} серверов` : null,
+            rack_limit: c.rackLimitKw ? `${c.rackLimitKw} кВт` : null,
+            load_type: c.loadType
+          }
+        }));
+
+        // Собираем всё в один массив
+        setData([...mappedModels, ...mappedGpus, ...mappedConfigs]);
+      })
+      .catch((err) => {
+        console.error(err);
+        toast.error('Не удалось загрузить каталог. Сервер недоступен.');
+      });
+  }, []);
   let filteredData = data.filter((item) => {
     const matchesTab = activeTab === 'all' || item.type === activeTab;
     const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase());
@@ -163,19 +235,20 @@ export default function CatalogPage() {
     setSearchParams({});
   };
 
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+const handleFileChange = (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
 
-    toast.promise(new Promise((resolve) => setTimeout(resolve, 1500)), {
-      loading: 'Загрузка файла...',
-      success: () => `Файл ${file.name} обработан. Загружено: 3 строки, Ошибки: 0.`,
-      error: 'Ошибка загрузки',
-    });
-
-    closeModal();
-    e.target.value = '';
-  };
+  toast.promise(api.importCsv(importType, file), {
+    loading: 'Загрузка и импорт файла...',
+    success: (data) => {
+      return `Импорт завершен. Загружено: ${data.imported || '—'}, Ошибок: ${data.errors || 0}`;
+    },
+    error: (err) => `Ошибка импорта: ${err.message || 'Сервер недоступен'}`,
+  });
+  closeModal();
+  e.target.value = '';
+};
 
   return (
     <>
@@ -454,19 +527,32 @@ export default function CatalogPage() {
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Выберите файл в формате CSV для загрузки данных в каталог.
-            </p>
-            <Button onClick={() => fileInputRef.current.click()} className="w-full">
-              <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
-              Выбрать файл
-            </Button>
-            <input
-              type="file"
-              accept=".csv, .txt, .xlsx"
-              ref={fileInputRef}
-              className="hidden"
-              onChange={handleFileChange}
-            />
+        Выберите тип данных и файл в формате CSV.
+      </p>
+      
+      {/* Добавляем выбор типа */}
+      <Select value={importType} onValueChange={setImportType}>
+        <SelectTrigger>
+          <SelectValue placeholder="Что импортируем?" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="models">Модели</SelectItem>
+          <SelectItem value="gpus">GPU</SelectItem>
+          <SelectItem value="configurations">Конфигурации</SelectItem>
+        </SelectContent>
+      </Select>
+
+      <Button onClick={() => fileInputRef.current.click()} className="w-full">
+        <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
+        Выбрать файл
+      </Button>
+      <input
+        type="file"
+        accept=".csv"
+        ref={fileInputRef}
+        className="hidden"
+        onChange={handleFileChange}
+      />
           </div>
         </DialogContent>
       </Dialog>
