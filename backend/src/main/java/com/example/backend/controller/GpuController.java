@@ -1,5 +1,20 @@
 package com.example.backend.controller;
 
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.example.backend.dto.GpuRequestDto;
 import com.example.backend.dto.GpuResponseDto;
 import com.example.backend.entity.Gpu;
@@ -7,16 +22,8 @@ import com.example.backend.service.GpuService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.validation.Valid;
-
 import lombok.RequiredArgsConstructor;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/gpus")
@@ -53,41 +60,39 @@ public class GpuController {
         return ResponseEntity.ok(toDto(gpu));
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
-    summary = "Добавить видеокарту",
-    description = "Добавляет новую видеокарту в справочник GPU.",
-    requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        required = true,
-        content = @io.swagger.v3.oas.annotations.media.Content(
-            mediaType = "application/json",
-            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                name = "NVIDIA H100 PCIe 80GB",
-                value = """
-                {
-                  "name": "NVIDIA H100 PCIe 80GB",
-                  "vramGb": 80,
-                  "memoryBandwidthTbS": 2.0,
-                  "tflopsFp16": 756,
-                  "tflopsFp8": 1513,
-                  "tflopsFp4": null,
-                  "powerW": 350,
-                  "formFactor": "PCIe",
-                  "priceRub": 3339700,
-                  "supportedPrecisions": "FP16;BF16;FP8;INT8",
-                  "source": "https://example.com/gpu",
-                  "sourceDate": "2026-11-03",
-                  "priceSource": "https://example.com/price",
-                  "priceDate": "2026-11-04"
-                }
-                """
+            summary = "Добавить видеокарту",
+            description = "Добавляет новую видеокарту в справочник GPU.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = "application/json",
+                            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
+                                    name = "NVIDIA H100 PCIe 80GB",
+                                    value = """
+                                    {
+                                    "name": "NVIDIA H100 PCIe 80GB",
+                                    "vramGb": 80,
+                                    "memoryBandwidthTbS": 2.0,
+                                    "tflopsFp16": 756,
+                                    "tflopsFp8": 1513,
+                                    "tflopsFp4": null,
+                                    "powerW": 350,
+                                    "formFactor": "PCIe",
+                                    "priceRub": 3339700,
+                                    "supportedPrecisions": "FP16;BF16;FP8;INT8",
+                                    "source": "https://example.com/gpu",
+                                    "sourceDate": "2026-11-03",
+                                    "priceSource": "https://example.com/price",
+                                    "priceDate": "2026-11-04"
+                                    }
+                                    """
+                            )
+                    )
             )
-        )
     )
-)
-    public ResponseEntity<GpuResponseDto> create(
-            @Valid @RequestBody GpuRequestDto dto
-    ) {
+    public ResponseEntity<GpuResponseDto> create(@Valid @RequestBody GpuRequestDto dto) {
         Gpu gpu = gpuService.create(dto);
 
         return ResponseEntity
@@ -95,42 +100,39 @@ public class GpuController {
                 .body(toDto(gpu));
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
-    summary = "Изменить видеокарту",
-    description = "Полностью обновляет характеристики видеокарты по ID.",
-    requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        required = true,
-        content = @io.swagger.v3.oas.annotations.media.Content(
-            mediaType = "application/json",
-            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                name = "Обновление GPU",
-                value = """
-                {
-                  "name": "NVIDIA H100 PCIe 80GB",
-                  "vramGb": 80,
-                  "memoryBandwidthTbS": 2.0,
-                  "tflopsFp16": 756,
-                  "tflopsFp8": 1513,
-                  "tflopsFp4": null,
-                  "powerW": 350,
-                  "formFactor": "PCIe",
-                  "priceRub": 3339700,
-                  "supportedPrecisions": "FP16;BF16;FP8;INT8",
-                  "source": "https://example.com/gpu",
-                  "sourceDate": "2026-11-03",
-                  "priceSource": "https://example.com/price",
-                  "priceDate": "2026-11-04"
-                }
-                """
+            summary = "Изменить видеокарту",
+            description = "Полностью обновляет характеристики видеокарты по ID.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = "application/json",
+                            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
+                                    name = "Обновление GPU",
+                                    value = """
+                                    {
+                                    "name": "NVIDIA H100 PCIe 80GB",
+                                    "vramGb": 80,
+                                    "memoryBandwidthTbS": 2.0,
+                                    "tflopsFp16": 756,
+                                    "tflopsFp8": 1513,
+                                    "tflopsFp4": null,
+                                    "powerW": 350,
+                                    "formFactor": "PCIe",
+                                    "priceRub": 3339700,
+                                    "supportedPrecisions": "FP16;BF16;FP8;INT8",
+                                    "source": "https://example.com/gpu",
+                                    "sourceDate": "2026-11-03",
+                                    "priceSource": "https://example.com/price",
+                                    "priceDate": "2026-11-04"
+                                    }
+                                    """
+                            )
+                    )
             )
-        )
     )
-)
-    public ResponseEntity<GpuResponseDto> update(
-            @PathVariable Long id,
-            @Valid @RequestBody GpuRequestDto dto
-    ) {
+    public ResponseEntity<GpuResponseDto> update(@PathVariable Long id, @Valid @RequestBody GpuRequestDto dto) {
         Gpu gpu = gpuService.update(id, dto);
 
         return ResponseEntity.ok(toDto(gpu));
