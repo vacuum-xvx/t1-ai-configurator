@@ -37,7 +37,7 @@ export const api = {
 
     const response = await fetch(`${BASE_URL}/import/${type}`, {
       method: 'POST',
-      body: formData, 
+      body: formData,
     });
 
     if (!response.ok) {

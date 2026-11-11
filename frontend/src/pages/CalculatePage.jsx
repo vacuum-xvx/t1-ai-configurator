@@ -1,4 +1,4 @@
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useForm } from 'react-hook-form';
 import { Field, FieldLabel, FieldError, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -39,19 +39,15 @@ export default function CalculatePage() {
       kv_heads: '',
       head_dim: '',
       params_b: '',
-      gpu: 'auto',
-      weight_precision: 'fp16',
-      kv_precision: 'fp16',
       batch_size: 'auto',
-      cards: '4',
     },
     mode: 'onTouched',
     shouldUnregister: true,
   });
   useEffect(() => {
-    api.getModels()
+    api
+      .getModels()
       .then((data) => {
-        console.log('Модели с бэкенда:', data); 
         setModels(data);
       })
       .catch((error) => {
@@ -62,9 +58,9 @@ export default function CalculatePage() {
 
   const handleModelChange = (value) => {
     form.setValue('model', value, { shouldValidate: true });
-    
+
     const selected = models.find((m) => String(m.id) === value);
-    
+
     if (selected) {
       form.setValue('params_b', selected.paramsMrd);
       form.setValue('context', selected.maxContextTokens);
@@ -75,78 +71,68 @@ export default function CalculatePage() {
     }
   };
 
-    const onSubmit = async (data) => {
+  const onSubmit = async (data) => {
     setIsLoading(true);
-    
+
     const payload = {
       modelId: Number(data.model),
-      // Если "Авто", берем ID первой карты (или null, если бэкенд научился)
-      gpuId: (!data.gpu || data.gpu === 'auto') ? (gpus[0]?.id || 1) : Number(data.gpu),
-      // cardsPerServer лучше передать null или 0, чтобы бэкенд сам перебрал 1/2/4/8. 
-      // Если бэкенд требует конкретное число, попробуй передать 0.
-      cardsPerServer: 8, 
+      gpuId: gpus[0]?.id || 1,
+      cardsPerServer: 8,
       sessions: Number(data.sessions),
       inputTokens: Number(data.request),
       outputTokens: Number(data.response),
       contextTokens: Number(data.context),
-      weightsPrecision: data.weight_precision ? data.weight_precision.toUpperCase() : 'FP16',
-      kvPrecision: data.kv_precision ? data.kv_precision.toUpperCase() : 'FP16', // поправь если поле называется иначе
+      weightsPrecision: 'FP16',
+      kvPrecision: 'FP16',
       targetTtftSeconds: Number(data.ttft),
       targetTpotMs: Number(data.tpot),
     };
 
     try {
       const res = await api.calculate(payload);
-      
+
       const variants = [];
       const rejected = [];
-
-      // 1. ОБРАБАТЫВАЕМ УСПЕШНЫЙ ВАРИАНТ (из корня ответа)
       if (res.fits) {
         variants.push({
           id: `variant-${res.selectedGpuCount}`,
           name: `${res.gpuName} × ${res.selectedGpuCount}`,
           isBest: true,
-          precision: data.weight_precision === 'fp8' ? 'FP8: веса и KV-кэш' : '16 бит',
           tco: 'Нет данных',
           tcoPeriod: 'TCO за 5 лет',
-          memory: { 
-            needed: Math.round(res.requiredMemoryGb), 
-            available: Math.round(res.availableMemoryGb), 
-            unit: 'ГБ' 
+          memory: {
+            needed: Math.round(res.requiredMemoryGb),
+            available: Math.round(res.availableMemoryGb),
+            unit: 'ГБ',
           },
-          power: { 
-            value: res.serverPowerKw, 
-            limit: res.rackLimitKw, 
-            unit: 'кВт' 
+          power: {
+            value: res.serverPowerKw,
+            limit: res.rackLimitKw,
+            unit: 'кВт',
           },
           ttft: `≈ ${res.ttftSeconds.toFixed(2)} с`,
-          tpot: `≈ ${Math.round(res.tpotMs)} мс`, // <--- ОКРУГЛИЛИ
+          tpot: `≈ ${Math.round(res.tpotMs)} мс`,
           server: '1 сервер',
           capex: 'Нет данных',
           speedSource: 'по формуле',
-          status: 'available', // Можно менять на 'similar_in_test', если нужно
+          status: 'available',
         });
       }
-
-      // 2. ОБРАБАТЫВАЕМ НЕПОДОШЕДШИЕ ВАРИАНТЫ (из массива attempts)
       if (res.attempts && res.attempts.length > 0) {
         res.attempts.forEach((attempt) => {
           if (!attempt.fits) {
             rejected.push({
               id: `rejected-${attempt.gpuCount}`,
               name: `${res.gpuName} × ${attempt.gpuCount}`,
-              // Берем чистое поле missingMemoryGb и округляем!
-              reason: attempt.divisionError || `Не помещается: не хватает ${Math.round(attempt.missingMemoryGb)} ГБ памяти`,
-              details: `Доступно: ${Math.round(attempt.availableMemoryGb)} ГБ`
+              reason:
+                attempt.divisionError ||
+                `Не помещается: не хватает ${Math.round(attempt.missingMemoryGb)} ГБ памяти`,
+              details: `Доступно: ${Math.round(attempt.availableMemoryGb)} ГБ`,
             });
           }
         });
       }
-
-      // Если ничего не подошло (корень res.fits === false)
       if (!res.fits && variants.length === 0) {
-        // Просто оставляем массив rejected заполненным, вердикт будет "Не помещается"
       }
 
       setResults({
@@ -154,7 +140,6 @@ export default function CalculatePage() {
         variants,
         rejected,
       });
-
     } catch (error) {
       console.error(error);
       toast.error('Сервер недоступен или ошибка в данных');
@@ -179,52 +164,136 @@ export default function CalculatePage() {
                       </SelectTrigger>
                       <SelectContent>
                         {models.map((m) => (
-                          <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>
+                          <SelectItem key={m.id} value={String(m.id)}>
+                            {m.name}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    {form.formState.errors.model && <FieldError>{form.formState.errors.model.message}</FieldError>}
+                    {form.formState.errors.model && (
+                      <FieldError>{form.formState.errors.model.message}</FieldError>
+                    )}
                   </Field>
-                  <div className="col-span-2 text-sm font-bold text-muted-foreground mt-4 border-b border-border pb-1">Нагрузка</div>
+                  <div className="col-span-2 text-sm font-bold text-muted-foreground mt-4 border-b border-border pb-1">
+                    Нагрузка
+                  </div>
                   <Field>
                     <FieldLabel htmlFor="rps">Пиковая нагрузка, RPS</FieldLabel>
-                    <Input id="rps" type="number" step="0.01" placeholder="Например, 2,5" {...form.register('rps', { required: 'Укажите RPS', min: { value: 0.01, message: '> 0.01' } })} />
-                    {form.formState.errors.rps && <FieldError>{form.formState.errors.rps.message}</FieldError>}
+                    <Input
+                      id="rps"
+                      type="number"
+                      step="0.01"
+                      placeholder="Например, 2,5"
+                      {...form.register('rps', {
+                        required: 'Укажите RPS',
+                        min: { value: 0.01, message: '> 0.01' },
+                      })}
+                    />
+                    {form.formState.errors.rps && (
+                      <FieldError>{form.formState.errors.rps.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="sessions">Сессий одновременно</FieldLabel>
-                    <Input id="sessions" type="number" placeholder="Например, 100" {...form.register('sessions', { required: 'Укажите сессии', min: { value: 1, message: '> 0' } })} />
-                    {form.formState.errors.sessions && <FieldError>{form.formState.errors.sessions.message}</FieldError>}
+                    <Input
+                      id="sessions"
+                      type="number"
+                      placeholder="Например, 100"
+                      {...form.register('sessions', {
+                        required: 'Укажите сессии',
+                        min: { value: 1, message: '> 0' },
+                      })}
+                    />
+                    {form.formState.errors.sessions && (
+                      <FieldError>{form.formState.errors.sessions.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="context">Контекст, токенов</FieldLabel>
-                    <Input id="context" type="number" placeholder="Например, 8000" {...form.register('context', { required: 'Укажите контекст', min: { value: 1, message: '> 0' } })} />
-                    {form.formState.errors.context && <FieldError>{form.formState.errors.context.message}</FieldError>}
+                    <Input
+                      id="context"
+                      type="number"
+                      placeholder="Например, 8000"
+                      {...form.register('context', {
+                        required: 'Укажите контекст',
+                        min: { value: 1, message: '> 0' },
+                      })}
+                    />
+                    {form.formState.errors.context && (
+                      <FieldError>{form.formState.errors.context.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="request">Запрос, токенов</FieldLabel>
-                    <Input id="request" type="number" placeholder="Например, 7000" {...form.register('request', { required: 'Укажите запрос', min: { value: 1, message: '> 0' } })} />
-                    {form.formState.errors.request && <FieldError>{form.formState.errors.request.message}</FieldError>}
+                    <Input
+                      id="request"
+                      type="number"
+                      placeholder="Например, 7000"
+                      {...form.register('request', {
+                        required: 'Укажите запрос',
+                        min: { value: 1, message: '> 0' },
+                      })}
+                    />
+                    {form.formState.errors.request && (
+                      <FieldError>{form.formState.errors.request.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="response">Ответ, токенов</FieldLabel>
-                    <Input id="response" type="number" placeholder="Например, 1000" {...form.register('response', { required: 'Укажите ответ', min: { value: 1, message: '> 0' } })} />
-                    {form.formState.errors.response && <FieldError>{form.formState.errors.response.message}</FieldError>}
+                    <Input
+                      id="response"
+                      type="number"
+                      placeholder="Например, 1000"
+                      {...form.register('response', {
+                        required: 'Укажите ответ',
+                        min: { value: 1, message: '> 0' },
+                      })}
+                    />
+                    {form.formState.errors.response && (
+                      <FieldError>{form.formState.errors.response.message}</FieldError>
+                    )}
                   </Field>
-                  <div className="col-span-2 text-sm font-bold text-muted-foreground mt-4 border-b border-border pb-1">Требования к задержке</div>
+                  <div className="col-span-2 text-sm font-bold text-muted-foreground mt-4 border-b border-border pb-1">
+                    Требования к задержке
+                  </div>
                   <Field>
-                    <FieldLabel htmlFor="ttft">Первый токен (p99), с</FieldLabel>
-                    <Input id="ttft" step="0.01" type="number" placeholder="Например, 0,45" {...form.register('ttft', { required: 'Укажите TTFT', min: { value: 0.05, message: '> 0.05' } })} />
-                    {form.formState.errors.ttft && <FieldError>{form.formState.errors.ttft.message}</FieldError>}
+                    <FieldLabel className="min-h-[40px] flex items-start leading-tight" htmlFor="ttft">Первый токен (p99), с</FieldLabel>
+                    <Input
+                      id="ttft"
+                      step="0.01"
+                      type="number"
+                      placeholder="Например, 0,45"
+                      {...form.register('ttft', {
+                        required: 'Укажите TTFT',
+                        min: { value: 0.05, message: '> 0.05' },
+                      })}
+                    />
+                    {form.formState.errors.ttft && (
+                      <FieldError>{form.formState.errors.ttft.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="tpot">Следующий токен (p99), мс</FieldLabel>
-                    <Input id="tpot" type="number" placeholder="Например, 40" {...form.register('tpot', { required: 'Укажите TPOT', min: { value: 1, message: '> 0' } })} />
-                    {form.formState.errors.tpot && <FieldError>{form.formState.errors.tpot.message}</FieldError>}
+                    <FieldLabel className="min-h-[40px] flex items-start leading-tight" htmlFor="tpot">Следующий токен (p99), мс</FieldLabel>
+                    <Input
+                      id="tpot"
+                      type="number"
+                      placeholder="Например, 40"
+                      {...form.register('tpot', {
+                        required: 'Укажите TPOT',
+                        min: { value: 1, message: '> 0' },
+                      })}
+                    />
+                    {form.formState.errors.tpot && (
+                      <FieldError>{form.formState.errors.tpot.message}</FieldError>
+                    )}
                   </Field>
                 </FieldGroup>
 
-                <Button type="submit" className="w-full mt-6" disabled={!form.formState.isValid || isLoading}>
+                <Button
+                  type="submit"
+                  className="w-full mt-6"
+                  disabled={!form.formState.isValid || isLoading}
+                >
                   {isLoading ? 'Считаем...' : 'Рассчитать'}
                 </Button>
               </form>
@@ -233,19 +302,30 @@ export default function CalculatePage() {
             <div className="flex flex-col w-full">
               {results ? (
                 <div className="flex flex-col gap-4">
-                  <div className={`p-4 rounded-xl font-bold text-xl ${results.verdict === 'Помещается' ? 'bg-success/20 text-green-700' : 'bg-destructive/15 text-destructive-text'}`}>
+                  <div
+                    className={`p-4 rounded-xl font-bold text-xl ${results.verdict === 'Помещается' ? 'bg-success/20 text-green-700' : 'bg-destructive/15 text-destructive-text'}`}
+                  >
                     {results.verdict}
                   </div>
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-muted-foreground">
-                      <b className="text-foreground">По памяти: {results.variants.length} из {results.variants.length + results.rejected.length}</b> · по возрастанию стоимости
+                      <b className="text-foreground">
+                        По памяти: {results.variants.length} из{' '}
+                        {results.variants.length + results.rejected.length}
+                      </b>{' '}
+                      · по возрастанию стоимости
                     </span>
                   </div>
                   {results.variants.length === 0 ? (
                     <div className="flex flex-col items-center justify-center p-8 bg-card rounded-xl border border-border mt-4">
-                      <Icon icon="solar:danger-circle-linear" className="text-destructive text-4xl mb-3" />
+                      <Icon
+                        icon="solar:danger-circle-linear"
+                        className="text-destructive text-4xl mb-3"
+                      />
                       <h3 className="text-lg font-bold">Ничего не подошло</h3>
-                      <p className="text-muted-foreground text-sm text-center">Попробуйте изменить параметры нагрузки или выбрать другую модель</p>
+                      <p className="text-muted-foreground text-sm text-center">
+                        Попробуйте изменить параметры нагрузки или выбрать другую модель
+                      </p>
                     </div>
                   ) : (
                     results.variants.map((variant) => (

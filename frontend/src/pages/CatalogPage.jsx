@@ -51,14 +51,9 @@ export default function CatalogPage() {
 
   const closeModal = () => setSearchParams({});
   useEffect(() => {
-    Promise.all([
-      api.getModels(),
-      api.getGpus(),
-      api.getConfigurations()
-    ])
+    Promise.all([api.getModels(), api.getGpus(), api.getConfigurations()])
       .then(([models, gpus, configs]) => {
-        // 2. МАППЕР: Превращаем ответы бэкенда в единый формат для таблицы
-        const mappedModels = models.map(m => ({
+        const mappedModels = models.map((m) => ({
           id: `model-${m.id}`,
           rawId: m.id,
           type: 'model',
@@ -74,11 +69,11 @@ export default function CatalogPage() {
             layers: m.layersCount,
             heads: m.attentionHeads,
             kv_heads: m.kvHeads,
-            head_dim: m.headSize
-          }
+            head_dim: m.headSize,
+          },
         }));
 
-        const mappedGpus = gpus.map(g => ({
+        const mappedGpus = gpus.map((g) => ({
           id: `gpu-${g.id}`,
           rawId: g.id,
           type: 'gpu',
@@ -93,11 +88,11 @@ export default function CatalogPage() {
             power: g.powerW ? `${g.powerW} Вт` : null,
             form_factor: g.formFactor,
             price: g.priceRub ? `${g.priceRub.toLocaleString('ru-RU')} ₽` : null,
-            precisions: g.supportedPrecisions
-          }
+            precisions: g.supportedPrecisions,
+          },
         }));
 
-        const mappedConfigs = configs.map(c => ({
+        const mappedConfigs = configs.map((c) => ({
           id: `config-${c.id}`,
           rawId: c.id,
           type: 'config',
@@ -105,15 +100,15 @@ export default function CatalogPage() {
           source: c.source || 'Нет источника',
           date: c.sourceDate || '',
           specs: {
-            gpu: c.gpuName || c.gpu,
-            cards: c.cardsInServer ? `${c.cardsInServer} карт` : null,
-            servers: c.serversCount ? `${c.serversCount} серверов` : null,
-            rack_limit: c.rackLimitKw ? `${c.rackLimitKw} кВт` : null,
-            load_type: c.loadType
-          }
+            gpu: c.gpuName || 'GPU',
+            cards: c.cardsPerServer ? `${c.cardsPerServer} карт` : 'нет данных',
+            servers: c.servers ? `${c.servers} серверов` : 'нет данных',
+            rack_limit: c.rackLimitKw ? `${c.rackLimitKw} кВт` : 'нет данных',
+            power: 'нет данных',
+            load_type: c.loadType,
+          },
         }));
 
-        // Собираем всё в один массив
         setData([...mappedModels, ...mappedGpus, ...mappedConfigs]);
       })
       .catch((err) => {
@@ -159,15 +154,13 @@ export default function CatalogPage() {
     },
   });
 
-      const onSubmit = async (formData) => {
-    // Здесь мы собираем данные для сохранения в каталог (Модель/GPU/Конфиг)
+  const onSubmit = async (formData) => {
     const payload = {
       type: formData.type,
       name: formData.name,
       source: formData.source,
       link: formData.link,
       sourceDate: formData.date,
-      // Собираем поля в зависимости от типа
       ...(formData.type === 'model' && {
         developer: formData.vendor,
         paramsMrd: Number(formData.params) || null,
@@ -196,12 +189,10 @@ export default function CatalogPage() {
         loadType: formData.load_type,
         rackLimitKw: Number(formData.rack_limit) || null,
         powerKw: Number(formData.power) || null,
-      })
+      }),
     };
 
     try {
-      // ВНИМАНИЕ: Здесь мы используем методы для каталога, а не для расчета!
-      // Тебе нужно добавить их в api.js (см. ниже)
       if (editingItem) {
         await api.updateItem(editingItem.type, editingItem.rawId, payload);
         toast.success('Запись обновлена');
@@ -209,10 +200,8 @@ export default function CatalogPage() {
         await api.createItem(formData.type, payload);
         toast.success('Запись создана');
       }
-      
-      // Перезагружаем страницу, чтобы подтянуть новые данные с сервера
-      window.location.reload(); 
-      
+      window.location.reload();
+
       closeModal();
       setEditingItem(null);
       addForm.reset();
@@ -240,20 +229,20 @@ export default function CatalogPage() {
     setSearchParams({});
   };
 
-const handleFileChange = (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-  toast.promise(api.importCsv(importType, file), {
-    loading: 'Загрузка и импорт файла...',
-    success: (data) => {
-      return `Импорт завершен. Загружено: ${data.imported || '—'}, Ошибок: ${data.errors || 0}`;
-    },
-    error: (err) => `Ошибка импорта: ${err.message || 'Сервер недоступен'}`,
-  });
-  closeModal();
-  e.target.value = '';
-};
+    toast.promise(api.importCsv(importType, file), {
+      loading: 'Загрузка и импорт файла...',
+      success: (data) => {
+        return `Импорт завершен. Загружено: ${data.imported || '—'}, Ошибок: ${data.errors || 0}`;
+      },
+      error: (err) => `Ошибка импорта: ${err.message || 'Сервер недоступен'}`,
+    });
+    closeModal();
+    e.target.value = '';
+  };
 
   return (
     <>
@@ -334,7 +323,7 @@ const handleFileChange = (e) => {
                       ) : item.type === 'gpu' ? (
                         `${item.specs.memory} · ${item.specs.tflops_fp16 || 'нет данных'} · ${item.specs.power || 'нет данных'}`
                       ) : (
-                        `${item.specs.gpu} · ${item.specs.cards} · ${item.specs.power} из ${item.specs.rack_limit}`
+                        `${item.specs.gpu} · ${item.specs.cards} · ${item.specs.servers} · лимит ${item.specs.rack_limit}`
                       )
                     ) : (
                       <span className="text-muted-foreground">нет данных</span>
@@ -532,32 +521,32 @@ const handleFileChange = (e) => {
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-        Выберите тип данных и файл в формате CSV.
-      </p>
-      
-      {/* Добавляем выбор типа */}
-      <Select value={importType} onValueChange={setImportType}>
-        <SelectTrigger>
-          <SelectValue placeholder="Что импортируем?" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="models">Модели</SelectItem>
-          <SelectItem value="gpus">GPU</SelectItem>
-          <SelectItem value="configurations">Конфигурации</SelectItem>
-        </SelectContent>
-      </Select>
+              Выберите тип данных и файл в формате CSV.
+            </p>
 
-      <Button onClick={() => fileInputRef.current.click()} className="w-full">
-        <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
-        Выбрать файл
-      </Button>
-      <input
-        type="file"
-        accept=".csv"
-        ref={fileInputRef}
-        className="hidden"
-        onChange={handleFileChange}
-      />
+            {/* Добавляем выбор типа */}
+            <Select value={importType} onValueChange={setImportType}>
+              <SelectTrigger>
+                <SelectValue placeholder="Что импортируем?" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="models">Модели</SelectItem>
+                <SelectItem value="gpus">GPU</SelectItem>
+                <SelectItem value="configurations">Конфигурации</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Button onClick={() => fileInputRef.current.click()} className="w-full">
+              <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
+              Выбрать файл
+            </Button>
+            <input
+              type="file"
+              accept=".csv"
+              ref={fileInputRef}
+              className="hidden"
+              onChange={handleFileChange}
+            />
           </div>
         </DialogContent>
       </Dialog>
