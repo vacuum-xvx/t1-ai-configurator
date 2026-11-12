@@ -2,7 +2,9 @@ package com.example.backend.dto;
 
 import java.time.LocalDate;
 
+import com.example.backend.serializer.StrictDoubleDeserializer;
 import com.example.backend.serializer.StrictIntegerDeserializer;
+import com.example.backend.serializer.StrictLocalDateDeserializer;
 
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -45,11 +47,13 @@ public class GpuConfigurationRequestDto {
     @NotNull(message = "Лимит мощности стойки обязателен")
     @DecimalMin(value = "8.0", message = "Лимит стойки должен быть не менее 8 кВт")
     @DecimalMax(value = "20.0", message = "Лимит стойки должен быть не более 20 кВт")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
     private Double rackLimitKw;
 
     @NotBlank(message = "Источник информации обязателен")
     private String source;
 
     @NotNull(message = "Дата проверки источника обязательна")
+    @JsonDeserialize(using = StrictLocalDateDeserializer.class)
     private LocalDate sourceDate;
 }

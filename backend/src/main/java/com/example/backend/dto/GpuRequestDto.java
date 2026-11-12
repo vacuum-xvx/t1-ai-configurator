@@ -3,7 +3,9 @@ package com.example.backend.dto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+import com.example.backend.serializer.StrictDoubleDeserializer;
 import com.example.backend.serializer.StrictIntegerDeserializer;
+import com.example.backend.serializer.StrictLocalDateDeserializer;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -29,15 +31,19 @@ public class GpuRequestDto {
     private Integer vramGb;
 
     @Positive(message = "Пропускная способность должна быть больше 0")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
     private Double memoryBandwidthTbS;
 
     @Positive(message = "Производительность FP16 должна быть больше 0")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
     private Double tflopsFp16;
 
     @Positive(message = "Производительность FP8 должна быть больше 0")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
     private Double tflopsFp8;
 
     @Positive(message = "Производительность FP4 должна быть больше 0")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
     private Double tflopsFp4;
 
     @Positive(message = "Мощность должна быть больше 0")
@@ -59,11 +65,13 @@ public class GpuRequestDto {
     private String source;
 
     @NotNull(message = "Дата проверки характеристик обязательна")
+    @JsonDeserialize(using = StrictLocalDateDeserializer.class)
     private LocalDate sourceDate;
 
     @NotBlank(message = "Источник цены обязателен")
     private String priceSource;
 
     @NotNull(message = "Дата проверки цены обязательна")
+    @JsonDeserialize(using = StrictLocalDateDeserializer.class)
     private LocalDate priceDate;
 }
