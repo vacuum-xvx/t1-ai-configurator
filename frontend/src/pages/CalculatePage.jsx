@@ -26,6 +26,7 @@ export default function CalculatePage() {
   const form = useForm({
     defaultValues: {
       model: '',
+      modelName: '',
       load: 'inference',
       rps: '',
       sessions: '',
@@ -39,79 +40,101 @@ export default function CalculatePage() {
       kv_heads: '',
       head_dim: '',
       params_b: '',
-      batch_size: 'auto',
+      manual_weight_precision: 'BF16',
+      manual_kv_precision: 'BF16',
     },
     mode: 'onTouched',
     shouldUnregister: true,
   });
+
   useEffect(() => {
     api
       .getModels()
-      .then((modelsData) => {
-        setModels(modelsData);
-      })
-      .catch((error) => {
-        console.error(error);
-        toast.error('Не удалось загрузить модели. Сервер недоступен.');
-      });
+      .then(setModels)
+      .catch(() => toast.error('Не удалось загрузить модели'));
     api
       .getGpus()
-      .then((data) => {
-        console.log('Видеокарты с бэкенда:', data);
-        setGpus(data);
-      })
-      .catch((err) => {
-        console.error('Ошибка загрузки GPU:', err);
-        toast.error('Не удалось загрузить видеокарты');
-      });
+      .then(setGpus)
+      .catch(() => toast.error('Не удалось загрузить видеокарты'));
   }, []);
 
   const handleModelChange = (value) => {
     form.setValue('model', value, { shouldValidate: true });
 
-    const selected = models.find((m) => String(m.id) === value);
+    if (value === 'manual') {
+      form.setValue('modelName', '');
+      form.setValue('params_b', '');
+      form.setValue('context', '');
+      form.setValue('layers', '');
+      form.setValue('heads', '');
+      form.setValue('kv_heads', '');
+      form.setValue('head_dim', '');
+      return;
+    }
 
+    const selected = models.find((m) => String(m.id) === value);
     if (selected) {
-      form.setValue('params_b', selected.paramsMrd);
       form.setValue('context', selected.maxContextTokens);
-      form.setValue('layers', selected.layersCount);
-      form.setValue('heads', selected.attentionHeads);
-      form.setValue('kv_heads', selected.kvHeads);
-      form.setValue('head_dim', selected.headSize);
     }
   };
 
   const onSubmit = async (data) => {
     setIsLoading(true);
     if (!gpus || gpus.length === 0) {
-      toast.error('В каталоге нет доступных видеокарт. Добавьте их через импорт CSV.');
+      toast.error('В каталоге нет доступных видеокарт.');
       setIsLoading(false);
       return;
     }
-    const selectedModel = models.find((m) => String(m.id) === String(data.model));
 
-    let defaultPrecision = 'BF16';
-    if (selectedModel && selectedModel.precisions) {
-      const available = selectedModel.precisions.split(';').map((p) => p.trim());
-      const valid = available.find((p) =>
-        ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)
-      );
-      if (valid) defaultPrecision = valid;
-    }
     const validGpuId = gpus[0].id;
-    const payload = {
-      modelId: Number(data.model),
+    const isManual = data.model === 'manual';
+
+    let catalogPrecision = 'BF16';
+    if (!isManual) {
+      const selectedModel = models.find((m) => String(m.id) === String(data.model));
+      if (selectedModel && selectedModel.precisions) {
+        const available = selectedModel.precisions.split(';').map((p) => p.trim());
+        const valid = available.find((p) =>
+          ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)
+        );
+        if (valid) catalogPrecision = valid;
+      }
+    }
+
+    const finalWeightPrecision = isManual
+      ? data.manual_weight_precision || 'BF16'
+      : catalogPrecision;
+
+    const finalKvPrecision = isManual ? data.manual_kv_precision || 'BF16' : catalogPrecision;
+
+    const commonFields = {
       gpuId: validGpuId,
       cardsPerServer: 8,
       sessions: Number(data.sessions),
       inputTokens: Number(data.request),
       outputTokens: Number(data.response),
       contextTokens: Number(data.context),
-      weightsPrecision: defaultPrecision,
-      kvPrecision: defaultPrecision,
+      weightsPrecision: finalWeightPrecision,
+      kvPrecision: finalKvPrecision,
       targetTtftSeconds: Number(data.ttft),
       targetTpotMs: Number(data.tpot),
     };
+
+    const payload = isManual
+      ? {
+          modelName: data.modelName || 'Ручная модель',
+          paramsMrd: Number(data.params_b),
+          layersCount: Number(data.layers),
+          attentionHeads: Number(data.heads),
+          kvHeads: Number(data.kv_heads),
+          headSize: Number(data.head_dim),
+          maxContextTokens: Number(data.context),
+          ...commonFields,
+        }
+      : {
+          modelId: Number(data.model),
+          ...commonFields,
+        };
 
     try {
       const res = await api.calculate(payload);
@@ -130,11 +153,7 @@ export default function CalculatePage() {
             available: Math.round(res.availableMemoryGb),
             unit: 'ГБ',
           },
-          power: {
-            value: res.serverPowerKw,
-            limit: res.rackLimitKw,
-            unit: 'кВт',
-          },
+          power: { value: res.serverPowerKw, limit: res.rackLimitKw, unit: 'кВт' },
           ttft: `≈ ${res.ttftSeconds.toFixed(2)} с`,
           tpot: `≈ ${Math.round(res.tpotMs)} мс`,
           server: '1 сервер',
@@ -151,21 +170,16 @@ export default function CalculatePage() {
               name: `${res.gpuName} × ${attempt.gpuCount}`,
               reason:
                 attempt.divisionError ||
-                `Не помещается: не хватает ${Math.round(attempt.missingMemoryGb)} ГБ памяти`,
+                `Не помещается: не хватает ${Math.round(attempt.missingMemoryGb)} ГБ`,
               details: `Доступно: ${Math.round(attempt.availableMemoryGb)} ГБ`,
             });
           }
         });
       }
-
-      setResults({
-        verdict: res.fits ? 'Помещается' : 'Не помещается',
-        variants,
-        rejected,
-      });
+      setResults({ verdict: res.fits ? 'Помещается' : 'Не помещается', variants, rejected });
     } catch (error) {
       console.error(error);
-      toast.error('Сервер недоступен или ошибка в данных');
+      toast.error(error.message || 'Сервер недоступен или ошибка в данных');
     } finally {
       setIsLoading(false);
     }
@@ -191,12 +205,155 @@ export default function CalculatePage() {
                             {m.name}
                           </SelectItem>
                         ))}
+                        <SelectItem value="manual">Ввести вручную</SelectItem>
                       </SelectContent>
                     </Select>
                     {form.formState.errors.model && (
                       <FieldError>{form.formState.errors.model.message}</FieldError>
                     )}
                   </Field>
+
+                  {form.watch('model') === 'manual' && (
+                    <>
+                      <Field className="col-span-2">
+                        <FieldLabel htmlFor="modelName">Название модели</FieldLabel>
+                        <Input
+                          id="modelName"
+                          placeholder="Например, Моя модель"
+                          {...form.register('modelName', { required: 'Укажите название' })}
+                        />
+                        {form.formState.errors.modelName && (
+                          <FieldError>{form.formState.errors.modelName.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="params_b">Параметры (млрд)</FieldLabel>
+                        <Input
+                          id="params_b"
+                          type="number"
+                          step="0.01"
+                          placeholder="70"
+                          {...form.register('params_b', {
+                            required: 'Укажите параметры',
+                            min: { value: 0.1, message: '> 0.1' },
+                          })}
+                        />
+                        {form.formState.errors.params_b && (
+                          <FieldError>{form.formState.errors.params_b.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="context">Макс. контекст</FieldLabel>
+                        <Input
+                          id="context"
+                          type="number"
+                          placeholder="128000"
+                          {...form.register('context', {
+                            required: 'Укажите контекст',
+                            min: { value: 1, message: '> 0' },
+                          })}
+                        />
+                        {form.formState.errors.context && (
+                          <FieldError>{form.formState.errors.context.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="layers">Слои</FieldLabel>
+                        <Input
+                          id="layers"
+                          type="number"
+                          placeholder="80"
+                          {...form.register('layers', {
+                            required: 'Укажите слои',
+                            min: { value: 1, message: '> 0' },
+                          })}
+                        />
+                        {form.formState.errors.layers && (
+                          <FieldError>{form.formState.errors.layers.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="heads">Головы внимания</FieldLabel>
+                        <Input
+                          id="heads"
+                          type="number"
+                          placeholder="64"
+                          {...form.register('heads', {
+                            required: 'Укажите головы',
+                            min: { value: 1, message: '> 0' },
+                          })}
+                        />
+                        {form.formState.errors.heads && (
+                          <FieldError>{form.formState.errors.heads.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="kv_heads">KV-головы</FieldLabel>
+                        <Input
+                          id="kv_heads"
+                          type="number"
+                          placeholder="8"
+                          {...form.register('kv_heads', {
+                            required: 'Укажите KV-головы',
+                            min: { value: 1, message: '> 0' },
+                          })}
+                        />
+                        {form.formState.errors.kv_heads && (
+                          <FieldError>{form.formState.errors.kv_heads.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="head_dim">Размер головы</FieldLabel>
+                        <Input
+                          id="head_dim"
+                          type="number"
+                          placeholder="128"
+                          {...form.register('head_dim', {
+                            required: 'Укажите размер',
+                            min: { value: 1, message: '> 0' },
+                          })}
+                        />
+                        {form.formState.errors.head_dim && (
+                          <FieldError>{form.formState.errors.head_dim.message}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel>Точность весов</FieldLabel>
+                        <Select
+                          value={form.watch('manual_weight_precision')}
+                          onValueChange={(val) => form.setValue('manual_weight_precision', val)}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="BF16">BF16</SelectItem>
+                            <SelectItem value="FP16">FP16</SelectItem>
+                            <SelectItem value="FP8">FP8</SelectItem>
+                            <SelectItem value="INT8">INT8</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <Field>
+                        <FieldLabel>Точность KV</FieldLabel>
+                        <Select
+                          value={form.watch('manual_kv_precision')}
+                          onValueChange={(val) => form.setValue('manual_kv_precision', val)}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="BF16">BF16</SelectItem>
+                            <SelectItem value="FP16">FP16</SelectItem>
+                            <SelectItem value="FP8">FP8</SelectItem>
+                            <SelectItem value="INT8">INT8</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    </>
+                  )}
+
                   <div className="col-span-2 text-sm font-bold text-muted-foreground mt-4 border-b border-border pb-1">
                     Нагрузка
                   </div>
@@ -206,7 +363,7 @@ export default function CalculatePage() {
                       id="rps"
                       type="number"
                       step="0.01"
-                      placeholder="Например, 2,5"
+                      placeholder="2,5"
                       {...form.register('rps', {
                         required: 'Укажите RPS',
                         min: { value: 0.01, message: '> 0.01' },
@@ -221,7 +378,7 @@ export default function CalculatePage() {
                     <Input
                       id="sessions"
                       type="number"
-                      placeholder="Например, 100"
+                      placeholder="100"
                       {...form.register('sessions', {
                         required: 'Укажите сессии',
                         min: { value: 1, message: '> 0' },
@@ -231,36 +388,39 @@ export default function CalculatePage() {
                       <FieldError>{form.formState.errors.sessions.message}</FieldError>
                     )}
                   </Field>
-                  <Field>
-                    <FieldLabel htmlFor="context">Контекст, токенов</FieldLabel>
-                    <Input
-                      id="context"
-                      type="number"
-                      placeholder="Например, 8000"
-                      {...form.register('context', {
-                        required: 'Укажите контекст',
-                        min: { value: 1, message: '> 0' },
-                      })}
-                    />
-                    {form.formState.errors.context && (
-                      <FieldError>{form.formState.errors.context.message}</FieldError>
-                    )}
-                  </Field>
+
+                  {form.watch('model') !== 'manual' && (
+                    <Field className="col-span-2">
+                      <FieldLabel htmlFor="context_display">Контекст, токенов</FieldLabel>
+                      <Input
+                        id="context_display"
+                        type="number"
+                        readOnly
+                        {...form.register('context', {
+                          required: 'Выберите модель',
+                          min: { value: 1, message: '> 0' },
+                        })}
+                      />
+                      {form.formState.errors.context && (
+                        <FieldError>{form.formState.errors.context.message}</FieldError>
+                      )}
+                    </Field>
+                  )}
+
                   <Field>
                     <FieldLabel htmlFor="request">Запрос, токенов</FieldLabel>
                     <Input
                       id="request"
                       type="number"
-                      placeholder="Например, 7000"
+                      placeholder="7000"
                       {...form.register('request', {
                         required: 'Укажите запрос',
                         min: { value: 1, message: '> 0' },
                         validate: (value) => {
                           const context = Number(form.getValues('context'));
                           const response = Number(form.getValues('response'));
-                          if (context && response && Number(value) + response > context) {
+                          if (context && response && Number(value) + response > context)
                             return 'Запрос + ответ превышает контекст';
-                          }
                           return true;
                         },
                       })}
@@ -274,16 +434,15 @@ export default function CalculatePage() {
                     <Input
                       id="response"
                       type="number"
-                      placeholder="Например, 1000"
+                      placeholder="1000"
                       {...form.register('response', {
                         required: 'Укажите ответ',
                         min: { value: 1, message: '> 0' },
                         validate: (value) => {
                           const context = Number(form.getValues('context'));
                           const request = Number(form.getValues('request'));
-                          if (context && request && Number(value) + request > context) {
+                          if (context && request && Number(value) + request > context)
                             return 'Запрос + ответ превышает контекст';
-                          }
                           return true;
                         },
                       })}
@@ -292,6 +451,7 @@ export default function CalculatePage() {
                       <FieldError>{form.formState.errors.response.message}</FieldError>
                     )}
                   </Field>
+
                   <div className="col-span-2 text-sm font-bold text-muted-foreground mt-4 border-b border-border pb-1">
                     Требования к задержке
                   </div>
@@ -306,7 +466,7 @@ export default function CalculatePage() {
                       id="ttft"
                       step="0.01"
                       type="number"
-                      placeholder="Например, 0,45"
+                      placeholder="0,45"
                       {...form.register('ttft', {
                         required: 'Укажите TTFT',
                         min: { value: 0.05, message: '> 0.05' },
@@ -326,7 +486,7 @@ export default function CalculatePage() {
                     <Input
                       id="tpot"
                       type="number"
-                      placeholder="Например, 40"
+                      placeholder="40"
                       {...form.register('tpot', {
                         required: 'Укажите TPOT',
                         min: { value: 1, message: '> 0' },
