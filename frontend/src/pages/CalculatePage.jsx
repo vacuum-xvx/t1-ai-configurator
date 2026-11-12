@@ -255,6 +255,14 @@ export default function CalculatePage() {
                       {...form.register('request', {
                         required: 'Укажите запрос',
                         min: { value: 1, message: '> 0' },
+                        validate: (value) => {
+                          const context = Number(form.getValues('context'));
+                          const response = Number(form.getValues('response'));
+                          if (context && response && Number(value) + response > context) {
+                            return 'Запрос + ответ превышает контекст';
+                          }
+                          return true;
+                        },
                       })}
                     />
                     {form.formState.errors.request && (
@@ -270,6 +278,14 @@ export default function CalculatePage() {
                       {...form.register('response', {
                         required: 'Укажите ответ',
                         min: { value: 1, message: '> 0' },
+                        validate: (value) => {
+                          const context = Number(form.getValues('context'));
+                          const request = Number(form.getValues('request'));
+                          if (context && request && Number(value) + request > context) {
+                            return 'Запрос + ответ превышает контекст';
+                          }
+                          return true;
+                        },
                       })}
                     />
                     {form.formState.errors.response && (

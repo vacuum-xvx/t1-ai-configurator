@@ -340,11 +340,20 @@ export default function CatalogPage() {
                 <TableHead className="text-brand font-bold py-3 px-4 w-[120px]">Тип</TableHead>
                 <TableHead className="text-brand font-bold py-3 px-4">Название</TableHead>
                 <TableHead className="text-brand font-bold py-3 px-4">Характеристики</TableHead>
-                <TableHead className="text-brand font-bold py-3 px-4">Источник · дата</TableHead>
+                <TableHead className="text-brand font-bold py-3 px-4 max-w-[200px]">
+                  Источник · дата
+                </TableHead>
                 <TableHead className="w-[80px]"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
+              {filteredData.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                    Ничего не найдено
+                  </TableCell>
+                </TableRow>
+              )}
               {filteredData.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell className="py-3 px-4">
@@ -374,7 +383,7 @@ export default function CatalogPage() {
                       <span className="text-muted-foreground">нет данных</span>
                     )}
                   </TableCell>
-                  <TableCell className="py-3 px-4 text-sm text-muted-foreground">
+                  <TableCell className="py-3 px-4 text-sm text-muted-foreground max-w-[200px] truncate">
                     {item.source} · {item.date}
                   </TableCell>
                   <TableCell className="py-3 px-4 flex gap-2 items-center">
