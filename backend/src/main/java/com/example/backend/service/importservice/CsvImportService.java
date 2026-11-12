@@ -43,10 +43,13 @@ public class CsvImportService {
 
     public ImportReportDto importModels(MultipartFile file) {
         ImportReportDto report = new ImportReportDto();
+        Set<String> importedNames = new HashSet<>();
 
         processFile(file, report, (record, headers) -> {
             AiModelRequestDto dto = mapModel(record, headers);
             validate(dto);
+
+            checkDuplicateName(dto.getName(), importedNames);
 
             boolean exists = aiModelService.existsByName(dto.getName());
 
@@ -73,10 +76,13 @@ public class CsvImportService {
 
     public ImportReportDto importGpus(MultipartFile file) {
         ImportReportDto report = new ImportReportDto();
+        Set<String> importedNames = new HashSet<>();
 
         processFile(file, report, (record, headers) -> {
             GpuRequestDto dto = mapGpu(record, headers);
             validate(dto);
+
+            checkDuplicateName(dto.getName(), importedNames);
 
             boolean exists = gpuService.existsByName(dto.getName());
 
@@ -107,12 +113,15 @@ public class CsvImportService {
 
     public ImportReportDto importConfigurations(MultipartFile file) {
         ImportReportDto report = new ImportReportDto();
+        Set<String> importedNames = new HashSet<>();
 
         processFile(file, report, (record, headers) -> {
             GpuConfigurationRequestDto dto =
                     mapConfiguration(record, headers);
 
             validate(dto);
+
+            checkDuplicateName(dto.getName(), importedNames);
 
             boolean exists =
                     configurationService.existsByName(dto.getName());
@@ -133,6 +142,16 @@ public class CsvImportService {
         ));
 
         return report;
+    }
+
+    private void checkDuplicateName(String name, Set<String> importedNames) {
+        String normalizedName = name.trim().toLowerCase(Locale.ROOT);
+
+        if (!importedNames.add(normalizedName)) {
+            throw new IllegalArgumentException(
+                    "Название '" + name + "' повторяется в файле"
+            );
+        }
     }
 
     private void processFile(MultipartFile file, ImportReportDto report, RowProcessor processor, Set<String> allowedHeaders) {
