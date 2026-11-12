@@ -460,15 +460,29 @@ export default function CatalogPage() {
                 <>
                   <Field>
                     <FieldLabel>Разработчик</FieldLabel>
-                    <Input {...addForm.register('vendor')} />
+                    <Input {...addForm.register('vendor', { required: 'Обязательное поле' })} />
                   </Field>
                   <Field>
                     <FieldLabel>Параметры (млрд)</FieldLabel>
-                    <Input {...addForm.register('params')} />
+                    <Input
+                      type="number"
+                      step="0.01"
+                      {...addForm.register('params', {
+                        required: 'Обязательное поле',
+                        min: { value: 0.1, message: '> 0.1' },
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Контекст</FieldLabel>
-                    <Input {...addForm.register('context')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('context', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Модальность</FieldLabel>
@@ -480,19 +494,47 @@ export default function CatalogPage() {
                   </Field>
                   <Field>
                     <FieldLabel>Слои</FieldLabel>
-                    <Input {...addForm.register('layers')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('layers', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Головы</FieldLabel>
-                    <Input {...addForm.register('heads')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('heads', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>KV-головы</FieldLabel>
-                    <Input {...addForm.register('kv_heads')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('kv_heads', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Размер головы</FieldLabel>
-                    <Input {...addForm.register('head_dim')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('head_dim', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                 </>
               )}
@@ -501,7 +543,14 @@ export default function CatalogPage() {
                 <>
                   <Field>
                     <FieldLabel>Память (ГБ)</FieldLabel>
-                    <Input {...addForm.register('memory')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('memory', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Пропускная (ТБ/с)</FieldLabel>
@@ -509,7 +558,11 @@ export default function CatalogPage() {
                   </Field>
                   <Field>
                     <FieldLabel>TFLOPS FP16</FieldLabel>
-                    <Input {...addForm.register('tflops_fp16')} />
+                    <Input
+                      type="number"
+                      step="0.01"
+                      {...addForm.register('tflops_fp16', { min: { value: 0.01, message: '> 0' } })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>TFLOPS FP8</FieldLabel>
@@ -517,7 +570,14 @@ export default function CatalogPage() {
                   </Field>
                   <Field>
                     <FieldLabel>Мощность (Вт)</FieldLabel>
-                    <Input {...addForm.register('power')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('power', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Форм-фактор</FieldLabel>
@@ -525,7 +585,14 @@ export default function CatalogPage() {
                   </Field>
                   <Field>
                     <FieldLabel>Цена (₽)</FieldLabel>
-                    <Input {...addForm.register('price')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('price', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Точности</FieldLabel>
@@ -542,11 +609,25 @@ export default function CatalogPage() {
                   </Field>
                   <Field>
                     <FieldLabel>Карт</FieldLabel>
-                    <Input {...addForm.register('cards')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('cards', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Серверов</FieldLabel>
-                    <Input {...addForm.register('servers')} />
+                    <Input
+                      type="number"
+                      {...addForm.register('servers', {
+                        required: 'Обязательное поле',
+                        min: { value: 1, message: '> 0' },
+                        validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
+                      })}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>Тип нагрузки</FieldLabel>
