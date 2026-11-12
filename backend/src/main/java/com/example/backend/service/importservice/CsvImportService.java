@@ -19,6 +19,7 @@ import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.AiModelRequestDto;
 import com.example.backend.dto.GpuConfigurationRequestDto;
@@ -192,7 +193,10 @@ public class CsvImportService {
                     }
 
                 } catch (Exception exception) {
-                    report.addError(rowNumber, getErrorMessage(exception));
+                    report.addError(
+                            rowNumber,
+                            "Строка " + rowNumber + ": " + getErrorMessage(exception)
+                    );
                 }
             }
 
@@ -258,17 +262,25 @@ public class CsvImportService {
                 "вариант_точности"
         ));
 
-        dto.setLayersCount(parseInteger(value(record, headers,
-                "число_слоёв", "число_слоев", "layersCount")));
+        dto.setLayersCount(parseInteger(
+                value(record, headers, "число_слоёв", "число_слоев", "layersCount"),
+                "Число слоёв"
+        ));
 
-        dto.setAttentionHeads(parseInteger(value(record, headers,
-                "число_голов_внимания", "attentionHeads")));
+        dto.setAttentionHeads(parseInteger(
+                value(record, headers, "число_голов_внимания", "attentionHeads"),
+                "Число голов внимания"
+        ));
 
-        dto.setKvHeads(parseInteger(value(record, headers,
-                "kv_голов", "число_kv_голов", "kvHeads")));
+        dto.setKvHeads(parseInteger(
+                value(record, headers, "kv_голов", "число_kv_голов", "kvHeads"),
+                "Число KV-голов"
+        ));
 
-        dto.setHeadSize(parseInteger(value(record, headers,
-                "размер_головы", "headSize")));
+        dto.setHeadSize(parseInteger(
+                value(record, headers, "размер_головы", "headSize"),
+                "Размер головы"
+        ));
 
         dto.setSource(collectSources(record, headers));
 
@@ -284,8 +296,10 @@ public class CsvImportService {
         dto.setName(value(record, headers,
                 "название", "gpu", "название_gpu", "name"));
 
-        dto.setVramGb(parseInteger(value(record, headers,
-                "память_гб", "vramGb")));
+        dto.setVramGb(parseInteger(
+                value(record, headers, "память_гб", "vramGb"),
+                "Объём видеопамяти"
+        ));
 
         dto.setMemoryBandwidthTbS(parseDouble(value(record, headers,
                 "пропускная_способность_тб_с",
@@ -301,8 +315,10 @@ public class CsvImportService {
         dto.setTflopsFp4(parseDouble(value(record, headers,
                 "tflops_fp4", "fp4_tflops", "tflopsFp4")));
 
-        dto.setPowerW(parseInteger(value(record, headers,
-                "мощность_вт", "мощность_gpu_вт", "powerW")));
+        dto.setPowerW(parseInteger(
+                value(record, headers, "мощность_вт", "мощность_gpu_вт", "powerW"),
+                "Мощность GPU"
+        ));
 
         dto.setFormFactor(value(record, headers,
                 "форм_фактор", "formFactor"));
@@ -344,11 +360,15 @@ public class CsvImportService {
         dto.setGpuName(value(record, headers,
                 "gpu", "gpu_или_система", "gpuName"));
 
-        dto.setCardsPerServer(parseInteger(value(record, headers,
-                "карт_в_сервере", "gpu_в_сервере", "cardsPerServer")));
+        dto.setCardsPerServer(parseInteger(
+                value(record, headers, "карт_в_сервере", "gpu_в_сервере", "cardsPerServer"),
+                "Количество GPU в сервере"
+        ));
 
-        dto.setServers(parseInteger(value(record, headers,
-                "серверов", "servers")));
+        dto.setServers(parseInteger(
+                value(record, headers, "серверов", "servers"),
+                "Количество серверов"
+        ));
 
         dto.setRackLimitKw(parseDouble(value(record, headers,
                 "лимит_стойки_квт", "rackLimitKw")));
@@ -492,11 +512,21 @@ public class CsvImportService {
     }
 
     private Integer parseInteger(String value) {
+        return parseInteger(value, "Значение");
+    }
+
+    private Integer parseInteger(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             return null;
         }
 
-        return Integer.parseInt(value.replaceAll("\\s+", ""));
+        try {
+            return Integer.parseInt(value.replaceAll("\\s+", ""));
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(
+                    fieldName + " должен быть целым числом"
+            );
+        }
     }
 
     private Double parseDouble(String value) {
@@ -541,12 +571,26 @@ public class CsvImportService {
     }
 
     private String getErrorMessage(Exception exception) {
-        if (exception.getMessage() != null
-                && !exception.getMessage().isBlank()) {
-            return exception.getMessage();
+        Throwable current = exception;
+
+        while (current != null) {
+
+            if (current instanceof ResponseStatusException statusException) {
+                if (statusException.getReason() != null) {
+                    return statusException.getReason();
+                }
+            }
+
+            if (current instanceof IllegalArgumentException
+                    && current.getMessage() != null
+                    && !current.getMessage().isBlank()) {
+                return current.getMessage();
+            }
+
+            current = current.getCause();
         }
 
-        return "Неизвестная ошибка обработки строки";
+        return "Не удалось обработать строку CSV. Проверьте корректность данных.";
     }
 
     @FunctionalInterface
