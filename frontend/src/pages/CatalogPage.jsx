@@ -14,7 +14,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { useForm } from 'react-hook-form';
-import { Field, FieldLabel } from '@/components/ui/field';
+import { Field, FieldLabel, FieldError } from '@/components/ui/field';
 import { toast } from 'sonner';
 import {
   Select,
@@ -157,6 +157,8 @@ export default function CatalogPage() {
       load_type: '',
       rack_limit: '',
     },
+    mode: 'onTouched',
+    shouldUnregister: true,
   });
 
   const onSubmit = async (formData) => {
@@ -278,8 +280,14 @@ export default function CatalogPage() {
       loading: 'Загрузка и импорт файла...',
       success: (data) => {
         let msg = `Импорт завершен. Всего: ${data.totalRows || 0}, Создано: ${data.created || 0}, Обновлено: ${data.updated || 0}.`;
+
         if (data.errors && data.errors.length > 0) {
-          msg += ` Ошибок: ${data.errors.length}`;
+          const firstErrors = data.errors
+            .slice(0, 3)
+            .map((err) => `стр. ${err.row}: ${err.message}`)
+            .join(' | ');
+          msg += ` Ошибки (${data.errors.length}): ${firstErrors}`;
+          if (data.errors.length > 3) msg += '...';
         }
         return msg;
       },
@@ -439,6 +447,9 @@ export default function CatalogPage() {
             <Field>
               <FieldLabel>Название</FieldLabel>
               <Input {...addForm.register('name', { required: 'Введите название' })} />
+              {addForm.formState.errors.name && (
+                <FieldError>{addForm.formState.errors.name.message}</FieldError>
+              )}
             </Field>
             <div className="grid grid-cols-2 gap-4">
               <Field>
@@ -461,6 +472,9 @@ export default function CatalogPage() {
                   <Field>
                     <FieldLabel>Разработчик</FieldLabel>
                     <Input {...addForm.register('vendor', { required: 'Обязательное поле' })} />
+                    {addForm.formState.errors.vendor && (
+                      <FieldError>{addForm.formState.errors.vendor.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Параметры (млрд)</FieldLabel>
@@ -469,9 +483,12 @@ export default function CatalogPage() {
                       step="0.01"
                       {...addForm.register('params', {
                         required: 'Обязательное поле',
-                        min: { value: 0.1, message: '> 0.1' },
+                        min: { value: 0.1, message: 'Значение должно быть больше 0.1' },
                       })}
                     />
+                    {addForm.formState.errors.params && (
+                      <FieldError>{addForm.formState.errors.params.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Контекст</FieldLabel>
@@ -479,10 +496,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('context', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.context && (
+                      <FieldError>{addForm.formState.errors.context.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Модальность</FieldLabel>
@@ -498,10 +518,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('layers', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.layers && (
+                      <FieldError>{addForm.formState.errors.layers.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Головы</FieldLabel>
@@ -509,10 +532,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('heads', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.heads && (
+                      <FieldError>{addForm.formState.errors.heads.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>KV-головы</FieldLabel>
@@ -520,10 +546,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('kv_heads', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.kv_heads && (
+                      <FieldError>{addForm.formState.errors.kv_heads.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Размер головы</FieldLabel>
@@ -531,10 +560,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('head_dim', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.head_dim && (
+                      <FieldError>{addForm.formState.errors.head_dim.message}</FieldError>
+                    )}
                   </Field>
                 </>
               )}
@@ -547,10 +579,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('memory', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.memory && (
+                      <FieldError>{addForm.formState.errors.memory.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Пропускная (ТБ/с)</FieldLabel>
@@ -561,8 +596,13 @@ export default function CatalogPage() {
                     <Input
                       type="number"
                       step="0.01"
-                      {...addForm.register('tflops_fp16', { min: { value: 0.01, message: '> 0' } })}
+                      {...addForm.register('tflops_fp16', {
+                        min: { value: 0.01, message: 'Значение должно быть больше 0' },
+                      })}
                     />
+                    {addForm.formState.errors.tflops_fp16 && (
+                      <FieldError>{addForm.formState.errors.tflops_fp16.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>TFLOPS FP8</FieldLabel>
@@ -574,10 +614,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('power', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.power && (
+                      <FieldError>{addForm.formState.errors.power.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Форм-фактор</FieldLabel>
@@ -589,10 +632,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('price', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.price && (
+                      <FieldError>{addForm.formState.errors.price.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Точности</FieldLabel>
@@ -613,10 +659,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('cards', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.cards && (
+                      <FieldError>{addForm.formState.errors.cards.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Серверов</FieldLabel>
@@ -624,10 +673,13 @@ export default function CatalogPage() {
                       type="number"
                       {...addForm.register('servers', {
                         required: 'Обязательное поле',
-                        min: { value: 1, message: '> 0' },
+                        min: { value: 1, message: 'Значение должно быть больше 0' },
                         validate: (v) => Number.isInteger(Number(v)) || 'Только целое',
                       })}
                     />
+                    {addForm.formState.errors.servers && (
+                      <FieldError>{addForm.formState.errors.servers.message}</FieldError>
+                    )}
                   </Field>
                   <Field>
                     <FieldLabel>Тип нагрузки</FieldLabel>
