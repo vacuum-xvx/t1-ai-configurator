@@ -20,7 +20,7 @@ import { toast } from 'sonner';
 export default function CalculatePage() {
   const [results, setResults] = useState(null);
   const [models, setModels] = useState([]);
-  const [gpus] = useState([]);
+  const [gpus, setGpus] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const form = useForm({
@@ -47,12 +47,22 @@ export default function CalculatePage() {
   useEffect(() => {
     api
       .getModels()
-      .then((data) => {
-        setModels(data);
+      .then((modelsData) => {
+        setModels(modelsData);
       })
       .catch((error) => {
         console.error(error);
         toast.error('Не удалось загрузить модели. Сервер недоступен.');
+      });
+    api
+      .getGpus()
+      .then((data) => {
+        console.log('Видеокарты с бэкенда:', data);
+        setGpus(data);
+      })
+      .catch((err) => {
+        console.error('Ошибка загрузки GPU:', err);
+        toast.error('Не удалось загрузить видеокарты');
       });
   }, []);
 
@@ -73,17 +83,32 @@ export default function CalculatePage() {
 
   const onSubmit = async (data) => {
     setIsLoading(true);
+    if (!gpus || gpus.length === 0) {
+      toast.error('В каталоге нет доступных видеокарт. Добавьте их через импорт CSV.');
+      setIsLoading(false);
+      return;
+    }
+    const selectedModel = models.find((m) => String(m.id) === String(data.model));
 
+    let defaultPrecision = 'BF16';
+    if (selectedModel && selectedModel.precisions) {
+      const available = selectedModel.precisions.split(';').map((p) => p.trim());
+      const valid = available.find((p) =>
+        ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)
+      );
+      if (valid) defaultPrecision = valid;
+    }
+    const validGpuId = gpus[0].id;
     const payload = {
       modelId: Number(data.model),
-      gpuId: gpus[0]?.id || 1,
+      gpuId: validGpuId,
       cardsPerServer: 8,
       sessions: Number(data.sessions),
       inputTokens: Number(data.request),
       outputTokens: Number(data.response),
       contextTokens: Number(data.context),
-      weightsPrecision: 'FP16',
-      kvPrecision: 'FP16',
+      weightsPrecision: defaultPrecision,
+      kvPrecision: defaultPrecision,
       targetTtftSeconds: Number(data.ttft),
       targetTpotMs: Number(data.tpot),
     };
@@ -230,6 +255,14 @@ export default function CalculatePage() {
                       {...form.register('request', {
                         required: 'Укажите запрос',
                         min: { value: 1, message: '> 0' },
+                        validate: (value) => {
+                          const context = Number(form.getValues('context'));
+                          const response = Number(form.getValues('response'));
+                          if (context && response && Number(value) + response > context) {
+                            return 'Запрос + ответ превышает контекст';
+                          }
+                          return true;
+                        },
                       })}
                     />
                     {form.formState.errors.request && (
@@ -245,6 +278,14 @@ export default function CalculatePage() {
                       {...form.register('response', {
                         required: 'Укажите ответ',
                         min: { value: 1, message: '> 0' },
+                        validate: (value) => {
+                          const context = Number(form.getValues('context'));
+                          const request = Number(form.getValues('request'));
+                          if (context && request && Number(value) + request > context) {
+                            return 'Запрос + ответ превышает контекст';
+                          }
+                          return true;
+                        },
                       })}
                     />
                     {form.formState.errors.response && (
