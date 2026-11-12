@@ -2,7 +2,9 @@ package com.example.backend.dto;
 
 import java.time.LocalDate;
 
+import com.example.backend.serializer.StrictDoubleDeserializer;
 import com.example.backend.serializer.StrictIntegerDeserializer;
+import com.example.backend.serializer.StrictLocalDateDeserializer;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -12,6 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import tools.jackson.databind.annotation.JsonDeserialize;
+
 
 @Getter
 @Setter
@@ -28,6 +31,7 @@ public class AiModelRequestDto {
 
     @NotNull(message = "Количество параметров обязательно")
     @Positive(message = "Количество параметров должно быть больше 0")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
     private Double paramsMrd;
 
     @NotNull(message = "Максимальный размер контекста обязателен")
@@ -63,5 +67,6 @@ public class AiModelRequestDto {
     private String source;
 
     @NotNull(message = "Дата проверки источника обязательна")
+    @JsonDeserialize(using = StrictLocalDateDeserializer.class)
     private LocalDate sourceDate;
 }

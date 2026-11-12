@@ -74,48 +74,53 @@ public class GlobalExceptionHandler {
 
 
         @ExceptionHandler(HttpMessageNotReadableException.class)
-        public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
-                HttpMessageNotReadableException ex,
-                HttpServletRequest request
-        ) {
-        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex, HttpServletRequest request) {
+                Map<String, String> fieldErrors = new LinkedHashMap<>();
 
-        String field = null;
-        String message = null;
+                Throwable current = ex;
 
-        Throwable current = ex;
+                while (current != null) {
+                        String causeMessage = current.getMessage();
 
-        while (current != null) {
-                String causeMessage = current.getMessage();
+                        if (causeMessage != null && causeMessage.startsWith("Поле '")) {
 
-                if (causeMessage != null &&
-                        causeMessage.contains("должно быть целым числом")) {
+                        int start = causeMessage.indexOf("Поле '");
+                        int end = causeMessage.indexOf("'", start + 6);
 
-                message = "Должно быть целым числом";
+                        if (start >= 0 && end > start) {
+                                String field = causeMessage.substring(start + 6, end);
 
-                int start = causeMessage.indexOf("Поле '");
-                int end = causeMessage.indexOf("'", start + 6);
+                                String message = causeMessage.substring(end + 1).trim();
 
-                if (start >= 0 && end > start) {
-                        field = causeMessage.substring(start + 6, end);
+                                // Удаляем техническую информацию Jackson
+                                int technicalInfoIndex = message.indexOf("\n at ");
+
+                                if (technicalInfoIndex >= 0) {
+                                message = message.substring(0, technicalInfoIndex).trim();
+                                }
+
+                                // Делаем первую букву заглавной
+                                if (!message.isEmpty()) {
+                                message = message.substring(0, 1).toUpperCase()
+                                        + message.substring(1);
+                                }
+
+                                fieldErrors.put(field, message);
+                                break;
+                        }
+                        }
+
+                        current = current.getCause();
                 }
 
-                break;
-                }
-
-                current = current.getCause();
-        }
-
-        if (field != null) {
-                fieldErrors.put(field, message);
-        }
-
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                "Ошибка проверки входных данных",
-                fieldErrors,
-                request
-        );
+                return buildResponse(
+                        HttpStatus.BAD_REQUEST,
+                        fieldErrors.isEmpty()
+                                ? "Некорректный JSON или неверный формат данных"
+                                : "Ошибка проверки входных данных",
+                        fieldErrors,
+                        request
+                );
         }
 
     @ExceptionHandler(ResponseStatusException.class)
