@@ -1,0 +1,30 @@
+import { MockupLayout } from './components/MockupLayout';
+import { useHashRoute } from './useHashRoute';
+import SelectScreen from './screens/SelectScreen';
+import ResultScreen from './screens/ResultScreen';
+import CompareScreen from './screens/CompareScreen';
+import TestsScreen from './screens/TestsScreen';
+import OwnScreen from './screens/OwnScreen';
+import SettingsScreen from './screens/SettingsScreen';
+import StandScreen from './screens/StandScreen';
+
+const screens = {
+  select: SelectScreen,
+  result: ResultScreen,
+  compare: CompareScreen,
+  tests: TestsScreen,
+  own: OwnScreen,
+  settings: SettingsScreen,
+  stand: StandScreen,
+};
+
+export default function App() {
+  const [name, param] = useHashRoute().split('/');
+  const active = screens[name] ? name : 'select';
+  const Screen = screens[active];
+  return (
+    <MockupLayout active={active}>
+      <Screen param={param} />
+    </MockupLayout>
+  );
+}
