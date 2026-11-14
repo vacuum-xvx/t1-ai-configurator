@@ -460,7 +460,7 @@ export default function CalculatePage() {
                       className="min-h-[40px] flex items-start leading-tight"
                       htmlFor="ttft"
                     >
-                      Первый токен (p99), с
+                      ttft, с
                     </FieldLabel>
                     <Input
                       id="ttft"
@@ -481,7 +481,7 @@ export default function CalculatePage() {
                       className="min-h-[40px] flex items-start leading-tight"
                       htmlFor="tpot"
                     >
-                      Следующий токен (p99), мс
+                      tpot, мс
                     </FieldLabel>
                     <Input
                       id="tpot"
