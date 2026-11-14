@@ -20,7 +20,7 @@ function Label({ id, label, hint }) {
   );
 }
 
-// Числовое поле: ошибка «больше 0» прямо под полем (Ф2.2)
+// Числовое поле: без стрелок браузера (они налезали на единицу), ошибка «больше 0» под полем (Ф2.2)
 export function NumberField({
   id,
   label,
@@ -47,7 +47,7 @@ export function NumberField({
             setBad(e.target.value === '' || v <= 0);
             onChange?.(v);
           }}
-          className="tabular pr-12"
+          className={`tabular [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${suffix ? 'pr-16' : ''}`}
         />
         {suffix && (
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">

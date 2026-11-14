@@ -73,12 +73,7 @@ export default function ResultScreen() {
         </span>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <Metric
-          label="Серверов"
-          value={best.servers}
-          hint={`${cards(best.cards)} H200, ${onCards(best.tp)}`}
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Metric label="Держит" value={`${num(best.rps, 1)} RPS`} hint="нужно 10" />
         <Metric
           label="TTFT / TPOT, p99"
@@ -92,9 +87,6 @@ export default function ResultScreen() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg">Варианты по возрастанию TCO</h2>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => go('compare')}>
-              Сравнить два лучших
-            </Button>
             <Button onClick={() => go('compare')} disabled={selected.length !== 2}>
               <Icon icon="solar:chart-2-linear" />
               Сравнить выбранные ({selected.length})

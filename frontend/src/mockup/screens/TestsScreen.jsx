@@ -219,7 +219,6 @@ function TestCard() {
               {t.source}
             </a>
           </span>
-          <span>В сборках: {t.usedIn}</span>
         </div>
         <dl className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {t.params.map(([k, v]) => (
@@ -299,7 +298,6 @@ export default function TestsScreen({ param }) {
         <CatalogTable />
       </TabsContent>
       <TabsContent value="requests" className="flex flex-col gap-2">
-        <span className="text-xs text-muted-foreground">Обновляется каждые 10 с</span>
         <RequestsTable />
       </TabsContent>
     </Tabs>

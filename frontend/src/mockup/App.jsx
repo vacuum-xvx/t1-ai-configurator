@@ -9,7 +9,6 @@ import CatalogScreen from './screens/CatalogScreen';
 import TestsScreen from './screens/TestsScreen';
 import OwnScreen from './screens/OwnScreen';
 import SettingsScreen from './screens/SettingsScreen';
-import StandScreen from './screens/StandScreen';
 
 const screens = {
   select: SelectScreen,
@@ -19,7 +18,6 @@ const screens = {
   tests: TestsScreen,
   own: OwnScreen,
   settings: SettingsScreen,
-  stand: StandScreen,
 };
 
 export default function App() {

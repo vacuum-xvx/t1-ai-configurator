@@ -18,7 +18,6 @@ import { num, rub } from '../format';
 import { terms } from '../data/terms';
 import {
   defaults as d,
-  kvPrecisions,
   buildTests,
   metrics,
   options,
@@ -44,7 +43,6 @@ function Need({ has, need, unit }) {
 
 export default function OwnScreen() {
   const [mode, setMode] = useState('catalog');
-  const [kv, setKv] = useState(d.kv);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-5">
@@ -116,14 +114,6 @@ export default function OwnScreen() {
           options={precisions.map((p) => p.label)}
           defaultValue={precisions.find((p) => p.id === d.weights).label}
           className="col-span-2"
-        />
-        <Segmented
-          className="col-span-2"
-          label="Точность KV-кэша"
-          hint={terms.kv}
-          options={kvPrecisions}
-          value={kv}
-          onChange={setKv}
         />
         <NumberField id="own-rps" label="Целевой RPS" defaultValue={d.rps} />
         <NumberField

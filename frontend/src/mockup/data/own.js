@@ -12,7 +12,7 @@ export const options = {
 };
 
 // Те же варианты точности, что в «Новом подборе»
-export { kvPrecisions, precisions } from './select';
+export { precisions } from './select';
 
 export const defaults = {
   build: 'Стойка А: 2 сервера, 16 карт H100',
@@ -22,7 +22,6 @@ export const defaults = {
   servers: 2,
   platform: 'Не указана',
   weights: 'bf16',
-  kv: '16',
   rps: 8,
   sessions: 100,
   tokensIn: 2000,
@@ -59,17 +58,6 @@ export const remedies = [
     quality: 'same',
     copies: 8,
     rps: 12.3,
-    sessions: 112,
-    capex: 0,
-    holds: true,
-  },
-  {
-    id: 'int8',
-    name: 'Веса в INT8',
-    change: 'модель на 2 картах',
-    quality: 'same',
-    copies: 8,
-    rps: 11.6,
     sessions: 112,
     capex: 0,
     holds: true,

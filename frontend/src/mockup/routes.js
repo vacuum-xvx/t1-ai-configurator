@@ -18,10 +18,7 @@ export const menu = [
   },
   {
     section: 'Администрирование',
-    items: [
-      { id: 'settings', title: 'Настройки', icon: 'solar:tuning-2-linear' },
-      { id: 'stand', title: 'Стенд', icon: 'solar:monitor-linear' },
-    ],
+    items: [{ id: 'settings', title: 'Настройки', icon: 'solar:tuning-2-linear' }],
   },
 ];
 
@@ -34,5 +31,4 @@ export const pages = {
   catalog: { section: 'Справочники', title: 'Каталог' },
   tests: { section: 'Справочники', title: 'Тесты скорости' },
   settings: { section: 'Администрирование', title: 'Настройки' },
-  stand: { section: 'Администрирование', title: 'Стенд' },
 };
