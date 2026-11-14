@@ -26,14 +26,8 @@ sudo k3s kubectl -n prod create secret docker-registry registry --docker-server=
 
 Тег образа — короткий хеш коммита `main`, для которого CI собрал образы (Deploy → Container Registry).
 
-```bash
-# на ноутбуке, из корня репо
-scp -r deploy/helm/configurator team_user@10.10.144.105:~/
-
-# на ВМ
-sudo helm --kubeconfig /etc/rancher/k3s/k3s.yaml upgrade --install configurator ~/configurator -n prod --set image.tag=<тег>
-sudo helm --kubeconfig /etc/rancher/k3s/k3s.yaml upgrade --install configurator ~/configurator -n dev -f ~/configurator/values-dev.yaml --set image.tag=<тег>
-```
+Деплой делает CI: dev — при мерже в `main`, prod — по тегу `vX.Y.Z`,
+см. [Как выпустить версию](../README.md#как-выпустить-версию).
 
 ## Проверка
 
