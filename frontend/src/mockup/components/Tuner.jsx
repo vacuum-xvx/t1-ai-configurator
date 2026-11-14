@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Segmented } from './Fields';
+import { Choice, Segmented } from './Fields';
 import { calc, gpus, kvs, weights } from '../data/tuner';
 import { diff, num } from '../format';
 
@@ -45,10 +45,11 @@ function Check({ ok, label, value }) {
 }
 
 const options = (obj) => Object.keys(obj).map((k) => [k, k]);
+// Экземпляры по умолчанию считаются сами (null), ручной ползунок — переопределение
 const TP = [1, 2, 4, 8].map((n) => [String(n), String(n)]);
 
 export function Tuner({ title, initial, baseTco, onClose, onSave, onTest }) {
-  const [cfg, setCfg] = useState(initial);
+  const [cfg, setCfg] = useState({ ...initial, instances: null });
   const set = (key) => (value) => setCfg((c) => ({ ...c, [key]: value }));
   const r = calc(cfg);
   const ok = r.fits && r.holds >= r.target && r.tpot <= 50 && r.rackOk;
@@ -65,7 +66,12 @@ export function Tuner({ title, initial, baseTco, onClose, onSave, onTest }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-3">
           <span className="text-sm font-medium">GPU</span>
-          <Segmented options={options(gpus)} value={cfg.gpu} onChange={set('gpu')} />
+          <Choice
+            id="tuner-gpu"
+            options={Object.entries(gpus).map(([k, g]) => ({ value: k, note: `${g.mem} ГБ` }))}
+            value={cfg.gpu}
+            onChange={set('gpu')}
+          />
           <span className="text-sm font-medium">Точность весов</span>
           <Segmented options={options(weights)} value={cfg.w} onChange={set('w')} />
           <span className="text-sm font-medium">KV-кэш</span>
@@ -76,10 +82,25 @@ export function Tuner({ title, initial, baseTco, onClose, onSave, onTest }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Slider
-            label="Экземпляров модели"
-            value={cfg.instances}
+            label={
+              <span className="inline-flex items-center gap-2">
+                Экземпляров модели
+                {cfg.instances === null ? (
+                  <span className="text-xs text-muted-foreground font-normal">авто по запасу</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-xs text-link font-normal hover:underline"
+                    onClick={() => set('instances')(null)}
+                  >
+                    вернуть авто ({r.auto})
+                  </button>
+                )}
+              </span>
+            }
+            value={r.instances}
             min={2}
-            max={24}
+            max={40}
             onChange={set('instances')}
           />
           <Slider
@@ -118,13 +139,16 @@ export function Tuner({ title, initial, baseTco, onClose, onSave, onTest }) {
             <div className="text-3xl font-bold tabular">{num(r.tco, 1)} млн руб.</div>
             {baseTco && (
               <div
-                className={`text-sm font-semibold mt-1 ${r.tco <= baseTco ? 'text-green-700' : 'text-destructive-text'}`}
+                className={`text-sm font-semibold mt-1 ${Math.abs(r.tco - baseTco) < 0.05 ? 'text-muted-foreground' : r.tco < baseTco ? 'text-green-700' : 'text-destructive-text'}`}
               >
-                {diff(Math.round((r.tco - baseTco) * 10) / 10, 1)} млн к исходному
+                {Math.abs(r.tco - baseTco) < 0.05
+                  ? 'как у исходного'
+                  : `${diff(Math.round((r.tco - baseTco) * 10) / 10, 1)} млн к исходному`}
               </div>
             )}
-            <div className="text-xs text-muted-foreground mt-1">
-              {r.servers} серв. · {gpus[cfg.gpu].platform} · CAPEX {num(r.capex, 1)}
+            <div className="text-xs text-muted-foreground mt-1 tabular">
+              {r.servers} серв. · карт {r.instances * cfg.tp} из {r.servers * 8} слотов · CAPEX{' '}
+              {num(r.capex, 1)}
             </div>
           </div>
         </div>

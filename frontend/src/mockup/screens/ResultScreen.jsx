@@ -123,7 +123,7 @@ export default function ResultScreen() {
   // Сохранить настройку как новый вариант (оценка по формуле); test — сразу отправить на тест
   const saveTuned = (cfg, res, test) => {
     const id = `custom${rows.length}`;
-    const cards = cfg.instances * cfg.tp;
+    const cards = res.instances * cfg.tp;
     const row = {
       id,
       gpu: `${cfg.gpu} · вручную`,

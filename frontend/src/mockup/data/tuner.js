@@ -16,7 +16,7 @@ export const gpus = {
     mem: 80,
     kw: 0.7,
     price: 3.0,
-    speed: 0.75,
+    speed: 0.76,
     platform: 'HGX, 8 карт SXM',
     base: 2.2,
     basePrice: 6.3,
@@ -25,7 +25,7 @@ export const gpus = {
     mem: 64,
     kw: 0.45,
     price: 1.2,
-    speed: 0.4,
+    speed: 0.42,
     platform: 'MetaX-сервер, 8 карт',
     base: 1.4,
     basePrice: 4.5,
@@ -56,12 +56,16 @@ const KV = 13.1; // KV-кэш экземпляра при 16 битах, бат�
 const RPS = 10; // целевой RPS
 const RACK = 8; // лимит стойки, кВт
 
-export function calc({ gpu, w, kv, tp, instances, margin }) {
+// instances: null — авто: столько, чтобы держать RPS с запасом, плюс один запасной (N+1)
+export function calc({ gpu, w, kv, tp, instances: manual, margin }) {
   const g = gpus[gpu];
   const need = N * weights[w].bytes * 1.2 + KV * kvs[kv];
   const avail = tp * g.mem * 0.9;
   const boost = g.speed * weights[w].speed;
   const rpsOne = 1.31 * boost * (tp / 2) ** 0.8;
+  const target = RPS * (1 + margin / 100);
+  const auto = Math.ceil(target / rpsOne) + 1;
+  const instances = manual ?? auto;
   const holds = (instances - 1) * rpsOne; // один экземпляр — запасной (N+1)
   const tpot = 24 / (boost * Math.sqrt(tp / 2));
   const servers = Math.ceil((instances * tp) / 8);
@@ -74,7 +78,9 @@ export function calc({ gpu, w, kv, tp, instances, margin }) {
     avail,
     fits: need <= avail,
     holds,
-    target: RPS * (1 + margin / 100),
+    target,
+    instances,
+    auto,
     tpot,
     servers,
     serverKw,

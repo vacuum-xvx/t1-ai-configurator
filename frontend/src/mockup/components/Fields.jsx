@@ -12,6 +12,7 @@ import {
 import { Hint } from './Hint';
 
 function Label({ id, label, hint }) {
+  if (!label) return null;
   return (
     <FieldLabel htmlFor={id} className="gap-1">
       {label}
