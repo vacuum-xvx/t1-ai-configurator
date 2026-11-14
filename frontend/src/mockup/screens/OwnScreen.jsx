@@ -20,6 +20,7 @@ import { terms } from '../data/terms';
 import {
   defaults as d,
   buildTests,
+  kvPrecisions,
   metrics,
   options,
   precisions,
@@ -44,6 +45,7 @@ function Need({ has, need, unit }) {
 
 export default function OwnScreen() {
   const [mode, setMode] = useState('catalog');
+  const [kv, setKv] = useState(d.kv);
   const [gpu, setGpu] = useState(d.gpu);
   const [platform, setPlatform] = useState(d.platform);
   const pickGpu = (g) => {
@@ -125,6 +127,14 @@ export default function OwnScreen() {
           options={precisions.map((p) => p.label)}
           defaultValue={precisions.find((p) => p.id === d.weights).label}
           className="col-span-2"
+        />
+        <Segmented
+          className="col-span-2"
+          label="Точность KV-кэша"
+          hint={terms.kv}
+          options={kvPrecisions}
+          value={kv}
+          onChange={setKv}
         />
         <NumberField id="own-rps" label="Целевой RPS" defaultValue={d.rps} />
         <NumberField
