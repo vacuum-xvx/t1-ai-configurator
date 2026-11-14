@@ -56,7 +56,6 @@ export function ResultVariantCard({ variant }) {
             <TooltipContent>
               <p>Время первого токена, с</p>
             </TooltipContent>
-
           </Tooltip>
           <div className="font-bold text-sm tabular-nums">{variant.ttft}</div>
         </div>
@@ -70,7 +69,6 @@ export function ResultVariantCard({ variant }) {
             <TooltipContent>
               <p>Время следующего токена, с</p>
             </TooltipContent>
-
           </Tooltip>
           <div className="font-bold text-sm tabular-nums">{variant.tpot}</div>
         </div>

@@ -4,6 +4,7 @@ import { Field, FieldLabel, FieldError, FieldGroup } from '@/components/ui/field
 import { Input } from '@/components/ui/input';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/api';
 import { ResultVariantCard } from '@/components/result/result-variant-card';
 import { RejectedVariants } from '@/components/result/rejected-variant-card';
@@ -455,18 +456,28 @@ export default function CalculatePage() {
                   <div className="col-span-2 text-sm font-bold text-muted-foreground mt-4 border-b border-border pb-1">
                     Требования к задержке
                   </div>
+
                   <Field>
                     <FieldLabel
                       className="min-h-[40px] flex items-start leading-tight"
                       htmlFor="ttft"
                     >
-                      ttft, с
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="cursor-help border-b border-dashed border-muted-foreground">
+                            ttft, с
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Время до первого токена (TTFT)</p>
+                        </TooltipContent>
+                      </Tooltip>
                     </FieldLabel>
                     <Input
                       id="ttft"
                       step="0.01"
                       type="number"
-                      placeholder="0,45"
+                      placeholder="Например, 0,45"
                       {...form.register('ttft', {
                         required: 'Укажите TTFT',
                         min: { value: 0.05, message: '> 0.05' },
@@ -476,17 +487,27 @@ export default function CalculatePage() {
                       <FieldError>{form.formState.errors.ttft.message}</FieldError>
                     )}
                   </Field>
+
                   <Field>
                     <FieldLabel
                       className="min-h-[40px] flex items-start leading-tight"
                       htmlFor="tpot"
                     >
-                      tpot, мс
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="cursor-help border-b border-dashed border-muted-foreground">
+                            tpot, мс
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Задержка следующего токена (TPOT)</p>
+                        </TooltipContent>
+                      </Tooltip>
                     </FieldLabel>
                     <Input
                       id="tpot"
                       type="number"
-                      placeholder="40"
+                      placeholder="Например, 40"
                       {...form.register('tpot', {
                         required: 'Укажите TPOT',
                         min: { value: 1, message: '> 0' },
