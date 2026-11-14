@@ -60,18 +60,32 @@ export function NumberField({
   );
 }
 
-export function Choice({ id, label, hint, options, defaultValue, onChange, className = '' }) {
+// Выбор из списка. Вариант — строка или { value, disabled, note } (неактивный, с причиной).
+// value — управляемый режим, иначе defaultValue
+export function Choice({
+  id,
+  label,
+  hint,
+  options,
+  defaultValue,
+  value,
+  onChange,
+  className = '',
+}) {
+  const items = options.map((o) => (typeof o === 'string' ? { value: o } : o));
+  const state = value !== undefined ? { value } : { defaultValue };
   return (
     <Field className={className}>
       <Label id={id} label={label} hint={hint} />
-      <Select defaultValue={defaultValue} onValueChange={onChange}>
+      <Select {...state} onValueChange={onChange}>
         <SelectTrigger id={id} className="w-full h-10">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o} value={o}>
-              {o}
+          {items.map((o) => (
+            <SelectItem key={o.value} value={o.value} disabled={o.disabled}>
+              {o.value}
+              {o.note && <span className="text-xs text-muted-foreground ml-2">{o.note}</span>}
             </SelectItem>
           ))}
         </SelectContent>

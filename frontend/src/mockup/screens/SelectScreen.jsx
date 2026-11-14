@@ -22,7 +22,10 @@ import {
   kvPrecisions,
   manualFields,
   models,
+  fits,
   options,
+  gpuOptions,
+  platformOptions,
   precisions,
 } from '../data/select';
 
@@ -53,6 +56,13 @@ export default function SelectScreen() {
   const [kv, setKv] = useState(d.kv);
   const [reserve, setReserve] = useState(d.reserve);
   const [model, setModel] = useState(d.model);
+  const [gpu, setGpu] = useState(d.gpu);
+  const [platform, setPlatform] = useState(d.platform);
+  // Сменили GPU, а выбранная платформа ему не подходит — сбрасываем на «любые»
+  const pickGpu = (g) => {
+    setGpu(g);
+    if (fits[g] && !fits[g].includes(platform)) setPlatform(options.platforms[0]);
+  };
   const [tokens, setTokens] = useState({ tin: d.tokensIn, tout: d.tokensOut });
   const manual = model === 'Ввести вручную';
   const context = manual ? 128000 : models.find((m) => m.name === model).context;
@@ -183,7 +193,8 @@ export default function SelectScreen() {
               reserve && 'N+1',
               kv !== '16' && `KV в ${kvPrecisions.find(([id]) => id === kv)[1]}`,
               `стойка ${d.rackLimit} кВт`,
-              'любые GPU',
+              gpu === options.gpus[0] ? 'любые GPU' : gpu,
+              platform !== options.platforms[0] && platform,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -213,12 +224,19 @@ export default function SelectScreen() {
             suffix="%"
           />
           <NumberField id="rack" label="Лимит стойки" defaultValue={d.rackLimit} suffix="кВт" />
-          <Choice id="gpu" label="GPU" options={options.gpus} defaultValue={d.gpu} />
+          <Choice
+            id="gpu"
+            label="GPU"
+            options={gpuOptions(options.gpus, platform)}
+            value={gpu}
+            onChange={pickGpu}
+          />
           <Choice
             id="platform"
             label="Серверная платформа"
-            options={options.platforms}
-            defaultValue={d.platform}
+            options={platformOptions(options.platforms, gpu)}
+            value={platform}
+            onChange={setPlatform}
           />
           <Segmented
             label="Точность KV-кэша"

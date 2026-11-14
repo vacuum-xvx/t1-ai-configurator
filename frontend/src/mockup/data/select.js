@@ -33,6 +33,37 @@ export const kvPrecisions = [
   ['int8', 'INT8'],
 ];
 
+// Совместимость GPU и платформы по форм-фактору карты (как в каталоге): в какие платформы ставится GPU
+export const formFactor = {
+  'H200 141 ГБ': 'SXM',
+  'H100 80 ГБ SXM': 'SXM',
+  'MetaX C500 64 ГБ': 'MetaX',
+};
+export const fits = {
+  'H200 141 ГБ': ['HGX, 8 карт SXM'],
+  'H100 80 ГБ SXM': ['HGX, 8 карт SXM'],
+  'MetaX C500 64 ГБ': ['MetaX-сервер, 8 карт'],
+};
+
+// Варианты платформы для выбранного GPU: несовместимые неактивны, с причиной
+export function platformOptions(platforms, gpu) {
+  return platforms.map((p) =>
+    !fits[gpu] || fits[gpu].includes(p) || !p.includes(',')
+      ? p
+      : { value: p, disabled: true, note: `не для карт ${formFactor[gpu]}` }
+  );
+}
+
+// И обратно: GPU для выбранной платформы
+export function gpuOptions(gpus, platform) {
+  if (!platform.includes(',')) return gpus;
+  return gpus.map((g) =>
+    !fits[g] || fits[g].includes(platform)
+      ? g
+      : { value: g, disabled: true, note: `карта ${formFactor[g]} — не встанет` }
+  );
+}
+
 export const options = {
   gpus: ['Любые из каталога', 'H200 141 ГБ', 'H100 80 ГБ SXM', 'MetaX C500 64 ГБ'],
   platforms: [

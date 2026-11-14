@@ -35,6 +35,20 @@ function VariantHead({ letter, name }) {
   );
 }
 
+// Разница в %: зелёная — A лучше, красная — хуже, серая — не сравниваем
+function Percent({ row }) {
+  if (row.a === row.b)
+    return <TableCell className="px-3 text-right text-muted-foreground">—</TableCell>;
+  const w = winner(row);
+  const color =
+    w === 'a' ? 'text-green-700' : w === 'b' ? 'text-destructive-text' : 'text-muted-foreground';
+  return (
+    <TableCell className={`px-3 text-right tabular font-semibold ${color}`}>
+      {diff(Math.round(((row.a - row.b) / row.b) * 100))} %
+    </TableCell>
+  );
+}
+
 function Value({ row, side }) {
   const best = winner(row) === side;
   return (
@@ -84,7 +98,8 @@ export default function CompareScreen() {
                   <TableHead className={head}>Показатель</TableHead>
                   <VariantHead letter="A" name={a.name} />
                   <VariantHead letter="B" name={b.name} />
-                  <VariantHead letter="A − B" name="и в %" />
+                  <TableHead className={`${head} text-right`}>A − B</TableHead>
+                  <TableHead className={`${head} text-right`}>%</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -101,12 +116,8 @@ export default function CompareScreen() {
                         Math.round((row.a - row.b) * 10 ** row.digits) / 10 ** row.digits,
                         row.digits
                       )}
-                      {row.a !== row.b && (
-                        <span className="text-xs ml-1.5">
-                          {diff(Math.round(((row.a - row.b) / row.b) * 100))} %
-                        </span>
-                      )}
                     </TableCell>
+                    <Percent row={row} />
                   </TableRow>
                 ))}
               </TableBody>

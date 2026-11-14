@@ -15,6 +15,7 @@ import { Metric, Panel, SectionTitle } from '../components/Panel';
 import { Choice, NumberField, Segmented } from '../components/Fields';
 import { Hint } from '../components/Hint';
 import { num, rub } from '../format';
+import { fits, gpuOptions, platformOptions } from '../data/select';
 import { terms } from '../data/terms';
 import {
   defaults as d,
@@ -43,6 +44,12 @@ function Need({ has, need, unit }) {
 
 export default function OwnScreen() {
   const [mode, setMode] = useState('catalog');
+  const [gpu, setGpu] = useState(d.gpu);
+  const [platform, setPlatform] = useState(d.platform);
+  const pickGpu = (g) => {
+    setGpu(g);
+    if (!fits[g].includes(platform)) setPlatform(options.platforms[0]);
+  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-5">
@@ -83,8 +90,9 @@ export default function OwnScreen() {
             <Choice
               id="own-gpu"
               label="GPU"
-              options={options.gpus}
-              defaultValue={d.gpu}
+              options={gpuOptions(options.gpus, platform)}
+              value={gpu}
+              onChange={pickGpu}
               className="col-span-2"
             />
             <NumberField id="own-cards" label="Карт в сервере" defaultValue={d.cardsPerServer} />
@@ -92,8 +100,9 @@ export default function OwnScreen() {
             <Choice
               id="own-platform"
               label="Платформа"
-              options={options.platforms}
-              defaultValue={d.platform}
+              options={platformOptions(options.platforms, gpu)}
+              value={platform}
+              onChange={setPlatform}
               className="col-span-2"
             />
           </>
