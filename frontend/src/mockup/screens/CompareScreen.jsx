@@ -37,32 +37,33 @@ export default function CompareScreen() {
   const { a, b } = variants;
   return (
     <div className="flex flex-col gap-5">
-      <Panel>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl mb-2">Сравнение вариантов</h1>
-            <div className="text-sm text-muted-foreground">
-              A: {a.name}, {a.servers} · B: {b.name}, {b.servers}
-            </div>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="text-xl font-bold">
+            A: {a.name}, {a.servers} · B: {b.name}, {b.servers}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline">
-              <Icon icon="solar:link-linear" />
-              Скопировать ссылку
-            </Button>
-            <Button variant="outline">
-              <Icon icon="solar:download-linear" />
-              Экспорт CSV
-            </Button>
+          <div className="text-sm text-muted-foreground mt-1">
+            Llama 3.3 70B Instruct · 10 RPS · настройки № 3
           </div>
         </div>
-      </Panel>
-
-      <div className="p-4 rounded-xl font-bold text-xl bg-success/20 text-green-800">
-        {conclusion}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="lg">
+            <Icon icon="solar:link-linear" />
+            Скопировать ссылку
+          </Button>
+          <Button variant="outline" size="lg">
+            <Icon icon="solar:download-linear" />
+            Экспорт CSV
+          </Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-5">
+      <div className="flex items-center gap-3 p-4 rounded-xl bg-success/20 text-green-900">
+        <Icon icon="solar:check-circle-bold" className="text-2xl text-green-700 shrink-0" />
+        <span className="text-lg">{conclusion}</span>
+      </div>
+
+      <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-5">
         <Panel title="Показатели">
           <div className="border border-border rounded-xl overflow-hidden">
             <Table>
@@ -92,10 +93,9 @@ export default function CompareScreen() {
               </TableBody>
             </Table>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">Зелёным выделено лучшее значение.</p>
         </Panel>
 
-        <div className="flex flex-col gap-5 min-w-0">
+        <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-1 gap-5 min-w-0 content-start">
           <Panel title="TCO накопительно по годам, млн руб.">
             <LineChart
               title="TCO накопительно по годам"

@@ -1,10 +1,34 @@
-// Вкладки макета: id — это адрес после #/ (например, #/result)
-export const tabs = [
-  { id: 'select', label: 'Подбор', icon: 'solar:calculator-linear' },
-  { id: 'result', label: 'Результат', icon: 'solar:clipboard-check-linear' },
-  { id: 'compare', label: 'Сравнение', icon: 'solar:chart-2-linear' },
-  { id: 'tests', label: 'Тесты', icon: 'solar:stopwatch-linear' },
-  { id: 'own', label: 'Своё оборудование', icon: 'solar:server-square-linear' },
-  { id: 'settings', label: 'Настройки', icon: 'solar:tuning-2-linear' },
-  { id: 'stand', label: 'Стенд', icon: 'solar:monitor-linear' },
+// Экраны макета: id — адрес после #/ (например, #/result).
+// menu — раздел бокового меню; у «Результата» своего пункта нет, он подсвечивает «Новый подбор».
+export const menu = [
+  {
+    section: 'Расчёты',
+    items: [
+      { id: 'select', title: 'Новый подбор', icon: 'solar:calculator-linear' },
+      { id: 'own', title: 'Своё оборудование', icon: 'solar:server-square-linear' },
+      { id: 'compare', title: 'Сравнение', icon: 'solar:chart-2-linear' },
+    ],
+  },
+  {
+    section: 'Справочники',
+    items: [{ id: 'tests', title: 'Тесты скорости', icon: 'solar:stopwatch-linear' }],
+  },
+  {
+    section: 'Администрирование',
+    items: [
+      { id: 'settings', title: 'Настройки', icon: 'solar:tuning-2-linear' },
+      { id: 'stand', title: 'Стенд', icon: 'solar:monitor-linear' },
+    ],
+  },
 ];
+
+// Хлебные крошки: раздел и название экрана; parent — какой пункт меню подсветить
+export const pages = {
+  select: { section: 'Расчёты', title: 'Новый подбор' },
+  result: { section: 'Расчёты', title: 'Результат подбора', parent: 'select' },
+  own: { section: 'Расчёты', title: 'Своё оборудование' },
+  compare: { section: 'Расчёты', title: 'Сравнение' },
+  tests: { section: 'Справочники', title: 'Тесты скорости' },
+  settings: { section: 'Администрирование', title: 'Настройки' },
+  stand: { section: 'Администрирование', title: 'Стенд' },
+};

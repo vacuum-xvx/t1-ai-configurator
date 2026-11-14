@@ -23,7 +23,7 @@ export default function SettingsScreen() {
   const [enabled, setEnabled] = useState(() => Object.fromEntries(costs.map((c) => [c.id, c.on])));
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-5">
+    <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
       <Panel title="Коэффициенты расчёта">
         <div className="border border-border rounded-xl overflow-hidden">
           <Table>
@@ -49,7 +49,7 @@ export default function SettingsScreen() {
         </div>
       </Panel>
 
-      <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-1 gap-5 items-start">
         <Panel title="Состав затрат TCO">
           <ul className="flex flex-col gap-3">
             {costs.map((c) => (

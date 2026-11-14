@@ -8,13 +8,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Hint } from './Hint';
 
-export function NumberField({ id, label, defaultValue, suffix, className = '' }) {
+function Label({ id, label, hint }) {
+  return (
+    <FieldLabel htmlFor={id} className="gap-1">
+      {label}
+      {hint && <Hint>{hint}</Hint>}
+    </FieldLabel>
+  );
+}
+
+export function NumberField({ id, label, hint, defaultValue, suffix, disabled, className = '' }) {
   return (
     <Field className={className}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Label id={id} label={label} hint={hint} />
       <div className="relative">
-        <Input id={id} type="number" defaultValue={defaultValue} className="tabular pr-12" />
+        <Input
+          id={id}
+          type="number"
+          defaultValue={defaultValue}
+          disabled={disabled}
+          className="tabular pr-12"
+        />
         {suffix && (
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
             {suffix}
@@ -25,12 +41,12 @@ export function NumberField({ id, label, defaultValue, suffix, className = '' })
   );
 }
 
-export function Choice({ id, label, options, defaultValue, className = '' }) {
+export function Choice({ id, label, hint, options, defaultValue, className = '' }) {
   return (
     <Field className={className}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Label id={id} label={label} hint={hint} />
       <Select defaultValue={defaultValue}>
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger id={id} className="w-full h-10">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -45,16 +61,33 @@ export function Choice({ id, label, options, defaultValue, className = '' }) {
   );
 }
 
-export function Check({ id, label, defaultChecked }) {
+// Переключатель из 2–3 вариантов, в стиле TabsList сайта
+export function Segmented({ label, hint, options, value, onChange, className = '' }) {
   return (
-    <label htmlFor={id} className="flex items-center gap-2 text-sm font-medium cursor-pointer">
-      <input
-        id={id}
-        type="checkbox"
-        defaultChecked={defaultChecked}
-        className="size-4 accent-primary"
-      />
-      {label}
-    </label>
+    <div className={`flex flex-col gap-2 ${className}`}>
+      {label && (
+        <span className="text-sm font-medium inline-flex items-center gap-1">
+          {label}
+          {hint && <Hint>{hint}</Hint>}
+        </span>
+      )}
+      <div
+        className="grid grid-flow-col auto-cols-fr gap-1 bg-muted rounded-lg p-[3px]"
+        role="radiogroup"
+      >
+        {options.map(([id, text]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={value === id}
+            onClick={() => onChange(id)}
+            className={`rounded-md h-8 px-3 text-sm font-medium transition-colors ${value === id ? 'bg-background shadow-sm' : 'text-foreground/60 hover:text-foreground'}`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

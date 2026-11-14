@@ -7,12 +7,7 @@ import { alerts, inWork, queued, tiles, timeLabels, ttft } from '../data/stand';
 export default function StandScreen() {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl">Стенд тестов · дашборд</h1>
-        <span className="text-sm text-muted-foreground">
-          макет панели Grafana · последние 30 минут
-        </span>
-      </div>
+      <div className="text-sm text-muted-foreground">Grafana · последние 30 минут</div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         {tiles.map((t) => (
@@ -23,7 +18,7 @@ export default function StandScreen() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_340px] gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <Panel title="TTFT p99, мс">
           <LineChart
             title="TTFT p99 за 30 минут"
@@ -47,8 +42,8 @@ export default function StandScreen() {
             ]}
           />
         </Panel>
-        <Panel title={`Алерты: ${alerts.length}`}>
-          <ul className="flex flex-col gap-2">
+        <Panel title={`Алерты: ${alerts.length}`} className="xl:col-span-2">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-8 gap-y-2">
             {alerts.map((a) => (
               <li key={a} className="flex items-center justify-between gap-2 text-sm">
                 <span className="font-mono font-medium">{a}</span>

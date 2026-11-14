@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { MockupLayout } from './components/MockupLayout';
 import { useHashRoute } from './useHashRoute';
 import SelectScreen from './screens/SelectScreen';
@@ -22,9 +24,17 @@ export default function App() {
   const [name, param] = useHashRoute().split('/');
   const active = screens[name] ? name : 'select';
   const Screen = screens[active];
+
+  // Новый экран открывается сверху, а не с прокруткой предыдущего
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [name, param]);
+
   return (
-    <MockupLayout active={active}>
-      <Screen param={param} />
-    </MockupLayout>
+    <TooltipProvider>
+      <MockupLayout active={active}>
+        <Screen param={param} />
+      </MockupLayout>
+    </TooltipProvider>
   );
 }

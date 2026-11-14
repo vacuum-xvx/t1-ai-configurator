@@ -13,7 +13,15 @@ import {
 } from '@/components/ui/table';
 import { Panel } from '../components/Panel';
 import { RequestBadge, SourceBadge } from '../components/Badges';
-import { Choice } from '../components/Fields';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Hint } from '../components/Hint';
+import { terms } from '../data/terms';
 import { go } from '../useHashRoute';
 import { num } from '../format';
 import { catalog, filters, requests, testCard } from '../data/tests';
@@ -22,41 +30,38 @@ const head = 'text-brand font-bold py-3 px-3';
 const tab =
   'px-6 py-1 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm';
 
+function FilterSelect({ label, options }) {
+  return (
+    <Select defaultValue={options[0]}>
+      <SelectTrigger aria-label={label} className="h-10 w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o} value={o}>
+            {o}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function Filters() {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
+    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
       <div className="relative col-span-2 md:col-span-3 xl:col-span-1">
         <Icon
           icon="solar:magnifer-linear"
           className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
         />
-        <Input placeholder="Поиск..." className="pl-9" aria-label="Поиск" />
+        <Input placeholder="Поиск" className="pl-9" aria-label="Поиск" />
       </div>
-      <Choice
-        id="f-model"
-        label="Модель"
-        options={filters.models}
-        defaultValue={filters.models[0]}
-      />
-      <Choice id="f-gpu" label="GPU" options={filters.gpus} defaultValue={filters.gpus[0]} />
-      <Choice
-        id="f-source"
-        label="Источник"
-        options={filters.sources}
-        defaultValue={filters.sources[0]}
-      />
-      <Choice
-        id="f-runtime"
-        label="Рантайм"
-        options={filters.runtimes}
-        defaultValue={filters.runtimes[0]}
-      />
-      <Choice
-        id="f-period"
-        label="Период"
-        options={filters.periods}
-        defaultValue={filters.periods[0]}
-      />
+      <FilterSelect label="Модель" options={filters.models} />
+      <FilterSelect label="GPU" options={filters.gpus} />
+      <FilterSelect label="Источник" options={filters.sources} />
+      <FilterSelect label="Рантайм" options={filters.runtimes} />
+      <FilterSelect label="Период" options={filters.periods} />
     </div>
   );
 }
@@ -73,9 +78,15 @@ function CatalogTable() {
             <TableHead className={head}>Рантайм</TableHead>
             <TableHead className={head}>Точность</TableHead>
             <TableHead className={`${head} text-right`}>T_in / T_out</TableHead>
-            <TableHead className={`${head} text-right`}>S</TableHead>
-            <TableHead className={`${head} text-right`}>TTFT p99</TableHead>
-            <TableHead className={`${head} text-right`}>TPOT p99</TableHead>
+            <TableHead className={`${head} text-right`}>
+              S <Hint>{terms.testS}</Hint>
+            </TableHead>
+            <TableHead className={`${head} text-right`}>
+              TTFT p99 <Hint>{terms.ttft}</Hint>
+            </TableHead>
+            <TableHead className={`${head} text-right`}>
+              TPOT p99 <Hint>{terms.tpot}</Hint>
+            </TableHead>
             <TableHead className={`${head} text-right`}>Throughput, ток/с</TableHead>
             <TableHead className={`${head} text-right`}>RPS</TableHead>
             <TableHead className={head}>Источник</TableHead>
@@ -234,22 +245,9 @@ export default function TestsScreen({ param }) {
   if (param === String(testCard.id)) return <TestCard />;
 
   return (
-    <div className="flex flex-col gap-5">
+    <Tabs defaultValue="catalog" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl">Тесты скорости</h1>
-        <div className="flex gap-2">
-          <Button variant="outline">
-            <Icon icon="solar:upload-linear" />
-            Импорт CSV
-          </Button>
-          <Button>
-            <Icon icon="solar:add-circle-linear" />
-            Добавить тест
-          </Button>
-        </div>
-      </div>
-      <Tabs defaultValue="catalog" className="flex flex-col gap-4">
-        <TabsList>
+        <TabsList className="h-10!">
           <TabsTrigger value="catalog" className={tab}>
             Каталог тестов
           </TabsTrigger>
@@ -257,16 +255,24 @@ export default function TestsScreen({ param }) {
             Заявки на тест
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="catalog" className="flex flex-col gap-4">
-          <Panel>
-            <Filters />
-          </Panel>
-          <CatalogTable />
-        </TabsContent>
-        <TabsContent value="requests">
-          <RequestsTable />
-        </TabsContent>
-      </Tabs>
-    </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="lg">
+            <Icon icon="solar:upload-linear" />
+            Импорт CSV
+          </Button>
+          <Button size="lg">
+            <Icon icon="solar:add-circle-linear" />
+            Добавить тест
+          </Button>
+        </div>
+      </div>
+      <TabsContent value="catalog" className="flex flex-col gap-4">
+        <Filters />
+        <CatalogTable />
+      </TabsContent>
+      <TabsContent value="requests">
+        <RequestsTable />
+      </TabsContent>
+    </Tabs>
   );
 }
