@@ -42,12 +42,16 @@ export function LineChart({
   yMin,
   showValues = false,
 }) {
-  const pad = { l: 44, r: 28, t: 16, b: 26 };
+  const pad = { l: 44, r: 28, t: 18, b: 26 };
   const all = series.flatMap((s) => s.values);
   const scale = niceScale(yMin ?? Math.min(...all), Math.max(...all));
-  const x = (i) => pad.l + (i * (W - pad.l - pad.r)) / (labels.length - 1);
+  // Отступ точек от оси: подписи крайних значений не налезают на шкалу
+  const inset = showValues ? 28 : 0;
+  const x = (i) => pad.l + inset + (i * (W - pad.l - pad.r - 2 * inset)) / (labels.length - 1);
   const y = (v) =>
     height - pad.b - ((v - scale.min) * (height - pad.t - pad.b)) / (scale.max - scale.min);
+  // У нижней линии подпись под точкой, у остальных — над ней
+  const isLowest = (s, i) => series.every((o) => o === s || o.values[i] > s.values[i]);
 
   return (
     <figure className="min-w-0">
@@ -95,7 +99,7 @@ export function LineChart({
                   <circle cx={x(i)} cy={y(v)} r="3.5" fill={s.color} />
                   <text
                     x={x(i)}
-                    y={y(v) - 9}
+                    y={isLowest(s, i) && series.length > 1 ? y(v) + 18 : y(v) - 9}
                     textAnchor="middle"
                     className="fill-foreground text-[11px] font-semibold tabular"
                   >

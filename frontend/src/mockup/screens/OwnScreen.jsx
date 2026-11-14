@@ -13,9 +13,19 @@ import {
 } from '@/components/ui/table';
 import { Metric, Panel, SectionTitle } from '../components/Panel';
 import { Choice, NumberField, Segmented } from '../components/Fields';
+import { Hint } from '../components/Hint';
 import { num, rub } from '../format';
 import { terms } from '../data/terms';
-import { defaults as d, metrics, options, remedies, verdict } from '../data/own';
+import {
+  defaults as d,
+  kvPrecisions,
+  buildTests,
+  metrics,
+  options,
+  precisions,
+  remedies,
+  verdict,
+} from '../data/own';
 
 const head = 'text-brand font-bold py-3 px-3';
 const right = `${head} text-right`;
@@ -34,6 +44,7 @@ function Need({ has, need, unit }) {
 
 export default function OwnScreen() {
   const [mode, setMode] = useState('catalog');
+  const [kv, setKv] = useState(d.kv);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-5">
@@ -52,13 +63,23 @@ export default function OwnScreen() {
           onChange={setMode}
         />
         {mode === 'catalog' ? (
-          <Choice
-            id="build"
-            label="Сборка"
-            options={options.builds}
-            defaultValue={d.build}
-            className="col-span-2"
-          />
+          <>
+            <Choice
+              id="build"
+              label="Сборка"
+              options={options.builds}
+              defaultValue={d.build}
+              className="col-span-2"
+            />
+            <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
+              Тесты сборки:{' '}
+              {buildTests.map((t) => (
+                <a key={t.id} href="#/tests" className="text-link hover:underline">
+                  {t.label}
+                </a>
+              ))}
+            </p>
+          </>
         ) : (
           <>
             <Choice
@@ -87,6 +108,22 @@ export default function OwnScreen() {
           options={options.models}
           defaultValue={d.model}
           className="col-span-2"
+        />
+        <Choice
+          id="own-weights"
+          label="Точность весов"
+          hint={terms.weights}
+          options={precisions.map((p) => p.label)}
+          defaultValue={precisions.find((p) => p.id === d.weights).label}
+          className="col-span-2"
+        />
+        <Segmented
+          className="col-span-2"
+          label="Точность KV-кэша"
+          hint={terms.kv}
+          options={kvPrecisions}
+          value={kv}
+          onChange={setKv}
         />
         <NumberField id="own-rps" label="Целевой RPS" defaultValue={d.rps} />
         <NumberField
@@ -129,7 +166,7 @@ export default function OwnScreen() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
           {metrics.map((m) => (
             <Metric key={m.label} {...m} />
           ))}
@@ -140,7 +177,9 @@ export default function OwnScreen() {
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-navy hover:bg-transparent">
-                  <TableHead className={head}>Вариант</TableHead>
+                  <TableHead className={head}>
+                    Вариант <Hint>{terms.quality}</Hint>
+                  </TableHead>
                   <TableHead className={right}>RPS</TableHead>
                   <TableHead className={right}>Сессий</TableHead>
                   <TableHead className={right}>Затраты за 5 лет</TableHead>
@@ -161,9 +200,12 @@ export default function OwnScreen() {
                             не держит
                           </Badge>
                         )}
-                        <span className="text-xs text-muted-foreground">
-                          {r.copies} экземпляров
-                        </span>
+                        <span className="text-xs text-muted-foreground">{r.change}</span>
+                        {r.quality === 'lower' && (
+                          <Badge className="border-0 bg-yellow-200 text-yellow-900">
+                            качество ниже
+                          </Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="px-3 text-right tabular">{num(r.rps, 1)}</TableCell>

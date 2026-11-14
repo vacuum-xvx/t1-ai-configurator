@@ -3,13 +3,28 @@
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Choice, NumberField, Segmented } from '../components/Fields';
 import { Switch } from '../components/Switch';
 import { Hint } from '../components/Hint';
 import { go } from '../useHashRoute';
 import { num } from '../format';
 import { terms } from '../data/terms';
-import { defaults as d, models, options } from '../data/select';
+import {
+  defaults as d,
+  kvPrecisions,
+  manualFields,
+  models,
+  options,
+  precisions,
+} from '../data/select';
 
 function Card({ title, children }) {
   return (
@@ -35,9 +50,13 @@ function Toggle({ label, hint, checked, onChange }) {
 export default function SelectScreen() {
   const [weights, setWeights] = useState(d.weights);
   const [batch, setBatch] = useState(d.batch);
-  const [kvFp8, setKvFp8] = useState(d.kvFp8);
+  const [kv, setKv] = useState(d.kv);
   const [reserve, setReserve] = useState(d.reserve);
-  const context = models.find((m) => m.name === d.model).context;
+  const [model, setModel] = useState(d.model);
+  const [tokens, setTokens] = useState({ tin: d.tokensIn, tout: d.tokensOut });
+  const manual = model === 'Ввести вручную';
+  const context = manual ? 128000 : models.find((m) => m.name === model).context;
+  const used = tokens.tin + tokens.tout;
 
   return (
     <form
@@ -55,17 +74,47 @@ export default function SelectScreen() {
               label="Модель из каталога"
               options={[...models.map((m) => m.name), 'Ввести вручную']}
               defaultValue={d.model}
+              onChange={setModel}
             />
-            <Segmented
-              label="Точность весов"
-              options={[
-                ['16', '16 бит'],
-                ['8', 'FP8'],
-              ]}
-              value={weights}
-              onChange={setWeights}
-            />
+            <Field>
+              <FieldLabel htmlFor="weights" className="gap-1">
+                Точность весов <Hint>{terms.weights}</Hint>
+              </FieldLabel>
+              <Select value={weights} onValueChange={setWeights}>
+                <SelectTrigger id="weights" className="w-full h-10 sm:w-[260px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {precisions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      <span className="flex w-full justify-between gap-4">
+                        {p.label}
+                        {!manual && (
+                          <span className="text-muted-foreground tabular">{p.gb} ГБ</span>
+                        )}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
           </div>
+          {manual && (
+            <div className="grid grid-cols-3 gap-4 mt-4">
+              {manualFields.map(([id, label, suffix, example]) => (
+                <NumberField
+                  key={id}
+                  id={`m-${id}`}
+                  label={label}
+                  defaultValue={example}
+                  suffix={suffix}
+                />
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground mt-3 inline-flex items-center gap-1">
+            Тип нагрузки: инференс <Hint>{terms.workload}</Hint>
+          </p>
         </Card>
 
         <Card title="Нормы задержки, p99">
@@ -97,11 +146,26 @@ export default function SelectScreen() {
             hint={terms.sessions}
             defaultValue={d.sessions}
           />
-          <NumberField id="tin" label="Запрос" defaultValue={d.tokensIn} suffix="ток." />
-          <NumberField id="tout" label="Ответ" defaultValue={d.tokensOut} suffix="ток." />
+          <NumberField
+            id="tin"
+            label="Запрос"
+            defaultValue={d.tokensIn}
+            suffix="ток."
+            onChange={(v) => setTokens((t) => ({ ...t, tin: v }))}
+          />
+          <NumberField
+            id="tout"
+            label="Ответ"
+            defaultValue={d.tokensOut}
+            suffix="ток."
+            onChange={(v) => setTokens((t) => ({ ...t, tout: v }))}
+          />
         </div>
-        <p className="text-xs text-muted-foreground mt-3 tabular">
-          Контекст {num(d.tokensIn + d.tokensOut)} из {num(context)} токенов
+        <p
+          className={`text-xs mt-3 tabular inline-flex items-center gap-1 ${used > context ? 'text-destructive-text font-semibold' : 'text-muted-foreground'}`}
+        >
+          Контекст {num(used)} из {num(context)} токенов
+          {used > context && ' — больше, чем у модели'} <Hint>{terms.context}</Hint>
         </p>
       </Card>
 
@@ -117,7 +181,7 @@ export default function SelectScreen() {
               batch === 'auto' ? 'батч авто' : 'батч вручную',
               `запас ${d.rpsMargin} %`,
               reserve && 'N+1',
-              kvFp8 && 'KV в FP8',
+              kv !== '16' && `KV в ${kvPrecisions.find(([id]) => id === kv)[1]}`,
               `стойка ${d.rackLimit} кВт`,
               'любые GPU',
             ]
@@ -156,18 +220,19 @@ export default function SelectScreen() {
             options={options.platforms}
             defaultValue={d.platform}
           />
+          <Segmented
+            label="Точность KV-кэша"
+            hint={terms.kv}
+            options={kvPrecisions}
+            value={kv}
+            onChange={setKv}
+          />
           <div className="flex flex-col justify-end">
             <Toggle
               label="Запасной экземпляр (N+1)"
               hint={terms.reserve}
               checked={reserve}
               onChange={setReserve}
-            />
-            <Toggle
-              label="FP8 для KV-кэша"
-              hint={terms.kvFp8}
-              checked={kvFp8}
-              onChange={setKvFp8}
             />
           </div>
         </div>

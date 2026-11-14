@@ -1,5 +1,6 @@
 // Поля формы макета на базе компонентов сайта (field, input, select) — без react-hook-form и API
-import { Field, FieldLabel } from '@/components/ui/field';
+import { useState } from 'react';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -19,9 +20,20 @@ function Label({ id, label, hint }) {
   );
 }
 
-export function NumberField({ id, label, hint, defaultValue, suffix, disabled, className = '' }) {
+// Числовое поле: ошибка «больше 0» прямо под полем (Ф2.2)
+export function NumberField({
+  id,
+  label,
+  hint,
+  defaultValue,
+  suffix,
+  disabled,
+  onChange,
+  className = '',
+}) {
+  const [bad, setBad] = useState(false);
   return (
-    <Field className={className}>
+    <Field className={className} data-invalid={bad || undefined}>
       <Label id={id} label={label} hint={hint} />
       <div className="relative">
         <Input
@@ -29,6 +41,12 @@ export function NumberField({ id, label, hint, defaultValue, suffix, disabled, c
           type="number"
           defaultValue={defaultValue}
           disabled={disabled}
+          aria-invalid={bad || undefined}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setBad(e.target.value === '' || v <= 0);
+            onChange?.(v);
+          }}
           className="tabular pr-12"
         />
         {suffix && (
@@ -37,15 +55,16 @@ export function NumberField({ id, label, hint, defaultValue, suffix, disabled, c
           </span>
         )}
       </div>
+      {bad && <FieldError>Нужно число больше 0</FieldError>}
     </Field>
   );
 }
 
-export function Choice({ id, label, hint, options, defaultValue, className = '' }) {
+export function Choice({ id, label, hint, options, defaultValue, onChange, className = '' }) {
   return (
     <Field className={className}>
       <Label id={id} label={label} hint={hint} />
-      <Select defaultValue={defaultValue}>
+      <Select defaultValue={defaultValue} onValueChange={onChange}>
         <SelectTrigger id={id} className="w-full h-10">
           <SelectValue />
         </SelectTrigger>

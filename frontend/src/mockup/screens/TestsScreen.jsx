@@ -1,4 +1,5 @@
 // Экран 4 «Тесты» — каталог тестов, заявки на тест и карточка теста (#/tests/27)
+import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -73,13 +74,11 @@ function CatalogTable() {
         <TableHeader>
           <TableRow className="border-b border-navy hover:bg-transparent">
             <TableHead className={head}>Модель</TableHead>
-            <TableHead className={head}>GPU × карт</TableHead>
-            <TableHead className={`${head} text-right`}>TP</TableHead>
-            <TableHead className={head}>Рантайм</TableHead>
+            <TableHead className={head}>Сборка</TableHead>
             <TableHead className={head}>Точность</TableHead>
-            <TableHead className={`${head} text-right`}>T_in / T_out</TableHead>
+            <TableHead className={`${head} text-right`}>Запрос → ответ</TableHead>
             <TableHead className={`${head} text-right`}>
-              S <Hint>{terms.testS}</Hint>
+              Одновременно <Hint>{terms.testS}</Hint>
             </TableHead>
             <TableHead className={`${head} text-right`}>
               TTFT p99 <Hint>{terms.ttft}</Hint>
@@ -87,10 +86,8 @@ function CatalogTable() {
             <TableHead className={`${head} text-right`}>
               TPOT p99 <Hint>{terms.tpot}</Hint>
             </TableHead>
-            <TableHead className={`${head} text-right`}>Throughput, ток/с</TableHead>
             <TableHead className={`${head} text-right`}>RPS</TableHead>
             <TableHead className={head}>Источник</TableHead>
-            <TableHead className={head}>Дата</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -109,19 +106,15 @@ function CatalogTable() {
                 )}
               </TableCell>
               <TableCell className="px-3">{t.gpu}</TableCell>
-              <TableCell className="px-3 text-right tabular">{t.tp}</TableCell>
-              <TableCell className="px-3">{t.runtime}</TableCell>
               <TableCell className="px-3">{t.precision}</TableCell>
               <TableCell className="px-3 text-right tabular">{t.tokens}</TableCell>
               <TableCell className="px-3 text-right tabular">{t.s}</TableCell>
               <TableCell className="px-3 text-right tabular">{t.ttft} мс</TableCell>
               <TableCell className="px-3 text-right tabular">{t.tpot} мс</TableCell>
-              <TableCell className="px-3 text-right tabular">{num(t.throughput)}</TableCell>
               <TableCell className="px-3 text-right tabular">{num(t.rps, 1)}</TableCell>
               <TableCell className="px-3">
                 <SourceBadge source={t.source} />
               </TableCell>
-              <TableCell className="px-3 tabular">{t.date}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -130,7 +123,27 @@ function CatalogTable() {
   );
 }
 
+// Шаг очереди раз в 10 с (Ф2.7): «выполняется» → «готово», первая «в очереди» → «выполняется»
+function advance(list) {
+  const next = list.map((r) =>
+    r.status === 'running' ? { ...r, status: 'done', action: 'open', link: 'tests/27' } : r
+  );
+  const queued = next.findIndex((r) => r.status === 'queued');
+  if (queued >= 0) next[queued] = { ...next[queued], status: 'running', action: undefined };
+  return next;
+}
+
 function RequestsTable() {
+  const [list, setList] = useState(requests);
+  useEffect(() => {
+    const timer = setInterval(() => setList(advance), 10000);
+    return () => clearInterval(timer);
+  }, []);
+  const cancel = (id) =>
+    setList((l) =>
+      l.map((r) => (r.id === id ? { ...r, status: 'cancelled', action: undefined } : r))
+    );
+
   return (
     <div className="border border-border rounded-xl overflow-hidden">
       <Table>
@@ -141,11 +154,12 @@ function RequestsTable() {
             <TableHead className={head}>Нагрузка</TableHead>
             <TableHead className={head}>Статус</TableHead>
             <TableHead className={head}>Создана</TableHead>
+            <TableHead className={head}>Автор</TableHead>
             <TableHead className={head}>Действие</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {requests.map((r) => (
+          {list.map((r) => (
             <TableRow key={r.id}>
               <TableCell className="px-3 tabular">{r.id}</TableCell>
               <TableCell className="px-3 font-semibold">{r.target}</TableCell>
@@ -154,9 +168,10 @@ function RequestsTable() {
                 <RequestBadge status={r.status} note={r.note} />
               </TableCell>
               <TableCell className="px-3 tabular">{r.created}</TableCell>
+              <TableCell className="px-3">{r.author}</TableCell>
               <TableCell className="px-3">
                 {r.action === 'cancel' && (
-                  <Button variant="outline" size="sm">
+                  <Button variant="outline" size="sm" onClick={() => cancel(r.id)}>
                     Отменить
                   </Button>
                 )}
@@ -192,7 +207,20 @@ function TestCard() {
           <h1 className="text-2xl">Тест № {t.id}</h1>
           <SourceBadge source="sim" />
         </div>
-        <div className="text-muted-foreground mb-4">{t.title}</div>
+        <div className="text-muted-foreground mb-2">{t.title}</div>
+        <div className="text-sm mb-4 flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
+          <span className="inline-flex items-center gap-1">
+            Задержки симулятора: <b className="text-foreground">{t.simConfig}</b>{' '}
+            <Hint>{terms.sim}</Hint>
+          </span>
+          <span>
+            Источник:{' '}
+            <a href="#/tests" className="text-link hover:underline">
+              {t.source}
+            </a>
+          </span>
+          <span>В сборках: {t.usedIn}</span>
+        </div>
         <dl className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {t.params.map(([k, v]) => (
             <div key={k} className="bg-card rounded-lg p-3 min-w-0">
@@ -270,7 +298,8 @@ export default function TestsScreen({ param }) {
         <Filters />
         <CatalogTable />
       </TabsContent>
-      <TabsContent value="requests">
+      <TabsContent value="requests" className="flex flex-col gap-2">
+        <span className="text-xs text-muted-foreground">Обновляется каждые 10 с</span>
         <RequestsTable />
       </TabsContent>
     </Tabs>

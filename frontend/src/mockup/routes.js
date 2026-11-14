@@ -11,7 +11,10 @@ export const menu = [
   },
   {
     section: 'Справочники',
-    items: [{ id: 'tests', title: 'Тесты скорости', icon: 'solar:stopwatch-linear' }],
+    items: [
+      { id: 'catalog', title: 'Каталог', icon: 'solar:database-linear' },
+      { id: 'tests', title: 'Тесты скорости', icon: 'solar:stopwatch-linear' },
+    ],
   },
   {
     section: 'Администрирование',
@@ -28,6 +31,7 @@ export const pages = {
   result: { section: 'Расчёты', title: 'Результат подбора', parent: 'select' },
   own: { section: 'Расчёты', title: 'Своё оборудование' },
   compare: { section: 'Расчёты', title: 'Сравнение' },
+  catalog: { section: 'Справочники', title: 'Каталог' },
   tests: { section: 'Справочники', title: 'Тесты скорости' },
   settings: { section: 'Администрирование', title: 'Настройки' },
   stand: { section: 'Администрирование', title: 'Стенд' },

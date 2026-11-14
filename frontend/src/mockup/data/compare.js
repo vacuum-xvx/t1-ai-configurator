@@ -1,7 +1,7 @@
-// Экран 3 «Сравнение» — A: 22 × H200, B: 32 × H100
+// Экран 3 «Сравнение» — A: 22 карты H200, B: 32 карты H100
 export const variants = {
-  a: { title: 'A', name: '22 × H200', servers: '3 сервера' },
-  b: { title: 'B', name: '32 × H100', servers: '4 сервера' },
+  a: { title: 'A', name: '22 карты H200', servers: '3 сервера' },
+  b: { title: 'B', name: '32 карты H100', servers: '4 сервера' },
 };
 
 export const conclusion =
@@ -32,6 +32,6 @@ export const tcoByYear = {
 
 // График 2: CAPEX и эксплуатация за 5 лет, млн руб.
 export const costSplit = [
-  { name: 'A · 22 × H200', values: [95.7, 53.5] },
-  { name: 'B · 32 × H100', values: [121.2, 68.7] },
+  { name: 'A · 22 карты H200', values: [95.7, 53.5] },
+  { name: 'B · 32 карты H100', values: [121.2, 68.7] },
 ];

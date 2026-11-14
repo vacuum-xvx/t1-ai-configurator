@@ -24,6 +24,18 @@ export const kw = (value) => `${num(value, 1)} кВт`;
 // Время — мс целым числом
 export const ms = (value) => `${num(value, 0)} мс`;
 
+// Карты по-русски: 1 карта, 2 карты, 5 карт
+export function cards(n) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} карта`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} карты`;
+  return `${n} карт`;
+}
+
+// Параллелизм TP словами: «модель на 2 картах»
+export const onCards = (n) => (n === 1 ? 'модель на 1 карте' : `модель на ${n} картах`);
+
 // Разница со знаком: −40,7 / +3 / 0
 export function diff(value, digits = 0) {
   if (value === 0) return '0';
