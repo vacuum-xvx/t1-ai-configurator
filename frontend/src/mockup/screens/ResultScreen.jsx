@@ -431,22 +431,28 @@ export default function ResultScreen() {
           />
           Отсеяно: {rejected.length}
         </summary>
-        <ul className="space-y-2 mt-3 ml-6">
+        <ul className="space-y-2 mt-3">
           {rejected.map((r) => (
-            <li key={r.id} className="text-sm">
-              <span className="font-semibold">{r.name}</span>
-              <span className="text-muted-foreground"> — {r.reason}. </span>
-              <span className="text-primary">Что поменять: {r.fix}</span>
-              {r.tune && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0 ml-2"
-                  onClick={() => setTuning({ title: r.name, tune: r.tune })}
-                >
-                  Настроить
-                </Button>
-              )}
+            <li key={r.id} className="flex items-start gap-2 text-sm">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="-mt-1 shrink-0"
+                    aria-label={`Настроить вручную: ${r.name}`}
+                    onClick={() => setTuning({ title: r.name, tune: r.tune })}
+                  >
+                    <Icon icon="solar:tuning-2-linear" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-64">{terms.tune}</TooltipContent>
+              </Tooltip>
+              <span>
+                <span className="font-semibold">{r.name}</span>
+                <span className="text-muted-foreground"> — {r.reason}. </span>
+                <span className="text-primary">Что поменять: {r.fix}</span>
+              </span>
             </li>
           ))}
         </ul>

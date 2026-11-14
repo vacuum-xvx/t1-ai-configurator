@@ -152,5 +152,6 @@ export const rejected = [
     name: 'MI300X 192 ГБ в HGX на 8 карт SXM',
     reason: 'карта OAM не ставится в HGX',
     fix: 'нужен сервер под OAM — добавить в каталог',
+    tune: { gpu: 'MI300X', w: 'BF16', kv: '16 бит', tp: 1, instances: 11, margin: 20 },
   },
 ];

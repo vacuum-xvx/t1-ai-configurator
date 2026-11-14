@@ -1,7 +1,8 @@
 // Ручная настройка варианта — упрощённая модель макета. Подобрана так, чтобы исходные варианты
 // давали те же числа, что в таблице результата (H200: 182,5 / 253,8 ГБ, 3 сервера, TCO 149,2).
 
-// GPU: память, мощность карты (кВт), цена (млн руб.), скорость относительно H200; платформа под неё
+// GPU: память, мощность карты (кВт), цена (млн руб.), скорость относительно H200; платформа под неё.
+// platform: null — в каталоге нет сервера под эту карту; price: null — цены нет в каталоге
 export const gpus = {
   H200: {
     mem: 141,
@@ -29,6 +30,15 @@ export const gpus = {
     platform: 'MetaX-сервер, 8 карт',
     base: 1.4,
     basePrice: 4.5,
+  },
+  MI300X: {
+    mem: 192,
+    kw: 0.75,
+    price: null,
+    speed: 0.9,
+    platform: null,
+    base: 2.2,
+    basePrice: 6.3,
   },
   'RTX 4090': {
     mem: 24,
@@ -70,13 +80,16 @@ export function calc({ gpu, w, kv, tp, instances: manual, margin }) {
   const tpot = 24 / (boost * Math.sqrt(tp / 2));
   const servers = Math.ceil((instances * tp) / 8);
   const serverKw = 8 * g.kw + g.base;
-  const capex = servers * (g.basePrice + 8 * g.price);
+  const priced = g.price !== null;
+  const capex = priced ? servers * (g.basePrice + 8 * g.price) : null;
   const power = servers * serverKw;
-  const tco = capex + 5 * ((power * 1.56 * 8760 * 9.5) / 1e6) + 4 * 0.1 * capex;
+  const tco = priced ? capex + 5 * ((power * 1.56 * 8760 * 9.5) / 1e6) + 4 * 0.1 * capex : null;
   return {
     need,
     avail,
     fits: need <= avail,
+    platformOk: g.platform !== null,
+    canSave: need <= avail && g.platform !== null && priced,
     holds,
     target,
     instances,

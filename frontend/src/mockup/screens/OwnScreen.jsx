@@ -89,6 +89,7 @@ export default function OwnScreen() {
           <>
             <Choice
               id="own-gpu"
+              search
               label="GPU"
               options={gpuOptions(options.gpus, platform)}
               value={gpu}
@@ -111,6 +112,7 @@ export default function OwnScreen() {
         <SectionTitle>Модель и нагрузка</SectionTitle>
         <Choice
           id="own-model"
+          search
           label="Модель"
           options={options.models}
           defaultValue={d.model}

@@ -111,6 +111,7 @@ export default function SelectScreen() {
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4 items-end">
             <Choice
               id="model"
+              search
               label="Модель из каталога"
               options={[...models.map((m) => m.name), 'Ввести вручную']}
               defaultValue={d.model}
@@ -271,6 +272,7 @@ export default function SelectScreen() {
           />
           <Choice
             id="gpu"
+            search
             label="GPU"
             options={gpuOptions(options.gpus, platform)}
             value={gpu}
@@ -278,6 +280,7 @@ export default function SelectScreen() {
           />
           <Choice
             id="platform"
+            search
             label="Серверная платформа"
             options={platformOptions(options.platforms, gpu)}
             value={platform}
