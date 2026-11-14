@@ -1,5 +1,5 @@
 // Экран 4 «Тесты» — каталог тестов, заявки на тест и карточка теста (#/tests/27)
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Panel } from '../components/Panel';
+import { Bell } from '../components/Bell';
+import { allowNotify, notify } from '../notify';
 import { RequestBadge, SourceBadge } from '../components/Badges';
 import {
   Select,
@@ -123,7 +125,7 @@ function CatalogTable() {
   );
 }
 
-// Шаг очереди раз в 10 с (Ф2.7): «выполняется» → «готово», первая «в очереди» → «выполняется»
+// Шаг очереди раз в 10 с (Ф2.7): «выполняется» → «готово», первая «ждёт агента» → «выполняется»
 function advance(list) {
   const next = list.map((r) =>
     r.status === 'running' ? { ...r, status: 'done', action: 'open', link: 'tests/27' } : r
@@ -135,14 +137,30 @@ function advance(list) {
 
 function RequestsTable() {
   const [list, setList] = useState(requests);
+  // Уведомление — вне setState: StrictMode вызывает функцию обновления дважды
+  const listRef = useRef(list);
   useEffect(() => {
-    const timer = setInterval(() => setList(advance), 10000);
+    listRef.current = list;
+  }, [list]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = advance(listRef.current);
+      next.forEach((r, i) => {
+        if (r.status === 'done' && listRef.current[i].status !== 'done' && r.watch) {
+          notify(`Тест по заявке № ${r.id} готов`, r.target);
+        }
+      });
+      setList(next);
+    }, 10000);
     return () => clearInterval(timer);
   }, []);
-  const cancel = (id) =>
-    setList((l) =>
-      l.map((r) => (r.id === id ? { ...r, status: 'cancelled', action: undefined } : r))
-    );
+  const patch = (id, change) =>
+    setList((l) => l.map((r) => (r.id === id ? { ...r, ...change } : r)));
+  const cancel = (id) => patch(id, { status: 'cancelled', action: undefined });
+  const watch = async (r) => {
+    await allowNotify();
+    patch(r.id, { watch: !r.watch });
+  };
 
   return (
     <div className="border border-border rounded-xl overflow-hidden">
@@ -152,7 +170,9 @@ function RequestsTable() {
             <TableHead className={head}>№</TableHead>
             <TableHead className={head}>Модель и GPU</TableHead>
             <TableHead className={head}>Нагрузка</TableHead>
-            <TableHead className={head}>Статус</TableHead>
+            <TableHead className={head}>
+              Статус <Hint>{terms.agent}</Hint>
+            </TableHead>
             <TableHead className={head}>Создана</TableHead>
             <TableHead className={head}>Автор</TableHead>
             <TableHead className={head}>Действие</TableHead>
@@ -170,7 +190,10 @@ function RequestsTable() {
               <TableCell className="px-3 tabular">{r.created}</TableCell>
               <TableCell className="px-3">{r.author}</TableCell>
               <TableCell className="px-3">
-                {r.action === 'cancel' && (
+                {['queued', 'running'].includes(r.status) && (
+                  <Bell on={r.watch} onClick={() => watch(r)} />
+                )}
+                {r.action === 'cancel' && r.status === 'queued' && (
                   <Button variant="outline" size="sm" onClick={() => cancel(r.id)}>
                     Отменить
                   </Button>

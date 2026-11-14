@@ -41,3 +41,10 @@ export function diff(value, digits = 0) {
   if (value === 0) return '0';
   return `${value > 0 ? '+' : '−'}${num(Math.abs(value), digits)}`;
 }
+
+// Сколько дней назад дата «дд.мм.гггг» из строки источника (на 14.11.2026 — «сегодня» макета); null — даты нет
+export function daysOld(text, today = new Date(2026, 10, 14)) {
+  const m = /(\d{2})\.(\d{2})\.(\d{4})/.exec(text ?? '');
+  if (!m) return null;
+  return Math.round((today - new Date(+m[3], +m[2] - 1, +m[1])) / 86400000);
+}

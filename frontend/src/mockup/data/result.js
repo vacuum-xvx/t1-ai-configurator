@@ -7,6 +7,12 @@ export const date = '14.11.2026 12:40';
 
 export const settingsVersion = 3;
 
+// Снимок расчёта (Б2.2): по ссылке через месяц откроется этот же расчёт с теми же числами
+export const snapshot = { id: 128, catalog: '14.11.2026', app: 'v0.2.0' };
+
+// Цены старше 90 дней — предупреждаем: CAPEX может быть неточным. Можно отложить проверку на 30 дней
+export const stalePrices = [{ name: 'MetaX C500', date: '01.08.2026' }];
+
 export const candidates = [
   {
     id: 'h200',
@@ -23,6 +29,8 @@ export const candidates = [
     capex: 95.7,
     tco: 149.2,
     speed: 'adjusted',
+    testKey: 'Llama 3.3 70B · 2 карты H200',
+    tune: { gpu: 'H200', w: 'BF16', kv: '16 бит', tp: 2, instances: 11, margin: 20 },
     // Раскрытие строки: число, короткая подпись, источники; формула — в подсказке ⓘ.
     // src: form — форма, catalog — каталог, settings — настройки, test — тест, auto — подобрано
     breakdown: [
@@ -107,6 +115,8 @@ export const candidates = [
     capex: 98.7,
     tco: 160.9,
     speed: 'estimate',
+    testKey: 'Llama 3.3 70B · 4 карты MetaX C500',
+    tune: { gpu: 'MetaX C500', w: 'BF16', kv: '16 бит', tp: 4, instances: 14, margin: 20 },
     speedNote: 'Похожих тестов нет — по формуле, k по умолчанию 1,5',
   },
   {
@@ -124,6 +134,7 @@ export const candidates = [
     capex: 121.2,
     tco: 189.9,
     speed: 'test',
+    tune: { gpu: 'H100', w: 'BF16', kv: '16 бит', tp: 4, instances: 8, margin: 20 },
     speedNote: 'Тест № 1: та же модель и 4 карты H100',
   },
 ];
@@ -132,11 +143,14 @@ export const rejected = [
   {
     id: 'rtx4090',
     name: 'RTX 4090 24 ГБ в PCIe-сервере на 8 карт',
-    reason: 'не хватает 9,7 ГБ видеопамяти, даже если разложить модель на все 8 карт',
+    reason: 'не хватает 9,7 ГБ видеопамяти даже на 8 картах',
+    fix: 'веса в INT4 — поместится на 8 картах',
+    tune: { gpu: 'RTX 4090', w: 'BF16', kv: '16 бит', tp: 8, instances: 4, margin: 20 },
   },
   {
     id: 'mi300x',
     name: 'MI300X 192 ГБ в HGX на 8 карт SXM',
-    reason: 'карта формата OAM не ставится в HGX — нужен сервер под OAM',
+    reason: 'карта OAM не ставится в HGX',
+    fix: 'нужен сервер под OAM — добавить в каталог',
   },
 ];

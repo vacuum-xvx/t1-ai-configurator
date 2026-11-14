@@ -67,6 +67,36 @@ export default function SelectScreen() {
   const manual = model === 'Ввести вручную';
   const context = manual ? 128000 : models.find((m) => m.name === model).context;
   const used = tokens.tin + tokens.tout;
+  // Значения, которые проверяем друг против друга
+  const [v, setV] = useState({
+    ttft: d.ttft,
+    tpot: d.tpot,
+    sessions: d.sessions,
+    batch: d.batchValue,
+    rack: d.rackLimit,
+    n: 70.6,
+    nAct: 70.6,
+  });
+  const track = (key) => (value) => setV((x) => ({ ...x, [key]: value }));
+  // error — расчёт невозможен, кнопка неактивна; warn — посчитаем, но данные спорят
+  const issues = [
+    used > context && {
+      level: 'warn',
+      text: `Запрос + ответ (${num(used)}) больше контекста модели (${num(context)})`,
+    },
+    v.ttft < v.tpot && {
+      level: 'warn',
+      text: 'TTFT меньше TPOT: первый токен не бывает быстрее следующего',
+    },
+    batch === 'manual' &&
+      v.batch > v.sessions && {
+        level: 'warn',
+        text: `Батч ${v.batch} больше числа сессий ${v.sessions} — экземпляр не загрузится полностью`,
+      },
+    (v.rack < 8 || v.rack > 20) && { level: 'error', text: 'Лимит стойки по ТЗ — от 8 до 20 кВт' },
+    manual && v.nAct > v.n && { level: 'error', text: 'Активных параметров больше, чем всего' },
+  ].filter(Boolean);
+  const blocked = issues.some((i) => i.level === 'error');
 
   return (
     <form
@@ -114,6 +144,7 @@ export default function SelectScreen() {
               {manualFields.map(([id, label, suffix, example]) => (
                 <NumberField
                   key={id}
+                  onChange={id === 'n' || id === 'nAct' ? track(id) : undefined}
                   id={`m-${id}`}
                   label={label}
                   defaultValue={example}
@@ -131,6 +162,7 @@ export default function SelectScreen() {
           <div className="grid grid-cols-2 gap-4">
             <NumberField
               id="ttft"
+              onChange={track('ttft')}
               label="TTFT"
               hint={terms.ttft}
               defaultValue={d.ttft}
@@ -138,6 +170,7 @@ export default function SelectScreen() {
             />
             <NumberField
               id="tpot"
+              onChange={track('tpot')}
               label="TPOT"
               hint={terms.tpot}
               defaultValue={d.tpot}
@@ -152,6 +185,7 @@ export default function SelectScreen() {
           <NumberField id="rps" label="Целевой RPS" defaultValue={d.rps} suffix="запр/с" />
           <NumberField
             id="sessions"
+            onChange={track('sessions')}
             label="Сессий одновременно"
             hint={terms.sessions}
             defaultValue={d.sessions}
@@ -175,7 +209,7 @@ export default function SelectScreen() {
           className={`text-xs mt-3 tabular inline-flex items-center gap-1 ${used > context ? 'text-destructive-text font-semibold' : 'text-muted-foreground'}`}
         >
           Контекст {num(used)} из {num(context)} токенов
-          {used > context && ' — больше, чем у модели'} <Hint>{terms.context}</Hint>
+          <Hint>{terms.context}</Hint>
         </p>
       </Card>
 
@@ -213,7 +247,12 @@ export default function SelectScreen() {
               onChange={setBatch}
             />
             {batch === 'manual' && (
-              <NumberField id="batch" label="Запросов одновременно" defaultValue={d.batchValue} />
+              <NumberField
+                id="batch"
+                label="Запросов одновременно"
+                defaultValue={d.batchValue}
+                onChange={track('batch')}
+              />
             )}
           </div>
           <NumberField
@@ -223,7 +262,13 @@ export default function SelectScreen() {
             defaultValue={d.rpsMargin}
             suffix="%"
           />
-          <NumberField id="rack" label="Лимит стойки" defaultValue={d.rackLimit} suffix="кВт" />
+          <NumberField
+            id="rack"
+            label="Лимит стойки"
+            defaultValue={d.rackLimit}
+            suffix="кВт"
+            onChange={track('rack')}
+          />
           <Choice
             id="gpu"
             label="GPU"
@@ -256,8 +301,32 @@ export default function SelectScreen() {
         </div>
       </details>
 
+      {issues.length > 0 && (
+        <ul className="flex flex-col gap-1.5 p-4 rounded-xl bg-yellow-50 border border-yellow-300">
+          {issues.map((i) => (
+            <li
+              key={i.text}
+              className={`flex items-center gap-2 text-sm ${i.level === 'error' ? 'text-destructive-text font-semibold' : 'text-yellow-900'}`}
+            >
+              <Icon
+                icon={
+                  i.level === 'error' ? 'solar:close-circle-linear' : 'solar:danger-triangle-linear'
+                }
+                className="shrink-0"
+              />
+              {i.text}
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="flex flex-wrap items-center gap-4">
-        <Button type="submit" size="lg" className="h-10 px-6 text-base font-bold">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={blocked}
+          className="h-10 px-6 text-base font-bold"
+        >
           Подобрать
         </Button>
         <span className="text-sm text-muted-foreground">

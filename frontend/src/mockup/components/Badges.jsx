@@ -32,10 +32,10 @@ export function SourceBadge({ source }) {
 
 const source = {
   form: { label: 'форма', className: 'bg-primary/10 text-primary', href: '#/select' },
-  catalog: { label: 'каталог', className: 'bg-brand/15 text-brand-deep', href: '#/catalog' },
+  catalog: { label: 'каталог', className: 'bg-teal-100 text-teal-900', href: '#/catalog' },
   settings: {
     label: 'настройки № 3',
-    className: 'bg-yellow-100 text-yellow-900',
+    className: 'bg-violet-100 text-violet-900',
     href: '#/settings',
   },
   test: { label: 'тесты', className: 'bg-success/40 text-green-900', href: '#/tests' },
@@ -57,7 +57,7 @@ export function SourceTag({ kind }) {
 
 const request = {
   running: { label: 'выполняется', className: 'bg-primary/10 text-primary' },
-  queued: { label: 'в очереди', className: 'bg-secondary text-muted-foreground' },
+  queued: { label: 'ждёт агента', className: 'bg-secondary text-muted-foreground' },
   done: { label: 'готово', className: 'bg-success text-success-foreground' },
   error: { label: 'ошибка', className: 'bg-destructive/15 text-destructive-text' },
   cancelled: { label: 'отменена', className: 'bg-secondary text-muted-foreground' },

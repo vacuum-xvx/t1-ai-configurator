@@ -1,6 +1,7 @@
 // Экран «Каталог» (задачи 19, Ф2.5) — модели, GPU, платформы, сборки.
 // filters — только те колонки, по которым реально отбирают: совместимость GPU и платформы
 // по форм-фактору, NVLink для TP > 1, тип сборки (Ф2.6). Варианты берутся из строк.
+// Дата в источнике цены: старше 90 дней — предлагаем обновить или отложить проверку на 30 дней.
 // null — значения нет, на экране «нет данных» (не 0). Цены сходятся с CAPEX в результате.
 export const tabs = [
   {
@@ -80,7 +81,7 @@ export const tabs = [
         form: 'SXM',
         tdp: 700,
         price: '3,20',
-        source: 'serverflow · 11.2026',
+        source: 'serverflow · 10.11.2026',
       },
       {
         name: 'H100 SXM',
@@ -89,7 +90,7 @@ export const tabs = [
         form: 'SXM',
         tdp: 700,
         price: '3,00',
-        source: 'serverflow · 11.2026',
+        source: 'serverflow · 10.11.2026',
       },
       {
         name: 'MetaX C500',
@@ -98,7 +99,7 @@ export const tabs = [
         form: null,
         tdp: null,
         price: '1,20',
-        source: 'Т1 · 11.2026',
+        source: 'Т1 · 01.08.2026',
       },
       {
         name: 'RTX 4090',
@@ -107,7 +108,7 @@ export const tabs = [
         form: 'PCIe',
         tdp: 450,
         price: '0,30',
-        source: 'serverflow · 11.2026',
+        source: 'serverflow · 10.11.2026',
       },
       { name: 'MI300X', memory: 192, fp8: 'да', form: 'OAM', tdp: 750, price: null, source: 'AMD' },
     ],
@@ -133,7 +134,7 @@ export const tabs = [
         nvlink: 'да',
         base: '2,2',
         price: '6,30',
-        source: 'serverflow · 11.2026',
+        source: 'serverflow · 10.11.2026',
       },
       {
         name: 'PCIe-сервер, 8 карт',
@@ -142,7 +143,7 @@ export const tabs = [
         nvlink: 'нет',
         base: '1,6',
         price: '2,10',
-        source: 'serverflow · 11.2026',
+        source: 'serverflow · 10.11.2026',
       },
       {
         name: 'MetaX-сервер, 8 карт',
@@ -151,7 +152,7 @@ export const tabs = [
         nvlink: 'нет',
         base: null,
         price: '4,50',
-        source: 'Т1 · 11.2026',
+        source: 'Т1 · 01.08.2026',
       },
     ],
   },

@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { tabs } from '../data/catalog';
+import { daysOld } from '../format';
 
 const ALL = 'Все';
 
@@ -57,7 +58,7 @@ const head = 'text-brand font-bold py-3 px-3';
 const tab =
   'px-5 py-1 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm';
 
-function CatalogTable({ columns, rows, query, filters = [], onEdit }) {
+function CatalogTable({ columns, rows, query, filters = [], onEdit, snoozed, onSnooze }) {
   const [picked, setPicked] = useState({});
   const title = (field) => columns.find(([key]) => key === field)[1].split(',')[0];
   const shown = rows.filter(
@@ -109,6 +110,27 @@ function CatalogTable({ columns, rows, query, filters = [], onEdit }) {
                     className={`px-3 ${kind === 'num' ? 'text-right tabular' : ''} ${key === 'name' ? 'font-semibold' : ''} ${key === 'source' ? 'text-muted-foreground' : ''}`}
                   >
                     {r[key] ?? <span className="text-muted-foreground">нет данных</span>}
+                    {key === 'source' && daysOld(r.source) > 90 && !snoozed.includes(r.name) && (
+                      <span className="ml-2 inline-flex items-center gap-1 rounded px-1.5 py-px text-[11px] font-medium bg-yellow-200 text-yellow-900">
+                        старше 90 дней:
+                        <button type="button" className="underline" onClick={() => onEdit(r)}>
+                          обновить
+                        </button>
+                        ·
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() => onSnooze(r.name)}
+                        >
+                          актуальна, +30 дн.
+                        </button>
+                      </span>
+                    )}
+                    {key === 'source' && snoozed.includes(r.name) && (
+                      <span className="ml-2 text-[11px] text-muted-foreground">
+                        проверка до 14.12.2026
+                      </span>
+                    )}
                   </TableCell>
                 ))}
                 <TableCell className="px-3 text-right">
@@ -196,6 +218,8 @@ export default function CatalogScreen() {
   const [rows, setRows] = useState(() => Object.fromEntries(tabs.map((t) => [t.id, t.rows])));
   const [editing, setEditing] = useState(null); // { row } или { row: null } для новой записи
   const [imported, setImported] = useState(false);
+  // Цены, которые подтвердили «актуальна» — следующая проверка через 30 дней
+  const [snoozed, setSnoozed] = useState([]);
   const current = tabs.find((t) => t.id === active);
 
   const close = () => setEditing(null);
@@ -264,6 +288,8 @@ export default function CatalogScreen() {
             rows={rows[t.id]}
             query={query}
             filters={t.filters}
+            snoozed={snoozed}
+            onSnooze={(name) => setSnoozed((x) => [...x, name])}
             onEdit={(row) => setEditing({ row })}
           />
         </TabsContent>
