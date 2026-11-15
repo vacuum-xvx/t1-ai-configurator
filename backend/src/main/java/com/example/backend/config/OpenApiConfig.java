@@ -1,11 +1,11 @@
 package com.example.backend.config;
 
-import io.swagger.v3.oas.models.OpenAPI;
-import io.swagger.v3.oas.models.info.Info;
-import io.swagger.v3.oas.models.info.Contact;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Contact;
+import io.swagger.v3.oas.models.info.Info;
 
 @Configuration
 public class OpenApiConfig {
@@ -15,12 +15,14 @@ public class OpenApiConfig {
 
         return new OpenAPI()
                 .info(new Info()
-                        .title("AI Infrastructure Catalog API")
-                        .version("1.0.0")
+                        .title("AI Configurator API")
+                        .version("2.0.0")
                         .description(
-                                "REST API для управления справочниками " +
-                                "моделей ИИ, GPU, готовых конфигураций " +
-                                "и параметров расчёта."
+                                "REST API приложения AI Configurator. " +
+                                "Предоставляет операции управления каталогами моделей ИИ, " +
+                                "видеокартами и GPU-конфигурациями, импорт CSV-файлов, " +
+                                "настройки приложения, а также расчёт памяти, " +
+                                "производительности и энергопотребления GPU."
                         )
                         .contact(new Contact()
                                 .name("Backend API")

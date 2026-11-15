@@ -1,16 +1,38 @@
 spring:
+  application:
+    name: backend
+
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
 
   flyway:
     enabled: true
+
+server:
+  servlet:
+    context-path: /api
+
+management:
+  server:
+    port: 8081
+
+springdoc:
+  swagger-ui:
+    path: /docs
+    operations-sorter: method
+    tags-sorter: alpha
+    display-request-duration: true
+    doc-expansion: list
+  api-docs:
+    path: /v3/api-docs
