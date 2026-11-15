@@ -1,0 +1,55 @@
+package com.example.backend.entity;
+
+import java.time.LocalDateTime;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@Entity
+@Table(name = "calculations")
+public class Calculation {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "created_at", nullable = false)
+    private LocalDateTime createdAt;
+
+    @Column(nullable = false)
+    private String author;
+
+    @Column(nullable = false, length = 50)
+    private String scenario;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "input_data", nullable = false, columnDefinition = "jsonb")
+    private String inputData;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "catalog_snapshot", nullable = false, columnDefinition = "jsonb")
+    private String catalogSnapshot;
+
+    @Column(name = "settings_version_id", nullable = false)
+    private Long settingsVersionId;
+
+    @Column(name = "application_version", nullable = false, length = 50)
+    private String applicationVersion;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "result", nullable = false, columnDefinition = "jsonb")
+    private String result;
+}
