@@ -1,63 +1,85 @@
 package com.example.backend.controller;
 
-import com.example.backend.dto.SettingDto;
-import com.example.backend.dto.SettingUpdateRequestDto;
-import com.example.backend.service.SettingService;
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.example.backend.dto.SettingsVersionListDto;
+import com.example.backend.dto.SettingsVersionRequestDto;
+import com.example.backend.dto.SettingsVersionResponseDto;
+import com.example.backend.service.SettingsVersionService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
 import jakarta.validation.Valid;
-
 import lombok.RequiredArgsConstructor;
-
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/settings")
 @RequiredArgsConstructor
-@Tag(name = "Настройки", description = "Чтение и изменение коэффициентов приложения")
+@Tag(
+    name = "Настройки",
+    description = "Версионирование коэффициентов и статей затрат"
+)
 public class SettingController {
 
-    private final SettingService settingService;
+    private final SettingsVersionService settingsVersionService;
 
     @GetMapping
-    @Operation(summary = "Получить все настройки")
-    public ResponseEntity<List<SettingDto>> getAll() {
+    @Operation(
+        summary = "Получить текущую версию настроек"
+    )
+    public ResponseEntity<SettingsVersionResponseDto> getCurrent() {
 
-        return ResponseEntity.ok(settingService.getAll());
+        return ResponseEntity.ok(
+            settingsVersionService.getCurrent()
+        );
     }
 
     @PutMapping
     @Operation(
-    summary = "Изменить настройки",
-    description = "Изменяет значения одного или нескольких коэффициентов.",
-    requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        required = true,
-        content = @io.swagger.v3.oas.annotations.media.Content(
-            mediaType = "application/json",
-            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                name = "Изменение коэффициентов",
-                value = """
-                {
-                  "settings": {
-                    "activation_runtime_reserve": 1.3,
-                    "card_memory_share": 0.85,
-                    "rack_power_limit_kw": 10.0
-                  }
-                }
-                """
-            )
-        )
+        summary = "Создать новую версию настроек",
+        description = """
+            Создаёт новую неизменяемую версию настроек.
+            Все коэффициенты и статьи затрат передаются полностью.
+            Предыдущие версии сохраняются без изменений.
+            """
     )
-)
-    public ResponseEntity<List<SettingDto>> update(
-            @Valid @RequestBody SettingUpdateRequestDto dto
-    ) {
+    public ResponseEntity<SettingsVersionResponseDto> createVersion(
+            @Valid @RequestBody SettingsVersionRequestDto request) {
 
-        return ResponseEntity.ok(settingService.update(dto));
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(settingsVersionService.createVersion(request));
+    }
+
+    @GetMapping("/versions")
+    @Operation(
+        summary = "Получить список версий настроек"
+    )
+    public ResponseEntity<List<SettingsVersionListDto>> getVersions() {
+
+        return ResponseEntity.ok(
+            settingsVersionService.getVersions()
+        );
+    }
+
+    @GetMapping("/versions/{id}")
+    @Operation(
+        summary = "Получить конкретную версию настроек"
+    )
+    public ResponseEntity<SettingsVersionResponseDto> getById(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(
+            settingsVersionService.getById(id)
+        );
     }
 }

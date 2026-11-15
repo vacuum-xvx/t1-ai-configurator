@@ -1,0 +1,137 @@
+package com.example.backend.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(description = "Результат расчёта конфигурации AI")
+public record CalculationResponseDto(
+
+        Long id,
+
+        LocalDateTime createdAt,
+
+        String author,
+
+        String scenario,
+
+        Long settingsVersionId,
+
+        String applicationVersion,
+
+        @Schema(description = "Выбранный вариант конфигурации")
+        CandidateDto selected,
+
+        @Schema(description = "Отброшенные варианты")
+        List<RejectedCandidateDto> rejectedCandidates,
+
+        @Schema(description = "Итоговые показатели")
+        ResultDto result
+
+) {
+
+    public record CandidateDto(
+            Long modelId,
+            String modelName,
+            Long gpuId,
+            String gpuName,
+            Long platformId,
+            String platformName,
+            Integer tp,
+            Integer gpuCount,
+            List<TestDto> tests
+    ) {}
+
+    public record TestDto(
+            Long id,
+            String name,
+            String sourceType,
+            BigDecimal ttftP50Ms,
+            BigDecimal ttftP90Ms,
+            BigDecimal ttftP99Ms,
+            BigDecimal tpotP50Ms,
+            BigDecimal tpotP90Ms,
+            BigDecimal tpotP99Ms,
+            BigDecimal rps,
+            BigDecimal throughput
+    ) {}
+
+    public record RejectedCandidateDto(
+            Long gpuId,
+            String gpuName,
+            Long platformId,
+            String platformName,
+            Integer tp,
+            String code,
+            String reason
+    ) {}
+
+    public record ResultDto(
+
+            MemoryDto memory,
+
+            PerformanceDto performance,
+
+            PlacementDto placement,
+
+            CostDto cost,
+
+            List<YearCostDto> yearlyCosts
+
+    ) {}
+
+    public record MemoryDto(
+            BigDecimal weightsGb,
+            BigDecimal kvGb,
+            BigDecimal totalGb,
+            BigDecimal availableGb
+    ) {}
+
+    public record PerformanceDto(
+            BigDecimal ttftMs,
+            BigDecimal tpotMs,
+            String speedLevel,
+            String speedStatus,
+            BigDecimal rps,
+            BigDecimal throughput,
+            BigDecimal targetRps,
+            BigDecimal achievedRps,
+            List<TestDto> usedTests,
+            BigDecimal ttftK,
+            BigDecimal tpotK
+    ) {}
+
+    public record PlacementDto(
+            Integer rpsCopies,
+            Integer sessionCopies,
+            Integer reserveCopies,
+            Integer totalCopies,
+            Integer cardsPerCopy,
+            Integer copiesPerServer,
+            Integer servers,
+            BigDecimal serverPowerKw,
+            Integer serversPerRack,
+            Integer racks,
+            BigDecimal totalPowerKw
+    ) {}
+
+    public record CostDto(
+            BigDecimal capexRub,
+            BigDecimal electricityPerYearRub,
+            BigDecimal warrantyPerYearRub,
+            BigDecimal otherCostsPerYearRub,
+            Integer horizonYears,
+            BigDecimal totalTcoRub
+    ) {}
+
+    public record YearCostDto(
+            Integer year,
+            BigDecimal capexRub,
+            BigDecimal electricityRub,
+            BigDecimal warrantyRub,
+            BigDecimal otherCostsRub,
+            BigDecimal totalRub
+    ) {}
+}

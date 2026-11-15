@@ -40,10 +40,6 @@ public class MemoryCalculationRequest {
     @Positive(message = "Максимальный контекст должен быть больше 0")
     private Integer maxContextTokens;
 
-    @NotNull(message = "ID видеокарты обязателен")
-    @Positive(message = "ID видеокарты должен быть больше 0")
-    private Long gpuId;
-
     @NotNull(message = "Количество карт в сервере обязательно")
     @Positive(message = "Количество карт в сервере должно быть больше 0")
     private Integer cardsPerServer;

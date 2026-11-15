@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -19,13 +20,18 @@ import com.example.backend.calculator.GpuMemoryCalculator.PlacementCalculation;
 import com.example.backend.calculator.GpuPerformanceCalculator;
 import com.example.backend.calculator.MemoryCalculation;
 import com.example.backend.calculator.MemoryCalculationInput;
+import com.example.backend.dto.GpuComparisonResult;
 import com.example.backend.dto.MemoryCalculationRequest;
 import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
+import com.example.backend.entity.SettingValue;
+import com.example.backend.entity.SettingsVersion;
 import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.GpuRepository;
 import com.example.backend.repository.SettingRepository;
+import com.example.backend.repository.SettingValueRepository;
+import com.example.backend.repository.SettingsVersionRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,24 +46,20 @@ public class MemoryCalculationService {
     private static final MathContext MC = MathContext.DECIMAL128;
 
     private final AiModelRepository modelRepository;
-    private final GpuRepository gpuRepository;
-    private final SettingRepository settingRepository;
+        private final GpuRepository gpuRepository;
+        private final SettingRepository settingRepository;
+        private final SettingValueRepository settingValueRepository;
+        private final SettingsVersionRepository settingsVersionRepository;
 
     private final GpuMemoryCalculator calculator = new GpuMemoryCalculator();
 
     private final GpuPerformanceCalculator performanceCalculator = new GpuPerformanceCalculator();
 
-    public MemoryCalculationResult calculate(MemoryCalculationRequest request) {
-
-        // Получаем характеристики модели.
-        ModelParameters model = resolveModelParameters(request);
-
-        // Получаем видеокарту из каталога.
-        Gpu gpu = gpuRepository.findById(request.getGpuId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Видеокарта не найдена"
-                ));
+        private MemoryCalculationResult calculateForGpu(
+                MemoryCalculationRequest request,
+                ModelParameters model,
+                Gpu gpu,
+                Map<String, BigDecimal> settings) {
 
         // Проверяем архитектурные параметры.
         if (model.layersCount() <= 0
@@ -91,15 +93,15 @@ public class MemoryCalculationService {
         }
 
         // Читаем настройки сервера.
-        BigDecimal reserve = setting("activation_runtime_reserve", "1.2");
+        BigDecimal reserve = setting("activation_runtime_reserve", "1.2", settings);
 
-        BigDecimal memoryShare = setting("card_memory_share", "0.92");
+        BigDecimal memoryShare = setting("card_memory_share", "0.9", settings);
 
-        BigDecimal cpuPowerW = setting("cpu_power_w", "270");
+        BigDecimal cpuPowerW = setting("cpu_power_w", "270", settings);
 
-        BigDecimal otherPowerKw = setting("other_server_power_kw", "0.36");
+        BigDecimal otherPowerKw = setting("other_server_power_kw", "0.36", settings);
 
-        BigDecimal rackLimitKw = setting("rack_power_limit_kw", "8");
+        BigDecimal rackLimitKw = setting("rack_power_limit_kw", "8", settings);
 
         // Формируем входные данные для калькулятора памяти.
         MemoryCalculationInput input = new MemoryCalculationInput(
@@ -349,6 +351,53 @@ public class MemoryCalculationService {
         );
     }
 
+    public GpuComparisonResult calculateAll(
+                MemoryCalculationRequest request) {
+
+        return calculateAll(request, null);
+        }
+
+        /**
+         * Выполняет расчёт по конкретной версии настроек.
+         * Если settings == null, используется текущая версия настроек.
+         * Если settings передана, текущая версия больше не запрашивается.
+         */
+        public GpuComparisonResult calculateAll(
+                MemoryCalculationRequest request,
+                Map<String, BigDecimal> settings) {
+
+        ModelParameters model = resolveModelParameters(request);
+
+        List<Gpu> gpus = gpuRepository.findAll();
+
+        if (gpus.isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "В каталоге нет видеокарт для расчёта"
+                );
+        }
+
+        List<MemoryCalculationResult> results = gpus.stream()
+                .map(gpu -> calculateForGpu(
+                        request,
+                        model,
+                        gpu,
+                        settings
+                ))
+                .toList();
+
+        int suitableCount = (int) results.stream()
+                .filter(MemoryCalculationResult::fits)
+                .count();
+
+        return new GpuComparisonResult(
+                model.name(),
+                gpus.size(),
+                suitableCount,
+                results
+        );
+        }
+
     private ModelParameters resolveModelParameters(
             MemoryCalculationRequest request) {
 
@@ -468,12 +517,116 @@ public class MemoryCalculationService {
         );
     }
 
+    public GpuComparisonResult calculateSnapshot(
+                MemoryCalculationRequest request,
+                AiModel model,
+                List<Gpu> gpus,
+                Map<String, BigDecimal> settings) {
+
+        if (model == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "В снимке отсутствует модель"
+                );
+        }
+
+        if (gpus == null || gpus.isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "В снимке отсутствует каталог GPU"
+                );
+        }
+
+        if (model.getParamsMrd() == null
+                || model.getLayersCount() == null
+                || model.getAttentionHeads() == null
+                || model.getKvHeads() == null
+                || model.getHeadSize() == null
+                || model.getMaxContextTokens() == null) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "В снимке отсутствуют характеристики модели"
+                );
+        }
+
+        ensureModelPrecision(
+                model,
+                request.getWeightsPrecision()
+        );
+
+        ModelParameters parameters = new ModelParameters(
+                model.getName(),
+                BigDecimal.valueOf(model.getParamsMrd())
+                        .multiply(BILLION),
+                model.getLayersCount(),
+                model.getAttentionHeads(),
+                model.getKvHeads(),
+                model.getHeadSize(),
+                model.getMaxContextTokens()
+        );
+
+        List<MemoryCalculationResult> results = gpus.stream()
+                .map(gpu -> calculateForGpu(
+                        request,
+                        parameters,
+                        gpu,
+                        settings == null ? Map.of() : settings
+                ))
+                .toList();
+
+        int suitableCount = (int) results.stream()
+                .filter(MemoryCalculationResult::fits)
+                .count();
+
+        return new GpuComparisonResult(
+                model.getName(),
+                gpus.size(),
+                suitableCount,
+                results
+        );
+        }
+
     // Чтение настройки из БД с запасным значением.
-    private BigDecimal setting(String key, String fallback) {
+        private BigDecimal setting(
+                String key,
+                String fallback,
+                Map<String, BigDecimal> overrides) {
+
+        // Если карта настроек передана, используем только её.
+        // Это обеспечивает воспроизводимость расчёта по снимку.
+        if (overrides != null) {
+                BigDecimal value = overrides.get(key);
+
+                return value != null
+                        ? value
+                        : new BigDecimal(fallback);
+        }
+
+        // Если настройки не переданы, используем последнюю версию.
+        SettingsVersion version = settingsVersionRepository
+                .findTopByOrderByVersionNumberDesc()
+                .orElse(null);
+
+        if (version != null) {
+                BigDecimal value = settingValueRepository
+                        .findAllBySettingsVersionId(version.getId())
+                        .stream()
+                        .filter(item -> item.getSettingKey().equals(key))
+                        .map(SettingValue::getValue)
+                        .findFirst()
+                        .orElse(null);
+
+                if (value != null) {
+                return value;
+                }
+        }
+
+        // Совместимость со старой таблицей настроек.
         return settingRepository.findById(key)
-                .map(s -> s.getSettingValue())
+                .map(item -> item.getSettingValue())
                 .orElse(new BigDecimal(fallback));
-    }
+        }
 
     private BigDecimal decimal(Double value) {
         return value == null
