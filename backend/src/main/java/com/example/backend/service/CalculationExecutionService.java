@@ -319,9 +319,24 @@ public class CalculationExecutionService {
 
             Gpu gpu = findGpu(gpus, candidate.gpuName());
 
-            String code = candidate.fits()
-                    ? "NOT_SELECTED"
-                    : "MEMORY_NOT_FIT";
+            String code;
+
+                if (candidate.message() != null
+                        && (candidate.message().contains(
+                                "Карта не поддерживает точность")
+                        || candidate.message().contains(
+                                "В каталоге GPU не указаны поддерживаемые точности"))) {
+
+                code = "UNSUPPORTED_PRECISION";
+
+                } else if (candidate.fits()) {
+
+                code = "NOT_SELECTED";
+
+                } else {
+
+                code = "MEMORY_NOT_FIT";
+                }
 
             rejected.add(
                     new CalculationResponseDto.RejectedCandidateDto(
@@ -439,27 +454,6 @@ public class CalculationExecutionService {
 
         int copiesByRps = 0;
 
-        if (targetRps != null && targetRps.signum() > 0) {
-
-            if (rpsPerCopy == null || rpsPerCopy.signum() <= 0) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Невозможно рассчитать количество копий: "
-                                + "производительность RPS не определена"
-                );
-            }
-
-            copiesByRps = divideCeiling(
-                    targetRps,
-                    rpsPerCopy
-            );
-        }
-
-        int baseCopies = Math.max(
-                copiesBySessions,
-                copiesByRps
-        );
-
         BigDecimal reserveRate = setting(
                 settings,
                 new BigDecimal("0.20"),
@@ -467,22 +461,44 @@ public class CalculationExecutionService {
                 "rps_reserve_percent"
         );
 
-        // Поддерживаем как 0.2, так и 20 в настройках.
         if (reserveRate.compareTo(BigDecimal.ONE) > 0) {
-            reserveRate = reserveRate.divide(
-                    new BigDecimal("100"),
-                    6,
-                    RoundingMode.HALF_UP
-            );
+        reserveRate = reserveRate.divide(
+                new BigDecimal("100"),
+                6,
+                RoundingMode.HALF_UP
+        );
         }
 
-        int reserveCopies = divideCeiling(
-                BigDecimal.valueOf(baseCopies)
-                        .multiply(reserveRate),
-                BigDecimal.ONE
+        if (targetRps != null && targetRps.signum() > 0) {
+
+        if (rpsPerCopy == null || rpsPerCopy.signum() <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Невозможно рассчитать количество копий: "
+                                + "производительность RPS не определена"
+                );
+        }
+
+        BigDecimal requiredRps = targetRps.multiply(
+                BigDecimal.ONE.add(reserveRate)
         );
 
-        int totalCopies = baseCopies + reserveCopies;
+        copiesByRps = divideCeiling(
+                requiredRps,
+                rpsPerCopy
+        );
+        }
+
+        int baseCopies = Math.max(
+                copiesBySessions,
+                copiesByRps
+        );
+
+        // N+1 выключен по методике.
+        int reserveCopies = 0;
+
+        // Рабочие копии без резерва.
+        int totalCopies = baseCopies;
 
         // ---------------------------------------------------------
         // 4. РАЗМЕЩЕНИЕ ПО СЕРВЕРАМ
@@ -626,8 +642,26 @@ public class CalculationExecutionService {
             }
         }
 
-        BigDecimal totalPowerKw = serverPowerKw
-                .multiply(BigDecimal.valueOf(servers));
+        // Общее количество установленных GPU.
+        BigDecimal totalGpuPowerW = gpuPowerW.multiply(
+                BigDecimal.valueOf((long) totalCopies * cardsPerCopy)
+        );
+
+        // Мощность CPU и прочего оборудования на каждый сервер.
+        BigDecimal perServerBasePowerW = cpuPowerW
+                .multiply(new BigDecimal("2"))
+                .add(otherPowerKw.multiply(new BigDecimal("1000")));
+
+        // Суммарная мощность всех серверов.
+        BigDecimal totalPowerKw = totalGpuPowerW
+                .add(perServerBasePowerW.multiply(
+                        BigDecimal.valueOf(servers)
+                ))
+                .divide(
+                        new BigDecimal("1000"),
+                        6,
+                        RoundingMode.HALF_UP
+                );
 
         BigDecimal achievedRps = rpsPerCopy == null
                 ? null
@@ -675,20 +709,19 @@ public class CalculationExecutionService {
         BigDecimal gpuPrice = decimalObject(selectedGpu.getPriceRub());
 
         if (gpuPrice == null || gpuPrice.signum() < 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Для расчёта CAPEX необходимо указать "
-                            + "неотрицательную цену GPU в каталоге"
-            );
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Для расчёта CAPEX необходимо указать "
+                        + "неотрицательную цену GPU в каталоге"
+        );
         }
 
-        // Стоимость GPU для всех копий.
-        // Серверы и стойки не имеют собственной цены в текущем каталоге,
-        // поэтому в CAPEX пока входит только стоимость видеокарт.
         BigDecimal totalGpuCount = BigDecimal.valueOf(
                 (long) totalCopies * cardsPerCopy
         );
 
+        // Подтверждённая часть CAPEX — только GPU.
+        // Цена серверных платформ пока отсутствует.
         BigDecimal capex = gpuPrice.multiply(totalGpuCount);
 
         // ---------------------------------------------------------
@@ -731,8 +764,6 @@ public class CalculationExecutionService {
                         settingsVersion.getId()
                 );
 
-        BigDecimal totalWarranty = BigDecimal.ZERO;
-
         BigDecimal otherCostsPerYear = calculateOtherCosts(
                 costItems,
                 capex,
@@ -740,55 +771,110 @@ public class CalculationExecutionService {
                 racks
         );
 
+        // ---------------------------------------------------------
+        // ЭЛЕКТРОЭНЕРГИЯ
+        // ---------------------------------------------------------
+
+        // PUE и тариф согласно методике.
+        BigDecimal pue = setting(
+                settings,
+                new BigDecimal("1.56"),
+                "pue"
+        );
+
+        BigDecimal electricityTariff = setting(
+                settings,
+                new BigDecimal("8.05507"),
+                "electricity_tariff",
+                "electricity_tariff_rub_kwh"
+        );
+
+        // Коэффициент загрузки должен быть задан в настройках.
+        // Если его нет — стоимость электроэнергии неизвестна.
+        BigDecimal loadFactor = settings.get("load_factor");
+
+        if (loadFactor == null) {
+        loadFactor = settings.get("load_factor_percent");
+        }
+
+        if (loadFactor != null
+                && loadFactor.compareTo(BigDecimal.ONE) > 0) {
+        loadFactor = loadFactor.divide(
+                new BigDecimal("100"),
+                6,
+                RoundingMode.HALF_UP
+        );
+        }
+
+        BigDecimal electricityPerYear = null;
+
+        if (totalPowerKw != null && loadFactor != null
+                && loadFactor.signum() > 0
+                && loadFactor.compareTo(BigDecimal.ONE) <= 0) {
+
+        electricityPerYear = totalPowerKw
+                .multiply(new BigDecimal("8760"))
+                .multiply(loadFactor)
+                .multiply(pue)
+                .multiply(electricityTariff);
+        }
+
+        // ---------------------------------------------------------
+        // ГАРАНТИЯ И TCO
+        // ---------------------------------------------------------
+
+        BigDecimal totalWarranty = warrantyPerYear.multiply(
+                BigDecimal.valueOf(Math.max(horizonYears - 1, 0))
+        );
+
         BigDecimal totalOtherCosts = otherCostsPerYear
                 .multiply(BigDecimal.valueOf(horizonYears));
+
+        BigDecimal totalElectricity = electricityPerYear == null
+                ? null
+                : electricityPerYear.multiply(
+                        BigDecimal.valueOf(horizonYears)
+                );
+
+        // Полный CAPEX пока неизвестен: отсутствует цена платформы.
+        // Полный TCO также неизвестен, если нет коэффициента загрузки.
+        boolean completeTco = false;
+
+        BigDecimal totalTco = null;
 
         List<CalculationResponseDto.YearCostDto> yearlyCosts =
                 new ArrayList<>();
 
         for (int year = 1; year <= horizonYears; year++) {
 
-            // Первый год покрывается базовой гарантией.
-            // Расширенная гарантия оплачивается со второго года.
-            BigDecimal warrantyForYear =
-                    year == 1
-                            ? BigDecimal.ZERO
-                            : warrantyPerYear;
+        BigDecimal warrantyForYear =
+                year == 1
+                        ? BigDecimal.ZERO
+                        : warrantyPerYear;
 
-            BigDecimal otherCostsForYear = otherCostsPerYear;
+        BigDecimal electricityForYear = electricityPerYear;
 
-            // Электроэнергия по согласованию не учитывается.
-            BigDecimal electricityForYear = BigDecimal.ZERO;
+        BigDecimal capexForYear =
+                year == 1 ? capex : BigDecimal.ZERO;
 
-            BigDecimal capexForYear =
-                    year == 1 ? capex : BigDecimal.ZERO;
+        BigDecimal yearTotal = null;
 
-            BigDecimal yearTotal = capexForYear
-                    .add(warrantyForYear)
-                    .add(otherCostsForYear);
-
-            totalWarranty = totalWarranty.add(warrantyForYear);
-
-            yearlyCosts.add(
-                    new CalculationResponseDto.YearCostDto(
-                            year,
-                            capexForYear,
-                            electricityForYear,
-                            warrantyForYear,
-                            otherCostsForYear,
-                            yearTotal
-                    )
-            );
+        yearlyCosts.add(
+                new CalculationResponseDto.YearCostDto(
+                        year,
+                        capexForYear,
+                        electricityForYear,
+                        warrantyForYear,
+                        otherCostsPerYear,
+                        yearTotal
+                )
+        );
         }
-
-        BigDecimal totalTco = capex
-                .add(totalWarranty)
-                .add(totalOtherCosts);
 
         CalculationResponseDto.CostDto cost =
                 new CalculationResponseDto.CostDto(
                         capex,
-                        BigDecimal.ZERO,
+                        electricityPerYear,
                         warrantyPerYear,
                         otherCostsPerYear,
                         horizonYears,
