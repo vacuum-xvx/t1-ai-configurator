@@ -128,10 +128,24 @@ public class MemoryCalculationService {
         PlacementCalculation placement;
 
         try {
-            placement = calculator.calculatePlacement(input);
-        } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,ex.getMessage()
-            );
+                placement = calculator.calculatePlacement(input);
+
+                } catch (IllegalArgumentException ex) {
+
+                if (isGpuPrecisionError(ex)) {
+                        return createRejectedGpuResult(
+                                model,
+                                gpu,
+                                request,
+                                rackLimitKw,
+                                ex.getMessage()
+                        );
+                }
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        ex.getMessage()
+                );
         }
 
         List<MemoryCalculationResult.GpuPlacementAttemptDto> attempts =
@@ -350,6 +364,66 @@ public class MemoryCalculationService {
                 attempts
         );
     }
+
+        /**
+         * Проверяет, связана ли ошибка с неподдерживаемой точностью GPU.
+         */
+        private boolean isGpuPrecisionError(IllegalArgumentException ex) {
+
+        String message = ex.getMessage();
+
+        if (message == null) {
+                return false;
+        }
+
+        return message.contains("Карта не поддерживает точность")
+                || message.contains(
+                        "В каталоге GPU не указаны поддерживаемые точности"
+                );
+        }
+
+        /**
+         * Создаёт результат отклонения конкретной видеокарты.
+         * Ошибка одной GPU не должна останавливать сравнение остальных.
+         */
+        private MemoryCalculationResult createRejectedGpuResult(
+                ModelParameters model,
+                Gpu gpu,
+                MemoryCalculationRequest request,
+                BigDecimal rackLimitKw,
+                String reason) {
+
+        return new MemoryCalculationResult(
+                model.name(),
+                gpu.getName(),
+
+                false,
+                null,
+                "не поддерживается",
+                reason,
+
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+
+                null,
+                "не рассчитывается",
+                null,
+                "не рассчитывается",
+                null,
+                "нет данных",
+
+                null,
+                rackLimitKw,
+                "не рассчитывается",
+
+                List.of()
+        );
+        }
 
     public GpuComparisonResult calculateAll(
                 MemoryCalculationRequest request) {
