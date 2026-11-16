@@ -1,11 +1,11 @@
 package com.example.backend.dto;
 
+import java.time.LocalDate;
+
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -22,4 +22,6 @@ public class GpuConfigurationResponseDto {
     private Double rackLimitKw;
     private String source;
     private LocalDate sourceDate;
+    private Long platformId;
+    private String platformName;
 }

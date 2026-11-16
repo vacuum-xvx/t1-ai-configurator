@@ -1,0 +1,104 @@
+package com.example.backend.controller;
+
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.example.backend.dto.ServerPlatformRequestDto;
+import com.example.backend.dto.ServerPlatformResponseDto;
+import com.example.backend.entity.ServerPlatform;
+import com.example.backend.service.ServerPlatformService;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+@RestController
+@RequestMapping("/platforms")
+@RequiredArgsConstructor
+@Tag(
+        name = "Серверные платформы",
+        description = "Управление справочником серверных платформ"
+)
+public class ServerPlatformController {
+
+    private final ServerPlatformService service;
+
+    @GetMapping
+    @Operation(summary = "Получить список серверных платформ")
+    public ResponseEntity<List<ServerPlatformResponseDto>> getAll(
+            @RequestParam(required = false) String search
+    ) {
+        return ResponseEntity.ok(
+                service.getAll(search).stream()
+                        .map(this::toDto)
+                        .toList()
+        );
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Получить платформу по ID")
+    public ResponseEntity<ServerPlatformResponseDto> getById(
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(toDto(service.getById(id)));
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Создать серверную платформу")
+    public ResponseEntity<ServerPlatformResponseDto> create(
+            @Valid @RequestBody ServerPlatformRequestDto dto
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(toDto(service.create(dto)));
+    }
+
+    @PutMapping(
+            value = "/{id}",
+            consumes = MediaType.APPLICATION_JSON_VALUE
+    )
+    @Operation(summary = "Изменить серверную платформу")
+    public ResponseEntity<ServerPlatformResponseDto> update(
+            @PathVariable Long id,
+            @Valid @RequestBody ServerPlatformRequestDto dto
+    ) {
+        return ResponseEntity.ok(toDto(service.update(id, dto)));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Удалить серверную платформу")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private ServerPlatformResponseDto toDto(ServerPlatform platform) {
+        return new ServerPlatformResponseDto(
+                platform.getId(),
+                platform.getName(),
+                platform.getManufacturer(),
+                platform.getGpuSlots(),
+                platform.getGpuFormFactor(),
+                platform.getNvlink(),
+                platform.getCpuCount(),
+                platform.getCpuTdpW(),
+                platform.getOtherPowerW(),
+                platform.getPriceWithoutGpuRub(),
+                platform.getSource(),
+                platform.getSourceDate(),
+                platform.getComment()
+        );
+    }
+}

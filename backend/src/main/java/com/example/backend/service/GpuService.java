@@ -109,7 +109,7 @@ public class GpuService {
 
         gpu.setName(dto.getName());
         gpu.setVramGb(dto.getVramGb());
-        gpu.setMemoryBandwidthTbS(dto.getMemoryBandwidthTbS());
+        gpu.setMemoryBandwidthGbS(dto.getMemoryBandwidthGbS());
         gpu.setTflopsFp16(dto.getTflopsFp16());
         gpu.setTflopsFp8(dto.getTflopsFp8());
         gpu.setTflopsFp4(dto.getTflopsFp4());

@@ -32,7 +32,7 @@ public class GpuRequestDto {
 
     @Positive(message = "Пропускная способность должна быть больше 0")
     @JsonDeserialize(using = StrictDoubleDeserializer.class)
-    private Double memoryBandwidthTbS;
+    private Double memoryBandwidthGbS;
 
     @Positive(message = "Производительность FP16 должна быть больше 0")
     @JsonDeserialize(using = StrictDoubleDeserializer.class)

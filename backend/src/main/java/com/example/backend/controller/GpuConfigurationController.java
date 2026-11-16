@@ -81,7 +81,8 @@ public class GpuConfigurationController {
                   "servers": 1,
                   "rackLimitKw": 8,
                   "source": "https://example.com/configuration",
-                  "sourceDate": "2026-11-04"
+                  "sourceDate": "2026-11-04",
+                  "platformId": 1
                 }
                 """
             )
@@ -119,7 +120,8 @@ public class GpuConfigurationController {
                   "servers": 1,
                   "rackLimitKw": 8,
                   "source": "https://example.com/configuration",
-                  "sourceDate": "2026-11-04"
+                  "sourceDate": "2026-11-04",
+                  "platformId": 1
                 }
                 """
             )
@@ -161,7 +163,13 @@ public class GpuConfigurationController {
                 configuration.getServers(),
                 configuration.getRackLimitKw(),
                 configuration.getSource(),
-                configuration.getSourceDate()
+                configuration.getSourceDate(),
+                configuration.getPlatform() == null
+                        ? null
+                        : configuration.getPlatform().getId(),
+                configuration.getPlatform() == null
+                        ? null
+                        : configuration.getPlatform().getName()
         );
     }
 }

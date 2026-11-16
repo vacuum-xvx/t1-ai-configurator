@@ -1,12 +1,12 @@
 package com.example.backend.dto;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.math.BigDecimal;
-import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -17,7 +17,7 @@ public class GpuResponseDto {
     private Long id;
     private String name;
     private Integer vramGb;
-    private Double memoryBandwidthTbS;
+    private Double memoryBandwidthGbS;
     private Double tflopsFp16;
     private Double tflopsFp8;
     private Double tflopsFp4;

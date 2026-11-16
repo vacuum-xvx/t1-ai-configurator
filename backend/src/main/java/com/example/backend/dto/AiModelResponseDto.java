@@ -1,11 +1,11 @@
 package com.example.backend.dto;
 
+import java.time.LocalDate;
+
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -26,4 +26,6 @@ public class AiModelResponseDto {
     private Integer headSize;
     private String source;
     private LocalDate sourceDate;
+    private Double activeParamsMrd;
+    private String hfId;
 }

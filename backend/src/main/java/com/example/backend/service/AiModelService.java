@@ -45,6 +45,13 @@ public class AiModelService {
             );
         }
 
+        if (dto.getActiveParamsMrd() != null && dto.getActiveParamsMrd() > dto.getParamsMrd()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Активное число параметров не может превышать полное"
+            );
+        }
+
         AiModel model = new AiModel();
 
         model.setName(name);
@@ -60,6 +67,12 @@ public class AiModelService {
         model.setSource(dto.getSource());
         model.setSourceDate(dto.getSourceDate());
 
+        model.setActiveParamsMrd(dto.getActiveParamsMrd());
+        model.setHfId(
+                dto.getHfId() == null || dto.getHfId().isBlank()
+                        ? null
+                        : dto.getHfId().trim()
+        );
         return aiModelRepository.save(model);
     }
 
@@ -76,6 +89,13 @@ public class AiModelService {
             );
         }
 
+        if (dto.getActiveParamsMrd() != null && dto.getActiveParamsMrd() > dto.getParamsMrd()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Активное число параметров не может превышать полное"
+            );
+        }
+
         model.setName(name);
         model.setDeveloper(dto.getDeveloper());
         model.setParamsMrd(dto.getParamsMrd());
@@ -88,6 +108,12 @@ public class AiModelService {
         model.setHeadSize(dto.getHeadSize());
         model.setSource(dto.getSource());
         model.setSourceDate(dto.getSourceDate());
+        model.setActiveParamsMrd(dto.getActiveParamsMrd());
+        model.setHfId(
+                dto.getHfId() == null || dto.getHfId().isBlank()
+                        ? null
+                        : dto.getHfId().trim()
+        );
 
         return aiModelRepository.save(model);
     }
@@ -108,6 +134,13 @@ public class AiModelService {
         AiModel model = aiModelRepository
                 .findByNameIgnoreCase(dto.getName())
                 .orElseGet(AiModel::new);
+        
+        if (dto.getActiveParamsMrd() != null && dto.getActiveParamsMrd() > dto.getParamsMrd()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Активное число параметров не может превышать полное"
+            );
+        }
 
         model.setName(dto.getName());
         model.setDeveloper(dto.getDeveloper());
@@ -121,6 +154,12 @@ public class AiModelService {
         model.setHeadSize(dto.getHeadSize());
         model.setSource(dto.getSource());
         model.setSourceDate(dto.getSourceDate());
+        model.setActiveParamsMrd(dto.getActiveParamsMrd());
+        model.setHfId(
+                dto.getHfId() == null || dto.getHfId().isBlank()
+                        ? null
+                        : dto.getHfId().trim()
+        );
 
         return aiModelRepository.save(model);
     }

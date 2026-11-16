@@ -80,7 +80,9 @@ public class AiModelController {
                   "kvHeads": 8,
                   "headSize": 128,
                   "source": "https://example.com/model",
-                  "sourceDate": "2026-11-03"
+                  "sourceDate": "2026-11-03",
+                  "activeParamsMrd": null,
+                  "hfId": "meta-llama/Llama-3.1-8B-Instruct"
                 }
                 """
             )
@@ -120,7 +122,9 @@ public class AiModelController {
                   "kvHeads": 8,
                   "headSize": 128,
                   "source": "https://example.com/model",
-                  "sourceDate": "2026-11-03"
+                  "sourceDate": "2026-11-03",
+                  "activeParamsMrd": null,
+                  "hfId": "meta-llama/Llama-3.1-8B-Instruct"
                 }
                 """
             )
@@ -161,7 +165,9 @@ public class AiModelController {
                 model.getKvHeads(),
                 model.getHeadSize(),
                 model.getSource(),
-                model.getSourceDate()
+                model.getSourceDate(),
+                model.getActiveParamsMrd(),
+                model.getHfId()
         );
     }
 }
