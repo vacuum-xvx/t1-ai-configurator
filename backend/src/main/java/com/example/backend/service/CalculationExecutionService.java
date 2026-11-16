@@ -1091,7 +1091,7 @@ public class CalculationExecutionService {
         value.put("id", gpu.getId());
         value.put("name", gpu.getName());
         value.put("vramGb", gpu.getVramGb());
-        value.put("memoryBandwidthTbS", gpu.getMemoryBandwidthTbS());
+        value.put("memoryBandwidthGbS", gpu.getMemoryBandwidthGbS());
         value.put("tflopsFp16", gpu.getTflopsFp16());
         value.put("tflopsFp8", gpu.getTflopsFp8());
         value.put("tflopsFp4", gpu.getTflopsFp4());

@@ -47,4 +47,10 @@ public class ImportController {
                 csvImportService.importConfigurations(file)
         );
     }
+
+    @PostMapping(value = "/platforms", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Импорт серверных платформ из CSV")
+    public ResponseEntity<ImportReportDto> importPlatforms(@RequestParam(value = "file", required = false) MultipartFile file) {
+        return ResponseEntity.ok(csvImportService.importPlatforms(file));
+    }
 }

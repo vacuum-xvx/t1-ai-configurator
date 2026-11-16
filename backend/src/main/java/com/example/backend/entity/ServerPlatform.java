@@ -1,0 +1,61 @@
+package com.example.backend.entity;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+@Entity
+@Table(name = "server_platforms")
+public class ServerPlatform {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 255)
+    private String name;
+
+    @Column(nullable = false, length = 255)
+    private String manufacturer;
+
+    @Column(name = "gpu_slots", nullable = false)
+    private Integer gpuSlots;
+
+    @Column(name = "gpu_form_factor", nullable = false, length = 20)
+    private String gpuFormFactor;
+
+    @Column(nullable = false)
+    private Boolean nvlink;
+
+    @Column(name = "cpu_count", nullable = false)
+    private Integer cpuCount;
+
+    @Column(name = "cpu_tdp_w", nullable = false)
+    private Integer cpuTdpW;
+
+    @Column(name = "other_power_w", nullable = false)
+    private Integer otherPowerW;
+
+    @Column(name = "price_without_gpu_rub",
+            nullable = false, precision = 15, scale = 2)
+    private BigDecimal priceWithoutGpuRub;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String source;
+
+    @Column(name = "source_date", nullable = false)
+    private LocalDate sourceDate;
+
+    @Column(columnDefinition = "TEXT")
+    private String comment;
+}

@@ -69,4 +69,11 @@ public class AiModelRequestDto {
     @NotNull(message = "Дата проверки источника обязательна")
     @JsonDeserialize(using = StrictLocalDateDeserializer.class)
     private LocalDate sourceDate;
+
+    @Positive(message = "Активное число параметров должно быть больше 0")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
+    private Double activeParamsMrd;
+
+    @Size(max = 255, message = "hfId не должен превышать 255 символов")
+    private String hfId;
 }

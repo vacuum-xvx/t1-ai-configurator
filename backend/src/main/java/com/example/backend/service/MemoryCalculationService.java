@@ -205,10 +205,10 @@ public class MemoryCalculationService {
 
         // Проверяем пропускную способность памяти видеокарты.
         BigDecimal bandwidth =
-                gpu.getMemoryBandwidthTbS() == null
+                gpu.getMemoryBandwidthGbS() == null
                         ? null
                         : BigDecimal.valueOf(
-                                gpu.getMemoryBandwidthTbS()
+                                gpu.getMemoryBandwidthGbS()
                         );
 
         // Рассчитываем производительность и питание.

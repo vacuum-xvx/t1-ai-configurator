@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import com.example.backend.serializer.StrictDoubleDeserializer;
 import com.example.backend.serializer.StrictIntegerDeserializer;
 import com.example.backend.serializer.StrictLocalDateDeserializer;
+import com.example.backend.serializer.StrictLongDeserializer;
 
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -56,4 +57,8 @@ public class GpuConfigurationRequestDto {
     @NotNull(message = "Дата проверки источника обязательна")
     @JsonDeserialize(using = StrictLocalDateDeserializer.class)
     private LocalDate sourceDate;
+
+    @NotNull(message = "Серверная платформа обязательна")
+    @JsonDeserialize(using = StrictLongDeserializer.class)
+    private Long platformId;
 }

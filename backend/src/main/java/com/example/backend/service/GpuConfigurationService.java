@@ -10,8 +10,10 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.backend.dto.GpuConfigurationRequestDto;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.GpuConfiguration;
+import com.example.backend.entity.ServerPlatform;
 import com.example.backend.repository.GpuConfigurationRepository;
 import com.example.backend.repository.GpuRepository;
+import com.example.backend.repository.ServerPlatformRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,6 +24,7 @@ public class GpuConfigurationService {
 
     private final GpuConfigurationRepository configurationRepository;
     private final GpuRepository gpuRepository;
+    private final ServerPlatformRepository platformRepository;
 
     @Transactional(readOnly = true)
     public List<GpuConfiguration> getAll(
@@ -61,6 +64,24 @@ public class GpuConfigurationService {
 
         GpuConfiguration configuration = new GpuConfiguration();
 
+        ServerPlatform platform = validatePlatformCompatibility(gpu, dto);
+
+        if (!gpu.getFormFactor().equalsIgnoreCase(platform.getGpuFormFactor())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Форм-фактор GPU не соответствует форм-фактору серверной платформы"
+            );
+        }
+
+        if (dto.getCardsPerServer() > platform.getGpuSlots()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Количество GPU превышает число слотов серверной платформы"
+            );
+        }
+
+        configuration.setPlatform(platform);
+
         fillConfiguration(configuration, dto, gpu);
 
         return configurationRepository.save(configuration);
@@ -74,6 +95,23 @@ public class GpuConfigurationService {
         GpuConfiguration configuration = getById(id);
 
         Gpu gpu = findGpu(dto.getGpuName());
+
+        ServerPlatform platform = validatePlatformCompatibility(gpu, dto);
+
+        if (!gpu.getFormFactor().equalsIgnoreCase(platform.getGpuFormFactor())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Форм-фактор GPU не соответствует форм-фактору серверной платформы"
+            );
+        }
+
+        if (dto.getCardsPerServer() > platform.getGpuSlots()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Количество GPU превышает число слотов серверной платформы"
+            );
+        }
+        configuration.setPlatform(platform);
 
         fillConfiguration(configuration, dto, gpu);
 
@@ -121,6 +159,9 @@ public class GpuConfigurationService {
 
         Gpu gpu = findGpu(dto.getGpuName());
 
+        ServerPlatform platform =
+                validatePlatformCompatibility(gpu, dto);
+
         List<GpuConfiguration> matches =
                 configurationRepository
                         .findAllByNameIgnoreCaseAndLoadTypeIgnoreCaseAndGpu_NameIgnoreCaseAndCardsPerServerAndServersAndRackLimitKw(
@@ -140,8 +181,44 @@ public class GpuConfigurationService {
             configuration = matches.get(0);
         }
 
+        configuration.setPlatform(platform);
+
         fillConfiguration(configuration, dto, gpu);
 
         return configurationRepository.save(configuration);
+    }
+
+    private ServerPlatform findPlatform(Long platformId) {
+        ServerPlatform platform = platformRepository.findById(platformId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Серверная платформа не найдена"
+                ));
+
+        return platform;
+    }
+
+    private ServerPlatform validatePlatformCompatibility(Gpu gpu, GpuConfigurationRequestDto dto) {
+        ServerPlatform platform = findPlatform(dto.getPlatformId());
+
+        if (gpu.getFormFactor() == null
+                || platform.getGpuFormFactor() == null
+                || !gpu.getFormFactor().equalsIgnoreCase(
+                        platform.getGpuFormFactor()
+                )) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Форм-фактор GPU не соответствует форм-фактору серверной платформы"
+            );
+        }
+
+        if (dto.getCardsPerServer() > platform.getGpuSlots()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Количество GPU превышает число слотов серверной платформы"
+            );
+        }
+
+        return platform;
     }
 }

@@ -74,7 +74,7 @@ public class GpuController {
                                     {
                                     "name": "NVIDIA H100 PCIe 80GB",
                                     "vramGb": 80,
-                                    "memoryBandwidthTbS": 2.0,
+                                    "memoryBandwidthGbS": 2000,
                                     "tflopsFp16": 756,
                                     "tflopsFp8": 1513,
                                     "tflopsFp4": null,
@@ -114,7 +114,7 @@ public class GpuController {
                                     {
                                     "name": "NVIDIA H100 PCIe 80GB",
                                     "vramGb": 80,
-                                    "memoryBandwidthTbS": 2.0,
+                                    "memoryBandwidthGbS": 2000,
                                     "tflopsFp16": 756,
                                     "tflopsFp8": 1513,
                                     "tflopsFp4": null,
@@ -154,7 +154,7 @@ public class GpuController {
                 gpu.getId(),
                 gpu.getName(),
                 gpu.getVramGb(),
-                gpu.getMemoryBandwidthTbS(),
+                gpu.getMemoryBandwidthGbS(),
                 gpu.getTflopsFp16(),
                 gpu.getTflopsFp8(),
                 gpu.getTflopsFp4(),

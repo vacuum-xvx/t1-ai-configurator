@@ -1,10 +1,15 @@
 package com.example.backend.entity;
 
-import jakarta.persistence.*;
+import java.time.LocalDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -50,4 +55,10 @@ public class AiModel {
 
     @Column(name = "source_date", nullable = false)
     private LocalDate sourceDate;
+
+    @Column(name = "active_params_mrd")
+    private Double activeParamsMrd;
+
+    @Column(name = "hf_id", length = 255)
+    private String hfId;
 }
