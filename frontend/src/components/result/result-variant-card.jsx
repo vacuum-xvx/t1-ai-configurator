@@ -47,15 +47,29 @@ export function ResultVariantCard({ variant }) {
           </div>
         </div>
         <div className="bg-card rounded-lg p-2">
-          <div className="text-xs text-muted-foreground flex items-center gap-1">
-            <Icon icon="solar:clock-circle-linear" /> Первый токен
-          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div className="text-xs text-muted-foreground flex items-center gap-1">
+                <Icon icon="solar:clock-circle-linear" /> ttft
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Время первого токена, с</p>
+            </TooltipContent>
+          </Tooltip>
           <div className="font-bold text-sm tabular-nums">{variant.ttft}</div>
         </div>
         <div className="bg-card rounded-lg p-2">
-          <div className="text-xs text-muted-foreground flex items-center gap-1">
-            <Icon icon="solar:clock-circle-linear" /> Следующий токен
-          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div className="text-xs text-muted-foreground flex items-center gap-1">
+                <Icon icon="solar:clock-circle-linear" /> tpot
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Время следующего токена, с</p>
+            </TooltipContent>
+          </Tooltip>
           <div className="font-bold text-sm tabular-nums">{variant.tpot}</div>
         </div>
       </div>

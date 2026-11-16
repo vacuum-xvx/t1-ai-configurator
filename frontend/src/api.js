@@ -51,7 +51,17 @@ export const api = {
     });
 
     if (!response.ok) {
-      throw new Error(`Ошибка импорта: ${response.status}`);
+      let errorMessage = `Ошибка сервера: ${response.status}`;
+      try {
+        const text = await response.text();
+        if (text) {
+          const errorData = JSON.parse(text);
+          errorMessage = errorData.message || errorData.error || errorMessage;
+        }
+      } catch {
+        console.error('Не удалось прочитать тело ошибки импорта');
+      }
+      throw new Error(errorMessage);
     }
     return response.json();
   },
