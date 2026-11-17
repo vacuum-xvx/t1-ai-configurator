@@ -42,6 +42,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  rerunCalculation: (id) =>
+    request(`/calculations/${id}/rerun`, {
+      method: 'POST',
+    }),
   importCsv: async (type, file) => {
     const formData = new FormData();
     formData.append('file', file);

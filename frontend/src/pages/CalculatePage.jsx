@@ -7,8 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from '@/api';
-import { ResultVariantCard } from '@/components/result/result-variant-card';
-import { RejectedVariants } from '@/components/result/rejected-variant-card';
+import { useNavigate } from 'react-router';
 import { Switch } from '@/components/ui/switch';
 import {
   Select,
@@ -21,17 +20,17 @@ import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 
 export default function CalculatePage() {
-  const [results, setResults] = useState(null);
   const [models, setModels] = useState([]);
   const [gpus, setGpus] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
+  const navigate = useNavigate();
 
   const form = useForm({
     defaultValues: {
       model: '',
       weight_precision: '16',
-      ttft_ms: '500',
+      ttft: '500',
       tpot_ms: '50',
       rps: '10',
       sessions: '100',
@@ -69,80 +68,58 @@ export default function CalculatePage() {
   const onSubmit = async (data) => {
     setIsLoading(true);
 
+    const isManual = data.model === 'manual';
+
+    const selectedModel = models.find((m) => String(m.id) === String(data.model));
+
+    const maxCtx = Number(selectedModel?.maxContextTokens);
+
+    const availablePrecisions =
+      selectedModel?.precisions?.split(';').map((p) => p.trim().split(' ')[0]) || [];
+
+    const finalWeightPrecision = isManual
+      ? data.manual_weight_precision
+      : availablePrecisions.includes('BF16')
+        ? 'BF16'
+        : availablePrecisions[0];
+
+    const finalKvPrecision = isManual ? data.manual_kv_precision : 'BF16';
+
     const payload = {
       scenario: 'NEW_SELECTION',
+
       model: {
         modelId: Number(data.model),
-        maxContextTokens: maxCtx,
+        maxContextTokens: Number(maxCtx),
       },
-      weightsPrecision: data.weight_precision === 'fp8' ? 'FP8' : 'FP16',
-      kvPrecision:
-        data.kv_precision === 'fp8' ? 'FP8' : data.kv_precision === 'int8' ? 'INT8' : 'FP16',
+
+      weightsPrecision: finalWeightPrecision,
+      kvPrecision: finalKvPrecision,
+
       load: {
         inputTokens: Number(data.request),
         outputTokens: Number(data.response),
-        contextTokens: currentCtx,
+        contextTokens: Number(maxCtx),
         sessions: Number(data.sessions),
-        targetTtftSeconds: Number(data.ttft_ms) / 1000,
+        targetTtftSeconds: Number(data.ttft) / 1000,
         targetTpotMs: Number(data.tpot_ms),
         targetRps: Number(data.rps),
       },
+
       equipment: data.gpu !== 'auto' ? { gpuId: Number(data.gpu) } : null,
-      serverPlatform: data.server_platform !== 'auto' ? data.server_platform : null,
-      reservePercent: Number(data.reserve_percent),
-      nPlusOne: data.n_plus_one,
-      rackLimitKw: Number(data.rack_limit),
+
       author: 'user',
       comment: 'Подбор через интерфейс',
     };
-
     try {
       const res = await api.calculate(payload);
 
-      const isSuccess = !!(res.selected && res.result);
-      const variants = [];
-      const rejected = [];
-      const formatMln = (val) => (val / 1000000).toFixed(1) + ' млн ₽';
-
-      if (isSuccess) {
-        variants.push({
-          id: 'best-variant',
-          name: `${res.selected.gpuName} × ${res.selected.gpuCount}`,
-          isBest: true,
-          tco: res.result.cost?.totalTcoRub ? formatMln(res.result.cost.totalTcoRub) : 'Нет данных',
-          tcoPeriod: `TCO за ${res.result.cost?.horizonYears || 5} лет`,
-          memory: {
-            needed: Math.round(res.result.memory.totalGb),
-            available: Math.round(res.result.memory.availableGb),
-            unit: 'ГБ',
-          },
-          power: {
-            value: (res.result.placement.totalPowerKw || 0).toFixed(1),
-            limit: Number(data.rack_limit),
-            unit: 'кВт',
-          },
-          ttft: `≈ ${Math.round(res.result.performance.ttftMs)} мс`,
-          tpot: `≈ ${Math.round(res.result.performance.tpotMs)} мс`,
-          server: `${res.result.placement.servers || 1} сервер(ов)`,
-          capex: res.result.cost?.capexRub ? formatMln(res.result.cost.capexRub) : 'Нет данных',
-          speedSource: 'по формуле',
-          precision: data.weight_precision === 'fp8' ? 'FP8' : '16 бит',
-          status: 'available',
-        });
-      }
-
-      if (res.rejectedCandidates) {
-        res.rejectedCandidates.forEach((candidate, idx) => {
-          rejected.push({
-            id: `rejected-${idx}`,
-            name: `${candidate.gpuName} × ${candidate.tp}`,
-            reason: candidate.reason || 'Не подходит',
-            details: candidate.code ? `Код: ${candidate.code}` : '',
-          });
-        });
-      }
-
-      setResults({ verdict: isSuccess ? 'Помещается' : 'Не помещается', variants, rejected });
+      navigate('/result', {
+        state: {
+          result: res,
+          formData: data,
+        },
+      });
     } catch (error) {
       console.error(error);
       toast.error(error.message || 'Сервер недоступен или ошибка в данных');
@@ -500,20 +477,6 @@ export default function CalculatePage() {
           </Button>
         </div>
       </form>
-
-      {results && (
-        <div className="mt-8 flex flex-col gap-4">
-          <div
-            className={`p-4 rounded-xl font-bold text-xl ${results.verdict.includes('Помещается') ? 'bg-success/20 text-green-700' : 'bg-destructive/15 text-destructive-text'}`}
-          >
-            {results.verdict}
-          </div>
-          {results.variants.map((variant) => (
-            <ResultVariantCard key={variant.id} variant={variant} />
-          ))}
-          <RejectedVariants rejected={results.rejected} />
-        </div>
-      )}
     </div>
   );
 }
