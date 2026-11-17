@@ -36,8 +36,9 @@ export const api = {
   getModels: () => request('/models'),
   getGpus: () => request('/gpus'),
   getConfigurations: () => request('/configurations'),
+  getSettings: () => request('/settings'),
   calculate: (payload) =>
-    request('/calculate', {
+    request('/calculations', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
