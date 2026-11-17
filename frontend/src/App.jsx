@@ -4,6 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import CalculatePage from './pages/CalculatePage';
 import CatalogPage from './pages/CatalogPage';
 import StubPage from './pages/StubPage';
+import ResultPage from './pages/ResultPage';
 import { Toaster } from './components/ui/sonner';
 
 function App() {
@@ -14,6 +15,7 @@ function App() {
           <Route path="/" element={<Layout />}>
             <Route index element={<CalculatePage />} />
             <Route path="compare" element={<StubPage />} />
+            <Route path="result" element={<ResultPage />} />
             <Route path="history" element={<StubPage />} />
             <Route path="catalog" element={<CatalogPage />} />
             <Route path="tests" element={<StubPage />} />
