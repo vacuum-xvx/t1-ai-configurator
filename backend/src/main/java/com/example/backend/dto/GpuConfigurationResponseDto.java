@@ -1,6 +1,9 @@
 package com.example.backend.dto;
 
 import java.time.LocalDate;
+import java.util.List;
+
+import com.example.backend.entity.ConfigurationType;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -15,6 +18,7 @@ public class GpuConfigurationResponseDto {
 
     private Long id;
     private String name;
+    private ConfigurationType configurationType;
     private String loadType;
     private String gpuName;
     private Integer cardsPerServer;
@@ -22,6 +26,16 @@ public class GpuConfigurationResponseDto {
     private Double rackLimitKw;
     private String source;
     private LocalDate sourceDate;
+
     private Long platformId;
     private String platformName;
+
+    private Long modelId;
+    private String modelName;
+
+    private Integer tp;
+    private String weightsPrecision;
+    private String kvPrecision;
+
+    private List<Long> testIds;
 }

@@ -7,9 +7,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.example.backend.entity.ConfigurationType;
 import com.example.backend.entity.GpuConfiguration;
 
-public interface GpuConfigurationRepository extends JpaRepository<GpuConfiguration, Long> {
+public interface GpuConfigurationRepository
+        extends JpaRepository<GpuConfiguration, Long> {
+
     @Query("""
         SELECT c FROM GpuConfiguration c
         WHERE (:search IS NULL OR :search = ''
@@ -18,16 +21,19 @@ public interface GpuConfigurationRepository extends JpaRepository<GpuConfigurati
             OR LOWER(c.loadType) = LOWER(:loadType))
         AND (:gpuName IS NULL OR :gpuName = ''
             OR LOWER(c.gpu.name) LIKE LOWER(CONCAT('%', :gpuName, '%')))
+        AND (:type IS NULL OR c.configurationType = :type)
         """)
     List<GpuConfiguration> search(
             @Param("search") String search,
             @Param("loadType") String loadType,
-            @Param("gpuName") String gpuName
+            @Param("gpuName") String gpuName,
+            @Param("type") ConfigurationType type
     );
 
     Optional<GpuConfiguration> findByNameIgnoreCase(String name);
 
-    List<GpuConfiguration>findAllByNameIgnoreCaseAndLoadTypeIgnoreCaseAndGpu_NameIgnoreCaseAndCardsPerServerAndServersAndRackLimitKw(
+    List<GpuConfiguration>
+    findAllByNameIgnoreCaseAndLoadTypeIgnoreCaseAndGpu_NameIgnoreCaseAndCardsPerServerAndServersAndRackLimitKw(
             String name,
             String loadType,
             String gpuName,
@@ -37,4 +43,6 @@ public interface GpuConfigurationRepository extends JpaRepository<GpuConfigurati
     );
 
     boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }
