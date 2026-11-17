@@ -14,9 +14,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.GpuConfigurationRequestDto;
 import com.example.backend.dto.GpuConfigurationResponseDto;
+import com.example.backend.entity.ConfigurationType;
 import com.example.backend.entity.GpuConfiguration;
 import com.example.backend.service.GpuConfigurationService;
 
@@ -28,21 +30,26 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/configurations")
 @RequiredArgsConstructor
-@Tag(name = "Конфигурации", description = "Управление готовыми GPU-конфигурациями")
+@Tag(name = "Конфигурации", description = "Управление GPU-конфигурациями и сборками")
 public class GpuConfigurationController {
 
     private final GpuConfigurationService configurationService;
 
     @GetMapping
-    @Operation(summary = "Получить список конфигураций")
+    @Operation(
+            summary = "Получить список конфигураций",
+            description = "Поддерживает фильтрацию по типу PRESET или BUILD."
+    )
     public ResponseEntity<List<GpuConfigurationResponseDto>> getAll(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String loadType,
-            @RequestParam(required = false) String gpuName
+            @RequestParam(required = false) String gpuName,
+            @RequestParam(required = false) String type
     ) {
+        ConfigurationType configurationType = parseType(type);
 
         List<GpuConfigurationResponseDto> result = configurationService
-                .getAll(search, loadType, gpuName)
+                .getAll(search, loadType, gpuName, configurationType)
                 .stream()
                 .map(this::toDto)
                 .toList();
@@ -55,46 +62,23 @@ public class GpuConfigurationController {
     public ResponseEntity<GpuConfigurationResponseDto> getById(
             @PathVariable Long id
     ) {
-
-        GpuConfiguration configuration =
-                configurationService.getById(id);
-
+        GpuConfiguration configuration = configurationService.getById(id);
         return ResponseEntity.ok(toDto(configuration));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
-    summary = "Создать конфигурацию",
-    description = "Создаёт готовую конфигурацию GPU.",
-    requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        required = true,
-        content = @io.swagger.v3.oas.annotations.media.Content(
-            mediaType = "application/json",
-            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                name = "Инференс 70B",
-                value = """
-                {
-                  "name": "Инференс 70B - 16 бит",
-                  "loadType": "чат-бот",
-                  "gpuName": "NVIDIA H100 PCIe 80GB",
-                  "cardsPerServer": 8,
-                  "servers": 1,
-                  "rackLimitKw": 8,
-                  "source": "https://example.com/configuration",
-                  "sourceDate": "2026-11-04",
-                  "platformId": 1
-                }
-                """
-            )
-        )
+            summary = "Создать конфигурацию или сборку",
+            description = """
+                    PRESET — готовая конфигурация GPU.
+                    BUILD — сборка с моделью, параметрами параллелизма
+                    и хотя бы одним тестом с TTFT p99 и TPOT p99.
+                    """
     )
-)
     public ResponseEntity<GpuConfigurationResponseDto> create(
             @Valid @RequestBody GpuConfigurationRequestDto dto
     ) {
-
-        GpuConfiguration configuration =
-                configurationService.create(dto);
+        GpuConfiguration configuration = configurationService.create(dto);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -103,36 +87,13 @@ public class GpuConfigurationController {
 
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
-    summary = "Изменить конфигурацию",
-    description = "Полностью обновляет конфигурацию по ID.",
-    requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        required = true,
-        content = @io.swagger.v3.oas.annotations.media.Content(
-            mediaType = "application/json",
-            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                name = "Обновление конфигурации",
-                value = """
-                {
-                  "name": "Инференс 70B - 16 бит",
-                  "loadType": "чат-бот",
-                  "gpuName": "NVIDIA H100 PCIe 80GB",
-                  "cardsPerServer": 8,
-                  "servers": 1,
-                  "rackLimitKw": 8,
-                  "source": "https://example.com/configuration",
-                  "sourceDate": "2026-11-04",
-                  "platformId": 1
-                }
-                """
-            )
-        )
+            summary = "Изменить конфигурацию или сборку",
+            description = "Полностью обновляет конфигурацию по ID."
     )
-)
     public ResponseEntity<GpuConfigurationResponseDto> update(
             @PathVariable Long id,
             @Valid @RequestBody GpuConfigurationRequestDto dto
     ) {
-
         GpuConfiguration configuration =
                 configurationService.update(id, dto);
 
@@ -144,19 +105,32 @@ public class GpuConfigurationController {
     public ResponseEntity<Void> delete(
             @PathVariable Long id
     ) {
-
         configurationService.delete(id);
-
         return ResponseEntity.noContent().build();
+    }
+
+    private ConfigurationType parseType(String type) {
+        if (type == null || type.isBlank()) {
+            return null;
+        }
+
+        try {
+            return ConfigurationType.valueOf(type.trim().toUpperCase());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Недопустимый тип конфигурации. Допустимые значения: PRESET, BUILD"
+            );
+        }
     }
 
     private GpuConfigurationResponseDto toDto(
             GpuConfiguration configuration
     ) {
-
         return new GpuConfigurationResponseDto(
                 configuration.getId(),
                 configuration.getName(),
+                configuration.getConfigurationType(),
                 configuration.getLoadType(),
                 configuration.getGpu().getName(),
                 configuration.getCardsPerServer(),
@@ -169,7 +143,22 @@ public class GpuConfigurationController {
                         : configuration.getPlatform().getId(),
                 configuration.getPlatform() == null
                         ? null
-                        : configuration.getPlatform().getName()
+                        : configuration.getPlatform().getName(),
+                configuration.getModel() == null
+                        ? null
+                        : configuration.getModel().getId(),
+                configuration.getModel() == null
+                        ? null
+                        : configuration.getModel().getName(),
+                configuration.getTp(),
+                configuration.getWeightsPrecision(),
+                configuration.getKvPrecision(),
+                configuration.getTests() == null
+                        ? List.of()
+                        : configuration.getTests().stream()
+                                .map(test -> test.getId())
+                                .sorted()
+                                .toList()
         );
     }
 }

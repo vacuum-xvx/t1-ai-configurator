@@ -21,7 +21,9 @@ import com.example.backend.dto.ApiErrorResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -164,11 +166,17 @@ public class GlobalExceptionHandler {
         );
     }
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiErrorResponse> handleOtherErrors(
-            Exception ex,
-            HttpServletRequest request
-    ) {
+        @ExceptionHandler(Exception.class)
+        public ResponseEntity<ApiErrorResponse> handleOtherErrors(
+                Exception ex,
+                HttpServletRequest request
+        ) {
+        log.error(
+                "Ошибка при обработке запроса {} {}",
+                request.getMethod(),
+                request.getRequestURI(),
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
@@ -176,7 +184,7 @@ public class GlobalExceptionHandler {
                 Map.of(),
                 request
         );
-    }
+        }
 
     private ResponseEntity<ApiErrorResponse> buildResponse(
             HttpStatus status,

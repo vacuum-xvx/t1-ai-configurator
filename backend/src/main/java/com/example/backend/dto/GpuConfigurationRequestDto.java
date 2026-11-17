@@ -1,7 +1,9 @@
 package com.example.backend.dto;
 
 import java.time.LocalDate;
+import java.util.List;
 
+import com.example.backend.entity.ConfigurationType;
 import com.example.backend.serializer.StrictDoubleDeserializer;
 import com.example.backend.serializer.StrictIntegerDeserializer;
 import com.example.backend.serializer.StrictLocalDateDeserializer;
@@ -30,6 +32,8 @@ public class GpuConfigurationRequestDto {
     @NotBlank(message = "Тип нагрузки обязателен")
     @Size(max = 100, message = "Тип нагрузки не должен превышать 100 символов")
     private String loadType;
+
+    private ConfigurationType configurationType = ConfigurationType.PRESET;
 
     @NotBlank(message = "Название GPU обязательно")
     @Size(max = 255, message = "Название GPU не должно превышать 255 символов")
@@ -61,4 +65,19 @@ public class GpuConfigurationRequestDto {
     @NotNull(message = "Серверная платформа обязательна")
     @JsonDeserialize(using = StrictLongDeserializer.class)
     private Long platformId;
+
+    @JsonDeserialize(using = StrictLongDeserializer.class)
+    private Long modelId;
+
+    @Positive(message = "TP должен быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    private Integer tp;
+
+    @Size(max = 20, message = "Точность весов не должна превышать 20 символов")
+    private String weightsPrecision;
+
+    @Size(max = 20, message = "Точность KV-кэша не должна превышать 20 символов")
+    private String kvPrecision;
+
+    private List<@Positive(message = "ID теста должен быть больше 0") Long> testIds;
 }

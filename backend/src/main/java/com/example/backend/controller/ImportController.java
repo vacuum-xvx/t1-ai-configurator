@@ -53,4 +53,10 @@ public class ImportController {
     public ResponseEntity<ImportReportDto> importPlatforms(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(csvImportService.importPlatforms(file));
     }
+
+    @PostMapping(value = "/tests", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Импорт результатов тестирования из CSV")
+    public ResponseEntity<ImportReportDto> importTests(@RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(csvImportService.importTests(file));
+    }
 }
