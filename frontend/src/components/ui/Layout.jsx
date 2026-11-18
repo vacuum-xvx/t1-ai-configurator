@@ -77,6 +77,20 @@ export function Layout() {
           <Icon icon="solar:stopwatch-linear" className="text-[18px] shrink-0" />{' '}
           <span className="hidden lg:block">Тесты скорости</span>
         </NavLink>
+        <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">
+          АДМИНИСТРИРОВАНИЕ
+        </div>
+        <NavLink
+          to="/settings"
+          end
+          className={({ isActive }) =>
+            `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
+          }
+        >
+          {' '}
+          <Icon icon="solar:tuning-2-linear" className="text-[18px] shrink-0" />{' '}
+          <span className="hidden lg:block">Настройки</span>
+        </NavLink>
 
         <div className="mt-auto flex flex-col gap-3">
           <div className="flex gap-2.5 items-center p-2.5 rounded-[10px] bg-background shadow-sm border border-border text-[13px] justify-center lg:justify-start">
