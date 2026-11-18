@@ -51,28 +51,29 @@ public class CalculationController {
                             examples = @ExampleObject(
                                     name = "Новый подбор",
                                     value = """
-                                    {
-                                      "scenario": "NEW_SELECTION",
-                                      "model": {
-                                        "modelId": 1,
-                                        "maxContextTokens": 131072
-                                      },
-                                      "weightsPrecision": "FP16",
-                                      "kvPrecision": "FP16",
-                                      "load": {
-                                        "inputTokens": 2000,
-                                        "outputTokens": 500,
-                                        "contextTokens": 4096,
-                                        "sessions": 16,
-                                        "targetTtftSeconds": 0.45,
-                                        "targetTpotMs": 40,
-                                        "targetRps": 5
-                                      },
-                                      "equipment": null,
-                                      "author": "user",
-                                      "comment": "Первичный подбор"
-                                    }
-                                    """
+                                            {
+                                            "scenario": "NEW_SELECTION",
+                                            "model": {
+                                                "modelId": 11,
+                                                "maxContextTokens": 131072
+                                            },
+                                            "weightsPrecision": "FP16",
+                                            "kvPrecision": "FP16",
+                                            "load": {
+                                                "inputTokens": 2000,
+                                                "outputTokens": 500,
+                                                "contextTokens": 4096,
+                                                "sessionsPerCopy": 16,
+                                                "totalSessions": 16,
+                                                "targetTtftSeconds": 0.45,
+                                                "targetTpotMs": 40,
+                                                "targetRps": 5
+                                            },
+                                            "equipment": null,
+                                            "author": "user",
+                                            "comment": "Первичный подбор"
+                                            }
+                                            """
                             )
                     )
             ),
@@ -89,7 +90,7 @@ public class CalculationController {
                                         value = """
                                         {
                                         "id": 42,
-                                        "createdAt": "2026-11-15T18:00:00",
+                                        "createdAt": "2026-11-19T18:00:00",
                                         "author": "user",
                                         "scenario": "NEW_SELECTION",
                                         "settingsVersionId": 1,
@@ -99,13 +100,23 @@ public class CalculationController {
                                             "modelName": "Llama 3.1 8B",
                                             "gpuId": 1,
                                             "gpuName": "NVIDIA H100",
-                                            "platformId": null,
-                                            "platformName": null,
+                                            "platformId": 2,
+                                            "platformName": "HGX H100 8-GPU",
                                             "tp": 1,
                                             "gpuCount": 1,
                                             "tests": []
                                         },
-                                        "rejectedCandidates": [],
+                                        "rejectedCandidates": [
+                                            {
+                                            "gpuId": 3,
+                                            "gpuName": "NVIDIA L40S",
+                                            "platformId": null,
+                                            "platformName": null,
+                                            "gpuCount": 1,
+                                            "code": "MEMORY_NOT_FIT",
+                                            "message": "Недостаточно видеопамяти: не хватает 12 ГБ"
+                                            }
+                                        ],
                                         "result": {
                                             "memory": {
                                             "weightsGb": 16.0,
@@ -116,10 +127,10 @@ public class CalculationController {
                                             "performance": {
                                             "ttftMs": 120.0,
                                             "tpotMs": 25.0,
-                                            "speedLevel": "Высокая",
-                                            "speedStatus": "Укладывается",
+                                            "speedLevel": "Оценка",
+                                            "speedStatus": "Укладывается в целевые показатели",
                                             "rps": 5.0,
-                                            "throughput": 80.0,
+                                            "throughput": 40.0,
                                             "targetRps": 5.0,
                                             "achievedRps": 5.0,
                                             "usedTests": [],
@@ -129,34 +140,26 @@ public class CalculationController {
                                             "placement": {
                                             "rpsCopies": 1,
                                             "sessionCopies": 1,
-                                            "reserveCopies": 0,
-                                            "totalCopies": 1,
+                                            "reserveCopies": 1,
+                                            "totalCopies": 2,
                                             "cardsPerCopy": 1,
-                                            "copiesPerServer": 1,
+                                            "totalCards": 2,
+                                            "copiesPerServer": 8,
                                             "servers": 1,
-                                            "serverPowerKw": 1.2,
-                                            "serversPerRack": 5,
+                                            "serverPowerKw": 7.2,
+                                            "serversPerRack": 1,
                                             "racks": 1,
-                                            "totalPowerKw": 1.2
+                                            "totalPowerKw": 7.2
                                             },
                                             "cost": {
                                             "capexRub": 5000000.0,
-                                            "electricityPerYearRub": 120000.0,
-                                            "warrantyPerYearRub": 500000.0,
-                                            "otherCostsPerYearRub": 0.0,
-                                            "horizonYears": 5,
-                                            "totalTcoRub": 8100000.0
+                                            "electricityPerYearRub": null,
+                                            "warrantyPerYearRub": null,
+                                            "otherCostsPerYearRub": null,
+                                            "horizonYears": null,
+                                            "totalTcoRub": null
                                             },
-                                            "yearlyCosts": [
-                                            {
-                                                "year": 1,
-                                                "capexRub": 5000000.0,
-                                                "electricityRub": 120000.0,
-                                                "warrantyRub": 500000.0,
-                                                "otherCostsRub": 0.0,
-                                                "totalRub": 5620000.0
-                                            }
-                                            ]
+                                            "yearlyCosts": []
                                         }
                                         }
                                         """

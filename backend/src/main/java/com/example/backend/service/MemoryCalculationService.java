@@ -3,6 +3,7 @@ package com.example.backend.service;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -74,21 +75,36 @@ public class MemoryCalculationService {
         }
 
         // Проверяем длину контекста.
-        if ((long) request.getInputTokens()
-                + request.getOutputTokens()
-                > request.getContextTokens()) {
+        // Суммарная длина входа и ответа не должна превышать
+        // максимальный контекст, поддерживаемый моделью.
+        long totalTokens = (long) request.getInputTokens()
+                + request.getOutputTokens();
 
+        if (totalTokens > model.maxContextTokens()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Запрос и ответ вместе превышают длину контекста"
+                    "Суммарная длина входа и ответа (" + totalTokens
+                            + " токенов) превышает максимальный контекст модели ("
+                            + model.maxContextTokens() + " токенов)"
+            );
+        }
+
+        // Дополнительно проверяем заданный пользователем контекст.
+        if (totalTokens > request.getContextTokens()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Суммарная длина входа и ответа (" + totalTokens
+                            + " токенов) превышает заданный контекст ("
+                            + request.getContextTokens() + " токенов)"
             );
         }
 
         if (request.getContextTokens() > model.maxContextTokens()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Модель поддерживает контекст до "
-                            + model.maxContextTokens() + " токенов"
+                    "Заданный контекст (" + request.getContextTokens()
+                            + " токенов) превышает максимальный контекст модели ("
+                            + model.maxContextTokens() + " токенов)"
             );
         }
 
@@ -102,6 +118,10 @@ public class MemoryCalculationService {
         BigDecimal otherPowerKw = setting("other_server_power_kw", "0.36", settings);
 
         BigDecimal rackLimitKw = setting("rack_power_limit_kw", "8", settings);
+
+        BigDecimal ttftK = setting("ttft_k", "1.0", settings);
+
+        BigDecimal tpotK = setting("tpot_k", "1.0", settings);
 
         // Формируем входные данные для калькулятора памяти.
         MemoryCalculationInput input = new MemoryCalculationInput(
@@ -217,7 +237,7 @@ public class MemoryCalculationService {
         try {
             performance = performanceCalculator.calculate(
                     new GpuPerformanceCalculator.Input(
-                            model.parametersCount(),
+                            model.activeParametersCount(),
                             weightBytesPerElement,
                             selected.totalKvBytes(),
                             gpuCount,
@@ -227,11 +247,11 @@ public class MemoryCalculationService {
                             tflops,
                             gpu.getPowerW() == null
                                     ? null
-                                    : BigDecimal.valueOf(
-                                            gpu.getPowerW()
-                                    ),
+                                    : BigDecimal.valueOf(gpu.getPowerW()),
                             cpuPowerW,
-                            otherPowerKw
+                            otherPowerKw,
+                            ttftK,
+                            tpotK
                     )
             );
         } catch (IllegalArgumentException ex) {
@@ -255,22 +275,41 @@ public class MemoryCalculationService {
 
         BigDecimal serverPowerKw = performance.serverPowerKw();
 
-        // Сравниваем расчётные значения с требованиями.
+        // Сравниваем расчётные значения с пользовательскими нормами.
         String tpotStatus;
+        String ttftStatus;
+
+        List<String> rejectionReasons = new ArrayList<>();
 
         if (tpotMs == null) {
             tpotStatus = "нет данных";
+            rejectionReasons.add(
+                    "TPOT невозможно оценить: отсутствуют данные "
+                            + "о пропускной способности памяти GPU"
+            );
         } else {
             tpotStatus =
                     tpotMs.compareTo(request.getTargetTpotMs()) <= 0
                             ? "укладывается"
                             : "не укладывается";
-        }
 
-        String ttftStatus;
+            if ("не укладывается".equals(tpotStatus)) {
+                rejectionReasons.add(
+                        "TPOT превышает допустимое значение: рассчитано "
+                                + tpotMs.setScale(3, RoundingMode.HALF_UP)
+                                + " мс, допустимо "
+                                + request.getTargetTpotMs()
+                                + " мс"
+                );
+            }
+        }
 
         if (ttftSeconds == null) {
             ttftStatus = "нет данных";
+            rejectionReasons.add(
+                    "TTFT невозможно оценить: отсутствуют данные "
+                            + "о производительности GPU для выбранной точности"
+            );
         } else {
             ttftStatus =
                     ttftSeconds.compareTo(
@@ -278,10 +317,32 @@ public class MemoryCalculationService {
                     ) <= 0
                             ? "укладывается"
                             : "не укладывается";
+
+            if ("не укладывается".equals(ttftStatus)) {
+                BigDecimal actualTtftMs =
+                        ttftSeconds.multiply(THOUSAND, MC);
+
+                BigDecimal targetTtftMs =
+                        request.getTargetTtftSeconds()
+                                .multiply(THOUSAND, MC);
+
+                rejectionReasons.add(
+                        "TTFT превышает допустимое значение: рассчитано "
+                                + actualTtftMs.setScale(
+                                        3, RoundingMode.HALF_UP
+                                )
+                                + " мс, допустимо "
+                                + targetTtftMs.setScale(
+                                        3, RoundingMode.HALF_UP
+                                )
+                                + " мс"
+                );
+            }
         }
 
+        // Оценка скорости доступна только при наличии обеих задержек.
         String speedStatus =
-                outputTokensPerSecond == null
+                tpotMs == null || ttftSeconds == null
                         ? "нет данных"
                         : "оценка";
 
@@ -297,7 +358,7 @@ public class MemoryCalculationService {
                             : "превышает";
         }
 
-        // Формируем вердикт размещения.
+        // Формируем вердикт по памяти.
         boolean memoryFits = selected.fits();
 
         String placementVerdict =
@@ -305,11 +366,17 @@ public class MemoryCalculationService {
 
         String message = placement.message();
 
-        if (memoryFits
-                && selected.freeBytes().compareTo(BILLION) < 0) {
+        if (memoryFits && selected.freeBytes().compareTo(BILLION) < 0) {
 
-            message += " ВНИМАНИЕ: запас видеопамяти меньше 1 ГБ. "
-                    + "Рекомендуется дополнительная проверка конфигурации.";
+            message += " ВНИМАНИЕ: запас видеопамяти меньше 1 ГБ. Рекомендуется дополнительная проверка конфигурации.";
+        }
+
+        // Если нарушена хотя бы одна норма производительности
+        // или отсутствуют необходимые данные, GPU не считается подходящей.
+        boolean candidateFits = memoryFits;
+
+        if (!rejectionReasons.isEmpty()) {
+            message += " Замечания по производительности: " + String.join("; ", rejectionReasons) + ".";
         }
 
         // Формируем итоговый ответ API.
@@ -321,7 +388,7 @@ public class MemoryCalculationService {
         return new MemoryCalculationResult(
                 model.name(),
                 gpu.getName(),
-                memoryFits,
+                candidateFits,
                 gpuCount,
                 placementVerdict,
                 message,
@@ -493,8 +560,7 @@ public class MemoryCalculationService {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "В каталоге модели заполнены не все "
-                                + "необходимые характеристики"
+                        "В каталоге модели заполнены не все необходимые характеристики"
                 );
             }
 
@@ -507,6 +573,11 @@ public class MemoryCalculationService {
                     model.getName(),
                     BigDecimal.valueOf(model.getParamsMrd())
                             .multiply(BILLION),
+                    model.getActiveParamsMrd() == null
+                            ? BigDecimal.valueOf(model.getParamsMrd())
+                                    .multiply(BILLION)
+                            : BigDecimal.valueOf(model.getActiveParamsMrd())
+                                    .multiply(BILLION),
                     model.getLayersCount(),
                     model.getAttentionHeads(),
                     model.getKvHeads(),
@@ -548,6 +619,7 @@ public class MemoryCalculationService {
                         || request.getModelName().isBlank()
                         ? "Модель (ручной ввод)"
                         : request.getModelName().trim(),
+                request.getParamsMrd().multiply(BILLION),
                 request.getParamsMrd().multiply(BILLION),
                 request.getLayersCount(),
                 request.getAttentionHeads(),
@@ -633,6 +705,11 @@ public class MemoryCalculationService {
                 model.getName(),
                 BigDecimal.valueOf(model.getParamsMrd())
                         .multiply(BILLION),
+                model.getActiveParamsMrd() == null
+                        ? BigDecimal.valueOf(model.getParamsMrd())
+                                .multiply(BILLION)
+                        : BigDecimal.valueOf(model.getActiveParamsMrd())
+                                .multiply(BILLION),
                 model.getLayersCount(),
                 model.getAttentionHeads(),
                 model.getKvHeads(),
@@ -794,17 +871,19 @@ public class MemoryCalculationService {
         return value.toUpperCase(Locale.ROOT)
                 .replace("16 БИТ", "FP16")
                 .replace("16BIT", "FP16")
+                .replace("8 БИТ", "FP8")
+                .replace("8BIT", "FP8")
                 .replace(" ", "");
     }
 
     private record ModelParameters(
             String name,
             BigDecimal parametersCount,
+            BigDecimal activeParametersCount,
             int layersCount,
             int attentionHeads,
             int kvHeads,
             int headSize,
             int maxContextTokens
-    ) {
-    }
+    ) {}
 }

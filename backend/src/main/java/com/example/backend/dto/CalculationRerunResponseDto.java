@@ -15,8 +15,8 @@ public record CalculationRerunResponseDto(
         @Schema(description = "Первоначально сохранённый результат")
         JsonNode originalResult,
 
-        @Schema(description = "Результат повторного вычисления")
-        GpuComparisonResult rerunResult
+        @Schema(description = "Полный результат повторного расчёта")
+        JsonNode rerunResult
 
 ) {
 }

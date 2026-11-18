@@ -4,9 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -23,12 +26,14 @@ import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Calculation;
 import com.example.backend.entity.CostItem;
 import com.example.backend.entity.Gpu;
+import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.SettingValue;
 import com.example.backend.entity.SettingsVersion;
 import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.CostItemRepository;
 import com.example.backend.repository.GpuRepository;
+import com.example.backend.repository.ServerPlatformRepository;
 import com.example.backend.repository.SettingValueRepository;
 import com.example.backend.repository.SettingsVersionRepository;
 
@@ -48,9 +53,24 @@ public class CalculationExecutionService {
     private final CostItemRepository costItemRepository;
     private final MemoryCalculationService memoryCalculationService;
     private final ObjectMapper objectMapper;
+    private final ServerPlatformRepository platformRepository;
 
     @Value("${info.app.version:0.0.1-SNAPSHOT}")
     private String applicationVersion;
+
+    public record CalculationData(
+            CalculationResponseDto.CandidateDto selected,
+            List<CalculationResponseDto.RejectedCandidateDto> rejected,
+            CalculationResponseDto.ResultDto result
+    ) {
+    }
+
+    private record SelectedConfiguration(
+            MemoryCalculationResult memoryResult,
+            Gpu gpu,
+            ServerPlatform platform
+    ) {
+    }
 
     public CalculationResponseDto create(CalculationRequestDto request) {
 
@@ -63,51 +83,45 @@ public class CalculationExecutionService {
 
         AiModel model = resolveModel(request);
 
-        MemoryCalculationRequest memoryRequest =
-                toMemoryRequest(request, model);
-
-        Map<String, BigDecimal> settings =
-                loadSettings(settingsVersion);
-
-        GpuComparisonResult comparison =
-                memoryCalculationService.calculateAll(
-                        memoryRequest,
-                        settings
-                );
-
         List<Gpu> catalogGpus = gpuRepository.findAll();
 
-        MemoryCalculationResult selectedResult =
-                selectBestCandidate(
-                        comparison.results(),
-                        request
-                );
-
-        Gpu selectedGpu = selectedResult == null
-                ? null
-                : findGpu(catalogGpus, selectedResult.gpuName());
-
-        CalculationResponseDto.CandidateDto selected =
-                selectedGpu == null
-                        ? null
-                        : toCandidate(model, selectedGpu, selectedResult);
-
-        List<CalculationResponseDto.RejectedCandidateDto> rejected =
-                buildRejectedCandidates(
-                        comparison.results(),
-                        selectedResult,
-                        catalogGpus
-                );
-
-        CalculationResponseDto.ResultDto result =
-            buildResult(
-                    request,
-                    selectedResult,
-                    selectedGpu,
-                    settingsVersion
+        if (catalogGpus.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "В каталоге нет видеокарт для расчёта"
             );
+        }
+
+        Map<String, BigDecimal> settings = loadSettings(settingsVersion);
+
+        List<CostItem> costItems =
+                costItemRepository.findAllBySettingsVersionId(
+                        settingsVersion.getId()
+                );
+
+        List<ServerPlatform> catalogPlatforms = platformRepository.findAllByOrderByNameAsc();
+
+        CalculationData calculationData = calculate(
+                request,
+                model,
+                catalogGpus,
+                catalogPlatforms,
+                settings,
+                costItems
+        );
+
+        CalculationResponseDto.CandidateDto selected = calculationData.selected();
+
+        List<CalculationResponseDto.RejectedCandidateDto> rejected = calculationData.rejected();
+
+        CalculationResponseDto.ResultDto result = calculationData.result();
+
+        Gpu selectedGpu = selected == null
+                ? null
+                : findGpu(catalogGpus, selected.gpuName());
 
         Calculation calculation = new Calculation();
+
         calculation.setCreatedAt(LocalDateTime.now());
         calculation.setAuthor(
                 request.author() == null || request.author().isBlank()
@@ -129,7 +143,12 @@ public class CalculationExecutionService {
                                     model,
                                     selectedGpu,
                                     settingsVersion,
-                                    catalogGpus
+                                    catalogGpus,
+                                    catalogPlatforms,
+                                    settingValueRepository.findAllBySettingsVersionId(
+                                            settingsVersion.getId()
+                                    ),
+                                    costItems
                             )
                     )
             );
@@ -163,6 +182,73 @@ public class CalculationExecutionService {
                 rejected,
                 result
         );
+    }
+
+    public CalculationData calculate(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems
+    ) {
+        MemoryCalculationRequest memoryRequest =
+                toMemoryRequest(request, model);
+
+        GpuComparisonResult comparison =
+                memoryCalculationService.calculateSnapshot(
+                        memoryRequest,
+                        model,
+                        gpus,
+                        settings
+                );
+
+        SelectedConfiguration configuration =
+                selectBestConfiguration(
+                        comparison.results(),
+                        gpus,
+                        platforms,
+                        request
+                );
+
+        MemoryCalculationResult selectedResult =
+                configuration == null ? null : configuration.memoryResult();
+
+        Gpu selectedGpu =
+                configuration == null ? null : configuration.gpu();
+
+        ServerPlatform selectedPlatform =
+                configuration == null ? null : configuration.platform();
+
+        CalculationResponseDto.CandidateDto selected =
+                configuration == null
+                        ? null
+                        : toCandidate(
+                                model,
+                                selectedGpu,
+                                selectedPlatform,
+                                selectedResult
+                        );
+
+        List<CalculationResponseDto.RejectedCandidateDto> rejected =
+                buildRejectedCandidates(
+                        comparison.results(),
+                        selectedResult,
+                        gpus,
+                        platforms
+                );
+
+        CalculationResponseDto.ResultDto result =
+                buildResult(
+                        request,
+                        selectedResult,
+                        selectedGpu,
+                        selectedPlatform,
+                        settings,
+                        costItems
+                );
+
+        return new CalculationData(selected, rejected, result);
     }
 
     private Map<String, BigDecimal> loadSettings(SettingsVersion settingsVersion) {
@@ -199,9 +285,7 @@ public class CalculationExecutionService {
                 ));
     }
 
-    private MemoryCalculationRequest toMemoryRequest(
-            CalculationRequestDto request,
-            AiModel model) {
+    private MemoryCalculationRequest toMemoryRequest(CalculationRequestDto request, AiModel model) {
 
         MemoryCalculationRequest memoryRequest =
                 new MemoryCalculationRequest();
@@ -215,7 +299,7 @@ public class CalculationExecutionService {
                         : 8
         );
 
-        memoryRequest.setSessions(request.load().sessions());
+        memoryRequest.setSessions(request.load().sessionsPerCopy());
         memoryRequest.setInputTokens(request.load().inputTokens());
         memoryRequest.setOutputTokens(request.load().outputTokens());
         memoryRequest.setContextTokens(request.load().contextTokens());
@@ -240,6 +324,7 @@ public class CalculationExecutionService {
 
         return results.stream()
                 .filter(MemoryCalculationResult::fits)
+                .filter(candidate -> !violatesTargets(candidate, request))
                 .sorted((first, second) -> {
 
                     boolean firstMeetsTargets = meetsTargets(first, request);
@@ -258,21 +343,35 @@ public class CalculationExecutionService {
                 .orElse(null);
     }
 
+    private boolean violatesTargets(
+            MemoryCalculationResult candidate,
+            CalculationRequestDto request) {
+
+        boolean ttftExceeded = candidate.ttftSeconds() != null
+                && candidate.ttftSeconds().compareTo(
+                        request.load().targetTtftSeconds()
+                ) > 0;
+
+        boolean tpotExceeded = candidate.tpotMs() != null
+                && candidate.tpotMs().compareTo(
+                        request.load().targetTpotMs()
+                ) > 0;
+
+        return ttftExceeded || tpotExceeded;
+    }
+
     private boolean meetsTargets(
             MemoryCalculationResult candidate,
             CalculationRequestDto request) {
 
-        boolean ttftOk = candidate.ttftSeconds() != null
+        return candidate.ttftSeconds() != null
+                && candidate.tpotMs() != null
                 && candidate.ttftSeconds().compareTo(
                         request.load().targetTtftSeconds()
-                ) <= 0;
-
-        boolean tpotOk = candidate.tpotMs() != null
+                ) <= 0
                 && candidate.tpotMs().compareTo(
                         request.load().targetTpotMs()
                 ) <= 0;
-
-        return ttftOk && tpotOk;
     }
 
     private Gpu findGpu(List<Gpu> gpus, String name) {
@@ -286,27 +385,28 @@ public class CalculationExecutionService {
     private CalculationResponseDto.CandidateDto toCandidate(
             AiModel model,
             Gpu gpu,
-            MemoryCalculationResult result) {
-
+            ServerPlatform platform,
+            MemoryCalculationResult result
+    ) {
         return new CalculationResponseDto.CandidateDto(
                 model.getId(),
                 model.getName(),
                 gpu.getId(),
                 gpu.getName(),
-                null,
-                null,
+                platform.getId(),
+                platform.getName(),
                 result.selectedGpuCount(),
                 result.selectedGpuCount(),
                 List.of()
         );
     }
 
-    private List<CalculationResponseDto.RejectedCandidateDto>
-    buildRejectedCandidates(
+    private List<CalculationResponseDto.RejectedCandidateDto> buildRejectedCandidates(
             List<MemoryCalculationResult> results,
             MemoryCalculationResult selected,
-            List<Gpu> gpus) {
-
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms
+    ) {
         List<CalculationResponseDto.RejectedCandidateDto> rejected =
                 new ArrayList<>();
 
@@ -319,34 +419,57 @@ public class CalculationExecutionService {
 
             Gpu gpu = findGpu(gpus, candidate.gpuName());
 
-            String code;
+            ServerPlatform platform = gpu == null
+                    ? null
+                    : findCompatiblePlatform(
+                            gpu,
+                            candidate.selectedGpuCount(),
+                            platforms
+                    );
 
-                if (candidate.message() != null
-                        && (candidate.message().contains(
-                                "Карта не поддерживает точность")
-                        || candidate.message().contains(
-                                "В каталоге GPU не указаны поддерживаемые точности"))) {
+            String code;
+            String message = candidate.message();
+
+            if (message != null
+                    && (message.contains("Карта не поддерживает точность")
+                    || message.contains(
+                            "В каталоге GPU не указаны поддерживаемые точности"))) {
 
                 code = "UNSUPPORTED_PRECISION";
 
-                } else if (candidate.fits()) {
+            } else if (!candidate.fits()) {
+
+                code = "MEMORY_NOT_FIT";
+
+            } else if (platform == null) {
+
+                code = "PLATFORM_NOT_FOUND";
+
+                message = "Не найдена совместимая серверная платформа: "
+                        + "форм-фактор GPU — "
+                        + (gpu == null ? "неизвестен" : gpu.getFormFactor())
+                        + ", требуется GPU-слотов — "
+                        + candidate.selectedGpuCount();
+
+            } else {
 
                 code = "NOT_SELECTED";
 
-                } else {
-
-                code = "MEMORY_NOT_FIT";
+                if (message == null) {
+                    message = "Конфигурация не выбрана, поскольку найдена "
+                            + "более подходящая конфигурация";
                 }
+            }
 
             rejected.add(
                     new CalculationResponseDto.RejectedCandidateDto(
                             gpu == null ? null : gpu.getId(),
                             candidate.gpuName(),
-                            null,
-                            null,
+                            platform == null ? null : platform.getId(),
+                            platform == null ? null : platform.getName(),
                             candidate.selectedGpuCount(),
                             code,
-                            candidate.message()
+                            message
                     )
             );
         }
@@ -358,9 +481,11 @@ public class CalculationExecutionService {
             CalculationRequestDto request,
             MemoryCalculationResult selected,
             Gpu selectedGpu,
-            SettingsVersion settingsVersion) {
+            ServerPlatform selectedPlatform,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems) {
 
-        if (selected == null || selectedGpu == null) {
+        if (selected == null || selectedGpu == null || selectedPlatform == null) {
             return new CalculationResponseDto.ResultDto(
                     new CalculationResponseDto.MemoryDto(
                             null, null, null, null
@@ -378,7 +503,7 @@ public class CalculationExecutionService {
                     ),
                     new CalculationResponseDto.PlacementDto(
                             null, null, null, null, null, null,
-                            null, null, null, null, null
+                            null, null, null, null, null, null
                     ),
                     new CalculationResponseDto.CostDto(
                             null, null, null, null, null, null
@@ -386,8 +511,6 @@ public class CalculationExecutionService {
                     List.of()
             );
         }
-
-        Map<String, BigDecimal> settings = loadSettings(settingsVersion);
 
         // ---------------------------------------------------------
         // 1. ПАМЯТЬ
@@ -413,20 +536,42 @@ public class CalculationExecutionService {
 
         BigDecimal tpotMs = selected.tpotMs();
 
-        BigDecimal outputTokensPerSecond =
-                selected.outputTokensPerSecond();
+        BigDecimal outputTokensPerSecond = selected.outputTokensPerSecond();
 
         BigDecimal rpsPerCopy = null;
 
-        if (outputTokensPerSecond != null
+        if (selected.ttftSeconds() != null
+                && selected.tpotMs() != null
                 && request.load().outputTokens() != null
-                && request.load().outputTokens() > 0) {
+                && request.load().sessionsPerCopy() != null) {
 
-            rpsPerCopy = outputTokensPerSecond.divide(
-                    BigDecimal.valueOf(request.load().outputTokens()),
-                    6,
-                    RoundingMode.HALF_UP
-            );
+            // Переводим TPOT из миллисекунд в секунды.
+            BigDecimal tpotSeconds = selected.tpotMs()
+                    .divide(
+                            new BigDecimal("1000"),
+                            10,
+                            RoundingMode.HALF_UP
+                    );
+
+            // Время обработки одного запроса.
+            BigDecimal requestTimeSeconds = selected.ttftSeconds()
+                    .add(
+                            tpotSeconds.multiply(
+                                    BigDecimal.valueOf(
+                                            request.load().outputTokens()
+                                    )
+                            )
+                    );
+
+            if (requestTimeSeconds.signum() > 0) {
+                // RPS одной копии модели.
+                rpsPerCopy = BigDecimal.valueOf(request.load().sessionsPerCopy())
+                        .divide(
+                                requestTimeSeconds,
+                                6,
+                                RoundingMode.HALF_UP
+                        );
+            }
         }
 
         BigDecimal targetRps = request.load().targetRps();
@@ -450,7 +595,10 @@ public class CalculationExecutionService {
         // 3. КОЛИЧЕСТВО КОПИЙ
         // ---------------------------------------------------------
 
-        int copiesBySessions = 1;
+        int copiesBySessions = divideCeiling(
+                request.load().totalSessions(),
+                request.load().sessionsPerCopy()
+        );
 
         int copiesByRps = 0;
 
@@ -489,16 +637,22 @@ public class CalculationExecutionService {
         );
         }
 
-        int baseCopies = Math.max(
-                copiesBySessions,
-                copiesByRps
+        int baseCopies = Math.max(copiesBySessions, copiesByRps);
+
+        // N+1: 0 — выключен, 1 — включён.
+        BigDecimal nPlusOneSetting = setting(
+                settings,
+                BigDecimal.ZERO,
+                "n_plus_one",
+                "n_plus_one_enabled"
         );
 
-        // N+1 выключен по методике.
-        int reserveCopies = 0;
+        boolean nPlusOneEnabled = nPlusOneSetting.compareTo(BigDecimal.ZERO) != 0;
 
-        // Рабочие копии без резерва.
-        int totalCopies = baseCopies;
+        int reserveCopies = nPlusOneEnabled ? 1 : 0;
+
+        // Все копии, включая резервную.
+        int totalCopies = Math.addExact(baseCopies, reserveCopies);
 
         // ---------------------------------------------------------
         // 4. РАЗМЕЩЕНИЕ ПО СЕРВЕРАМ
@@ -506,11 +660,14 @@ public class CalculationExecutionService {
 
         int cardsPerCopy = selected.selectedGpuCount();
 
+        int platformGpuSlots = selectedPlatform.getGpuSlots();
+
         int cardsPerServer =
-                request.equipment() != null
+                request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                        && request.equipment() != null
                         && request.equipment().cardsPerServer() != null
                         ? request.equipment().cardsPerServer()
-                        : 8;
+                        : platformGpuSlots;
 
         if (cardsPerCopy <= 0 || cardsPerServer <= 0) {
             throw new ResponseStatusException(
@@ -519,15 +676,21 @@ public class CalculationExecutionService {
             );
         }
 
-        int copiesPerServer = cardsPerServer / cardsPerCopy;
-
-        if (copiesPerServer <= 0) {
+        if (cardsPerServer > platformGpuSlots) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Для выбранной конфигурации недостаточно GPU "
-                            + "в одном сервере"
+                    "Указанное количество GPU на сервер превышает вместимость выбранной платформы: " + platformGpuSlots
             );
         }
+
+        if (cardsPerServer < cardsPerCopy) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "На выбранной платформе недостаточно GPU-слотов для одной копии модели"
+            );
+        }
+
+        int copiesPerServer = cardsPerServer / cardsPerCopy;
 
         int calculatedServers = divideCeiling(
                 BigDecimal.valueOf(totalCopies),
@@ -540,40 +703,46 @@ public class CalculationExecutionService {
 
         BigDecimal gpuPowerW = decimalObject(selectedGpu.getPowerW());
 
-        if (gpuPowerW == null) {
+        if (gpuPowerW == null || gpuPowerW.signum() <= 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "В каталоге GPU не указана мощность видеокарты"
+                    "В каталоге GPU не указана корректная мощность видеокарты"
             );
         }
 
-        BigDecimal cpuPowerW = setting(
-                settings,
-                new BigDecimal("270"),
-                "cpu_power_w"
+        if (selectedPlatform.getCpuCount() == null
+                || selectedPlatform.getCpuTdpW() == null
+                || selectedPlatform.getOtherPowerW() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "В серверной платформе не заполнены данные о мощности"
+            );
+        }
+
+        // Мощность GPU в одном сервере.
+        BigDecimal gpuPowerInServer = gpuPowerW
+                .multiply(BigDecimal.valueOf(cardsPerServer));
+
+        // Мощность CPU в одном сервере.
+        BigDecimal cpuPowerInServer = BigDecimal.valueOf(
+                (long) selectedPlatform.getCpuCount()
+                        * selectedPlatform.getCpuTdpW()
         );
 
-        BigDecimal otherPowerKw = setting(
-                settings,
-                new BigDecimal("0.36"),
-                "other_server_power_kw"
+        // Дополнительная мощность платформы.
+        BigDecimal otherPowerInServer = BigDecimal.valueOf(
+                selectedPlatform.getOtherPowerW()
         );
 
-        // В одном сервере размещается copiesPerServer копий.
-        // Каждая копия использует cardsPerCopy GPU.
-        BigDecimal gpuCountInServer = BigDecimal.valueOf(
-                (long) copiesPerServer * cardsPerCopy
-        );
-
-        BigDecimal serverPowerKw = gpuPowerW
-                .multiply(gpuCountInServer)
-                .add(cpuPowerW.multiply(new BigDecimal("2")))
+        // Общая мощность сервера в кВт.
+        BigDecimal serverPowerKw = gpuPowerInServer
+                .add(cpuPowerInServer)
+                .add(otherPowerInServer)
                 .divide(
                         new BigDecimal("1000"),
                         6,
                         RoundingMode.HALF_UP
-                )
-                .add(otherPowerKw);
+                );
 
         BigDecimal rackPowerLimitKw = setting(
                 settings,
@@ -625,47 +794,32 @@ public class CalculationExecutionService {
                 racks = request.equipment().racks();
             }
 
-            if (servers * copiesPerServer < totalCopies) {
+            if ((long) servers * copiesPerServer < totalCopies) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Имеющегося количества серверов недостаточно "
-                                + "для размещения всех копий модели"
+                        "Имеющегося количества серверов недостаточно для размещения всех копий модели"
                 );
             }
 
-            if (racks * serversPerRack < servers) {
+            if ((long) racks * serversPerRack < servers) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Имеющегося количества стоек недостаточно "
-                                + "для размещения серверов"
+                        "Имеющегося количества стоек недостаточно для размещения серверов"
                 );
             }
         }
 
-        // Общее количество установленных GPU.
-        BigDecimal totalGpuPowerW = gpuPowerW.multiply(
-                BigDecimal.valueOf((long) totalCopies * cardsPerCopy)
-        );
-
-        // Мощность CPU и прочего оборудования на каждый сервер.
-        BigDecimal perServerBasePowerW = cpuPowerW
-                .multiply(new BigDecimal("2"))
-                .add(otherPowerKw.multiply(new BigDecimal("1000")));
-
         // Суммарная мощность всех серверов.
-        BigDecimal totalPowerKw = totalGpuPowerW
-                .add(perServerBasePowerW.multiply(
-                        BigDecimal.valueOf(servers)
-                ))
-                .divide(
-                        new BigDecimal("1000"),
-                        6,
-                        RoundingMode.HALF_UP
-                );
+        BigDecimal totalPowerKw = serverPowerKw
+                .multiply(BigDecimal.valueOf(servers));
 
         BigDecimal achievedRps = rpsPerCopy == null
                 ? null
                 : rpsPerCopy.multiply(BigDecimal.valueOf(baseCopies));
+
+        BigDecimal totalThroughput = outputTokensPerSecond == null
+                ? null
+                : outputTokensPerSecond.multiply(BigDecimal.valueOf(baseCopies));
 
         performance = new CalculationResponseDto.PerformanceDto(
                 ttftMs,
@@ -673,13 +827,15 @@ public class CalculationExecutionService {
                 selected.speedStatus(),
                 buildSpeedStatus(selected, request),
                 rpsPerCopy,
-                outputTokensPerSecond,
+                totalThroughput,
                 targetRps,
                 achievedRps,
                 List.of(),
                 BigDecimal.ONE,
                 BigDecimal.ONE
         );
+
+        int totalCards = Math.multiplyExact(totalCopies, cardsPerCopy);
 
         CalculationResponseDto.PlacementDto placement =
                 new CalculationResponseDto.PlacementDto(
@@ -688,18 +844,13 @@ public class CalculationExecutionService {
                         reserveCopies,
                         totalCopies,
                         cardsPerCopy,
+                        totalCards,
                         copiesPerServer,
                         servers,
-                        serverPowerKw.setScale(
-                                3,
-                                RoundingMode.HALF_UP
-                        ),
+                        serverPowerKw.setScale(3, RoundingMode.HALF_UP),
                         serversPerRack,
                         racks,
-                        totalPowerKw.setScale(
-                                3,
-                                RoundingMode.HALF_UP
-                        )
+                        totalPowerKw.setScale(3, RoundingMode.HALF_UP)
                 );
 
         // ---------------------------------------------------------
@@ -709,20 +860,34 @@ public class CalculationExecutionService {
         BigDecimal gpuPrice = decimalObject(selectedGpu.getPriceRub());
 
         if (gpuPrice == null || gpuPrice.signum() < 0) {
-        throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Для расчёта CAPEX необходимо указать "
-                        + "неотрицательную цену GPU в каталоге"
-        );
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Для расчёта CAPEX необходимо указать неотрицательную цену GPU в каталоге"
+            );
+        }
+
+        BigDecimal platformPrice =
+                selectedPlatform.getPriceWithoutGpuRub();
+
+        if (platformPrice == null || platformPrice.signum() < 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Для расчёта CAPEX необходимо указать неотрицательную цену серверной платформы"
+            );
         }
 
         BigDecimal totalGpuCount = BigDecimal.valueOf(
                 (long) totalCopies * cardsPerCopy
         );
 
-        // Подтверждённая часть CAPEX — только GPU.
-        // Цена серверных платформ пока отсутствует.
-        BigDecimal capex = gpuPrice.multiply(totalGpuCount);
+        // Стоимость всех видеокарт.
+        BigDecimal gpuCapex = gpuPrice.multiply(totalGpuCount);
+
+        // Стоимость серверных платформ.
+        BigDecimal platformCapex = platformPrice.multiply(BigDecimal.valueOf(servers));
+
+        // Полный CAPEX.
+        BigDecimal capex = gpuCapex.add(platformCapex);
 
         // ---------------------------------------------------------
         // 7. ГАРАНТИЯ И ДОПОЛНИТЕЛЬНЫЕ РАСХОДЫ
@@ -758,11 +923,6 @@ public class CalculationExecutionService {
         }
 
         BigDecimal warrantyPerYear = capex.multiply(warrantyRate);
-
-        List<CostItem> costItems =
-                costItemRepository.findAllBySettingsVersionId(
-                        settingsVersion.getId()
-                );
 
         BigDecimal otherCostsPerYear = calculateOtherCosts(
                 costItems,
@@ -961,6 +1121,16 @@ public class CalculationExecutionService {
         ).intValueExact();
     }
 
+    private int divideCeiling(int dividend, int divisor) {
+        if (dividend < 0 || divisor <= 0) {
+            throw new IllegalArgumentException(
+                    "Количество сессий должно быть неотрицательным, а сессий на копию должно быть больше нуля"
+            );
+        }
+
+        return (int) (((long) dividend + divisor - 1) / divisor);
+    }
+
     private BigDecimal setting(
             Map<String, BigDecimal> settings,
             BigDecimal fallback,
@@ -998,15 +1168,18 @@ public class CalculationExecutionService {
             MemoryCalculationResult selected,
             CalculationRequestDto request) {
 
-        boolean ttftOk = selected.ttftSeconds() != null
-                && selected.ttftSeconds().compareTo(
-                        request.load().targetTtftSeconds()
-                ) <= 0;
+        if (selected.ttftSeconds() == null
+                || selected.tpotMs() == null) {
+            return "Нет данных";
+        }
 
-        boolean tpotOk = selected.tpotMs() != null
-                && selected.tpotMs().compareTo(
-                        request.load().targetTpotMs()
-                ) <= 0;
+        boolean ttftOk = selected.ttftSeconds().compareTo(
+                request.load().targetTtftSeconds()
+        ) <= 0;
+
+        boolean tpotOk = selected.tpotMs().compareTo(
+                request.load().targetTpotMs()
+        ) <= 0;
 
         if (ttftOk && tpotOk) {
             return "Укладывается в целевые показатели";
@@ -1019,7 +1192,10 @@ public class CalculationExecutionService {
             AiModel model,
             Gpu selectedGpu,
             SettingsVersion settingsVersion,
-            List<Gpu> allGpus) {
+            List<Gpu> allGpus,
+            List<ServerPlatform> platforms,
+            List<SettingValue> settings,
+            List<CostItem> costItems) {
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
 
@@ -1035,7 +1211,12 @@ public class CalculationExecutionService {
         snapshot.put("selectedGpuId",
                 selectedGpu == null ? null : selectedGpu.getId());
 
-        snapshot.put("platforms", List.of());
+        snapshot.put(
+                "platforms",
+                platforms.stream()
+                        .map(this::platformSnapshot)
+                        .toList()
+        );
         snapshot.put("tests", List.of());
 
         snapshot.put("settingsVersionId", settingsVersion.getId());
@@ -1044,18 +1225,14 @@ public class CalculationExecutionService {
 
         snapshot.put(
                 "settings",
-                settingValueRepository
-                        .findAllBySettingsVersionId(settingsVersion.getId())
-                        .stream()
+                settings.stream()
                         .map(this::settingSnapshot)
                         .toList()
         );
 
         snapshot.put(
                 "costItems",
-                costItemRepository
-                        .findAllBySettingsVersionId(settingsVersion.getId())
-                        .stream()
+                costItems.stream()
                         .map(this::costItemSnapshot)
                         .toList()
         );
@@ -1071,6 +1248,7 @@ public class CalculationExecutionService {
         value.put("name", model.getName());
         value.put("developer", model.getDeveloper());
         value.put("paramsMrd", model.getParamsMrd());
+        value.put("activeParamsMrd", model.getActiveParamsMrd());
         value.put("maxContextTokens", model.getMaxContextTokens());
         value.put("modality", model.getModality());
         value.put("precisions", model.getPrecisions());
@@ -1131,5 +1309,122 @@ public class CalculationExecutionService {
         value.put("enabled", item.getEnabled());
 
         return value;
+    }
+
+    private Map<String, Object> platformSnapshot(ServerPlatform platform) {
+        Map<String, Object> value = new LinkedHashMap<>();
+
+        value.put("id", platform.getId());
+        value.put("name", platform.getName());
+        value.put("manufacturer", platform.getManufacturer());
+        value.put("gpuSlots", platform.getGpuSlots());
+        value.put("gpuFormFactor", platform.getGpuFormFactor());
+        value.put("nvlink", platform.getNvlink());
+        value.put("cpuCount", platform.getCpuCount());
+        value.put("cpuTdpW", platform.getCpuTdpW());
+        value.put("otherPowerW", platform.getOtherPowerW());
+        value.put("priceWithoutGpuRub", platform.getPriceWithoutGpuRub());
+        value.put("source", platform.getSource());
+        value.put("sourceDate", platform.getSourceDate());
+        value.put("comment", platform.getComment());
+
+        return value;
+    }
+
+    private String normalizeFormFactor(String formFactor) {
+
+        if (formFactor == null || formFactor.isBlank()) {
+            return null;
+        }
+
+        String normalized = formFactor
+                .trim()
+                .toUpperCase(Locale.ROOT)
+                .replaceAll("[\\s;,_-]+", "");
+
+        // Различные варианты записи PCIe считаем одним форм-фактором.
+        if (normalized.startsWith("PCIE")) {
+            return "PCIE";
+        }
+
+        return normalized;
+    }
+
+    private SelectedConfiguration selectBestConfiguration(
+            List<MemoryCalculationResult> results,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            CalculationRequestDto request
+    ) {
+        return results.stream()
+                .filter(MemoryCalculationResult::fits)
+                .filter(candidate -> !violatesTargets(candidate, request))
+                .map(candidate -> {
+                    Gpu gpu = findGpu(gpus, candidate.gpuName());
+
+                    if (gpu == null) {
+                        return null;
+                    }
+
+                    ServerPlatform platform = findCompatiblePlatform(
+                            gpu,
+                            candidate.selectedGpuCount(),
+                            platforms
+                    );
+
+                    if (platform == null) {
+                        return null;
+                    }
+
+                    return new SelectedConfiguration(
+                            candidate,
+                            gpu,
+                            platform
+                    );
+                })
+                .filter(Objects::nonNull)
+                .sorted((first, second) -> {
+                    boolean firstMeetsTargets =
+                            meetsTargets(first.memoryResult(), request);
+
+                    boolean secondMeetsTargets =
+                            meetsTargets(second.memoryResult(), request);
+
+                    if (firstMeetsTargets != secondMeetsTargets) {
+                        return firstMeetsTargets ? -1 : 1;
+                    }
+
+                    return Integer.compare(
+                            first.memoryResult().selectedGpuCount(),
+                            second.memoryResult().selectedGpuCount()
+                    );
+                })
+                .findFirst()
+                .orElse(null);
+    }
+
+    private ServerPlatform findCompatiblePlatform(
+            Gpu gpu,
+            int requiredGpuSlots,
+            List<ServerPlatform> platforms
+    ) {
+        String gpuFormFactor = normalizeFormFactor(gpu.getFormFactor());
+
+        if (gpuFormFactor == null) {
+            return null;
+        }
+
+        return platforms.stream()
+                .filter(platform ->
+                        gpuFormFactor.equals(
+                                normalizeFormFactor(platform.getGpuFormFactor())
+                        )
+                )
+                .filter(platform ->
+                        platform.getGpuSlots() != null
+                                && platform.getGpuSlots() >= requiredGpuSlots
+                )
+                .min(Comparator.comparingInt(ServerPlatform::getGpuSlots))
+                .orElse(null);
     }
 }
