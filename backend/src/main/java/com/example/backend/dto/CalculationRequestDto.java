@@ -13,10 +13,7 @@ import jakarta.validation.constraints.Positive;
 public record CalculationRequestDto(
 
         @NotNull
-        @Schema(
-                description = "Сценарий расчёта",
-                example = "NEW_SELECTION"
-        )
+        @Schema(description = "Сценарий расчёта", example = "NEW_SELECTION")
         Scenario scenario,
 
         @NotNull
@@ -87,9 +84,13 @@ public record CalculationRequestDto(
             @Positive
             Integer contextTokens,
 
-            @NotNull
-            @Positive
-            Integer sessions,
+            @NotNull 
+            @Positive 
+            Integer sessionsPerCopy,
+
+            @NotNull 
+            @Positive 
+            Integer totalSessions,
 
             @NotNull
             @DecimalMin("0.05")

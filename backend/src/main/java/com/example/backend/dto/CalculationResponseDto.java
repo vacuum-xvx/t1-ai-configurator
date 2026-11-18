@@ -109,6 +109,7 @@ public record CalculationResponseDto(
             Integer reserveCopies,
             Integer totalCopies,
             Integer cardsPerCopy,
+            Integer totalCards,
             Integer copiesPerServer,
             Integer servers,
             BigDecimal serverPowerKw,

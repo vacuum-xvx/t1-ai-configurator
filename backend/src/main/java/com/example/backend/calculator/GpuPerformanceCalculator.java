@@ -5,6 +5,9 @@ import java.math.MathContext;
 
 public class GpuPerformanceCalculator {
 
+    private static final BigDecimal BILLION =
+            new BigDecimal("1000000000");
+
     private static final BigDecimal TRILLION =
             new BigDecimal("1000000000000");
 
@@ -14,85 +17,91 @@ public class GpuPerformanceCalculator {
     private static final MathContext MC = MathContext.DECIMAL128;
 
     public Result calculate(Input input) {
+
+        if (input == null) {
+            throw new IllegalArgumentException(
+                    "Параметры производительности не заданы"
+            );
+        }
+
         if (input.gpuCount() <= 0
                 || input.sessions() <= 0
                 || input.inputTokens() <= 0) {
-                throw new IllegalArgumentException(
-                        "Количество GPU, сессий и длина запроса должны быть больше 0"
-                );
+            throw new IllegalArgumentException(
+                    "Количество GPU, сессий и длина запроса должны быть больше 0"
+            );
         }
 
-        if (input.parametersCount() == null
-                || input.parametersCount().signum() <= 0
-                || input.weightBytesPerElement() == null
-                || input.weightBytesPerElement().signum() <= 0
+        if (!positive(input.activeParametersCount())
+                || !positive(input.weightBytesPerElement())
                 || input.kvCacheBytes() == null
                 || input.kvCacheBytes().signum() < 0
+                || !positive(input.ttftK())
+                || !positive(input.tpotK())
                 || input.cpuPowerW() == null
                 || input.otherPowerKw() == null) {
-                throw new IllegalArgumentException(
-                        "Параметры производительности и питания заданы некорректно"
-                );
+            throw new IllegalArgumentException(
+                    "Параметры производительности заданы некорректно"
+            );
         }
 
-        BigDecimal weightsBytes = input.parametersCount()
-                .multiply(input.weightBytesPerElement(), MC);
+        BigDecimal tp = BigDecimal.valueOf(input.gpuCount());
 
-        // TPOT рассчитываем только при наличии пропускной способности.
+        // N_act * b_w + M_KV.
+        BigDecimal memoryWork = input.activeParametersCount()
+                .multiply(input.weightBytesPerElement(), MC)
+                .add(input.kvCacheBytes(), MC);
+
+        // B хранится в ГБ/с, переводим в байты/с.
         BigDecimal tpotSeconds = null;
 
-        if (input.memoryBandwidthTbS() != null
-                && input.memoryBandwidthTbS().signum() > 0) {
+        if (positive(input.memoryBandwidthGbS())) {
+            BigDecimal bandwidthBytesPerSecond =
+                    input.memoryBandwidthGbS().multiply(BILLION, MC);
 
-                BigDecimal bandwidthBytesPerSecond =
-                        input.memoryBandwidthTbS().multiply(TRILLION, MC);
-
-                tpotSeconds = weightsBytes
-                        .add(input.kvCacheBytes(), MC)
-                        .divide(
-                                BigDecimal.valueOf(input.gpuCount())
-                                        .multiply(bandwidthBytesPerSecond, MC),
-                                MC
-                        );
+            tpotSeconds = memoryWork.divide(
+                    tp.multiply(bandwidthBytesPerSecond, MC),
+                    MC
+            ).multiply(input.tpotK(), MC);
         }
 
-        // TTFT рассчитываем только при наличии TFLOPS.
+        // 2 * N_act * T_in / (TP * F).
         BigDecimal ttftSeconds = null;
 
-        if (input.tflops() != null && input.tflops().signum() > 0) {
-                ttftSeconds = BigDecimal.valueOf(2)
-                        .multiply(input.parametersCount(), MC)
-                        .multiply(BigDecimal.valueOf(input.inputTokens()), MC)
-                        .divide(
-                                BigDecimal.valueOf(input.gpuCount())
-                                        .multiply(
-                                                input.tflops().multiply(TRILLION, MC),
-                                                MC
-                                        ),
-                                MC
-                        );
+        if (positive(input.tflops())) {
+            BigDecimal flops = input.tflops().multiply(TRILLION, MC);
+
+            ttftSeconds = BigDecimal.valueOf(2)
+                    .multiply(input.activeParametersCount(), MC)
+                    .multiply(
+                            BigDecimal.valueOf(input.inputTokens()),
+                            MC
+                    )
+                    .divide(tp.multiply(flops, MC), MC)
+                    .multiply(input.ttftK(), MC);
         }
 
-        // Скорость генерации зависит от TPOT.
         BigDecimal outputTokensPerSecond = null;
 
-        if (tpotSeconds != null) {
-                outputTokensPerSecond = BigDecimal.valueOf(input.sessions())
-                        .divide(tpotSeconds, MC);
+        if (positive(tpotSeconds)) {
+            outputTokensPerSecond =
+                    BigDecimal.valueOf(input.sessions())
+                            .divide(tpotSeconds, MC);
         }
 
-        // Мощность сервера рассчитываем только при наличии мощности GPU.
+        // Предварительная оценка мощности.
         BigDecimal serverPowerKw = null;
 
         if (input.gpuPowerW() != null) {
-                serverPowerKw = BigDecimal.valueOf(input.gpuCount())
-                        .multiply(input.gpuPowerW(), MC)
-                        .add(
-                                input.cpuPowerW().multiply(BigDecimal.valueOf(2), MC),
-                                MC
-                        )
-                        .divide(THOUSAND, MC)
-                        .add(input.otherPowerKw(), MC);
+            serverPowerKw = tp.multiply(input.gpuPowerW(), MC)
+                    .add(
+                            input.cpuPowerW().multiply(
+                                    BigDecimal.valueOf(2), MC
+                            ),
+                            MC
+                    )
+                    .divide(THOUSAND, MC)
+                    .add(input.otherPowerKw(), MC);
         }
 
         return new Result(
@@ -101,20 +110,26 @@ public class GpuPerformanceCalculator {
                 outputTokensPerSecond,
                 serverPowerKw
         );
-        }
+    }
+
+    private boolean positive(BigDecimal value) {
+        return value != null && value.signum() > 0;
+    }
 
     public record Input(
-            BigDecimal parametersCount,
+            BigDecimal activeParametersCount,
             BigDecimal weightBytesPerElement,
             BigDecimal kvCacheBytes,
             int gpuCount,
             int sessions,
             int inputTokens,
-            BigDecimal memoryBandwidthTbS,
+            BigDecimal memoryBandwidthGbS,
             BigDecimal tflops,
             BigDecimal gpuPowerW,
             BigDecimal cpuPowerW,
-            BigDecimal otherPowerKw
+            BigDecimal otherPowerKw,
+            BigDecimal ttftK,
+            BigDecimal tpotK
     ) {}
 
     public record Result(

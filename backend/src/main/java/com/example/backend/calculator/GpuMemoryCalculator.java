@@ -114,13 +114,14 @@ public class GpuMemoryCalculator {
             );
         }
 
-        BigDecimal missingBytes =
-                largestDivisibleAttempt.freeBytes().abs();
+        BigDecimal missingGb = largestDivisibleAttempt.freeBytes()
+                .abs()
+                .divide(BILLION, 3, java.math.RoundingMode.HALF_UP);
 
         String message =
                 "Модель не помещается. Не хватает "
-                        + missingBytes.stripTrailingZeros().toPlainString()
-                        + " байт при размещении на "
+                        + missingGb.stripTrailingZeros().toPlainString()
+                        + " ГБ видеопамяти при размещении на "
                         + largestDivisibleAttempt.gpuCount()
                         + " GPU.";
 
@@ -226,7 +227,9 @@ public class GpuMemoryCalculator {
 
 
         // 6. Доступная память:
-        // M_available = 0.92 * n * V.
+        // Доступная память:
+        // M_available = доля_доступной_памяти * TP * V.
+        // Значение доли берётся из настроек (по умолчанию 0.9).
 
         BigDecimal availableBytes =
                 BigDecimal.valueOf(input.vramGbPerCard())
