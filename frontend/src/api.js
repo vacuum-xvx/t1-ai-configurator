@@ -94,7 +94,6 @@ export const api = {
     });
   },
 
-  getSettings: () => request('/settings'),
   getSettingsVersions: () => request('/settings/versions'),
   getSettingsVersion: (id) => request(`/settings/versions/${id}`),
   updateSettings: (payload) =>
