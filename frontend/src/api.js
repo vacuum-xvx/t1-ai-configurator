@@ -97,8 +97,9 @@ export const api = {
   getSettings: () => request('/settings'),
   getSettingsVersions: () => request('/settings/versions'),
   getSettingsVersion: (id) => request(`/settings/versions/${id}`),
-  updateSettings: (payload) => request('/settings', {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  }),
+  updateSettings: (payload) =>
+    request('/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 };

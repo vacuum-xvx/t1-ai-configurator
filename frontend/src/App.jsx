@@ -5,6 +5,7 @@ import CalculatePage from './pages/CalculatePage';
 import CatalogPage from './pages/CatalogPage';
 import StubPage from './pages/StubPage';
 import ResultPage from './pages/ResultPage';
+import SettingsPage from './pages/SettingPage';
 import { Toaster } from './components/ui/sonner';
 
 function App() {
@@ -19,6 +20,7 @@ function App() {
             <Route path="history" element={<StubPage />} />
             <Route path="catalog" element={<CatalogPage />} />
             <Route path="tests" element={<StubPage />} />
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>
       </BrowserRouter>
