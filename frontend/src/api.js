@@ -93,4 +93,12 @@ export const api = {
       method: 'DELETE',
     });
   },
+
+  getSettings: () => request('/settings'),
+  getSettingsVersions: () => request('/settings/versions'),
+  getSettingsVersion: (id) => request(`/settings/versions/${id}`),
+  updateSettings: (payload) => request('/settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  }),
 };
