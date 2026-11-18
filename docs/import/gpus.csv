@@ -1,0 +1,2 @@
+﻿название,память_гб,пропускная_способность_гб_с,TFLOPS_FP16,TFLOPS_FP8,TFLOPS_FP4,мощность_вт,форм_фактор,цена_руб,поддерживаемые_точности,источник,дата,источник_цены,дата_цены
+NVIDIA H100 PCIe 80GB,80,2000,756,1513,,350,PCIe,3339700,FP16;BF16;FP8;INT8,https://lenovopress.lenovo.com/lp1732-thinksystem-nvidia-h100-pcie-gen5-gpu,2026-11-16,https://serverflow.ru/catalog/komplektuyushchie/videokarty/nvidia-h100-oem-80gb,2026-11-16
