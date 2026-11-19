@@ -33,9 +33,29 @@ async function request(endpoint, options = {}) {
 }
 
 export const api = {
+  endPointType: (type) => {
+    if (type === 'model') {
+      return 'model';
+    }
+
+    if (type === 'gpu') {
+      return 'gpu';
+    }
+
+    if (type === 'platform') {
+      return 'platforms';
+    }
+
+    if (type === 'config') {
+      return 'configurations';
+    }
+
+    return type;
+  },
   getModels: () => request('/models'),
   getGpus: () => request('/gpus'),
   getConfigurations: () => request('/configurations'),
+  getPlatforms: () => request('/platforms'),
   getSettings: () => request('/settings'),
   calculate: (payload) =>
     request('/calculations', {
@@ -72,24 +92,21 @@ export const api = {
   },
 
   createItem: (type, data) => {
-    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
-    return request(`/${endpoint}`, {
+    return request(`/${api.endPointType(type)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
 
   updateItem: (type, id, data) => {
-    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
-    return request(`/${endpoint}/${id}`, {
+    return request(`/${api.endPointType(type)}/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
   },
 
   deleteItem: (type, id) => {
-    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
-    return request(`/${endpoint}/${id}`, {
+    return request(`/${api.endPointType(type)}/${id}`, {
       method: 'DELETE',
     });
   },
