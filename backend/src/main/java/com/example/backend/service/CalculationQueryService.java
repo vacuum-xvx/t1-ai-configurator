@@ -50,6 +50,12 @@ public class CalculationQueryService {
                             CalculationResponseDto.CandidateDto.class
                     );
 
+             CalculationResponseDto.CandidateDto[] candidates =
+                    objectMapper.treeToValue(
+                            savedResult.get("candidates"),
+                            CalculationResponseDto.CandidateDto[].class
+                    );
+
             CalculationResponseDto.ResultDto result =
                     objectMapper.treeToValue(
                             savedResult.get("result"),
@@ -70,6 +76,9 @@ public class CalculationQueryService {
                     calculation.getSettingsVersionId(),
                     calculation.getApplicationVersion(),
                     selected,
+                    candidates == null
+                            ? List.of()
+                            : List.of(candidates),
                     rejected == null
                             ? List.of()
                             : List.of(rejected),
@@ -174,11 +183,9 @@ public class CalculationQueryService {
             }
 
             // Восстановление настроек и дополнительных расходов
-            Map<String, BigDecimal> settings =
-                    readSnapshotSettings(snapshot);
+            Map<String, BigDecimal> settings = readSnapshotSettings(snapshot);
 
-            List<CostItem> costItems =
-                    readSnapshotCostItems(snapshot);
+            List<CostItem> costItems = readSnapshotCostItems(snapshot);
 
             // Повторный расчёт по сохранённым данным
             CalculationExecutionService.CalculationData data =
@@ -191,15 +198,16 @@ public class CalculationQueryService {
                             costItems
                     );
 
-            Map<String, Object> rerunResultMap =
-                    new LinkedHashMap<>();
+            Map<String, Object> rerunResultMap = new LinkedHashMap<>();
 
             rerunResultMap.put("selected", data.selected());
+            rerunResultMap.put("candidates", data.candidates());
             rerunResultMap.put("rejectedCandidates", data.rejected());
             rerunResultMap.put("result", data.result());
 
-            JsonNode rerunResult =
-                    objectMapper.valueToTree(rerunResultMap);
+            String rerunResultJson = objectMapper.writeValueAsString(rerunResultMap);
+
+            JsonNode rerunResult = objectMapper.readTree(rerunResultJson);
 
             boolean identical = originalResult.equals(rerunResult);
 

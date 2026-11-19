@@ -190,8 +190,7 @@ public class GpuMemoryCalculator {
                 )
                 .multiply(input.weightsReserve(), MC);
 
-        int effectiveKvHeads =
-                Math.max(input.kvHeads(), gpuCount);
+        int effectiveKvHeads = Math.max(input.kvHeads(), gpuCount);
 
 
 
@@ -212,7 +211,8 @@ public class GpuMemoryCalculator {
 
         BigDecimal totalKvBytes = kvBytesPerToken
                 .multiply(
-                        BigDecimal.valueOf(input.sessions())
+                        BigDecimal.valueOf(input.sessions()),
+                        MC
                 )
                 .multiply(
                         BigDecimal.valueOf(

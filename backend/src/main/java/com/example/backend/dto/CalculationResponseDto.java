@@ -24,6 +24,9 @@ public record CalculationResponseDto(
         @Schema(description = "Выбранный вариант конфигурации")
         CandidateDto selected,
 
+        @Schema(description = "Все подходящие варианты, отсортированные по TCO")
+        List<CandidateDto> candidates,
+
         @Schema(description = "Отброшенные варианты")
         List<RejectedCandidateDto> rejectedCandidates,
 
@@ -41,7 +44,10 @@ public record CalculationResponseDto(
             String platformName,
             Integer tp,
             Integer gpuCount,
-            List<TestDto> tests
+            List<TestDto> tests,
+            Integer servers,
+            BigDecimal capexRub,
+            BigDecimal totalTcoRub
     ) {}
 
     public record TestDto(
