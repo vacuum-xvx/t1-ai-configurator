@@ -35,6 +35,12 @@ public record CalculationRequestDto(
         @Valid
         EquipmentInput equipment,
 
+        @Schema(description = "ID видеокарты для ограничения подбора")
+        Long gpuId,
+
+        @Schema(description = "ID серверной платформы для ограничения подбора")
+        Long platformId,
+
         @Schema(description = "Автор расчёта", example = "user")
         String author,
 

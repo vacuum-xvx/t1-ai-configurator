@@ -60,7 +60,17 @@ public class CalculationExecutionService {
 
     public record CalculationData(
             CalculationResponseDto.CandidateDto selected,
+            List<CalculationResponseDto.CandidateDto> candidates,
             List<CalculationResponseDto.RejectedCandidateDto> rejected,
+            CalculationResponseDto.ResultDto result
+    ) {
+    }
+
+    private record EvaluatedConfiguration(
+            MemoryCalculationResult memoryResult,
+            Gpu gpu,
+            ServerPlatform platform,
+            CalculationResponseDto.CandidateDto candidate,
             CalculationResponseDto.ResultDto result
     ) {
     }
@@ -112,6 +122,8 @@ public class CalculationExecutionService {
 
         CalculationResponseDto.CandidateDto selected = calculationData.selected();
 
+        List<CalculationResponseDto.CandidateDto> candidates = calculationData.candidates();
+
         List<CalculationResponseDto.RejectedCandidateDto> rejected = calculationData.rejected();
 
         CalculationResponseDto.ResultDto result = calculationData.result();
@@ -155,6 +167,7 @@ public class CalculationExecutionService {
 
             Map<String, Object> resultSnapshot = new LinkedHashMap<>();
             resultSnapshot.put("selected", selected);
+            resultSnapshot.put("candidates", candidates);
             resultSnapshot.put("rejectedCandidates", rejected);
             resultSnapshot.put("result", result);
 
@@ -179,6 +192,7 @@ public class CalculationExecutionService {
                 saved.getSettingsVersionId(),
                 saved.getApplicationVersion(),
                 selected,
+                candidates,
                 rejected,
                 result
         );
@@ -192,63 +206,244 @@ public class CalculationExecutionService {
             Map<String, BigDecimal> settings,
             List<CostItem> costItems
     ) {
-        MemoryCalculationRequest memoryRequest =
-                toMemoryRequest(request, model);
+        validateModelForCalculation(model);
 
-        GpuComparisonResult comparison =
-                memoryCalculationService.calculateSnapshot(
+        List<Gpu> selectedGpus = gpus.stream()
+                .filter(gpu -> request.gpuId() == null
+                        || request.gpuId().equals(gpu.getId()))
+                .toList();
+
+        if (request.gpuId() != null && selectedGpus.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Указанная GPU не найдена"
+            );
+        }
+
+        List<CalculationResponseDto.RejectedCandidateDto> rejected =
+                new ArrayList<>();
+
+        List<Gpu> filteredGpus = new ArrayList<>();
+
+        for (Gpu gpu : selectedGpus) {
+
+            String error = getGpuDataError(gpu, request.weightsPrecision());
+
+            if (error != null) {
+                String code = error.contains("не поддерживает точность")
+                        ? "UNSUPPORTED_PRECISION"
+                        : "MISSING_GPU_DATA";
+
+                rejected.add(new CalculationResponseDto.RejectedCandidateDto(
+                        gpu.getId(),
+                        gpu.getName(),
+                        null,
+                        null,
+                        null,
+                        code,
+                        error
+                ));
+
+                continue;
+            }
+
+            filteredGpus.add(gpu);
+        }
+
+        List<ServerPlatform> selectedPlatforms = platforms.stream()
+                .filter(platform -> request.platformId() == null
+                        || request.platformId().equals(platform.getId()))
+                .toList();
+
+        if (request.platformId() != null && selectedPlatforms.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Указанная серверная платформа не найдена"
+            );
+        }
+
+        List<ServerPlatform> filteredPlatforms = new ArrayList<>();
+
+        for (ServerPlatform platform : selectedPlatforms) {
+
+            String error = getPlatformDataError(platform);
+
+            if (error != null) {
+                for (Gpu gpu : filteredGpus) {
+                    rejected.add(new CalculationResponseDto.RejectedCandidateDto(
+                            gpu.getId(),
+                            gpu.getName(),
+                            platform.getId(),
+                            platform.getName(),
+                            null,
+                            "MISSING_PLATFORM_DATA",
+                            error
+                    ));
+                }
+
+                continue;
+            }
+
+            filteredPlatforms.add(platform);
+        }
+
+        MemoryCalculationRequest memoryRequest = toMemoryRequest(request, model);
+
+        GpuComparisonResult comparison = filteredGpus.isEmpty()
+                ? null
+                : memoryCalculationService.calculateSnapshot(
                         memoryRequest,
                         model,
-                        gpus,
+                        filteredGpus,
                         settings
                 );
 
-        SelectedConfiguration configuration =
-                selectBestConfiguration(
-                        comparison.results(),
-                        gpus,
-                        platforms,
-                        request
-                );
+        List<EvaluatedConfiguration> accepted = new ArrayList<>();
 
-        MemoryCalculationResult selectedResult =
-                configuration == null ? null : configuration.memoryResult();
+        if (comparison != null) {
+            for (MemoryCalculationResult memoryResult : comparison.results()) {
 
-        Gpu selectedGpu =
-                configuration == null ? null : configuration.gpu();
+                Gpu gpu = findGpu(filteredGpus, memoryResult.gpuName());
 
-        ServerPlatform selectedPlatform =
-                configuration == null ? null : configuration.platform();
+                if (gpu == null) {
+                    continue;
+                }
 
-        CalculationResponseDto.CandidateDto selected =
-                configuration == null
-                        ? null
-                        : toCandidate(
-                                model,
-                                selectedGpu,
-                                selectedPlatform,
-                                selectedResult
+                List<ServerPlatform> compatiblePlatforms =
+                        findCompatiblePlatforms(
+                                gpu,
+                                memoryResult.selectedGpuCount(),
+                                filteredPlatforms
                         );
 
-        List<CalculationResponseDto.RejectedCandidateDto> rejected =
-                buildRejectedCandidates(
-                        comparison.results(),
-                        selectedResult,
-                        gpus,
-                        platforms
-                );
+                if (compatiblePlatforms.isEmpty()) {
+                    rejected.add(new CalculationResponseDto.RejectedCandidateDto(
+                            gpu.getId(),
+                            gpu.getName(),
+                            null,
+                            null,
+                            memoryResult.selectedGpuCount(),
+                            "PLATFORM_NOT_FOUND",
+                            "Не найдена совместимая серверная платформа"
+                    ));
+                    continue;
+                }
 
-        CalculationResponseDto.ResultDto result =
-                buildResult(
-                        request,
-                        selectedResult,
-                        selectedGpu,
-                        selectedPlatform,
-                        settings,
-                        costItems
-                );
+                for (ServerPlatform platform : compatiblePlatforms) {
 
-        return new CalculationData(selected, rejected, result);
+                    if (memoryResult.message() != null
+                            && (memoryResult.message().contains("не поддерживает точность")
+                            || memoryResult.message().contains("не указаны поддерживаемые точности"))) {
+
+                        rejected.add(toRejectedCandidate(
+                                gpu,
+                                platform,
+                                memoryResult,
+                                "UNSUPPORTED_PRECISION",
+                                memoryResult.message()
+                        ));
+
+                        continue;
+                    }
+
+                    if (!memoryResult.fits()) {
+                        rejected.add(toRejectedCandidate(
+                                gpu,
+                                platform,
+                                memoryResult,
+                                "MEMORY_NOT_FIT",
+                                memoryResult.message()
+                        ));
+                        continue;
+                    }
+
+                    if (violatesTargets(memoryResult, request)) {
+                        rejected.add(toRejectedCandidate(
+                                gpu,
+                                platform,
+                                memoryResult,
+                                "PERFORMANCE_NOT_FIT",
+                                "Конфигурация не соответствует целевым показателям TTFT или TPOT"
+                        ));
+                        continue;
+                    }
+
+                    try {
+                        CalculationResponseDto.ResultDto candidateResult =
+                                buildResult(
+                                        request,
+                                        memoryResult,
+                                        gpu,
+                                        platform,
+                                        settings,
+                                        costItems
+                                );
+
+                        CalculationResponseDto.CandidateDto candidate =
+                                toCandidate(
+                                        model,
+                                        gpu,
+                                        platform,
+                                        memoryResult,
+                                        candidateResult
+                                );
+
+                        accepted.add(new EvaluatedConfiguration(
+                                memoryResult,
+                                gpu,
+                                platform,
+                                candidate,
+                                candidateResult
+                        ));
+
+                    } catch (ResponseStatusException exception) {
+                        rejected.add(toRejectedCandidate(
+                                gpu,
+                                platform,
+                                memoryResult,
+                                "CALCULATION_ERROR",
+                                exception.getReason() == null
+                                        ? exception.getMessage()
+                                        : exception.getReason()
+                        ));
+                    }
+                }
+            }
+        }
+
+        accepted.sort(
+                Comparator
+                        .comparing((EvaluatedConfiguration item) ->
+                                item.result().cost().totalTcoRub())
+                        .thenComparing(item ->
+                                item.result().placement().servers())
+                        .thenComparing(item ->
+                                item.result().cost().capexRub())
+        );
+
+        List<CalculationResponseDto.CandidateDto> candidates =
+                accepted.stream()
+                        .map(EvaluatedConfiguration::candidate)
+                        .toList();
+
+        EvaluatedConfiguration best =
+                accepted.isEmpty() ? null : accepted.getFirst();
+
+        return new CalculationData(
+                best == null ? null : best.candidate(),
+                candidates,
+                rejected,
+                best == null
+                        ? buildResult(
+                                request,
+                                null,
+                                null,
+                                null,
+                                settings,
+                                costItems
+                        )
+                        : best.result()
+        );
     }
 
     private Map<String, BigDecimal> loadSettings(SettingsVersion settingsVersion) {
@@ -386,7 +581,8 @@ public class CalculationExecutionService {
             AiModel model,
             Gpu gpu,
             ServerPlatform platform,
-            MemoryCalculationResult result
+            MemoryCalculationResult result,
+            CalculationResponseDto.ResultDto calculationResult
     ) {
         return new CalculationResponseDto.CandidateDto(
                 model.getId(),
@@ -397,7 +593,10 @@ public class CalculationExecutionService {
                 platform.getName(),
                 result.selectedGpuCount(),
                 result.selectedGpuCount(),
-                List.of()
+                List.of(),
+                calculationResult.placement().servers(),
+                calculationResult.cost().capexRub(),
+                calculationResult.cost().totalTcoRub()
         );
     }
 
@@ -1455,5 +1654,162 @@ public class CalculationExecutionService {
                 )
                 .min(Comparator.comparingInt(ServerPlatform::getGpuSlots))
                 .orElse(null);
+    }
+
+    private void validateModelForCalculation(AiModel model) {
+        if (model.getParamsMrd() == null
+                || model.getLayersCount() == null
+                || model.getAttentionHeads() == null
+                || model.getKvHeads() == null
+                || model.getHeadSize() == null
+                || model.getMaxContextTokens() == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "В каталоге модели заполнены не все необходимые характеристики"
+            );
+        }
+    }
+
+    private boolean hasRequiredGpuData(Gpu gpu, String precision) {
+        return getGpuDataError(gpu, precision) == null;
+    }
+
+    private String getGpuDataError(Gpu gpu, String precision) {
+
+        if (gpu.getVramGb() == null) {
+            return "Не указана видеопамять GPU (VRAM)";
+        }
+
+        if (gpu.getMemoryBandwidthGbS() == null
+                || gpu.getMemoryBandwidthGbS() <= 0) {
+            return "Не указана корректная пропускная способность памяти GPU";
+        }
+
+        if (gpu.getPowerW() == null || gpu.getPowerW() <= 0) {
+            return "Не указана корректная мощность GPU";
+        }
+
+        if (gpu.getPriceRub() == null || gpu.getPriceRub().signum() < 0) {
+            return "Не указана корректная цена GPU";
+        }
+
+        if (gpu.getFormFactor() == null || gpu.getFormFactor().isBlank()) {
+            return "Не указан форм-фактор GPU";
+        }
+
+        if (gpu.getSupportedPrecisions() == null
+                || gpu.getSupportedPrecisions().isBlank()) {
+            return "Не указаны поддерживаемые точности GPU";
+        }
+
+        boolean precisionSupported = java.util.Arrays.stream(
+                        gpu.getSupportedPrecisions().split("[;,]")
+                )
+                .map(String::trim)
+                .map(this::normalizePrecision)
+                .anyMatch(normalizePrecision(precision)::equals);
+
+        if (!precisionSupported) {
+            return "GPU не поддерживает точность " + precision;
+        }
+
+        boolean performanceAvailable = switch (normalizePrecision(precision)) {
+            case "FP16", "BF16" -> gpu.getTflopsFp16() != null;
+            case "FP8" -> gpu.getTflopsFp8() != null;
+            case "FP4" -> gpu.getTflopsFp4() != null;
+            default -> false;
+        };
+
+        if (!performanceAvailable) {
+            return "Для точности " + precision
+                    + " не указана производительность GPU в TFLOPS";
+        }
+
+        return null;
+    }
+
+    private boolean hasRequiredPlatformData(ServerPlatform platform) {
+        return getPlatformDataError(platform) == null;
+    }
+
+    private String getPlatformDataError(ServerPlatform platform) {
+
+        if (platform.getGpuSlots() == null || platform.getGpuSlots() <= 0) {
+            return "Не указано корректное количество GPU-слотов платформы";
+        }
+
+        if (platform.getGpuFormFactor() == null
+                || platform.getGpuFormFactor().isBlank()) {
+            return "Не указан форм-фактор GPU для платформы";
+        }
+
+        if (platform.getCpuCount() == null || platform.getCpuCount() <= 0) {
+            return "Не указано корректное количество CPU";
+        }
+
+        if (platform.getCpuTdpW() == null || platform.getCpuTdpW() <= 0) {
+            return "Не указана корректная мощность CPU";
+        }
+
+        if (platform.getOtherPowerW() == null
+                || platform.getOtherPowerW() < 0) {
+            return "Не указана корректная дополнительная мощность платформы";
+        }
+
+        if (platform.getPriceWithoutGpuRub() == null
+                || platform.getPriceWithoutGpuRub().signum() < 0) {
+            return "Не указана корректная стоимость платформы без GPU";
+        }
+
+        return null;
+    }
+
+    private List<ServerPlatform> findCompatiblePlatforms(
+            Gpu gpu,
+            int requiredGpuSlots,
+            List<ServerPlatform> platforms
+    ) {
+        String gpuFormFactor = normalizeFormFactor(gpu.getFormFactor());
+
+        if (gpuFormFactor == null) {
+            return List.of();
+        }
+
+        return platforms.stream()
+                .filter(platform ->
+                        gpuFormFactor.equals(
+                                normalizeFormFactor(platform.getGpuFormFactor())
+                        )
+                )
+                .filter(platform ->
+                        platform.getGpuSlots() != null
+                                && platform.getGpuSlots() >= requiredGpuSlots
+                )
+                .toList();
+    }
+
+    private CalculationResponseDto.RejectedCandidateDto toRejectedCandidate(
+            Gpu gpu,
+            ServerPlatform platform,
+            MemoryCalculationResult result,
+            String code,
+            String reason
+    ) {
+        return new CalculationResponseDto.RejectedCandidateDto(
+                gpu.getId(),
+                gpu.getName(),
+                platform.getId(),
+                platform.getName(),
+                result.selectedGpuCount(),
+                code,
+                reason == null ? "Конфигурация не прошла проверку" : reason
+        );
+    }
+
+    private String normalizePrecision(String precision) {
+        return precision == null
+                ? ""
+                : precision.trim().toUpperCase(Locale.ROOT);
     }
 }
