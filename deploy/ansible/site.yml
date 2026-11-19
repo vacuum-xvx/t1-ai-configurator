@@ -8,6 +8,8 @@
     k3s_version: v1.37.1+k3s1
     helm_version: v4.3.1
     cert_manager_version: v1.21.3
+    kube_prometheus_stack_version: 93.3.0
+    postgres_exporter_chart_version: 8.2.5
     databases:
       - { name: configurator, password: "{{ db_password_prod }}" }
       - { name: configurator_dev, password: "{{ db_password_dev }}" }
@@ -40,6 +42,24 @@
         label: "{{ item.name }}"
       no_log: true
 
+    - name: Create PostgreSQL exporter user
+      community.postgresql.postgresql_user:
+        name: postgres_exporter
+        password: "{{ postgres_exporter_password }}"
+      become_user: postgres
+      no_log: true
+      tags: monitoring
+
+    - name: Grant monitoring permissions
+      community.postgresql.postgresql_membership:
+        groups:
+          - pg_monitor
+        target_roles:
+          - postgres_exporter
+        state: present
+      become_user: postgres
+      tags: monitoring
+
     - name: Create databases
       community.postgresql.postgresql_db:
         name: "{{ item.name }}"
@@ -48,6 +68,7 @@
       loop: "{{ databases }}"
       loop_control:
         label: "{{ item.name }}"
+      no_log: true
 
     - name: Listen on VM address
       community.postgresql.postgresql_alter_system:
@@ -67,7 +88,19 @@
       loop: "{{ databases }}"
       loop_control:
         label: "{{ item.name }}"
-      notify: Restart PostgreSQL
+      no_log: true
+      notify: Reload PostgreSQL
+
+    - name: Allow PostgreSQL exporter from k3s pods
+      community.postgresql.postgresql_pg_hba:
+        dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+        contype: host
+        databases: postgres
+        users: postgres_exporter
+        source: 10.42.0.0/16
+        method: scram-sha-256
+      notify: Reload PostgreSQL
+      tags: monitoring
 
     - name: Create backup directory
       ansible.builtin.file:
@@ -87,6 +120,7 @@
       loop: "{{ databases }}"
       loop_control:
         label: "{{ item.name }}"
+      no_log: true
 
     # k3s
     - name: Install k3s
@@ -151,6 +185,114 @@
             ca:
               secretName: root-ca
 
+    - name: Install kube-prometheus-stack
+      tags: monitoring
+      ansible.builtin.copy:
+        dest: /var/lib/rancher/k3s/server/manifests/monitoring.yaml
+        content: |
+          apiVersion: helm.cattle.io/v1
+          kind: HelmChart
+          metadata:
+            name: kube-prometheus-stack
+            namespace: kube-system
+          spec:
+            repo: https://prometheus-community.github.io/helm-charts
+            chart: kube-prometheus-stack
+            version: {{ kube_prometheus_stack_version }}
+            targetNamespace: monitoring
+            createNamespace: true
+            valuesContent: |-
+              kubeEtcd:
+                enabled: false
+              kubeControllerManager:
+                enabled: false
+              kubeScheduler:
+                enabled: false
+              kubeProxy:
+                enabled: false
+              prometheus:
+                prometheusSpec:
+                  retention: 7d
+                  retentionSize: 8GB
+                  serviceMonitorSelectorNilUsesHelmValues: false
+                  podMonitorSelectorNilUsesHelmValues: false
+                  resources:
+                    requests: { cpu: 200m, memory: 512Mi }
+                    limits: { memory: 1Gi }
+                  storageSpec:
+                    volumeClaimTemplate:
+                      spec:
+                        accessModes: ["ReadWriteOnce"]
+                        resources:
+                          requests:
+                            storage: 10Gi
+              alertmanager:
+                alertmanagerSpec:
+                  resources:
+                    requests: { cpu: 10m, memory: 32Mi }
+                    limits: { memory: 64Mi }
+              prometheusOperator:
+                resources:
+                  requests: { cpu: 50m, memory: 64Mi }
+                  limits: { memory: 128Mi }
+              kube-state-metrics:
+                resources:
+                  requests: { cpu: 10m, memory: 64Mi }
+                  limits: { memory: 128Mi }
+              prometheus-node-exporter:
+                resources:
+                  requests: { cpu: 10m, memory: 32Mi }
+                  limits: { memory: 64Mi }
+              grafana:
+                admin:
+                  existingSecret: grafana-admin
+                resources:
+                  requests: { cpu: 50m, memory: 256Mi }
+                  limits: { memory: 512Mi }
+                ingress:
+                  enabled: true
+                  annotations:
+                    cert-manager.io/cluster-issuer: ca
+                  hosts:
+                    - grafana.it-camp-5
+                  tls:
+                    - secretName: grafana-tls
+                      hosts:
+                        - grafana.it-camp-5
+
+    - name: Install PostgreSQL exporter
+      tags: monitoring
+      ansible.builtin.copy:
+        dest: /var/lib/rancher/k3s/server/manifests/postgres-exporter.yaml
+        content: |
+          apiVersion: helm.cattle.io/v1
+          kind: HelmChart
+          metadata:
+            name: postgres-exporter
+            namespace: kube-system
+          spec:
+            repo: https://prometheus-community.github.io/helm-charts
+            chart: prometheus-postgres-exporter
+            version: {{ postgres_exporter_chart_version }}
+            targetNamespace: monitoring
+            valuesContent: |-
+              config:
+                datasource:
+                  host: "{{ ansible_host }}"
+                  user: postgres_exporter
+                  database: postgres
+                  passwordSecret:
+                    name: postgres-exporter-db
+                    key: password
+              serviceMonitor:
+                enabled: true
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+
     # GitLab Runner
     - name: Add GitLab Runner repository
       ansible.builtin.deb822_repository:
@@ -190,3 +332,7 @@
       ansible.builtin.service:
         name: postgresql
         state: restarted
+    - name: Reload PostgreSQL
+      ansible.builtin.service:
+        name: postgresql
+        state: reloaded

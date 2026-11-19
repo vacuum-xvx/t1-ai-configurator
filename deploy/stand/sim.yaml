@@ -39,11 +39,14 @@ kind: Service
 metadata:
   name: sim-llama-8b
   namespace: stand
+  labels:
+    monitoring: simulator
 spec:
   selector:
     app: sim-llama-8b
   ports:
-    - port: 8000
+    - name: metrics
+      port: 8000 
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -86,8 +89,25 @@ kind: Service
 metadata:
   name: sim-qwen3-30b
   namespace: stand
+  labels:
+    monitoring: simulator
 spec:
   selector:
     app: sim-qwen3-30b
   ports:
-    - port: 8000
+    - name: metrics
+      port: 8000
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: simulators
+  namespace: stand
+spec:
+  selector:
+    matchLabels:
+      monitoring: simulator
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
