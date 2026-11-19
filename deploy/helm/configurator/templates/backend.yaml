@@ -52,8 +52,13 @@ apiVersion: v1
 kind: Service
 metadata:
   name: backend
+  labels:
+    app: backend
 spec:
   selector:
     app: backend
   ports:
-    - port: 8080
+    - name: http
+      port: 8080
+    - name: metrics
+      port: 8081

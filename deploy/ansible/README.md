@@ -22,6 +22,12 @@ ansible-playbook site.yml --ask-pass --ask-vault-pass
 ```
 Повторный запуск ничего не меняет (`changed=0`).
 
+На уже настроенной ВМ обновить стек мониторинга, экспортер и его доступ к PostgreSQL можно отдельно:
+
+```bash
+ansible-playbook site.yml --ask-pass --ask-vault-pass --tags monitoring
+```
+
 ## Файлы
 - `ansible.cfg` — как подключаться;
 - `inventory.yml` — куда: группа `virtual_machine`, ВМ `it-camp-5`;
