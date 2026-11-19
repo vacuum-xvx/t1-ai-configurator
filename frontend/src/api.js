@@ -15,17 +15,19 @@ async function request(endpoint, options = {}) {
   });
 
   if (!response.ok) {
+    let fieldErrors;
     let errorMessage = `Ошибка сервера: ${response.status}`;
     try {
       const text = await response.text();
       if (text) {
         const errorData = JSON.parse(text);
         errorMessage = errorData.message || errorData.error || errorMessage;
+        fieldErrors = errorData.fieldErrors;
       }
     } catch {
       console.error('Не удалось прочитать тело ошибки');
     }
-    throw new Error(errorMessage);
+    throw Object.assign(new Error(errorMessage), { fieldErrors });
   }
 
   const text = await response.text();
@@ -33,9 +35,29 @@ async function request(endpoint, options = {}) {
 }
 
 export const api = {
+  endPointType: (type) => {
+    if (type === 'model') {
+      return 'models';
+    }
+
+    if (type === 'gpu') {
+      return 'gpus';
+    }
+
+    if (type === 'platform') {
+      return 'platforms';
+    }
+
+    if (type === 'config') {
+      return 'configurations';
+    }
+
+    return type;
+  },
   getModels: () => request('/models'),
   getGpus: () => request('/gpus'),
   getConfigurations: () => request('/configurations'),
+  getPlatforms: () => request('/platforms'),
   getSettings: () => request('/settings'),
   calculate: (payload) =>
     request('/calculations', {
@@ -72,24 +94,21 @@ export const api = {
   },
 
   createItem: (type, data) => {
-    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
-    return request(`/${endpoint}`, {
+    return request(`/${api.endPointType(type)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
 
   updateItem: (type, id, data) => {
-    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
-    return request(`/${endpoint}/${id}`, {
+    return request(`/${api.endPointType(type)}/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
   },
 
   deleteItem: (type, id) => {
-    const endpoint = type === 'model' ? 'models' : type === 'gpu' ? 'gpus' : 'configurations';
-    return request(`/${endpoint}/${id}`, {
+    return request(`/${api.endPointType(type)}/${id}`, {
       method: 'DELETE',
     });
   },
