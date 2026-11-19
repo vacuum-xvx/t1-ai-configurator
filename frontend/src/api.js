@@ -15,17 +15,19 @@ async function request(endpoint, options = {}) {
   });
 
   if (!response.ok) {
+    let fieldErrors;
     let errorMessage = `Ошибка сервера: ${response.status}`;
     try {
       const text = await response.text();
       if (text) {
         const errorData = JSON.parse(text);
         errorMessage = errorData.message || errorData.error || errorMessage;
+        fieldErrors = errorData.fieldErrors;
       }
     } catch {
       console.error('Не удалось прочитать тело ошибки');
     }
-    throw new Error(errorMessage);
+    throw Object.assign(new Error(errorMessage), { fieldErrors });
   }
 
   const text = await response.text();
@@ -35,11 +37,11 @@ async function request(endpoint, options = {}) {
 export const api = {
   endPointType: (type) => {
     if (type === 'model') {
-      return 'model';
+      return 'models';
     }
 
     if (type === 'gpu') {
-      return 'gpu';
+      return 'gpus';
     }
 
     if (type === 'platform') {

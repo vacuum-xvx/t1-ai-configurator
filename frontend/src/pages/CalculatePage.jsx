@@ -30,7 +30,7 @@ export default function CalculatePage() {
     defaultValues: {
       model: '',
       weight_precision: '16',
-      ttft: '500',
+      ttft_ms: '500',
       tpot_ms: '50',
       rps: '10',
       sessions: '100',
@@ -75,7 +75,10 @@ export default function CalculatePage() {
     const maxCtx = Number(selectedModel?.maxContextTokens);
 
     const availablePrecisions =
-      selectedModel?.precisions?.split(';').map((p) => p.trim().split(' ')[0]) || [];
+      selectedModel?.precisions
+        ?.toUpperCase()
+        .split(/[;,/\s]+/)
+        .filter((p) => ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)) || [];
 
     const finalWeightPrecision = isManual
       ? data.manual_weight_precision
