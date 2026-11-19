@@ -124,7 +124,15 @@ public record CalculationResponseDto(
             BigDecimal warrantyPerYearRub,
             BigDecimal otherCostsPerYearRub,
             Integer horizonYears,
-            BigDecimal totalTcoRub
+            BigDecimal totalTcoRub,
+            List<CostItemDto> costItems
+    ) {}
+
+    public record CostItemDto(
+            String name,
+            String calculationType,
+            BigDecimal perYearRub,
+            BigDecimal totalRub
     ) {}
 
     public record YearCostDto(

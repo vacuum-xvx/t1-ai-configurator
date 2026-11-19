@@ -506,7 +506,7 @@ public class CalculationExecutionService {
                             null, null, null, null, null, null
                     ),
                     new CalculationResponseDto.CostDto(
-                            null, null, null, null, null, null
+                            null, null, null, null, null, null, null
                     ),
                     List.of()
             );
@@ -893,6 +893,8 @@ public class CalculationExecutionService {
         // 7. ГАРАНТИЯ И ДОПОЛНИТЕЛЬНЫЕ РАСХОДЫ
         // ---------------------------------------------------------
 
+        // Доля расходов на гарантию.
+        // По умолчанию — 10% от CAPEX ежегодно, начиная со второго года.
         BigDecimal warrantyRate = setting(
                 settings,
                 new BigDecimal("0.10"),
@@ -908,12 +910,20 @@ public class CalculationExecutionService {
             );
         }
 
+        if (warrantyRate.signum() < 0) {
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Доля гарантийных расходов не может быть отрицательной"
+        );
+        }
+
+        // Горизонт расчёта.
         int horizonYears = setting(
                 settings,
                 BigDecimal.valueOf(5),
                 "tco_horizon_years",
                 "horizon_years"
-        ).intValue();
+        ).intValueExact();
 
         if (horizonYears < 1) {
             throw new ResponseStatusException(
@@ -922,123 +932,130 @@ public class CalculationExecutionService {
             );
         }
 
+        // PUE и тариф обязательно берём из текущей версии настроек.
+        // Значения по умолчанию здесь намеренно не используются.
+        BigDecimal pue = requiredSetting(
+                settings,
+                "pue"
+        );
+
+        BigDecimal electricityTariff = requiredSetting(
+                settings,
+                "electricity_tariff",
+                "electricity_tariff_rub_kwh"
+        );
+
+        if (pue.signum() <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "PUE должен быть больше нуля"
+            );
+        }
+
+        if (electricityTariff.signum() < 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Тариф на электроэнергию не может быть отрицательным"
+            );
+        }
+
+        // Электроэнергия за год:
+        // E = суммарная мощность серверов (кВт) * 8760 * PUE * тариф.
+        BigDecimal electricityPerYear = totalPowerKw
+                .multiply(new BigDecimal("8760"))
+                .multiply(pue)
+                .multiply(electricityTariff);
+
+        // Гарантия за год.
+        // В первый год гарантийные расходы отсутствуют.
         BigDecimal warrantyPerYear = capex.multiply(warrantyRate);
 
-        BigDecimal otherCostsPerYear = calculateOtherCosts(
-                costItems,
+        // Дополнительные расходы за год.
+        List<CalculationResponseDto.CostItemDto> costItemDtos =
+                new ArrayList<>();
+
+        BigDecimal otherCostsPerYear = BigDecimal.ZERO;
+
+        for (CostItem item : costItems) {
+
+        if (!Boolean.TRUE.equals(item.getEnabled())) {
+                continue;
+        }
+
+        BigDecimal itemPerYear = calculateCostItemPerYear(
+                item,
                 capex,
                 servers,
                 racks
         );
 
-        // ---------------------------------------------------------
-        // ЭЛЕКТРОЭНЕРГИЯ
-        // ---------------------------------------------------------
+        otherCostsPerYear = otherCostsPerYear.add(itemPerYear);
 
-        // PUE и тариф согласно методике.
-        BigDecimal pue = setting(
-                settings,
-                new BigDecimal("1.56"),
-                "pue"
-        );
-
-        BigDecimal electricityTariff = setting(
-                settings,
-                new BigDecimal("8.05507"),
-                "electricity_tariff",
-                "electricity_tariff_rub_kwh"
-        );
-
-        // Коэффициент загрузки должен быть задан в настройках.
-        // Если его нет — стоимость электроэнергии неизвестна.
-        BigDecimal loadFactor = settings.get("load_factor");
-
-        if (loadFactor == null) {
-        loadFactor = settings.get("load_factor_percent");
-        }
-
-        if (loadFactor != null
-                && loadFactor.compareTo(BigDecimal.ONE) > 0) {
-        loadFactor = loadFactor.divide(
-                new BigDecimal("100"),
-                6,
-                RoundingMode.HALF_UP
-        );
-        }
-
-        BigDecimal electricityPerYear = null;
-
-        if (totalPowerKw != null && loadFactor != null
-                && loadFactor.signum() > 0
-                && loadFactor.compareTo(BigDecimal.ONE) <= 0) {
-
-        electricityPerYear = totalPowerKw
-                .multiply(new BigDecimal("8760"))
-                .multiply(loadFactor)
-                .multiply(pue)
-                .multiply(electricityTariff);
-        }
-
-        // ---------------------------------------------------------
-        // ГАРАНТИЯ И TCO
-        // ---------------------------------------------------------
-
-        BigDecimal totalWarranty = warrantyPerYear.multiply(
-                BigDecimal.valueOf(Math.max(horizonYears - 1, 0))
-        );
-
-        BigDecimal totalOtherCosts = otherCostsPerYear
-                .multiply(BigDecimal.valueOf(horizonYears));
-
-        BigDecimal totalElectricity = electricityPerYear == null
-                ? null
-                : electricityPerYear.multiply(
-                        BigDecimal.valueOf(horizonYears)
-                );
-
-        // Полный CAPEX пока неизвестен: отсутствует цена платформы.
-        // Полный TCO также неизвестен, если нет коэффициента загрузки.
-        boolean completeTco = false;
-
-        BigDecimal totalTco = null;
-
-        List<CalculationResponseDto.YearCostDto> yearlyCosts =
-                new ArrayList<>();
-
-        for (int year = 1; year <= horizonYears; year++) {
-
-        BigDecimal warrantyForYear =
-                year == 1
-                        ? BigDecimal.ZERO
-                        : warrantyPerYear;
-
-        BigDecimal electricityForYear = electricityPerYear;
-
-        BigDecimal capexForYear =
-                year == 1 ? capex : BigDecimal.ZERO;
-
-        BigDecimal yearTotal = null;
-
-        yearlyCosts.add(
-                new CalculationResponseDto.YearCostDto(
-                        year,
-                        capexForYear,
-                        electricityForYear,
-                        warrantyForYear,
-                        otherCostsPerYear,
-                        yearTotal
+        costItemDtos.add(
+                new CalculationResponseDto.CostItemDto(
+                        item.getName(),
+                        item.getCalculationType().name(),
+                        money(itemPerYear),
+                        money(itemPerYear.multiply(
+                                BigDecimal.valueOf(horizonYears)
+                        ))
                 )
         );
         }
 
-        CalculationResponseDto.CostDto cost =
-                new CalculationResponseDto.CostDto(
-                        capex,
-                        electricityPerYear,
-                        warrantyPerYear,
-                        otherCostsPerYear,
+        // ---------------------------------------------------------
+        // 8. ПОГОДОВОЙ РАСЧЁТ TCO
+        // ---------------------------------------------------------
+
+        List<CalculationResponseDto.YearCostDto> yearlyCosts =
+                new ArrayList<>();
+
+        BigDecimal totalTco = BigDecimal.ZERO;
+
+        for (int year = 1; year <= horizonYears; year++) {
+
+        // CAPEX учитывается только в первом году.
+        BigDecimal capexForYear = year == 1
+                ? capex
+                : BigDecimal.ZERO;
+
+        // Электроэнергия учитывается каждый год.
+        BigDecimal electricityForYear = electricityPerYear;
+
+        // Гарантия учитывается со второго года.
+        BigDecimal warrantyForYear = year == 1
+                ? BigDecimal.ZERO
+                : warrantyPerYear;
+
+        // Дополнительные расходы учитываются каждый год.
+        BigDecimal otherCostsForYear = otherCostsPerYear;
+
+        BigDecimal yearTotal = capexForYear
+                .add(electricityForYear)
+                .add(warrantyForYear)
+                .add(otherCostsForYear);
+
+        totalTco = totalTco.add(yearTotal);
+
+        yearlyCosts.add(new CalculationResponseDto.YearCostDto(
+                        year,
+                        money(capexForYear),
+                        money(electricityForYear),
+                        money(warrantyForYear),
+                        money(otherCostsForYear),
+                        money(yearTotal)
+                )
+        );
+        }
+
+        CalculationResponseDto.CostDto cost = new CalculationResponseDto.CostDto(
+                        money(capex),
+                        money(electricityPerYear),
+                        money(warrantyPerYear),
+                        money(otherCostsPerYear),
                         horizonYears,
-                        totalTco
+                        money(totalTco),
+                        costItemDtos
                 );
 
         return new CalculationResponseDto.ResultDto(
@@ -1050,58 +1067,70 @@ public class CalculationExecutionService {
         );
     }
 
-    private BigDecimal calculateOtherCosts(
-            List<CostItem> costItems,
+    private BigDecimal calculateCostItemPerYear(
+            CostItem item,
             BigDecimal capex,
             int servers,
-            int racks) {
-
-        BigDecimal result = BigDecimal.ZERO;
-
-        for (CostItem item : costItems) {
-
-            if (!Boolean.TRUE.equals(item.getEnabled())
-                    || item.getValue() == null
-                    || item.getCalculationType() == null) {
-                continue;
-            }
-
-            BigDecimal itemCost;
-
-            switch (item.getCalculationType().name()) {
-
-                case "FIXED_PER_YEAR" ->
-                        itemCost = item.getValue();
-
-                case "PER_SERVER_PER_YEAR" ->
-                        itemCost = item.getValue()
-                                .multiply(BigDecimal.valueOf(servers));
-
-                case "PER_RACK_PER_YEAR" ->
-                        itemCost = item.getValue()
-                                .multiply(BigDecimal.valueOf(racks));
-
-                case "CAPEX_PERCENT_PER_YEAR" -> {
-                    BigDecimal rate = item.getValue();
-
-                    if (rate.compareTo(BigDecimal.ONE) > 0) {
-                        rate = rate.divide(
-                                new BigDecimal("100"),
-                                6,
-                                RoundingMode.HALF_UP
-                        );
-                    }
-
-                    itemCost = capex.multiply(rate);
-                }
-
-                default -> itemCost = BigDecimal.ZERO;
-            }
-
-            result = result.add(itemCost);
+            int racks
+    ) {
+        if (item.getValue() == null || item.getCalculationType() == null) {
+            return BigDecimal.ZERO;
         }
 
-        return result;
+        BigDecimal value = item.getValue();
+
+        return switch (item.getCalculationType()) {
+
+            case FIXED_PER_YEAR ->
+                    value;
+
+            case PER_SERVER_PER_YEAR ->
+                    value.multiply(BigDecimal.valueOf(servers));
+
+            case PER_RACK_PER_YEAR ->
+                    value.multiply(BigDecimal.valueOf(racks));
+
+            case CAPEX_PERCENT_PER_YEAR -> {
+                BigDecimal rate = value;
+
+                if (rate.compareTo(BigDecimal.ONE) > 0) {
+                    rate = rate.divide(
+                            new BigDecimal("100"),
+                            6,
+                            RoundingMode.HALF_UP
+                    );
+                }
+
+                yield capex.multiply(rate);
+            }
+        };
+    }
+
+    private BigDecimal requiredSetting(
+            Map<String, BigDecimal> settings,
+            String... keys
+    ) {
+        for (String key : keys) {
+            BigDecimal value = settings.get(key);
+
+            if (value != null) {
+                return value;
+            }
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "В текущей версии настроек отсутствует обязательный параметр: "
+                        + String.join(" / ", keys)
+        );
+    }
+
+    private BigDecimal money(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+
+        return value.setScale(0, RoundingMode.HALF_UP);
     }
 
     private int divideCeiling(
