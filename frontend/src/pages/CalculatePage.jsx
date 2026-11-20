@@ -1,5 +1,5 @@
 import { useForm } from 'react-hook-form';
-import { Field, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,23 @@ import {
 } from '@/components/ui/select';
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
+
+const calculationFieldLabels = {
+  model: 'Модель из каталога',
+  'model.modelId': 'Модель из каталога',
+  'model.maxContextTokens': 'Максимальный контекст модели',
+  weightsPrecision: 'Точность весов',
+  kvPrecision: 'Точность KV-кэша',
+  'load.inputTokens': 'Запрос',
+  'load.outputTokens': 'Ответ',
+  'load.contextTokens': 'Контекст',
+  'load.sessionsPerCopy': 'Сессий на экземпляр',
+  'load.totalSessions': 'Сессий одновременно',
+  'load.targetTtftSeconds': 'TTFT',
+  'load.targetTpotMs': 'TPOT',
+  'load.targetRps': 'Целевой RPS',
+  gpuId: 'GPU',
+};
 
 export default function CalculatePage() {
   const [models, setModels] = useState([]);
@@ -58,6 +75,7 @@ export default function CalculatePage() {
       .catch(() => toast.error('Ошибка загрузки GPU'));
   }, []);
 
+  const { errors } = form.formState;
   const selectedModel = models.find((m) => String(m.id) === String(form.watch('model')));
 
   const reqLen = Number(form.watch('request')) || 0;
@@ -66,45 +84,44 @@ export default function CalculatePage() {
   const maxCtx = selectedModel?.maxContextTokens || 0;
 
   const onSubmit = async (data) => {
-    setIsLoading(true);
+    const model = models.find((m) => String(m.id) === String(data.model));
+    if (!model) {
+      toast.error('Выберите модель');
+      return;
+    }
 
-    const isManual = data.model === 'manual';
-
-    const selectedModel = models.find((m) => String(m.id) === String(data.model));
-
-    const maxCtx = Number(selectedModel?.maxContextTokens);
+    const inputTokens = Number(data.request);
+    const outputTokens = Number(data.response);
+    const totalSessions = Number(data.sessions);
 
     const availablePrecisions =
-      selectedModel?.precisions
+      model.precisions
         ?.toUpperCase()
         .split(/[;,/\s]+/)
         .filter((p) => ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)) || [];
 
-    const finalWeightPrecision = isManual
-      ? data.manual_weight_precision
-      : availablePrecisions.includes('BF16')
-        ? 'BF16'
-        : availablePrecisions[0];
-
-    const finalKvPrecision = isManual ? data.manual_kv_precision : 'BF16';
+    const finalWeightPrecision = availablePrecisions.includes('BF16')
+      ? 'BF16'
+      : availablePrecisions[0];
 
     const payload = {
       scenario: 'NEW_SELECTION',
 
       model: {
         modelId: Number(data.model),
-        maxContextTokens: Number(maxCtx),
+        maxContextTokens: Number(model.maxContextTokens),
       },
 
       weightsPrecision: finalWeightPrecision,
-      kvPrecision: finalKvPrecision,
+      kvPrecision: 'BF16',
 
       load: {
-        inputTokens: Number(data.request),
-        outputTokens: Number(data.response),
-        contextTokens: Number(maxCtx),
-        sessions: Number(data.sessions),
-        targetTtftSeconds: Number(data.ttft) / 1000,
+        inputTokens,
+        outputTokens,
+        contextTokens: inputTokens + outputTokens,
+        sessionsPerCopy: totalSessions,
+        totalSessions,
+        targetTtftSeconds: Number(data.ttft_ms) / 1000,
         targetTpotMs: Number(data.tpot_ms),
         targetRps: Number(data.rps),
       },
@@ -114,6 +131,7 @@ export default function CalculatePage() {
       author: 'user',
       comment: 'Подбор через интерфейс',
     };
+    setIsLoading(true);
     try {
       const res = await api.calculate(payload);
 
@@ -125,7 +143,18 @@ export default function CalculatePage() {
       });
     } catch (error) {
       console.error(error);
-      toast.error(error.message || 'Сервер недоступен или ошибка в данных');
+      const fieldErrors = Object.entries(error.fieldErrors ?? {});
+      toast.error(error.message || 'Сервер недоступен или ошибка в данных', {
+        description: fieldErrors.length ? (
+          <ul>
+            {fieldErrors.map(([field, message]) => (
+              <li key={field}>
+                {calculationFieldLabels[field] ?? field} — {message}
+              </li>
+            ))}
+          </ul>
+        ) : undefined,
+      });
     } finally {
       setIsLoading(false);
     }
@@ -254,13 +283,29 @@ export default function CalculatePage() {
           <h3 className="font-bold text-lg">Нагрузка</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Field>
-              <FieldLabel>Целевой RPS</FieldLabel>
+              <FieldLabel htmlFor="target-rps">Целевой RPS</FieldLabel>
               <div className="relative">
-                <Input type="number" className="pr-14" {...form.register('rps')} />
+                <Input
+                  id="target-rps"
+                  type="text"
+                  inputMode="decimal"
+                  className="pr-14"
+                  aria-invalid={!!errors.rps}
+                  aria-describedby={errors.rps ? 'target-rps-error' : undefined}
+                  {...form.register('rps', {
+                    setValueAs: (value) => value.trim().replace(',', '.'),
+                    required: 'Введите целевой RPS',
+                    validate: (value) =>
+                      (/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) &&
+                        Number.isFinite(Number(value))) ||
+                      'Введите целевой RPS числом, например 2,5',
+                  })}
+                />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
                   запр/с
                 </span>
               </div>
+              <FieldError id="target-rps-error">{errors.rps?.message}</FieldError>
             </Field>
             <Field>
               <FieldLabel>Сессий одновременно</FieldLabel>
@@ -286,7 +331,8 @@ export default function CalculatePage() {
             </Field>
           </div>
           <div className="mt-3 text-sm text-muted-foreground">
-            Контекст {currentCtx} из {maxCtx} токенов
+            Контекст {currentCtx}
+            {maxCtx > 0 && ` из ${maxCtx}`} токенов
             <Tooltip>
               <TooltipTrigger asChild>
                 <Icon icon="solar:question-circle-linear" className="inline ml-1" />
@@ -295,7 +341,7 @@ export default function CalculatePage() {
                 <p>Сумма токенов запроса и ответа</p>
               </TooltipContent>
             </Tooltip>
-            {currentCtx > maxCtx && (
+            {maxCtx > 0 && currentCtx > maxCtx && (
               <span className="text-destructive-text font-bold ml-2">Превышает максимум!</span>
             )}
           </div>

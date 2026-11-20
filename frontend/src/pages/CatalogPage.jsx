@@ -83,7 +83,6 @@ const sourceColumn = [
   ),
 ];
 
-
 const summaries = {
   model: (item) =>
     item.developer +
@@ -139,7 +138,7 @@ const columnsByType = {
     ],
     nameColumn,
     [
-      'Характеристики', 
+      'Характеристики',
       (item) => {
         const text = summaries[item.type](item);
         return (
@@ -147,7 +146,7 @@ const columnsByType = {
             {text}
           </div>
         );
-      }
+      },
     ],
     sourceColumn,
   ],
@@ -383,7 +382,11 @@ export default function CatalogPage() {
               <TableHeader>
                 <TableRow className="border-b border-navy hover:bg-transparent">
                   {columns.map(([label]) => (
-                    <TableHead key={label} scope="col" className="px-4 py-3 font-bold text-brand whitespace-normal leading-tight">
+                    <TableHead
+                      key={label}
+                      scope="col"
+                      className="px-4 py-3 font-bold text-brand whitespace-normal leading-tight"
+                    >
                       {label}
                     </TableHead>
                   ))}
