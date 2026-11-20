@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { api } from '@/api';
 
 const number = (value, digits = 1) => {
   if (value == null || !Number.isFinite(Number(value))) {
@@ -43,85 +41,6 @@ function TableCell({ children, className = '' }) {
   );
 }
 
-function CandidateDetails({ candidate }) {
-  const attempts = candidate.attempts || [];
-
-  return (
-    <div className="grid grid-cols-2 gap-4 border-t border-slate-200 bg-slate-50 p-5 text-sm md:grid-cols-4">
-      <div>
-        <div className="text-slate-500">Вес модели</div>
-        <div className="mt-1 font-semibold">{number(candidate.weightsGb)} ГБ</div>
-      </div>
-
-      <div>
-        <div className="text-slate-500">KV Cache</div>
-        <div className="mt-1 font-semibold">{number(candidate.kvCacheGb)} ГБ</div>
-      </div>
-
-      <div>
-        <div className="text-slate-500">Требуется памяти</div>
-        <div className="mt-1 font-semibold">{number(candidate.requiredMemoryGb)} ГБ</div>
-      </div>
-
-      <div>
-        <div className="text-slate-500">Доступно памяти</div>
-        <div className="mt-1 font-semibold">{number(candidate.availableMemoryGb)} ГБ</div>
-      </div>
-
-      <div>
-        <div className="text-slate-500">Свободно памяти</div>
-        <div className="mt-1 font-semibold">{number(candidate.freeMemoryGb)} ГБ</div>
-      </div>
-
-      <div>
-        <div className="text-slate-500">Мощность сервера</div>
-        <div className="mt-1 font-semibold">{number(candidate.serverPowerKw)} кВт</div>
-      </div>
-
-      <div>
-        <div className="text-slate-500">Лимит стойки</div>
-        <div className="mt-1 font-semibold">{number(candidate.rackLimitKw)} кВт</div>
-      </div>
-
-      <div>
-        <div className="text-slate-500">Статус питания</div>
-        <div className="mt-1 font-semibold">{candidate.rackPowerStatus || 'Нет данных'}</div>
-      </div>
-
-      {attempts.length > 0 && (
-        <div className="col-span-2 md:col-span-4">
-          <div className="mb-2 font-semibold text-slate-700">Проверки количества GPU</div>
-
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Количество GPU</th>
-                  <th className="px-3 py-2">Результат</th>
-                  <th className="px-3 py-2">Причина</th>
-                </tr>
-              </thead>
-              <tbody>
-                {attempts.map((attempt, index) => (
-                  <tr key={index} className="border-t border-slate-100">
-                    <td className="px-3 py-2">
-                      {number(attempt.gpuCount ?? attempt.selectedGpuCount, 0)}
-                    </td>
-                    <td className="px-3 py-2">
-                      {attempt.fits == null ? '—' : attempt.fits ? 'Подходит' : 'Не подходит'}
-                    </td>
-                    <td className="px-3 py-2">{attempt.message || attempt.reason || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function ResultPage() {
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -129,44 +48,7 @@ export default function ResultPage() {
   const res = state?.result;
   const formData = state?.formData || {};
 
-  const [rerun, setRerun] = useState(null);
-  const [rerunLoading, setRerunLoading] = useState(false);
-  const [rerunError, setRerunError] = useState('');
-
   const calculationId = res?.calculationId ?? res?.id;
-
-  useEffect(() => {
-    if (!calculationId) return;
-
-    let cancelled = false;
-
-    const loadCandidates = async () => {
-      setRerunLoading(true);
-      setRerunError('');
-
-      try {
-        const data = await api.rerunCalculation(calculationId);
-
-        if (!cancelled) {
-          setRerun(data?.rerunResult || data);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setRerunError(error.message || 'Не удалось получить список конфигураций.');
-        }
-      } finally {
-        if (!cancelled) {
-          setRerunLoading(false);
-        }
-      }
-    };
-
-    loadCandidates();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [calculationId]);
 
   if (!res) {
     return (
@@ -184,13 +66,8 @@ export default function ResultPage() {
   const placement = result?.placement;
   const cost = result?.cost;
 
-  const candidates = rerun?.results || [];
-
-  const suitable = candidates.filter((candidate) => candidate.fits);
-  const unsuitable = candidates.filter((candidate) => !candidate.fits);
-
-  const selectedName = selected?.gpuName;
-
+  const candidates = res.candidates ?? (selected ? [selected] : []);
+  const rejectedCandidates = res.rejectedCandidates ?? [];
   const isSuccess = Boolean(selected && result);
 
   const targetRps = performance?.targetRps ?? formData.rps;
@@ -209,7 +86,7 @@ export default function ResultPage() {
     .filter(Boolean)
     .join(' · ');
 
-  const modelName = selected?.modelName || rerun?.modelName || 'Результат подбора';
+  const modelName = selected?.modelName || 'Результат подбора';
   const gpuName = selected?.gpuName || 'GPU не определён';
 
   const totalPower = placement?.totalPowerKw;
@@ -257,10 +134,16 @@ export default function ResultPage() {
           />
 
           <div className="text-lg">
-            <span className="font-bold">{isSuccess ? 'Помещается.' : 'Не помещается.'}</span>{' '}
-            {isSuccess
-              ? `Выбранный вариант — ${number(servers, 0)} сервер(ов), ${number(selected.gpuCount, 0)} GPU ${gpuName}.`
-              : 'Подходящая конфигурация не найдена.'}
+            <span className="font-bold">
+              {isSuccess ? 'Помещается.' : 'Подходящая конфигурация не найдена.'}
+            </span>
+            {isSuccess && (
+              <>
+                {' '}
+                Выбранный вариант — {number(servers, 0)} сервер(ов), {number(selected.gpuCount, 0)}{' '}
+                GPU {gpuName}.
+              </>
+            )}
           </div>
         </div>
 
@@ -338,140 +221,75 @@ export default function ResultPage() {
 
         <section>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Сравнение GPU-конфигураций</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Подходящие варианты для выбранной модели и нагрузки
-              </p>
-            </div>
-
-            {!rerunLoading && (
-              <span className="text-sm text-slate-500">
-                Подходит: {suitable.length} из {candidates.length}
-              </span>
-            )}
+            <h2 className="text-lg font-bold text-slate-900">Сравнение GPU-конфигураций</h2>
+            <span className="text-sm text-slate-500">
+              Подходит: {candidates.length} из {candidates.length + rejectedCandidates.length}
+            </span>
           </div>
 
-          {rerunLoading && (
-            <div className="rounded-2xl border border-slate-200 p-6 text-sm text-slate-500">
-              <Icon icon="solar:refresh-linear" className="mr-2 inline animate-spin" />
-              Рассчитываем остальные GPU-конфигурации...
-            </div>
-          )}
-
-          {rerunError && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
-              Не удалось загрузить сравнение: {rerunError}
-            </div>
-          )}
-
-          {!rerunLoading && !rerunError && candidates.length > 0 && (
+          {candidates.length > 0 ? (
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table className="w-full min-w-[1050px] border-collapse">
+              <table className="w-full min-w-[760px] border-collapse">
                 <thead>
                   <tr className="border-b border-slate-300 bg-slate-50 text-sm font-semibold text-slate-600">
-                    <th className="px-4 py-4 text-left">GPU</th>
-                    <th className="px-3 py-4">Количество карт</th>
-                    <th className="px-3 py-4">Память, ГБ</th>
-                    <th className="px-3 py-4">TTFT, мс</th>
-                    <th className="px-3 py-4">TPOT, мс</th>
-                    <th className="px-3 py-4">Токенов/с</th>
-                    <th className="px-3 py-4">Мощность, кВт</th>
-                    <th className="px-3 py-4">Статус</th>
-                    <th className="px-3 py-4">Детали</th>
+                    <th scope="col" className="px-4 py-4 text-left">
+                      GPU и платформа
+                    </th>
+                    <th scope="col" className="px-3 py-4">
+                      Количество карт
+                    </th>
+                    <th scope="col" className="px-3 py-4">
+                      Серверы
+                    </th>
+                    <th scope="col" className="px-3 py-4">
+                      CAPEX, ₽
+                    </th>
+                    <th scope="col" className="px-3 py-4">
+                      TCO, ₽
+                    </th>
                   </tr>
                 </thead>
-
                 <tbody>
-                  {suitable.map((candidate, index) => {
-                    const isSelected = candidate.gpuName === selectedName;
+                  {candidates.map((candidate) => {
+                    const isSelected =
+                      selected &&
+                      candidate.gpuId === selected.gpuId &&
+                      candidate.platformId === selected.platformId &&
+                      candidate.tp === selected.tp;
 
                     return (
                       <tr
-                        key={`${candidate.gpuName}-${index}`}
-                        className={`border-b border-slate-100 ${
-                          isSelected ? 'bg-green-50' : 'bg-white'
-                        }`}
+                        key={`${candidate.gpuId}-${candidate.platformId}-${candidate.tp}`}
+                        className={`border-b border-slate-100 ${isSelected ? 'bg-green-50' : 'bg-white'}`}
                       >
-                        <td colSpan={9} className="p-0">
-                          <details className="group">
-                            <summary className="grid min-w-[1050px] cursor-pointer list-none grid-cols-[minmax(180px,1.5fr)_repeat(8,minmax(90px,1fr))] items-center">
-                              <div className="flex items-center gap-2 px-4 py-4">
-                                <Icon
-                                  icon={
-                                    isSelected ? 'solar:check-circle-bold' : 'solar:cpu-bolt-bold'
-                                  }
-                                  className={`text-lg ${
-                                    isSelected ? 'text-green-600' : 'text-slate-400'
-                                  }`}
-                                />
-                                <div>
-                                  <div className="font-semibold text-slate-900">
-                                    {candidate.gpuName}
-                                  </div>
-                                  {isSelected && (
-                                    <span className="text-xs font-medium text-green-700">
-                                      Выбранная конфигурация
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <TableCell>{number(candidate.selectedGpuCount, 0)}</TableCell>
-
-                              <TableCell>{number(candidate.availableMemoryGb)}</TableCell>
-
-                              <TableCell>
-                                {number(
-                                  candidate.ttftSeconds == null
-                                    ? null
-                                    : candidate.ttftSeconds * 1000,
-                                  2
-                                )}
-                              </TableCell>
-
-                              <TableCell>{number(candidate.tpotMs, 3)}</TableCell>
-
-                              <TableCell>{number(candidate.outputTokensPerSecond, 0)}</TableCell>
-
-                              <TableCell>{number(candidate.serverPowerKw, 2)}</TableCell>
-
-                              <TableCell>
-                                <span className="inline-flex rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-800">
-                                  {candidate.placementVerdict || 'Подходит'}
-                                </span>
-                              </TableCell>
-
-                              <TableCell>
-                                <Icon
-                                  icon="solar:alt-arrow-down-linear"
-                                  className="mx-auto text-slate-400 transition-transform group-open:rotate-180"
-                                />
-                              </TableCell>
-                            </summary>
-
-                            <CandidateDetails candidate={candidate} />
-                          </details>
-                        </td>
+                        <th scope="row" className="px-4 py-4 text-left text-sm">
+                          <div className="font-semibold text-slate-900">{candidate.gpuName}</div>
+                          {candidate.platformName && (
+                            <div className="font-normal text-slate-600">
+                              {candidate.platformName}
+                            </div>
+                          )}
+                          {isSelected && (
+                            <div className="text-xs font-medium text-green-700">
+                              Выбранная конфигурация
+                            </div>
+                          )}
+                        </th>
+                        <TableCell>{number(candidate.gpuCount, 0)}</TableCell>
+                        <TableCell>{number(candidate.servers, 0)}</TableCell>
+                        <TableCell>{money(candidate.capexRub)}</TableCell>
+                        <TableCell>{money(candidate.totalTcoRub)}</TableCell>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-          )}
-
-          {!rerunLoading && !rerunError && candidates.length === 0 && (
+          ) : (
             <p className="rounded-2xl border border-slate-200 p-5 text-sm text-slate-500">
-              Список дополнительных конфигураций пока не получен.
+              Подходящих конфигураций нет.
             </p>
           )}
-
-          <p className="mt-3 text-xs text-slate-500">
-            TTFT отображается в миллисекундах. TPOT — в миллисекундах. Производительность в таблице
-            указана в выходных токенах в секунду, а не в RPS. Стоимость для альтернативных GPU не
-            рассчитывается этим запросом.
-          </p>
         </section>
 
         <details className="group overflow-hidden rounded-2xl border border-slate-200">
@@ -480,52 +298,25 @@ export default function ResultPage() {
               icon="solar:alt-arrow-right-linear"
               className="transition-transform group-open:rotate-90"
             />
-            Отсеяно: {unsuitable.length + (res.rejectedCandidates || []).length}
+            Отсеяно: {rejectedCandidates.length}
           </summary>
 
           <div className="divide-y divide-slate-200 border-t border-slate-200">
-            {unsuitable.length === 0 && (res.rejectedCandidates || []).length === 0 ? (
+            {rejectedCandidates.length === 0 ? (
               <p className="p-5 text-sm text-slate-500">Отсеянных вариантов нет.</p>
             ) : (
-              <>
-                {unsuitable.map((candidate, index) => (
-                  <div key={`${candidate.gpuName}-${index}`} className="p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="font-semibold text-slate-900">{candidate.gpuName}</div>
-                        <p className="mt-1 text-sm text-slate-600">
-                          {candidate.message || candidate.placementVerdict || 'Не подходит'}
-                        </p>
-                        {candidate.missingMemoryGb != null && (
-                          <p className="mt-1 text-xs text-slate-500">
-                            Не хватает памяти: {number(candidate.missingMemoryGb)} ГБ
-                          </p>
-                        )}
-                      </div>
-
-                      <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-700">
-                        {candidate.placementVerdict || 'Отклонён'}
-                      </span>
-                    </div>
-
-                    <div className="mt-3">
-                      <CandidateDetails candidate={candidate} />
-                    </div>
-                  </div>
-                ))}
-
-                {(res.rejectedCandidates || []).map((candidate, index) => (
-                  <div key={`original-${candidate.gpuId}-${index}`} className="p-5">
-                    <div className="font-semibold text-slate-900">{candidate.gpuName}</div>
-                    <p className="mt-1 text-sm text-slate-600">
-                      {candidate.reason || 'Не подходит'}
-                    </p>
-                    {candidate.code && (
-                      <p className="mt-1 text-xs text-slate-400">Код: {candidate.code}</p>
-                    )}
-                  </div>
-                ))}
-              </>
+              rejectedCandidates.map((candidate, index) => (
+                <div key={`${candidate.gpuId}-${candidate.platformId}-${index}`} className="p-5">
+                  <div className="font-semibold text-slate-900">{candidate.gpuName}</div>
+                  {candidate.platformName && (
+                    <div className="text-sm text-slate-600">{candidate.platformName}</div>
+                  )}
+                  <p className="mt-1 text-sm text-slate-600">{candidate.reason || 'Не подходит'}</p>
+                  {candidate.code && (
+                    <p className="mt-1 text-xs text-slate-400">Код: {candidate.code}</p>
+                  )}
+                </div>
+              ))
             )}
           </div>
         </details>
