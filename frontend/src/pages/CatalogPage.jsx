@@ -35,6 +35,9 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
+const formatNumber = (value) => (value == null ? 'нет данных' : numberFormat.format(value));
+
 const types = {
   model: { label: 'Модели', singular: 'Модель', load: api.getModels, importKey: 'models' },
   gpu: { label: 'GPU', singular: 'GPU', load: api.getGpus, importKey: 'gpus' },
@@ -56,12 +59,18 @@ const typeBadgeStyles = {
   model: 'bg-blue-700 text-white',
   gpu: 'bg-green-300 text-black',
   config: 'border-gray-400 bg-white text-gray-600',
+  platform: 'bg-purple-100 text-purple-800',
 };
 
-const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
-const formatNumber = (value) => (value == null ? 'нет данных' : numberFormat.format(value));
+const nameColumn = [
+  'Название',
+  (item) => (
+    <div className="truncate max-w-[200px]" title={item.name}>
+      {item.name}
+    </div>
+  ),
+];
 
-const nameColumn = ['Название', (item) => item.name];
 const sourceColumn = [
   'Источник · дата',
   (item) => (
@@ -74,52 +83,6 @@ const sourceColumn = [
   ),
 ];
 
-const columnsByType = {
-  all: [
-    [
-      'Тип',
-      (item) => {
-        const label = types[item.type].singular;
-        const style = typeBadgeStyles[item.type];
-        return style ? <Badge className={style}>{label}</Badge> : label;
-      },
-    ],
-    nameColumn,
-    ['Характеристики', (item) => summaries[item.type](item)],
-    sourceColumn,
-  ],
-  model: [
-    nameColumn,
-    ['Разработчик', (item) => item.developer],
-    ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
-    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd)],
-    ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
-    sourceColumn,
-  ],
-  gpu: [
-    nameColumn,
-    ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
-    ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
-    ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
-    ['Форм-фактор', (item) => item.formFactor || '—'],
-    ['Мощность (Вт)', (item) => formatNumber(item.powerW)],
-    sourceColumn,
-  ],
-  config: [nameColumn, ['Характеристики', (item) => summaries.config(item)], sourceColumn],
-  platform: [
-    nameColumn,
-    ['Производитель', (item) => item.manufacturer],
-    ['Форм-фактор', (item) => item.gpuFormFactor],
-    ['Слоты GPU', (item) => item.gpuSlots],
-    ['NVLink', (item) => (item.nvlink ? 'Да' : 'Нет')],
-    [
-      'Мощность без GPU (Вт)',
-      (item) => formatNumber(item.cpuCount * item.cpuTdpW + item.otherPowerW),
-    ],
-    ['Цена без GPU (₽)', (item) => formatNumber(item.priceWithoutGpuRub)],
-    sourceColumn,
-  ],
-};
 
 const summaries = {
   model: (item) =>
@@ -130,13 +93,16 @@ const summaries = {
     formatNumber(item.activeParamsMrd) +
     ' · ' +
     formatNumber(item.maxContextTokens) +
-    ' токенов',
+    ' токенов' +
+    (item.huggingFaceId ? ' · ' + item.huggingFaceId : ''),
   gpu: (item) =>
     formatNumber(item.vramGb) +
     ' ГБ · F FP16 ' +
     formatNumber(item.tflopsFp16) +
     ' · F FP8 ' +
     formatNumber(item.tflopsFp8) +
+    ' · F FP4 ' +
+    formatNumber(item.tflopsFp4) +
     ' TFLOPS · ' +
     (item.formFactor || '—') +
     ' · ' +
@@ -159,6 +125,69 @@ const summaries = {
     item.gpuSlots +
     ' · NVLink: ' +
     (item.nvlink ? 'да' : 'нет'),
+};
+
+const columnsByType = {
+  all: [
+    [
+      'Тип',
+      (item) => {
+        const label = types[item.type].singular;
+        const style = typeBadgeStyles[item.type];
+        return style ? <Badge className={style}>{label}</Badge> : label;
+      },
+    ],
+    nameColumn,
+    [
+      'Характеристики', 
+      (item) => {
+        const text = summaries[item.type](item);
+        return (
+          <div className="truncate w-full" title={text}>
+            {text}
+          </div>
+        );
+      }
+    ],
+    sourceColumn,
+  ],
+  model: [
+    nameColumn,
+    ['Разработчик', (item) => item.developer],
+    ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
+    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd)],
+    ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
+    ['HF ID', (item) => item.huggingFaceId || 'нет данных'],
+    sourceColumn,
+  ],
+  gpu: [
+    nameColumn,
+    ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
+    [
+      'Пропускная (ГБ/с)',
+      (item) => formatNumber(item.memoryBandwidthTbS ? item.memoryBandwidthTbS * 1000 : null),
+    ],
+    ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
+    ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
+    ['F FP4 (TFLOPS)', (item) => formatNumber(item.tflopsFp4)],
+    ['Форм-фактор', (item) => item.formFactor || '—'],
+    ['Мощность (Вт)', (item) => formatNumber(item.powerW)],
+    sourceColumn,
+  ],
+  config: [nameColumn, ['Характеристики', (item) => summaries.config(item)], sourceColumn],
+  platform: [
+    nameColumn,
+    ['Производитель', (item) => item.manufacturer],
+    ['Форм-фактор', (item) => item.gpuFormFactor],
+    ['Слоты GPU', (item) => item.gpuSlots],
+    ['NVLink', (item) => (item.nvlink ? 'Да' : 'Нет')],
+    [
+      'Мощность без GPU (Вт)',
+      (item) => formatNumber(item.cpuCount * item.cpuTdpW + item.otherPowerW),
+    ],
+    ['Цена без GPU (₽)', (item) => formatNumber(item.priceWithoutGpuRub)],
+    sourceColumn,
+  ],
 };
 
 function CatalogFilter({ label, value, onChange, options }) {
@@ -350,11 +379,11 @@ export default function CatalogPage() {
             </div>
           )}
           <div className="overflow-hidden rounded-xl border border-border bg-background">
-            <Table>
+            <Table className="w-full table-fixed">
               <TableHeader>
                 <TableRow className="border-b border-navy hover:bg-transparent">
                   {columns.map(([label]) => (
-                    <TableHead key={label} scope="col" className="px-4 py-3 font-bold text-brand">
+                    <TableHead key={label} scope="col" className="px-4 py-3 font-bold text-brand whitespace-normal leading-tight">
                       {label}
                     </TableHead>
                   ))}
@@ -381,7 +410,7 @@ export default function CatalogPage() {
                 {rows.map((item) => (
                   <TableRow key={item.type + '-' + item.id}>
                     {columns.map(([label, render]) => (
-                      <TableCell key={label} className="px-4 py-3">
+                      <TableCell key={label} className="px-4 py-3 overflow-hidden">
                         {render(item)}
                       </TableCell>
                     ))}
