@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
@@ -53,6 +53,11 @@ const types = {
     load: api.getPlatforms,
     importKey: 'platforms',
   },
+};
+
+const configurationTypes = {
+  PRESET: 'Пресет',
+  BUILD: 'Сборка',
 };
 
 const typeBadgeStyles = {
@@ -173,7 +178,34 @@ const columnsByType = {
     ['Мощность (Вт)', (item) => formatNumber(item.powerW)],
     sourceColumn,
   ],
-  config: [nameColumn, ['Характеристики', (item) => summaries.config(item)], sourceColumn],
+  config: [
+    nameColumn,
+    [
+      'Тип',
+      (item) => (
+        <Badge variant="outline">{configurationTypes[item.configurationType ?? 'PRESET']}</Badge>
+      ),
+    ],
+    ['Характеристики', (item) => summaries.config(item)],
+    [
+      'Тесты',
+      (item) =>
+        item.configurationType === 'BUILD' && item.testIds?.length ? (
+          <ul className="flex flex-wrap gap-x-3 gap-y-1">
+            {item.testIds.map((id) => (
+              <li key={id}>
+                <Link to={'/tests/' + id} className="text-link hover:underline">
+                  Тест №{id}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          '—'
+        ),
+    ],
+    sourceColumn,
+  ],
   platform: [
     nameColumn,
     ['Производитель', (item) => item.manufacturer],
@@ -211,7 +243,7 @@ export default function CatalogPage() {
   const [records, setRecords] = useState({});
   const [failedTypes, setFailedTypes] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('all');
+  const [configurationType, setConfigurationType] = useState('all');
   const [search, setSearch] = useState('');
   const [formFactor, setFormFactor] = useState('all');
   const [slots, setSlots] = useState('all');
@@ -220,7 +252,19 @@ export default function CatalogPage() {
   const [itemToDelete, setItemToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab');
+  const activeTab = Object.hasOwn(types, tab) ? tab : 'all';
+  const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
   const latestRequest = useRef(0);
+
+  const changeTab = (nextTab) => {
+    setSearchParams((params) => {
+      if (nextTab === 'all') params.delete('tab');
+      else params.set('tab', nextTab);
+      params.delete('build');
+      return params;
+    });
+  };
 
   const loadData = useCallback(async () => {
     const request = ++latestRequest.current;
@@ -248,7 +292,11 @@ export default function CatalogPage() {
   }, [loadData]);
 
   const closeModal = () => {
-    setSearchParams({});
+    setSearchParams((params) => {
+      params.delete('add');
+      params.delete('import');
+      return params;
+    });
     setEditingItem(null);
   };
 
@@ -283,6 +331,13 @@ export default function CatalogPage() {
     activeTab === 'all' ? Object.values(records).flat() : (records[activeTab] ?? []);
   const rows = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
+    if (activeTab === 'config') {
+      return (
+        matchesName &&
+        (!focusedBuild || String(item.id) === focusedBuild) &&
+        (configurationType === 'all' || (item.configurationType ?? 'PRESET') === configurationType)
+      );
+    }
     if (item.type !== 'platform') return matchesName;
 
     const matchesManufacturer = item.manufacturer.toLowerCase().includes(query);
@@ -301,7 +356,7 @@ export default function CatalogPage() {
 
   return (
     <>
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col gap-6 p-6">
+      <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-6 p-6">
         <div className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <TabsList className="h-auto flex-wrap [&>[data-state=active]]:bg-white [&>[data-state=active]]:text-foreground [&>[data-state=active]]:shadow-sm">
@@ -325,6 +380,30 @@ export default function CatalogPage() {
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
+          {activeTab === 'config' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <CatalogFilter
+                label="Все типы конфигураций"
+                value={configurationType}
+                onChange={setConfigurationType}
+                options={Object.entries(configurationTypes)}
+              />
+              {focusedBuild && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setSearchParams((params) => {
+                      params.delete('build');
+                      return params;
+                    })
+                  }
+                >
+                  Показать все конфигурации
+                </Button>
+              )}
+            </div>
+          )}
           {activeTab === 'platform' && (
             <div className="flex flex-wrap gap-2">
               <CatalogFilter

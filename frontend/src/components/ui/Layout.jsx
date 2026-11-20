@@ -5,7 +5,15 @@ import { Button } from './button';
 
 export function Layout() {
   const navigate = useNavigate();
-  const page = pages[useLocation().pathname] ?? pages['/'];
+  const { pathname, search } = useLocation();
+  const page = pages[pathname] ?? (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']);
+  const openCatalogAction = (action) => {
+    const params = new URLSearchParams(search);
+    params.delete('add');
+    params.delete('import');
+    params.set(action, 'true');
+    navigate({ pathname: '/catalog', search: params.toString() });
+  };
   return (
     <div className="grid grid-cols-1 md:grid-cols-[64px_1fr] lg:grid-cols-[240px_1fr] min-h-screen bg-background text-foreground">
       <aside className="hidden md:flex flex-col bg-sidebar border-r border-border p-5 px-3 gap-1">
@@ -114,11 +122,11 @@ export function Layout() {
           <div className="flex items-center gap-3">
             {page.title === 'Каталог' && (
               <>
-                <Button variant="outline" onClick={() => navigate('/catalog?import=true')}>
+                <Button variant="outline" onClick={() => openCatalogAction('import')}>
                   <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
                   Импорт CSV
                 </Button>
-                <Button onClick={() => navigate('/catalog?add=true')}>
+                <Button onClick={() => openCatalogAction('add')}>
                   <Icon icon="solar:add-circle-linear" className="mr-2 text-[18px]" />
                   Добавить
                 </Button>
