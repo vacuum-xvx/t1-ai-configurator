@@ -54,6 +54,8 @@ export const api = {
 
     return type;
   },
+  getTests: () => request('/tests'),
+  getTest: (id) => request('/tests/' + encodeURIComponent(id)),
   getModels: () => request('/models'),
   getGpus: () => request('/gpus'),
   getConfigurations: () => request('/configurations'),

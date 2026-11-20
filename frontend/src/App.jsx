@@ -3,6 +3,7 @@ import { Layout } from './components/ui/Layout';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import CalculatePage from './pages/CalculatePage';
 import CatalogPage from './pages/CatalogPage';
+import TestsPage from './pages/TestsPage';
 import StubPage from './pages/StubPage';
 import ResultPage from './pages/ResultPage';
 import SettingsPage from './pages/SettingPage';
@@ -19,7 +20,7 @@ function App() {
             <Route path="result" element={<ResultPage />} />
             <Route path="history" element={<StubPage />} />
             <Route path="catalog" element={<CatalogPage />} />
-            <Route path="tests" element={<StubPage />} />
+            <Route path="tests/:testId?" element={<TestsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>
