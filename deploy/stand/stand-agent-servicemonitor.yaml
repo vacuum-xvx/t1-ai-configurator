@@ -1,0 +1,12 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: stand-agent
+  namespace: stand
+spec:
+  selector:
+    matchLabels:
+      app: stand-agent
+  endpoints:
+    - port: metrics
+      path: /metrics
