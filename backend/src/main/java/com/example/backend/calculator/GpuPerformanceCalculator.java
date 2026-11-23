@@ -5,8 +5,6 @@ import java.math.MathContext;
 
 public class GpuPerformanceCalculator {
 
-    private static final BigDecimal BILLION = new BigDecimal("1000000000");
-
     private static final BigDecimal TRILLION = new BigDecimal("1000000000000");
 
     private static final BigDecimal THOUSAND = new BigDecimal("1000");
