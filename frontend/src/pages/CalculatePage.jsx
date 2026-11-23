@@ -1,5 +1,5 @@
-import { useForm } from 'react-hook-form';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Controller, useForm } from 'react-hook-form';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,38 @@ import {
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 
+const MANUAL_MODEL = 'manual';
+const manualModelFields = [
+  {
+    name: 'paramsMrd',
+    label: 'Полное число параметров N, млрд',
+    message: 'Число параметров должно быть от 0,1 до 2000 млрд',
+    validate: (value) => value >= 0.1 && value <= 2000,
+  },
+  {
+    name: 'activeParamsMrd',
+    label: 'Активные параметры N_акт, млрд',
+    message: 'Число активных параметров должно быть больше нуля',
+    validate: (value) => Number.isFinite(value) && value > 0,
+    optional: true,
+  },
+  { name: 'layersCount', label: 'Число слоёв' },
+  { name: 'attentionHeads', label: 'Число голов внимания' },
+  { name: 'kvHeads', label: 'Число KV-голов' },
+  { name: 'headSize', label: 'Размер головы' },
+  { name: 'maxContextTokens', label: 'Максимальный контекст, токенов' },
+];
+
+const inlineFields = {
+  model: 'model',
+  'model.modelId': 'model',
+  'load.sessionsPerCopy': 'sessions',
+  'load.totalSessions': 'sessions',
+  sessionsPerCopy: 'sessions',
+  totalSessions: 'sessions',
+  rackLimitKw: 'rack_limit',
+};
+
 const calculationFieldLabels = {
   model: 'Модель из каталога',
   'model.modelId': 'Модель из каталога',
@@ -36,10 +68,53 @@ const calculationFieldLabels = {
   gpuId: 'GPU',
 };
 
+function ModelParameterField({ field, form, error }) {
+  const { name, label, message, validate, optional } = field;
+  const id = 'manual-' + name;
+
+  return (
+    <Field data-invalid={!!error}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        type="number"
+        step="any"
+        inputMode={validate ? 'decimal' : 'numeric'}
+        placeholder={optional ? 'По умолчанию равно N' : undefined}
+        aria-invalid={!!error}
+        aria-describedby={error ? id + '-error' : undefined}
+        {...form.register('manualModel.' + name, {
+          required: optional ? false : 'Заполните поле',
+          deps: name === 'paramsMrd' ? 'manualModel.activeParamsMrd' : undefined,
+          validate: (value, values) => {
+            if (optional && value === '') return true;
+
+            const number = Number(value);
+            if (validate) {
+              if (!validate(number)) return message;
+            } else if (!Number.isInteger(number) || number < 1 || number > 2147483647) {
+              return 'Введите целое число от 1 до 2147483647';
+            }
+
+            return (
+              name !== 'activeParamsMrd' ||
+              !values.manualModel.paramsMrd ||
+              number <= Number(values.manualModel.paramsMrd) ||
+              'Число активных параметров не должно превышать полное число параметров'
+            );
+          },
+        })}
+      />
+      <FieldError id={id + '-error'}>{error?.message}</FieldError>
+    </Field>
+  );
+}
+
 export default function CalculatePage() {
   const [models, setModels] = useState([]);
   const [gpus, setGpus] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
   const navigate = useNavigate();
 
@@ -59,10 +134,13 @@ export default function CalculatePage() {
       gpu: 'auto',
       server_platform: 'auto',
       kv_precision: '16',
-      n_plus_one: true,
+      n_plus_one: false,
+      manualModel: Object.fromEntries(manualModelFields.map(({ name }) => [name, ''])),
     },
     mode: 'onTouched',
   });
+
+  const { resetField } = form;
 
   useEffect(() => {
     api
@@ -73,46 +151,85 @@ export default function CalculatePage() {
       .getGpus()
       .then(setGpus)
       .catch(() => toast.error('Ошибка загрузки GPU'));
-  }, []);
 
-  const { errors } = form.formState;
-  const selectedModel = models.find((m) => String(m.id) === String(form.watch('model')));
+    let active = true;
+    api
+      .getSettings()
+      .then(({ settings }) => {
+        if (!active) return;
+
+        const rackLimit = settings.find((setting) => setting.settingKey === 'rack_power_limit_kw');
+        const nPlusOne = settings.find((setting) => setting.settingKey === 'n_plus_one');
+        if (rackLimit) resetField('rack_limit', { defaultValue: String(rackLimit.value) });
+        if (nPlusOne) resetField('n_plus_one', { defaultValue: Number(nPlusOne.value) !== 0 });
+      })
+      .catch(() => {
+        if (active) toast.error('Не удалось загрузить настройки расчёта');
+      })
+      .finally(() => {
+        if (active) setSettingsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [resetField]);
+
+  const { errors, dirtyFields } = form.formState;
+  const modelChoice = form.watch('model');
+  const isManualModel = modelChoice === MANUAL_MODEL;
+  const selectedModel = models.find((model) => String(model.id) === modelChoice);
 
   const reqLen = Number(form.watch('request')) || 0;
   const resLen = Number(form.watch('response')) || 0;
   const currentCtx = reqLen + resLen;
-  const maxCtx = selectedModel?.maxContextTokens || 0;
+  const manualMaxContext = form.watch('manualModel.maxContextTokens');
+  const maxCtx = isManualModel ? Number(manualMaxContext) : selectedModel?.maxContextTokens || 0;
 
   const onSubmit = async (data) => {
-    const model = models.find((m) => String(m.id) === String(data.model));
-    if (!model) {
-      toast.error('Выберите модель');
+    const manual = data.model === MANUAL_MODEL;
+    const model = models.find((item) => String(item.id) === data.model);
+
+    if (!manual && !model) {
+      form.setError('model', { message: 'Выберите модель' }, { shouldFocus: true });
       return;
     }
+
+    const modelInput = manual
+      ? Object.fromEntries(
+          Object.entries(data.manualModel)
+            .filter(([, value]) => value !== '')
+            .map(([name, value]) => [name, Number(value)])
+        )
+      : { modelId: Number(data.model), maxContextTokens: Number(model.maxContextTokens) };
 
     const inputTokens = Number(data.request);
     const outputTokens = Number(data.response);
     const totalSessions = Number(data.sessions);
 
+    if (inputTokens + outputTokens > modelInput.maxContextTokens) {
+      form.setError('response', {
+        message: 'Запрос и ответ вместе превышают максимальный контекст модели',
+      }, { shouldFocus: true });
+      return;
+    }
+
     const availablePrecisions =
-      model.precisions
+      model?.precisions
         ?.toUpperCase()
         .split(/[;,/\s]+/)
         .filter((p) => ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)) || [];
 
-    const finalWeightPrecision = availablePrecisions.includes('BF16')
+    const catalogPrecision = availablePrecisions.includes('BF16')
       ? 'BF16'
       : availablePrecisions[0];
 
     const payload = {
       scenario: 'NEW_SELECTION',
 
-      model: {
-        modelId: Number(data.model),
-        maxContextTokens: Number(model.maxContextTokens),
-      },
+      model: modelInput,
 
-      weightsPrecision: finalWeightPrecision,
+      weightsPrecision: manual ? (data.weight_precision === 'fp8' ? 'FP8' : 'FP16') : catalogPrecision,
       kvPrecision: 'BF16',
 
       load: {
@@ -143,7 +260,25 @@ export default function CalculatePage() {
       });
     } catch (error) {
       console.error(error);
-      const fieldErrors = Object.entries(error.fieldErrors ?? {});
+      if (manual && error.message === 'Для расчёта необходимо выбрать модель из каталога') {
+        form.setError('model', { message: error.message });
+        return;
+      }
+      const apiFieldErrors = Object.entries(error.fieldErrors ?? {});
+      const fieldErrors = apiFieldErrors.filter(([field, message]) => {
+        const manualField = field.replace(/^model\./, '');
+        const isModelParameter = manualModelFields.some(({ name }) => name === manualField);
+        const name = isModelParameter
+          ? (manual ? 'manualModel.' + manualField : 'model')
+          : inlineFields[field];
+
+        if (!name) return true;
+
+        if (name === 'rack_limit') setIsAdvancedOpen(true);
+        form.setError(name, { message });
+        return false;
+      });
+      if (!fieldErrors.length && apiFieldErrors.length) return;
       toast.error(error.message || 'Сервер недоступен или ошибка в данных', {
         description: fieldErrors.length ? (
           <ul>
@@ -162,28 +297,45 @@ export default function CalculatePage() {
 
   return (
     <div className="flex flex-col gap-6 p-6 max-w-[1200px] mx-auto">
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form
+        onSubmit={form.handleSubmit(onSubmit, (invalidFields) => {
+          if (invalidFields.rack_limit) setIsAdvancedOpen(true);
+        })}
+        className="flex flex-col gap-4"
+      >
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
           <Card className="p-5 rounded-xl border-border bg-background shadow-none">
             <h3 className="font-bold text-lg">Модель</h3>
             <div className="grid grid-cols-2 gap-4">
-              <Field className="col-span-2 md:col-span-1">
-                <FieldLabel>Модель из каталога</FieldLabel>
-                <Select
-                  value={form.watch('model')}
-                  onValueChange={(v) => form.setValue('model', v)}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Выберите модель" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {models.map((m) => (
-                      <SelectItem key={m.id} value={String(m.id)}>
-                        {m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <Field className="col-span-2 md:col-span-1" data-invalid={!!errors.model}>
+                <FieldLabel htmlFor="model">Модель</FieldLabel>
+                <Controller
+                  name="model"
+                  control={form.control}
+                  rules={{ required: 'Выберите модель' }}
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger
+                        id="model"
+                        ref={field.ref}
+                        onBlur={field.onBlur}
+                        aria-invalid={!!errors.model}
+                        aria-describedby={errors.model ? 'model-error' : undefined}
+                      >
+                        <SelectValue placeholder="Выберите модель" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {models.map((model) => (
+                          <SelectItem key={model.id} value={String(model.id)}>
+                            {model.name}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value={MANUAL_MODEL}>Ввести вручную</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                <FieldError id="model-error">{errors.model?.message}</FieldError>
               </Field>
 
               <Field className="col-span-2 md:col-span-1">
@@ -214,6 +366,19 @@ export default function CalculatePage() {
                   </SelectContent>
                 </Select>
               </Field>
+
+              {isManualModel && (
+                <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {manualModelFields.map((field) => (
+                    <ModelParameterField
+                      key={field.name}
+                      field={field}
+                      form={form}
+                      error={errors.manualModel?.[field.name]}
+                    />
+                  ))}
+                </div>
+              )}
 
               <div className="col-span-2 text-sm text-muted-foreground flex items-center gap-1 mt-1">
                 Тип нагрузки: инференс
@@ -307,9 +472,26 @@ export default function CalculatePage() {
               </div>
               <FieldError id="target-rps-error">{errors.rps?.message}</FieldError>
             </Field>
-            <Field>
-              <FieldLabel>Сессий одновременно</FieldLabel>
-              <Input type="number" {...form.register('sessions')} />
+            <Field data-invalid={!!errors.sessions}>
+              <FieldLabel htmlFor="sessions">Сессий одновременно</FieldLabel>
+              <Input
+                id="sessions"
+                type="number"
+                step="any"
+                inputMode="numeric"
+                aria-invalid={!!errors.sessions}
+                aria-describedby={errors.sessions ? 'sessions-error' : undefined}
+                {...form.register('sessions', {
+                  required: 'Укажите число сессий',
+                  validate: {
+                    positive: (value) => Number(value) > 0 || 'Число сессий должно быть больше нуля',
+                    integer: (value) =>
+                      (Number.isInteger(Number(value)) && Number(value) <= 2147483647) ||
+                      'Введите целое число от 1 до 2147483647',
+                  },
+                })}
+              />
+              <FieldError id="sessions-error">{errors.sessions?.message}</FieldError>
             </Field>
             <Field>
               <FieldLabel>Запрос</FieldLabel>
@@ -320,14 +502,22 @@ export default function CalculatePage() {
                 </span>
               </div>
             </Field>
-            <Field>
-              <FieldLabel>Ответ</FieldLabel>
+            <Field data-invalid={!!errors.response}>
+              <FieldLabel htmlFor="response">Ответ</FieldLabel>
               <div className="relative">
-                <Input type="number" className="pr-10" {...form.register('response')} />
+                <Input
+                  id="response"
+                  type="number"
+                  className="pr-10"
+                  aria-invalid={!!errors.response}
+                  aria-describedby={errors.response ? 'response-error' : undefined}
+                  {...form.register('response')}
+                />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
                   ток.
                 </span>
               </div>
+              <FieldError id="response-error">{errors.response?.message}</FieldError>
             </Field>
           </div>
           <div className="mt-3 text-sm text-muted-foreground">
@@ -357,7 +547,7 @@ export default function CalculatePage() {
             <h3 className="font-bold text-lg">Дополнительно</h3>
           </div>
 
-          {isAdvancedOpen && (
+          <div hidden={!isAdvancedOpen}>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               <Field>
                 <FieldLabel>
@@ -419,14 +609,35 @@ export default function CalculatePage() {
                 </div>
               </Field>
 
-              <Field>
-                <FieldLabel>Лимит стойки</FieldLabel>
+              <Field data-invalid={!!errors.rack_limit}>
+                <FieldLabel htmlFor="rack-limit">Лимит стойки</FieldLabel>
                 <div className="relative">
-                  <Input type="number" className="pr-10" {...form.register('rack_limit')} />
+                  <Input
+                    id="rack-limit"
+                    readOnly={settingsLoading}
+                    type="number"
+                    step="any"
+                    inputMode="decimal"
+                    className="pr-10"
+                    aria-invalid={!!errors.rack_limit}
+                    aria-describedby={errors.rack_limit ? 'rack-limit-error' : undefined}
+                    {...form.register('rack_limit', {
+                      required: 'Укажите лимит стойки',
+                      validate: (value) =>
+                        (Number(value) >= 8 && Number(value) <= 20) ||
+                        'Лимит стойки должен быть от 8 до 20 кВт',
+                    })}
+                  />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
                     кВт
                   </span>
                 </div>
+                <FieldError id="rack-limit-error">{errors.rack_limit?.message}</FieldError>
+                {!errors.rack_limit && dirtyFields.rack_limit && (
+                  <FieldDescription>
+                    Для расчёта применяется лимит из раздела «Настройки».
+                  </FieldDescription>
+                )}
               </Field>
               <Field>
                 <FieldLabel>GPU</FieldLabel>
@@ -503,16 +714,30 @@ export default function CalculatePage() {
                   </ToggleGroupItem>
                 </ToggleGroup>
               </Field>
-              <Field className="flex flex-row items-center justify-between gap-3 pt-8">
-                <FieldLabel className="font-normal mb-0">Запасной экземпляр (N+1)</FieldLabel>
-
-                <Switch
-                  checked={form.watch('n_plus_one')}
-                  onCheckedChange={(checked) => form.setValue('n_plus_one', checked)}
-                />
+              <Field className="pt-8">
+                <div className="flex items-center justify-between gap-3">
+                  <FieldLabel htmlFor="n-plus-one" className="font-normal mb-0">
+                    Запасной экземпляр (N+1)
+                  </FieldLabel>
+                  <Controller
+                    name="n_plus_one"
+                    control={form.control}
+                    render={({ field }) => (
+                      <Switch
+                        id="n-plus-one"
+                        checked={field.value}
+                        disabled={settingsLoading}
+                        onCheckedChange={field.onChange}
+                      />
+                    )}
+                  />
+                </div>
+                {dirtyFields.n_plus_one && (
+                  <FieldDescription>Для расчёта применяется значение из раздела «Настройки».</FieldDescription>
+                )}
               </Field>
             </div>
-          )}
+          </div>
         </Card>
 
         <div className="flex items-center gap-4 mt-2">
@@ -520,7 +745,7 @@ export default function CalculatePage() {
             type="submit"
             size="lg"
             className="px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
-            disabled={isLoading}
+            disabled={settingsLoading || isLoading}
           >
             {isLoading ? 'Подбираем...' : 'Подобрать'}
           </Button>
