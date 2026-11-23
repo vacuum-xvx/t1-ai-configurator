@@ -1,4 +1,4 @@
-import { useEffect, useState, Fragment } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { api } from '@/api';
 import { toast } from 'sonner';
@@ -7,6 +7,13 @@ import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const KEY_LABELS = {
   card_memory_share: 'Доля видеопамяти под модель',
@@ -18,20 +25,50 @@ const KEY_LABELS = {
   rack_power_limit_kw: 'Лимит стойки',
   horizon_years: 'Горизонт TCO',
   pue: 'PUE',
-  tariff: 'Тариф без НДС',
-  warranty_share: 'Гарантия в год',
+  electricity_tariff: 'Тариф на электроэнергию без НДС',
+  warranty_rate: 'Доля затрат на гарантию в год',
 };
 
 const GROUPS = {
   memory: { title: 'ПАМЯТЬ', keys: ['card_memory_share', 'activation_runtime_reserve'] },
   speed: { title: 'СКОРОСТЬ', keys: ['ttft_k', 'tpot_k'] },
   scaling: { title: 'МАСШТАБИРОВАНИЕ', keys: ['rps_reserve', 'n_plus_one', 'rack_power_limit_kw'] },
-  cost: { title: 'СТОИМОСТЬ', keys: ['horizon_years', 'pue', 'tariff', 'warranty_share'] },
+  cost: {
+    title: 'СТОИМОСТЬ',
+    keys: ['horizon_years', 'pue', 'electricity_tariff', 'warranty_rate'],
+  },
 };
+
+const COST_TYPES = {
+  FIXED_PER_YEAR: 'руб. в год',
+  PER_SERVER_PER_YEAR: 'руб. за сервер в год',
+  PER_RACK_PER_YEAR: 'руб. за стойку в год',
+  CAPEX_PERCENT_PER_YEAR: '% от CAPEX в год',
+};
+
+function costNameKey(item) {
+  return item.name.trim().toLowerCase();
+}
+
+function settingSource(setting) {
+  const date = setting?.sourceDate?.split('-').reverse().join('.');
+  return [setting?.source || 'по умолчанию', date].filter(Boolean).join(' · ');
+}
+
+function VersionDiffCell({ changed, className = '', children }) {
+  return (
+    <td
+      className={`py-3 px-2 ${className} ${changed ? 'bg-amber-100 text-amber-950 dark:bg-amber-900/50 dark:text-amber-100' : ''}`}
+    >
+      {changed && <span className="sr-only">Отличается от текущей версии. </span>}
+      {children}
+    </td>
+  );
+}
 
 export default function SettingsPage() {
   const [versions, setVersions] = useState([]);
-  const [originalSettings, setOriginalSettings] = useState({});
+  const [versionView, setVersionView] = useState(null);
   const [currentSettings, setCurrentSettings] = useState(null);
   const [comment, setComment] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -57,31 +94,48 @@ export default function SettingsPage() {
     name: 'costItems',
   });
 
-  const loadData = async () => {
+  const { reset } = form;
+  const loadData = useCallback(async () => {
     try {
-      const [current, versList] = await Promise.all([api.getSettings(), api.getSettingsVersions()]);
+      const [current, versionList] = await Promise.all([
+        api.getSettings(),
+        api.getSettingsVersions(),
+      ]);
 
       setCurrentSettings(current);
-      setVersions([...versList].reverse());
-
-      const orig = {};
-      current.settings.forEach((s) => {
-        orig[s.settingKey] = Number(s.value);
-      });
-      setOriginalSettings(orig);
-
-      form.reset({
-        settings: current.settings || [],
-        costItems: current.costItems || [],
+      setVersions([...versionList].sort((a, b) => b.versionNumber - a.versionNumber));
+      reset({
+        settings: current.settings ?? [],
+        costItems: current.costItems ?? [],
       });
     } catch {
       toast.error('Не удалось загрузить настройки');
     }
-  };
+  }, [reset]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
+
+  const openVersion = async (version) => {
+    if (version.id === currentSettings.id) {
+      setVersionView(null);
+      return;
+    }
+
+    const selection = { id: version.id, versionNumber: version.versionNumber };
+    setVersionView(selection);
+    try {
+      const snapshot = await api.getSettingsVersion(version.id);
+      setVersionView((active) => (active === selection ? { ...selection, snapshot } : active));
+    } catch (error) {
+      setVersionView((active) =>
+        active === selection
+          ? { ...selection, error: error.message || 'Не удалось открыть версию настроек' }
+          : active
+      );
+    }
+  };
 
   const handleSave = async () => {
     if (!comment.trim()) {
@@ -115,7 +169,7 @@ export default function SettingsPage() {
       await api.updateSettings(payload);
       toast.success('Новая версия сохранена');
       setComment('');
-      loadData();
+      await loadData();
     } catch (error) {
       toast.error(error.message || 'Ошибка сохранения');
     } finally {
@@ -126,12 +180,52 @@ export default function SettingsPage() {
   if (!currentSettings) return <div className="p-6">Загрузка...</div>;
 
   const nextVersionNum = (currentSettings.versionNumber || 0) + 1;
+  const snapshot = versionView?.snapshot;
+  const hideTables = Boolean(versionView && !snapshot);
+  const currentCoefficients = new Map(
+    currentSettings.settings.map((setting) => [setting.settingKey, setting])
+  );
+  const currentCosts = new Map(
+    (currentSettings.costItems ?? []).map((item) => [costNameKey(item), item])
+  );
+  const historicalCosts = snapshot?.costItems ?? [];
+  const historicalCostNames = new Set(historicalCosts.map(costNameKey));
+  const addedCostNames = [...currentCosts.values()]
+    .filter((item) => !historicalCostNames.has(costNameKey(item)))
+    .map((item) => item.name);
+  const visibleSettings = versionView ? (snapshot?.settings ?? []) : settingFields;
 
   return (
     <div className="flex flex-col gap-6 p-6 max-w-[1440px] mx-auto pb-20 bg-background min-h-screen">
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-6 items-start">
         <div className="flex flex-col gap-6">
-          <div className="p-6 rounded-xl border border-border bg-background">
+          {versionView && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/50 p-4">
+              <div aria-live="polite">
+                <p className="font-semibold">Версия № {versionView.versionNumber}</p>
+                {versionView.error ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {versionView.error}
+                  </p>
+                ) : snapshot ? (
+                  <p className="text-sm text-muted-foreground">
+                    Только чтение. Отличия от версии № {currentSettings.versionNumber} подсвечены.
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Загружаем версию…</p>
+                )}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setVersionView(null)}
+              >
+                К текущей версии
+              </Button>
+            </div>
+          )}
+          <div hidden={hideTables} className="p-6 rounded-xl border border-border bg-background">
             <h2 className="text-xl font-bold mb-6">Коэффициенты расчёта</h2>
 
             <div className="overflow-x-auto">
@@ -145,7 +239,7 @@ export default function SettingsPage() {
                 </thead>
                 <tbody>
                   {Object.entries(GROUPS).map(([groupKey, group]) => {
-                    const groupFields = settingFields
+                    const groupFields = visibleSettings
                       .map((f, i) => ({ field: f, index: i }))
                       .filter((item) => group.keys.includes(item.field.settingKey));
 
@@ -163,33 +257,64 @@ export default function SettingsPage() {
                         </tr>
                         {groupFields.map(({ field, index }) => {
                           const isSwitch = field.settingKey === 'n_plus_one';
+                          const label = KEY_LABELS[field.settingKey] ?? field.settingKey;
+                          const saved = currentCoefficients.get(field.settingKey);
+
+                          if (versionView) {
+                            return (
+                              <tr key={field.settingKey} className="border-b border-border/50">
+                                <td className="py-3 px-2">{label}</td>
+                                <VersionDiffCell
+                                  changed={
+                                    Number(field.value) !== Number(saved?.value) ||
+                                    field.unit !== saved?.unit
+                                  }
+                                  className="font-bold tabular-nums"
+                                >
+                                  {isSwitch
+                                    ? Number(field.value) !== 0
+                                      ? 'Включён'
+                                      : 'Выключен'
+                                    : [field.value, field.unit]
+                                        .filter((part) => part != null)
+                                        .join(' ')}
+                                </VersionDiffCell>
+                                <VersionDiffCell
+                                  changed={settingSource(field) !== settingSource(saved)}
+                                >
+                                  {settingSource(field)}
+                                </VersionDiffCell>
+                              </tr>
+                            );
+                          }
 
                           const value = form.watch(`settings.${index}.value`);
+                          const isChanged = Number(value) !== Number(saved?.value);
 
                           return (
                             <tr
                               key={field.id}
                               className="border-b border-border/50 hover:bg-muted/30"
                             >
-                              <td className="py-3 px-2">
-                                {KEY_LABELS[field.settingKey] || field.settingKey}
-                              </td>
+                              <td className="py-3 px-2">{label}</td>
                               <td className="py-3 px-2">
                                 {isSwitch ? (
                                   <Switch
-                                    checked={value === 1 || value === true}
+                                    aria-label={label}
+                                    checked={Number(value) !== 0}
                                     onCheckedChange={(val) =>
                                       form.setValue(`settings.${index}.value`, val ? 1 : 0)
                                     }
                                   />
                                 ) : (
-                                  <div className="relative w-32">
+                                  <div className="flex items-center gap-2">
                                     <Input
-                                      className="h-9 pr-12 text-sm font-bold"
+                                      aria-label={label}
+                                      className="h-9 w-24 text-sm font-bold"
                                       {...form.register(`settings.${index}.value`)}
                                     />
                                     {field.unit && (
-                                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">
+                                      <span className="text-xs text-muted-foreground">
                                         {field.unit}
                                       </span>
                                     )}
@@ -197,23 +322,17 @@ export default function SettingsPage() {
                                 )}
                               </td>
                               <td className="py-3 px-2">
-                                {(() => {
-                                  const isChanged =
-                                    Number(value) !== Number(originalSettings[field.settingKey]);
-
-                                  return (
-                                    <Input
-                                      className={`h-9 text-sm transition-colors ${
-                                        isChanged
-                                          ? 'bg-background'
-                                          : 'bg-muted/30 text-muted-foreground border-transparent shadow-none'
-                                      }`}
-                                      placeholder="по умолчанию"
-                                      readOnly={!isChanged}
-                                      {...form.register(`settings.${index}.source`)}
-                                    />
-                                  );
-                                })()}
+                                <Input
+                                  aria-label={`Источник — ${label}`}
+                                  className={`h-9 text-sm transition-colors ${
+                                    isChanged
+                                      ? 'bg-background'
+                                      : 'bg-muted/30 text-muted-foreground border-transparent shadow-none'
+                                  }`}
+                                  placeholder="по умолчанию"
+                                  readOnly={!isChanged}
+                                  {...form.register(`settings.${index}.source`)}
+                                />
                               </td>
                             </tr>
                           );
@@ -227,81 +346,135 @@ export default function SettingsPage() {
           </div>
 
           {/* Таблица статей затрат */}
-          <div className="p-6 rounded-xl border border-border bg-background">
+          <div hidden={hideTables} className="p-6 rounded-xl border border-border bg-background">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold">Статьи затрат TCO</h2>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  appendCost({
-                    name: 'Новая статья',
-                    calculationType: 'FIXED_PER_YEAR',
-                    value: 0,
-                    enabled: true,
-                  })
-                }
-              >
-                <Icon icon="solar:add-circle-linear" className="mr-2" /> Добавить статью
-              </Button>
+              {!versionView && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    appendCost({
+                      name: 'Новая статья',
+                      calculationType: 'FIXED_PER_YEAR',
+                      value: 0,
+                      enabled: true,
+                    })
+                  }
+                >
+                  <Icon icon="solar:add-circle-linear" className="mr-2" /> Добавить статью
+                </Button>
+              )}
             </div>
 
-            <table className="w-full text-sm text-left">
-              <thead>
-                <tr className="border-b border-navy text-brand font-bold">
-                  <th className="pb-3 px-2">Статья</th>
-                  <th className="pb-3 px-2">Как считается</th>
-                  <th className="pb-3 px-2">Значение</th>
-                  <th className="pb-3 px-2 text-center w-[60px]">Вкл.</th>
-                  <th className="w-[40px]"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {costFields.map((field, index) => {
-                  const isEnabled = form.watch(`costItems.${index}.enabled`);
-                  return (
-                    <tr key={field.id} className="border-b border-border/50 hover:bg-muted/30">
-                      <td className="py-3 px-2">
-                        <Input
-                          className="h-9 font-medium"
-                          {...form.register(`costItems.${index}.name`)}
-                        />
-                      </td>
-                      <td className="py-3 px-2 text-muted-foreground">
-                        {field.calculationType === 'FIXED_PER_YEAR' && 'руб. в год'}
-                        {field.calculationType === 'PERCENT_CAPEX' && '% от CAPEX'}
-                        {field.calculationType === 'PERCENT_TCO' && '% от TCO'}
-                      </td>
-                      <td className="py-3 px-2">
-                        <Input
-                          type="number"
-                          className="h-9 w-28"
-                          {...form.register(`costItems.${index}.value`)}
-                        />
-                      </td>
-                      <td className="py-3 px-2 text-center">
-                        <Switch
-                          checked={isEnabled}
-                          onCheckedChange={(val) =>
-                            form.setValue(`costItems.${index}.enabled`, val)
-                          }
-                        />
-                      </td>
-                      <td className="py-3 px-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => removeCost(index)}
-                          className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                        >
-                          <Icon icon="solar:trash-bin-trash-linear" />
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead>
+                  <tr className="border-b border-navy text-brand font-bold">
+                    <th className="pb-3 px-2">Статья</th>
+                    <th className="pb-3 px-2">Как считается</th>
+                    <th className="pb-3 px-2">Значение</th>
+                    <th className="pb-3 px-2 text-center w-[60px]">Вкл.</th>
+                    {!versionView && <th className="w-[40px]"></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {versionView &&
+                    historicalCosts.map((item) => {
+                      const saved = currentCosts.get(costNameKey(item));
+                      return (
+                        <tr key={item.id} className="border-b border-border/50">
+                          <VersionDiffCell changed={item.name !== saved?.name}>
+                            {item.name}
+                            {!saved && <span className="block text-xs">Нет в текущей версии</span>}
+                          </VersionDiffCell>
+                          <VersionDiffCell
+                            changed={item.calculationType !== saved?.calculationType}
+                          >
+                            {COST_TYPES[item.calculationType] ?? item.calculationType}
+                          </VersionDiffCell>
+                          <VersionDiffCell changed={Number(item.value) !== Number(saved?.value)}>
+                            {item.value}
+                          </VersionDiffCell>
+                          <VersionDiffCell
+                            changed={item.enabled !== saved?.enabled}
+                            className="text-center"
+                          >
+                            {item.enabled ? 'Да' : 'Нет'}
+                          </VersionDiffCell>
+                        </tr>
+                      );
+                    })}
+                  {!versionView &&
+                    costFields.map((field, index) => {
+                      const isEnabled = form.watch(`costItems.${index}.enabled`);
+                      const typeField = `costItems.${index}.calculationType`;
+                      const calculationType = form.watch(typeField);
+                      return (
+                        <tr key={field.id} className="border-b border-border/50 hover:bg-muted/30">
+                          <td className="py-3 px-2">
+                            <Input
+                              className="h-9 font-medium"
+                              {...form.register(`costItems.${index}.name`)}
+                            />
+                          </td>
+                          <td className="py-3 px-2 text-muted-foreground">
+                            <Select
+                              value={calculationType}
+                              onValueChange={(value) => form.setValue(typeField, value)}
+                            >
+                              <SelectTrigger
+                                aria-label={`Как считается — ${field.name}`}
+                                className="h-9 min-w-40"
+                              >
+                                <SelectValue placeholder="Выберите тип" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {Object.entries(COST_TYPES).map(([type, label]) => (
+                                  <SelectItem key={type} value={type}>
+                                    {label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </td>
+                          <td className="py-3 px-2">
+                            <Input
+                              type="number"
+                              step="any"
+                              className="h-9 w-28"
+                              {...form.register(`costItems.${index}.value`)}
+                            />
+                          </td>
+                          <td className="py-3 px-2 text-center">
+                            <Switch
+                              checked={isEnabled}
+                              onCheckedChange={(val) =>
+                                form.setValue(`costItems.${index}.enabled`, val)
+                              }
+                            />
+                          </td>
+                          <td className="py-3 px-2">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => removeCost(index)}
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                            >
+                              <Icon icon="solar:trash-bin-trash-linear" />
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+            {snapshot && addedCostNames.length > 0 && (
+              <p className="mt-3 rounded-md bg-amber-100 p-2 text-sm text-amber-950 dark:bg-amber-900/50 dark:text-amber-100">
+                В текущей версии добавлены статьи {addedCostNames.join(', ')}.
+              </p>
+            )}
           </div>
         </div>
 
@@ -312,10 +485,15 @@ export default function SettingsPage() {
           <div className="flex flex-col gap-2 mb-8 max-h-[400px] overflow-y-auto pr-2">
             {versions.map((v) => {
               const isCurrent = v.id === currentSettings.id;
+              const isSelected = v.id === (versionView?.id ?? currentSettings.id);
               return (
-                <div
+                <button
+                  type="button"
                   key={v.id}
-                  className={`p-3 rounded-lg border text-sm flex flex-col gap-1 transition-colors ${isCurrent ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
+                  aria-pressed={isSelected}
+                  onClick={() => openVersion(v)}
+                  disabled={isLoading}
+                  className={`flex flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${isSelected ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
                 >
                   <div className="flex justify-between items-start gap-2">
                     <span className="font-bold leading-tight">
@@ -329,39 +507,41 @@ export default function SettingsPage() {
                     )}
                   </div>
                   <span className="text-muted-foreground text-xs leading-snug">{v.comment}</span>
-                </div>
+                </button>
               );
             })}
           </div>
 
-          <div className="flex flex-col gap-3 pt-4 border-t border-border">
-            <label className="text-sm font-medium">Комментарий к изменению</label>
-            <Input
-              placeholder="Что и почему"
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-            />
-            <div className="flex gap-2 mt-2">
-              <Button
-                className="flex-1"
-                onClick={handleSave}
-                disabled={isLoading || !comment.trim()}
-              >
-                <Icon icon="solar:diskette-linear" className="mr-2 text-lg" />
-                {isLoading ? 'Сохранение...' : `Сохранить как № ${nextVersionNum}`}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setComment('');
-                  loadData();
-                }}
-                disabled={isLoading}
-              >
-                Отменить
-              </Button>
+          {!versionView && (
+            <div className="flex flex-col gap-3 pt-4 border-t border-border">
+              <label className="text-sm font-medium">Комментарий к изменению</label>
+              <Input
+                placeholder="Что и почему"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+              />
+              <div className="flex gap-2 mt-2">
+                <Button
+                  className="flex-1"
+                  onClick={handleSave}
+                  disabled={isLoading || !comment.trim()}
+                >
+                  <Icon icon="solar:diskette-linear" className="mr-2 text-lg" />
+                  {isLoading ? 'Сохранение...' : `Сохранить как № ${nextVersionNum}`}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setComment('');
+                    loadData();
+                  }}
+                  disabled={isLoading}
+                >
+                  Отменить
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
