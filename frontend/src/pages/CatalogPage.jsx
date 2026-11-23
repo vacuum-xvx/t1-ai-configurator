@@ -70,7 +70,7 @@ const typeBadgeStyles = {
 const nameColumn = [
   'Название',
   (item) => (
-    <div className="truncate max-w-[200px]" title={item.name}>
+    <div className="max-w-[200px] whitespace-normal [overflow-wrap:anywhere]" title={item.name}>
       {item.name}
     </div>
   ),
@@ -80,10 +80,10 @@ const sourceColumn = [
   'Источник · дата',
   (item) => (
     <div className="max-w-60">
-      <div className="truncate" title={item.source}>
+      <div className="line-clamp-2 [overflow-wrap:anywhere]" title={item.source}>
         {item.source || '—'}
       </div>
-      {item.sourceDate && <time dateTime={item.sourceDate}>{item.sourceDate}</time>}
+      {item.sourceDate && <time className="whitespace-nowrap" dateTime={item.sourceDate}>{item.sourceDate}</time>}
     </div>
   ),
 ];
@@ -98,7 +98,7 @@ const summaries = {
     ' · ' +
     formatNumber(item.maxContextTokens) +
     ' токенов' +
-    (item.huggingFaceId ? ' · ' + item.huggingFaceId : ''),
+    (item.hfId ? ' · ' + item.hfId : ''),
   gpu: (item) =>
     formatNumber(item.vramGb) +
     ' ГБ · F FP16 ' +
@@ -147,7 +147,7 @@ const columnsByType = {
       (item) => {
         const text = summaries[item.type](item);
         return (
-          <div className="truncate w-full" title={text}>
+          <div className="line-clamp-2 [overflow-wrap:anywhere]" title={text}>
             {text}
           </div>
         );
@@ -161,16 +161,18 @@ const columnsByType = {
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
     ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd)],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
-    ['HF ID', (item) => item.huggingFaceId || 'нет данных'],
+    [
+      'HF ID',
+      (item) => (
+        <span className="whitespace-normal [overflow-wrap:anywhere]">{item.hfId || 'нет данных'}</span>
+      ),
+    ],
     sourceColumn,
   ],
   gpu: [
     nameColumn,
     ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
-    [
-      'Пропускная (ГБ/с)',
-      (item) => formatNumber(item.memoryBandwidthTbS ? item.memoryBandwidthTbS * 1000 : null),
-    ],
+    ['Пропускная (ГБ/с)', (item) => formatNumber(item.memoryBandwidthGbS)],
     ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
     ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
     ['F FP4 (TFLOPS)', (item) => formatNumber(item.tflopsFp4)],
@@ -457,19 +459,19 @@ export default function CatalogPage() {
             </div>
           )}
           <div className="overflow-hidden rounded-xl border border-border bg-background">
-            <Table className="w-full table-fixed">
+            <Table>
               <TableHeader>
                 <TableRow className="border-b border-navy hover:bg-transparent">
                   {columns.map(([label]) => (
                     <TableHead
                       key={label}
                       scope="col"
-                      className="px-4 py-3 font-bold text-brand whitespace-normal leading-tight"
+                      className="px-2 py-3 font-bold text-brand whitespace-normal leading-tight"
                     >
                       {label}
                     </TableHead>
                   ))}
-                  <TableHead scope="col" className="w-20">
+                  <TableHead scope="col" className="w-18">
                     <span className="sr-only">Действия</span>
                   </TableHead>
                 </TableRow>
@@ -492,11 +494,11 @@ export default function CatalogPage() {
                 {rows.map((item) => (
                   <TableRow key={item.type + '-' + item.id}>
                     {columns.map(([label, render]) => (
-                      <TableCell key={label} className="px-4 py-3 overflow-hidden">
+                      <TableCell key={label} className="px-2 py-3 whitespace-normal">
                         {render(item)}
                       </TableCell>
                     ))}
-                    <TableCell className="px-4 py-3">
+                    <TableCell className="px-1.5 py-3">
                       <div className="flex gap-1">
                         <Button
                           variant="ghost"
