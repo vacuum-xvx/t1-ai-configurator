@@ -68,8 +68,7 @@ public class GpuService {
         if (gpuRepository.findByNameIgnoreCase(name).isPresent()) { 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Видеокарта с названием '" + dto.getName()
-                            + "' уже существует"
+                    "Видеокарта с названием '" + dto.getName() + "' уже существует"
             );
         }
 
@@ -93,8 +92,7 @@ public class GpuService {
                 .ifPresent(existing -> {
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
-                            "Видеокарта с названием '" + name
-                                    + "' уже существует"
+                            "Видеокарта с названием '" + name + "' уже существует"
                     );
                 });
 
@@ -109,7 +107,7 @@ public class GpuService {
 
         gpu.setName(dto.getName());
         gpu.setVramGb(dto.getVramGb());
-        gpu.setMemoryBandwidthGbS(dto.getMemoryBandwidthGbS());
+        gpu.setMemoryBandwidthTbS(dto.getMemoryBandwidthTbS());
         gpu.setTflopsFp16(dto.getTflopsFp16());
         gpu.setTflopsFp8(dto.getTflopsFp8());
         gpu.setTflopsFp4(dto.getTflopsFp4());

@@ -1497,7 +1497,7 @@ public class CalculationExecutionService {
         value.put("id", gpu.getId());
         value.put("name", gpu.getName());
         value.put("vramGb", gpu.getVramGb());
-        value.put("memoryBandwidthGbS", gpu.getMemoryBandwidthGbS());
+        value.put("memoryBandwidthTbS", gpu.getMemoryBandwidthTbS());
         value.put("tflopsFp16", gpu.getTflopsFp16());
         value.put("tflopsFp8", gpu.getTflopsFp8());
         value.put("tflopsFp4", gpu.getTflopsFp4());
@@ -1681,8 +1681,8 @@ public class CalculationExecutionService {
             return "Не указана видеопамять GPU (VRAM)";
         }
 
-        if (gpu.getMemoryBandwidthGbS() == null
-                || gpu.getMemoryBandwidthGbS() <= 0) {
+        if (gpu.getMemoryBandwidthTbS() == null
+                || gpu.getMemoryBandwidthTbS() <= 0) {
             return "Не указана корректная пропускная способность памяти GPU";
         }
 

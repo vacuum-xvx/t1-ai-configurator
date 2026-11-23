@@ -127,7 +127,7 @@ class CalculationExecutionServiceTcoTest {
         gpu.setId(1L);
         gpu.setName("Test GPU");
         gpu.setVramGb(80);
-        gpu.setMemoryBandwidthGbS(2000.0);
+        gpu.setMemoryBandwidthTbS(2.0);
         gpu.setTflopsFp16(1000.0);
         gpu.setPowerW(350);
         gpu.setPriceRub(new BigDecimal("4000000"));

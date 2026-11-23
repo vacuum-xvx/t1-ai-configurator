@@ -28,8 +28,8 @@ public class Gpu {
     @Column(name = "vram_gb", nullable = false)
     private Integer vramGb;
 
-    @Column(name = "memory_bandwidth_gb_s")
-    private Double memoryBandwidthGbS;
+    @Column(name = "memory_bandwidth_tb_s")
+    private Double memoryBandwidthTbS;
 
     @Column(name = "tflops_fp16")
     private Double tflopsFp16;
