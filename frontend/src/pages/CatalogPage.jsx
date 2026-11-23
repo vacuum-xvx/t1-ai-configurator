@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
+import { ArrowUpRight } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api';
@@ -70,20 +71,59 @@ const typeBadgeStyles = {
 const nameColumn = [
   'Название',
   (item) => (
-    <div className="truncate max-w-[200px]" title={item.name}>
+    <div className="max-w-[200px] whitespace-normal [overflow-wrap:anywhere]" title={item.name}>
       {item.name}
     </div>
   ),
 ];
 
+function CatalogSource({ source }) {
+  if (!source?.trim()) return '—';
+
+  const parts = source.split(/(https?:\/\/[^\s;<>"'«»]+)/gi);
+  return parts.map((part, index) => {
+    const url = index % 2 === 1 && URL.canParse(part) ? new URL(part) : null;
+    if (!url) {
+      const label = part.trim().replace(/^;+|;+$/g, '').trim();
+      return label ? (
+        <span key={index} className="[overflow-wrap:anywhere]">
+          {label}
+        </span>
+      ) : null;
+    }
+
+    const host = url.host.replace(/^www\./, '');
+    const resource = url.pathname.split('/').filter(Boolean).at(-1);
+
+    return (
+      <a
+        key={index}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={part}
+        className="inline-flex max-w-full items-center gap-1 rounded-sm text-link underline-offset-2 hover:underline focus-visible:underline"
+      >
+        <span className="truncate">
+          <span className="font-medium">{host}</span>
+          {resource && <span className="text-muted-foreground"> / {resource}</span>}
+        </span>
+        <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+      </a>
+    );
+  });
+}
+
 const sourceColumn = [
   'Источник · дата',
   (item) => (
-    <div className="max-w-60">
-      <div className="truncate" title={item.source}>
-        {item.source || '—'}
-      </div>
-      {item.sourceDate && <time dateTime={item.sourceDate}>{item.sourceDate}</time>}
+    <div className="flex max-w-48 flex-col items-start gap-1 text-xs">
+      <CatalogSource source={item.source} />
+      {item.sourceDate && (
+        <time className="whitespace-nowrap text-muted-foreground" dateTime={item.sourceDate}>
+          {item.sourceDate}
+        </time>
+      )}
     </div>
   ),
 ];
@@ -98,7 +138,7 @@ const summaries = {
     ' · ' +
     formatNumber(item.maxContextTokens) +
     ' токенов' +
-    (item.huggingFaceId ? ' · ' + item.huggingFaceId : ''),
+    (item.hfId ? ' · ' + item.hfId : ''),
   gpu: (item) =>
     formatNumber(item.vramGb) +
     ' ГБ · F FP16 ' +
@@ -147,7 +187,7 @@ const columnsByType = {
       (item) => {
         const text = summaries[item.type](item);
         return (
-          <div className="truncate w-full" title={text}>
+          <div className="line-clamp-2 [overflow-wrap:anywhere]" title={text}>
             {text}
           </div>
         );
@@ -161,16 +201,18 @@ const columnsByType = {
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
     ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd)],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
-    ['HF ID', (item) => item.huggingFaceId || 'нет данных'],
+    [
+      'HF ID',
+      (item) => (
+        <span className="whitespace-normal [overflow-wrap:anywhere]">{item.hfId || 'нет данных'}</span>
+      ),
+    ],
     sourceColumn,
   ],
   gpu: [
     nameColumn,
     ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
-    [
-      'Пропускная (ГБ/с)',
-      (item) => formatNumber(item.memoryBandwidthTbS ? item.memoryBandwidthTbS * 1000 : null),
-    ],
+    ['Пропускная (ГБ/с)', (item) => formatNumber(item.memoryBandwidthGbS)],
     ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
     ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
     ['F FP4 (TFLOPS)', (item) => formatNumber(item.tflopsFp4)],
@@ -457,19 +499,19 @@ export default function CatalogPage() {
             </div>
           )}
           <div className="overflow-hidden rounded-xl border border-border bg-background">
-            <Table className="w-full table-fixed">
+            <Table>
               <TableHeader>
                 <TableRow className="border-b border-navy hover:bg-transparent">
                   {columns.map(([label]) => (
                     <TableHead
                       key={label}
                       scope="col"
-                      className="px-4 py-3 font-bold text-brand whitespace-normal leading-tight"
+                      className="px-2 py-3 font-bold text-brand whitespace-normal leading-tight"
                     >
                       {label}
                     </TableHead>
                   ))}
-                  <TableHead scope="col" className="w-20">
+                  <TableHead scope="col" className="w-18">
                     <span className="sr-only">Действия</span>
                   </TableHead>
                 </TableRow>
@@ -492,11 +534,11 @@ export default function CatalogPage() {
                 {rows.map((item) => (
                   <TableRow key={item.type + '-' + item.id}>
                     {columns.map(([label, render]) => (
-                      <TableCell key={label} className="px-4 py-3 overflow-hidden">
+                      <TableCell key={label} className="px-2 py-3 whitespace-normal">
                         {render(item)}
                       </TableCell>
                     ))}
-                    <TableCell className="px-4 py-3">
+                    <TableCell className="px-1.5 py-3">
                       <div className="flex gap-1">
                         <Button
                           variant="ghost"
