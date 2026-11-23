@@ -17,7 +17,7 @@ public class GpuResponseDto {
     private Long id;
     private String name;
     private Integer vramGb;
-    private Double memoryBandwidthGbS;
+    private Double memoryBandwidthTbS;
     private Double tflopsFp16;
     private Double tflopsFp8;
     private Double tflopsFp4;

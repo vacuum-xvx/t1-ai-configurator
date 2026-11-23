@@ -25,6 +25,7 @@ import com.example.backend.repository.CalculationRepository;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @RequiredArgsConstructor
@@ -142,12 +143,7 @@ public class CalculationQueryService {
             List<Gpu> gpus = new ArrayList<>();
 
             for (JsonNode gpuNode : gpuNodes) {
-                gpus.add(
-                        objectMapper.treeToValue(
-                                gpuNode,
-                                Gpu.class
-                        )
-                );
+                gpus.add(restoreGpuSnapshot(gpuNode));
             }
 
             if (gpus.isEmpty()) {
@@ -295,5 +291,32 @@ public class CalculationQueryService {
                         HttpStatus.NOT_FOUND,
                         "Расчёт с ID " + id + " не найден"
                 ));
+    }
+
+    private Gpu restoreGpuSnapshot(JsonNode gpuNode) throws Exception {
+
+        // Старые снимки хранили пропускную способность в ГБ/с.
+        // Новая модель хранит значение в ТБ/с, поэтому конвертируем старые снимки.
+        if (gpuNode.has("memoryBandwidthGbS")
+                && !gpuNode.has("memoryBandwidthTbS")) {
+
+            ObjectNode normalized = (ObjectNode) gpuNode.deepCopy();
+
+            JsonNode oldBandwidth =
+                    normalized.remove("memoryBandwidthGbS");
+
+            if (oldBandwidth == null || oldBandwidth.isNull()) {
+                normalized.putNull("memoryBandwidthTbS");
+            } else {
+                normalized.put(
+                        "memoryBandwidthTbS",
+                        oldBandwidth.doubleValue() / 1000.0
+                );
+            }
+
+            return objectMapper.treeToValue(normalized, Gpu.class);
+        }
+
+        return objectMapper.treeToValue(gpuNode, Gpu.class);
     }
 }

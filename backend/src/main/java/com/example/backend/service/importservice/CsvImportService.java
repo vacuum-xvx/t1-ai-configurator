@@ -104,9 +104,9 @@ public class CsvImportService {
         }, Set.of(
                 "название", "gpu", "название_gpu", "name",
                 "память_гб", "vramGb",
-                "пропускная_способность_гб_с",
-                "пропускная_способность_памяти_гб_с",
-                "memoryBandwidthGbS",
+                "пропускная_способность_тб_с",
+                "пропускная_способность_памяти_тб_с",
+                "memoryBandwidthTbS",
                 "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16",
                 "tflops_fp8", "fp8_tflops", "tflopsFp8",
                 "tflops_fp4", "fp4_tflops", "tflopsFp4",
@@ -687,9 +687,10 @@ public class CsvImportService {
                 "Объём видеопамяти"
         ));
 
-        dto.setMemoryBandwidthGbS(parseDouble(value(record, headers,
-                "пропускная_способность_гб_с",
-                "memoryBandwidthGbS")));
+        dto.setMemoryBandwidthTbS(parseDouble(value(record, headers,
+                "пропускная_способность_тб_с",
+                "пропускная_способность_памяти_тб_с",
+                "memoryBandwidthTbS")));
 
         dto.setTflopsFp16(parseDouble(value(record, headers,
                 "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16")));

@@ -1,18 +1,20 @@
 
 package com.example.backend.calculator;
 
-import org.junit.jupiter.api.Test;
-
 import java.math.BigDecimal;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 class GpuMemoryCalculatorTest {
 
-    private final GpuMemoryCalculator calculator =
-            new GpuMemoryCalculator();
-
+    private final GpuMemoryCalculator calculator = new GpuMemoryCalculator();
 
     private MemoryCalculationInput input(
             int sessions,
@@ -21,6 +23,27 @@ class GpuMemoryCalculatorTest {
             int maxCards,
             int attentionHeads,
             int kvHeads) {
+
+        return input(
+                sessions,
+                weights,
+                kv,
+                maxCards,
+                attentionHeads,
+                kvHeads,
+                1000
+        );
+    }
+
+
+    private MemoryCalculationInput input(
+            int sessions,
+            String weights,
+            String kv,
+            int maxCards,
+            int attentionHeads,
+            int kvHeads,
+            int outputTokens) {
 
         return new MemoryCalculationInput(
                 new BigDecimal("70000000000"),
@@ -31,7 +54,7 @@ class GpuMemoryCalculatorTest {
                 128000,
                 sessions,
                 7000,
-                1000,
+                outputTokens,
                 128000,
                 weights,
                 kv,
@@ -39,7 +62,7 @@ class GpuMemoryCalculatorTest {
                 80,
                 "FP16;BF16;FP8;INT8",
                 new BigDecimal("1.2"),
-                new BigDecimal("0.92")
+                new BigDecimal("0.9")
         );
     }
 
@@ -51,8 +74,7 @@ class GpuMemoryCalculatorTest {
         assertEquals(
                 0,
                 new BigDecimal(expected).compareTo(actual),
-                () -> "Ожидалось " + expected
-                        + ", получено " + actual
+                () -> "Ожидалось " + expected + ", получено " + actual
         );
     }
 
@@ -92,7 +114,7 @@ class GpuMemoryCalculatorTest {
         );
 
         assertDecimal(
-                "588800000000",
+                "576000000000",
                 result.availableBytes()
         );
     }
@@ -128,7 +150,7 @@ class GpuMemoryCalculatorTest {
         );
 
         assertDecimal(
-                "294400000000",
+                "288000000000",
                 result.availableBytes()
         );
     }
@@ -155,33 +177,33 @@ class GpuMemoryCalculatorTest {
         );
 
         assertDecimal(
-                "294400000000",
+                "288000000000",
                 result.availableBytes()
         );
 
         assertDecimal(
-                "-51744000000",
+                "-58144000000",
                 result.freeBytes()
         );
     }
 
 
     /**
-     * Вариант В с 80 сессиями.
+     * Вариант В с 78 сессиями.
      * Модель помещается, запас меньше 1 ГБ.
      */
     @Test
-    void variantV_withEightySessionsFits() {
+    void variantV_withSeventyEightSessionsFits() {
 
         var result = calculator.calculateForGpuCount(
-                input(80, "FP8", "FP16", 4, 64, 8),
+                input(78, "FP8", "FP16", 4, 64, 8, 965),
                 4
         );
 
         assertTrue(result.fits());
 
         assertDecimal(
-                "684800000",
+                "422246400",
                 result.freeBytes()
         );
 
@@ -249,7 +271,7 @@ class GpuMemoryCalculatorTest {
                         80,
                         "FP16;BF16;FP8",
                         new BigDecimal("1.2"),
-                        new BigDecimal("0.92")
+                        new BigDecimal("0.9")
                 );
 
         var result =
@@ -280,7 +302,7 @@ class GpuMemoryCalculatorTest {
         );
 
         assertDecimal(
-                "153344000000",
+                "166144000000",
                 result.selectedCalculation()
                         .freeBytes().abs()
         );
@@ -315,7 +337,7 @@ class GpuMemoryCalculatorTest {
         );
 
         assertDecimal(
-                "51744000000",
+                "58144000000",
                 result.selectedCalculation()
                         .freeBytes().abs()
         );
@@ -347,7 +369,7 @@ class GpuMemoryCalculatorTest {
                         80,
                         "FP16;BF16;FP8",
                         new BigDecimal("1.2"),
-                        new BigDecimal("0.92")
+                        new BigDecimal("0.9")
                 );
 
         var eight =
@@ -404,7 +426,7 @@ class GpuMemoryCalculatorTest {
                         80,
                         "FP16;FP8",
                         new BigDecimal("1.2"),
-                        new BigDecimal("0.92")
+                        new BigDecimal("0.9")
                 )
         );
     }
@@ -434,7 +456,7 @@ class GpuMemoryCalculatorTest {
                         80,
                         "FP16;BF16",
                         new BigDecimal("1.2"),
-                        new BigDecimal("0.92")
+                        new BigDecimal("0.9")
                 );
 
         assertThrows(
@@ -471,7 +493,7 @@ class GpuMemoryCalculatorTest {
     void placementWarnsWhenFreeMemoryIsLessThanOneGb() {
 
         var result = calculator.calculatePlacement(
-                input(80, "FP8", "FP16", 4, 64, 8)
+                input(78, "FP8", "FP16", 4, 64, 8, 965)
         );
 
         assertTrue(result.fits());

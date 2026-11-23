@@ -5,14 +5,11 @@ import java.math.MathContext;
 
 public class GpuPerformanceCalculator {
 
-    private static final BigDecimal BILLION =
-            new BigDecimal("1000000000");
+    private static final BigDecimal BILLION = new BigDecimal("1000000000");
 
-    private static final BigDecimal TRILLION =
-            new BigDecimal("1000000000000");
+    private static final BigDecimal TRILLION = new BigDecimal("1000000000000");
 
-    private static final BigDecimal THOUSAND =
-            new BigDecimal("1000");
+    private static final BigDecimal THOUSAND = new BigDecimal("1000");
 
     private static final MathContext MC = MathContext.DECIMAL128;
 
@@ -52,12 +49,11 @@ public class GpuPerformanceCalculator {
                 .multiply(input.weightBytesPerElement(), MC)
                 .add(input.kvCacheBytes(), MC);
 
-        // B хранится в ГБ/с, переводим в байты/с.
+        // B хранится в ТБ/с, переводим в байты/с.
         BigDecimal tpotSeconds = null;
 
-        if (positive(input.memoryBandwidthGbS())) {
-            BigDecimal bandwidthBytesPerSecond =
-                    input.memoryBandwidthGbS().multiply(BILLION, MC);
+        if (positive(input.memoryBandwidthTbS())) {
+            BigDecimal bandwidthBytesPerSecond = input.memoryBandwidthTbS().multiply(TRILLION, MC);
 
             tpotSeconds = memoryWork.divide(
                     tp.multiply(bandwidthBytesPerSecond, MC),
@@ -123,7 +119,7 @@ public class GpuPerformanceCalculator {
             int gpuCount,
             int sessions,
             int inputTokens,
-            BigDecimal memoryBandwidthGbS,
+            BigDecimal memoryBandwidthTbS,
             BigDecimal tflops,
             BigDecimal gpuPowerW,
             BigDecimal cpuPowerW,
