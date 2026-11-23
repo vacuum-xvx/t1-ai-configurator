@@ -260,6 +260,20 @@
                       hosts:
                         - grafana.it-camp-5
 
+    - name: Install Loki
+      tags: loki
+      ansible.builtin.copy:
+        src: files/loki.yaml
+        dest: /var/lib/rancher/k3s/server/manifests/loki.yaml
+        mode: "0644"
+
+    - name: Install Alloy
+      tags: alloy
+      ansible.builtin.copy:
+        src: files/alloy.yaml
+        dest: /var/lib/rancher/k3s/server/manifests/alloy.yaml
+        mode: "0644"
+
     - name: Install PostgreSQL exporter
       tags: monitoring
       ansible.builtin.copy:
