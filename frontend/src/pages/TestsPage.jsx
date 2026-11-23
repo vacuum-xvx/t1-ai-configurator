@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
@@ -118,10 +118,14 @@ function matchesFilters(test, filters, query) {
 export default function TestsPage() {
   const { testId } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const testDraft = state?.testDraft;
   const [list, setList] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState(emptyFilters);
-  const [editor, setEditor] = useState(null);
+  const [editor, setEditor] = useState(() =>
+    testDraft ? { test: null, initialValues: testDraft } : null
+  );
   const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
@@ -325,7 +329,12 @@ export default function TestsPage() {
         />
       )}
       {editor && (
-        <TestEntryDialog test={editor.test} onClose={() => setEditor(null)} onSaved={onSaved} />
+        <TestEntryDialog
+          test={editor.test}
+          initialValues={editor.initialValues}
+          onClose={() => setEditor(null)}
+          onSaved={onSaved}
+        />
       )}
       {importOpen && (
         <CatalogImportDialog

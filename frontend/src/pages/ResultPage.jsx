@@ -1,326 +1,616 @@
-import { useLocation, useNavigate } from 'react-router';
-import { Icon } from '@iconify/react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import {
+  CheckCircle2,
+  ChevronDown,
+  CircleAlert,
+  Columns3,
+  Copy,
+  Download,
+  FlaskConical,
+  RotateCw,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { api } from '@/api';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import CandidateDetails from '@/components/result/CandidateDetails';
+import {
+  candidateColumns,
+  displayCandidateValue,
+  exportCandidates,
+  formatMoney,
+  formatNumber,
+  resultRows,
+  testLabel,
+} from '@/components/result/result-data';
+import demoCalculation from '@/mocks/calculationResult';
 
-const number = (value, digits = 1) => {
-  if (value == null || !Number.isFinite(Number(value))) {
-    return 'Нет данных';
-  }
-
-  return Number(value).toLocaleString('ru-RU', {
-    maximumFractionDigits: digits,
-  });
-};
-
-const money = (value) => {
-  if (value == null || !Number.isFinite(Number(value))) {
-    return 'Нет данных';
-  }
-
-  return `${(Number(value) / 1_000_000).toLocaleString('ru-RU', {
-    maximumFractionDigits: 1,
-  })} млн`;
-};
-
-function Metric({ label, value, hint }) {
+function SpeedBadge({ row }) {
   return (
-    <Card className="rounded-2xl border-0 bg-[#edf3fa] p-5 shadow-none">
-      <div className="text-sm text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">{value}</div>
-      {hint && <div className="mt-1 text-sm text-slate-500">{hint}</div>}
-    </Card>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge tabIndex={0} className={row.speed.style}>
+          {row.speed.label}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent sideOffset={5}>
+        {row.tests.length ? (
+          <ul className="space-y-1">
+            {row.tests.map((test, index) => (
+              <li key={test.id ?? index}>{testLabel(test)}</li>
+            ))}
+          </ul>
+        ) : (
+          'В расчёте скорости тесты не использованы.'
+        )}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
-function TableCell({ children, className = '' }) {
+function CandidateComparison({ onClose, rows, columns }) {
+  const title = useRef(null);
+
   return (
-    <td className={`whitespace-nowrap px-3 py-4 text-center text-sm ${className}`}>
-      {children ?? 'Нет данных'}
-    </td>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-5xl"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          title.current?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle ref={title} tabIndex={-1}>
+            Сравнение кандидатов
+          </DialogTitle>
+          <DialogDescription>
+            Выбрано вариантов: {rows.length}. Порядок по возрастанию TCO.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className="p-2 text-left">
+                  Показатель
+                </th>
+                {rows.map((row) => (
+                  <th key={row.key} scope="col" className="min-w-36 p-2 text-left">
+                    {row.gpuName}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {columns
+                .filter(({ field }) => field !== 'gpuName')
+                .map((column) => (
+                  <tr key={column.field} className="border-b border-border">
+                    <th scope="row" className="p-2 text-left font-medium">
+                      {column.label}
+                    </th>
+                    {rows.map((row) => (
+                      <td key={row.key} className="p-2 tabular-nums">
+                        {displayCandidateValue(row, column)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              <tr>
+                <th scope="row" className="p-2 text-left font-medium">
+                  Статус скорости
+                </th>
+                {rows.map((row) => (
+                  <td key={row.key} className="p-2">
+                    <SpeedBadge row={row} />
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function workloadLabel(form, input, result) {
+  const load = input?.load;
+  const rps = load?.targetRps ?? form?.rps ?? result?.performance?.targetRps;
+  const sessions = load?.totalSessions ?? form?.sessions;
+  const inputTokens = load?.inputTokens ?? form?.request;
+  const outputTokens = load?.outputTokens ?? form?.response;
+  const ttft =
+    load?.targetTtftSeconds == null ? (form?.ttft_ms ?? form?.ttft) : load.targetTtftSeconds * 1000;
+  const tpot = load?.targetTpotMs ?? form?.tpot_ms;
+  return [
+    rps != null ? formatNumber(rps, 1) + ' RPS' : null,
+    sessions != null ? formatNumber(sessions) + ' сессий' : null,
+    inputTokens != null && outputTokens != null
+      ? formatNumber(inputTokens) + ' → ' + formatNumber(outputTokens) + ' токенов'
+      : null,
+    ttft != null ? 'TTFT ≤ ' + formatNumber(ttft) + ' мс' : null,
+    tpot != null ? 'TPOT ≤ ' + formatNumber(tpot) + ' мс' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function RejectedCandidates({ rows }) {
+  return (
+    <details className="group rounded-xl border border-border">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 font-semibold">
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 -rotate-90 transition-transform group-open:rotate-0"
+        />
+        Отсеянные варианты ({rows.length})
+      </summary>
+      {rows.length ? (
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full min-w-96 text-left text-sm">
+            <thead className="bg-muted/50 text-muted-foreground">
+              <tr>
+                {['GPU', 'Платформа', 'Причина'].map((label) => (
+                  <th key={label} scope="col" className="px-4 py-2 font-medium">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index} className="border-t border-border align-top">
+                  <th scope="row" className="px-4 py-2 font-medium">
+                    {row.gpuName ?? '—'}
+                  </th>
+                  <td className="px-4 py-2">{row.platformName ?? '—'}</td>
+                  <td className="px-4 py-2">{row.reason ?? row.code ?? 'Причина не указана'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
+          Отсеянных вариантов нет.
+        </p>
+      )}
+    </details>
+  );
+}
+
+function ResultContent({ data, demo }) {
+  const navigate = useNavigate();
+  const [response, setResponse] = useState(data.result);
+  const [checked, setChecked] = useState([]);
+  const [expanded, setExpanded] = useState(null);
+  const [comparing, setComparing] = useState(false);
+  const [rerunning, setRerunning] = useState(false);
+  const [version, setVersion] = useState(null);
+
+  const { formData, calculationInput } = data;
+  const calculationId = response.calculationId ?? response.id;
+  const versionId = response.settingsVersionId;
+  const versionNumber =
+    response.settingsVersionNumber ?? (version?.id === versionId ? version?.number : null);
+  useEffect(() => {
+    if (versionId == null || response.settingsVersionNumber != null) return;
+    let active = true;
+    api.getSettingsVersion(versionId).then(
+      ({ versionNumber: number }) => {
+        if (active) setVersion({ id: versionId, number });
+      },
+      () => {}
+    );
+    return () => {
+      active = false;
+    };
+  }, [versionId, response.settingsVersionNumber]);
+
+  const rows = resultRows(response);
+  const best = rows.find((row) => row.isSelected) ?? rows[0];
+  const rejected = response.rejectedCandidates ?? [];
+  const onlyMemoryRejections =
+    rejected.length > 0 && rejected.every(({ code }) => code === 'MEMORY_NOT_FIT');
+  const horizon = best?.cost?.horizonYears ?? response.result?.cost?.horizonYears;
+  const columns = candidateColumns(horizon);
+  const checkedRows = rows.filter((row) => checked.includes(row.key));
+  const modelName =
+    data.modelName ?? best?.modelName ?? calculationInput?.model?.modelName ?? 'Результат подбора';
+  const workload = workloadLabel(formData, calculationInput, response.result);
+  const timestamp = response.createdAt ? new Date(response.createdAt) : null;
+  const hasDate = timestamp && !Number.isNaN(timestamp.getTime());
+
+  async function rerun() {
+    if (demo) {
+      setResponse(data.result);
+      setChecked([]);
+      setExpanded(null);
+      toast.success('Демонстрационный расчёт повторён');
+      return;
+    }
+    setRerunning(true);
+    try {
+      const repeated = await api.rerunCalculation(calculationId);
+      setResponse((previous) => ({
+        ...previous,
+        ...repeated.rerunResult,
+        settingsVersionId: repeated.settingsVersionId ?? previous.settingsVersionId,
+      }));
+      setChecked([]);
+      setExpanded(null);
+      toast.success(
+        repeated.identical
+          ? 'Повторный расчёт совпал с сохранённым'
+          : 'Получен результат повторного расчёта'
+      );
+    } catch (error) {
+      toast.error(error.message || 'Не удалось повторить расчёт');
+    } finally {
+      setRerunning(false);
+    }
+  }
+
+  function openTest(row) {
+    const input = calculationInput ?? {};
+    const load = input.load ?? {};
+    navigate('/tests', {
+      state: {
+        testDraft: {
+          modelId: demo ? undefined : (row.modelId ?? input.model?.modelId ?? formData?.model),
+          gpuId: demo ? undefined : row.gpuId,
+          platformId: demo ? undefined : row.platformId,
+          gpuCount: row.placement?.cardsPerCopy ?? row.gpuCount ?? row.tp,
+          tp: row.tp,
+          weightsPrecision: input.weightsPrecision,
+          kvPrecision: input.kvPrecision,
+          inputTokens: load.inputTokens ?? formData?.request,
+          outputTokens: load.outputTokens ?? formData?.response,
+          concurrency: load.sessionsPerCopy ?? formData?.sessions,
+          comment:
+            (demo ? 'Демонстрационный расчёт. ' : '') +
+            'Расчёт № ' +
+            (calculationId ?? '—') +
+            ' · ' +
+            row.gpuName +
+            ' · ' +
+            row.platformName,
+        },
+      },
+    });
+  }
+
+  return (
+    <div className="mx-auto grid w-full min-w-0 max-w-[1680px] gap-5 p-4 md:p-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold">{modelName}</h1>
+            {demo && <Badge variant="outline">Демо</Badge>}
+          </div>
+          {workload && <p className="mt-1 text-sm text-muted-foreground">{workload}</p>}
+          {demo && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Показатели и тесты кандидатов взяты из демонстрационного примера.
+            </p>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">
+            {calculationId != null && <>Расчёт № {calculationId} · </>}
+            {versionNumber != null
+              ? 'Версия настроек № ' + versionNumber
+              : versionId != null
+                ? 'ID версии настроек ' + versionId
+                : 'Версия настроек —'}
+            {hasDate && (
+              <>
+                {' '}
+                · <time dateTime={response.createdAt}>{timestamp.toLocaleString('ru-RU')}</time>
+              </>
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            type="button"
+            disabled={rerunning || (!demo && calculationId == null)}
+            onClick={rerun}
+          >
+            <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : ''} />
+            {rerunning ? 'Повторяем…' : 'Повторить расчёт'}
+          </Button>
+          <Button
+            variant="outline"
+            type="button"
+            disabled={!formData}
+            onClick={() => navigate('/', { state: { copiedForm: formData, demoMode: demo } })}
+          >
+            <Copy aria-hidden="true" /> Скопировать в форму
+          </Button>
+        </div>
+      </header>
+
+      <div
+        className={
+          'flex items-start gap-3 rounded-xl px-4 py-3 ' +
+          (best ? 'bg-green-100 text-green-950' : 'bg-amber-100 text-amber-950')
+        }
+      >
+        {best ? (
+          <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        ) : (
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        )}
+        <p className="font-semibold">
+          {best
+            ? [
+                'Помещается',
+                best.tp != null ? 'TP = ' + formatNumber(best.tp) : null,
+                best.placement?.copiesPerServer != null
+                  ? 'копий в сервере — ' + formatNumber(best.placement.copiesPerServer)
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : onlyMemoryRejections
+              ? 'Не помещается ни на одну GPU каталога.'
+              : 'Подходящая конфигурация не найдена.'}
+        </p>
+      </div>
+
+      {best && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            ['Серверов', formatNumber(best.servers), best.gpuName],
+            [
+              'Достигаемый RPS',
+              formatNumber(best.achievedRps, 1),
+              workload &&
+                'Цель — ' +
+                  formatNumber(
+                    calculationInput?.load?.targetRps ??
+                      formData?.rps ??
+                      best.performance?.targetRps,
+                    1
+                  ),
+            ],
+            [
+              columns.at(-1).label,
+              formatMoney(best.totalTcoRub),
+              'CAPEX ' + formatMoney(best.capexRub),
+            ],
+          ].map(([label, value, hint]) => (
+            <Card key={label} className="gap-1 bg-muted/60 px-4 py-3 shadow-none">
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <p className="text-2xl font-semibold tabular-nums">{value}</p>
+              {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <section aria-labelledby="candidate-heading" className="grid min-w-0 gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="candidate-heading" className="text-lg font-semibold">
+              Кандидаты
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {rows.length} по возрастанию TCO
+              {checkedRows.length > 0 && ' · выбрано ' + checkedRows.length}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              type="button"
+              disabled={checkedRows.length < 2}
+              onClick={() => setComparing(true)}
+            >
+              <Columns3 aria-hidden="true" /> Сравнить
+            </Button>
+            <Button
+              variant="outline"
+              type="button"
+              disabled={!checkedRows.length}
+              onClick={() => exportCandidates(checkedRows, columns, demo ? null : calculationId)}
+            >
+              <Download aria-hidden="true" /> Экспорт CSV
+            </Button>
+          </div>
+        </div>
+
+        {rows.length ? (
+          <div className="min-w-0 overflow-x-auto rounded-xl border border-border">
+            <table
+              aria-label="Кандидаты по возрастанию TCO"
+              className="w-full min-w-[1120px] text-sm"
+            >
+              <thead className="bg-muted/60 text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="p-2">
+                    <Checkbox
+                      aria-label="Выбрать всех кандидатов"
+                      checked={
+                        checkedRows.length === rows.length
+                          ? true
+                          : checkedRows.length > 0
+                            ? 'indeterminate'
+                            : false
+                      }
+                      onCheckedChange={(value) =>
+                        setChecked(value ? rows.map(({ key }) => key) : [])
+                      }
+                    />
+                  </th>
+                  <th scope="col" className="px-1">
+                    <span className="sr-only">Детали</span>
+                  </th>
+                  {columns.map((column) => (
+                    <th
+                      key={column.field}
+                      scope="col"
+                      className={
+                        'px-2 py-3 font-medium ' +
+                        (column.digits != null || column.money ? 'text-right' : 'text-left')
+                      }
+                    >
+                      {column.label}
+                    </th>
+                  ))}
+                  <th scope="col" className="px-2 py-3 text-left font-medium">
+                    Статус скорости
+                  </th>
+                  <th scope="col" className="px-2">
+                    <span className="sr-only">Действия</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => {
+                  const open = expanded === row.key;
+                  const label = [row.gpuName, row.platformName].filter(Boolean).join(' · ');
+                  return (
+                    <Fragment key={row.key}>
+                      <tr
+                        className={
+                          'border-t border-border ' +
+                          (row.isSelected ? 'bg-green-50/80 dark:bg-green-900/20' : '')
+                        }
+                      >
+                        <td className="p-2">
+                          <Checkbox
+                            aria-label={'Выбрать ' + label}
+                            checked={checked.includes(row.key)}
+                            onCheckedChange={(value) =>
+                              setChecked((current) =>
+                                value
+                                  ? [...current, row.key]
+                                  : current.filter((key) => key !== row.key)
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="px-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            type="button"
+                            aria-expanded={open}
+                            aria-controls={open ? 'candidate-details-' + index : undefined}
+                            aria-label={(open ? 'Свернуть детали ' : 'Раскрыть детали ') + label}
+                            onClick={() => setExpanded(open ? null : row.key)}
+                          >
+                            <ChevronDown className={open ? '' : '-rotate-90'} aria-hidden="true" />
+                          </Button>
+                        </td>
+                        {columns.map((column) =>
+                          column.field === 'gpuName' ? (
+                            <th
+                              key={column.field}
+                              scope="row"
+                              className="min-w-28 px-2 py-3 text-left font-semibold"
+                            >
+                              {row.gpuName}
+                            </th>
+                          ) : (
+                            <td
+                              key={column.field}
+                              className={
+                                'px-2 py-3 tabular-nums ' +
+                                (column.digits != null || column.money
+                                  ? 'whitespace-nowrap text-right'
+                                  : 'min-w-28')
+                              }
+                            >
+                              {displayCandidateValue(row, column)}
+                            </td>
+                          )
+                        )}
+                        <td className="px-2 py-3">
+                          <SpeedBadge row={row} />
+                        </td>
+                        <td className="px-2 py-3">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            type="button"
+                            onClick={() => openTest(row)}
+                          >
+                            <FlaskConical aria-hidden="true" /> На тест
+                          </Button>
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr
+                          id={'candidate-details-' + index}
+                          className="border-t border-border bg-muted/50"
+                        >
+                          <td colSpan={columns.length + 4} className="p-3">
+                            <CandidateDetails row={row} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+            Список кандидатов пуст.
+          </p>
+        )}
+      </section>
+
+      <RejectedCandidates rows={rejected} />
+      {comparing && (
+        <CandidateComparison
+          rows={checkedRows}
+          columns={columns}
+          onClose={() => setComparing(false)}
+        />
+      )}
+    </div>
   );
 }
 
 export default function ResultPage() {
-  const { state } = useLocation();
-  const navigate = useNavigate();
+  const { state, search, key } = useLocation();
+  const openDemoExample = new URLSearchParams(search).get('demo') === '1';
+  const data = openDemoExample ? demoCalculation : state;
+  const demo = data?.demo === true;
 
-  const res = state?.result;
-  const formData = state?.formData || {};
-
-  const calculationId = res?.calculationId ?? res?.id;
-
-  if (!res) {
+  if (!data?.result) {
     return (
-      <div className="mx-auto max-w-[1200px] p-6">
-        <p className="mb-4">Результат расчёта не найден.</p>
-        <Button onClick={() => navigate('/')}>Вернуться к подбору</Button>
+      <div className="mx-auto w-full max-w-[1200px] space-y-3 p-6">
+        <h1 className="text-xl font-bold">Результат подбора</h1>
+        <p className="text-sm text-muted-foreground">Результат расчёта не найден.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link to="/">Вернуться к подбору</Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/result?demo=1">Открыть демо</Link>
+          </Button>
+        </div>
       </div>
     );
   }
 
-  const selected = res.selected;
-  const result = res.result;
-  const performance = result?.performance;
-  const memory = result?.memory;
-  const placement = result?.placement;
-  const cost = result?.cost;
-
-  const candidates = res.candidates ?? (selected ? [selected] : []);
-  const rejectedCandidates = res.rejectedCandidates ?? [];
-  const isSuccess = Boolean(selected && result);
-
-  const targetRps = performance?.targetRps ?? formData.rps;
-  const targetTtft = formData.ttft ?? formData.ttft_ms;
-  const targetTpot = formData.tpot_ms;
-
-  const workloadDescription = [
-    targetRps != null ? `${number(targetRps, 2)} RPS` : null,
-    formData.sessions != null ? `${formData.sessions} сессий` : null,
-    formData.request != null || formData.response != null
-      ? `${number(formData.request, 0)} → ${number(formData.response, 0)} токенов`
-      : null,
-    targetTtft != null ? `TTFT ≤ ${number(targetTtft, 0)} мс` : null,
-    targetTpot != null ? `TPOT ≤ ${number(targetTpot, 0)} мс` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  const modelName = selected?.modelName || 'Результат подбора';
-  const gpuName = selected?.gpuName || 'GPU не определён';
-
-  const totalPower = placement?.totalPowerKw;
-  const servers = placement?.servers;
-
-  return (
-    <div className="min-h-full bg-white">
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-6 p-5 lg:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="mb-5 flex items-center gap-2 text-sm text-slate-500">
-              <button type="button" onClick={() => navigate('/')} className="hover:text-blue-600">
-                Расчёты
-              </button>
-              <Icon icon="solar:alt-arrow-right-linear" />
-              <span className="font-semibold text-slate-900">Результат подбора</span>
-            </div>
-
-            <h1 className="text-xl font-bold text-slate-900">{modelName}</h1>
-
-            <p className="mt-1 text-sm text-slate-500">
-              {workloadDescription || 'Параметры нагрузки не указаны'}
-            </p>
-
-            <p className="mt-2 text-xs text-slate-400">
-              Расчёт № {calculationId ?? '—'}
-              {res.createdAt && <> · {new Date(res.createdAt).toLocaleString('ru-RU')}</>}
-            </p>
-          </div>
-
-          <Button variant="outline" className="shrink-0" onClick={() => navigate('/')}>
-            <Icon icon="solar:refresh-linear" className="mr-2" />
-            Новый подбор
-          </Button>
-        </div>
-
-        <div
-          className={`flex items-center gap-3 rounded-2xl p-5 ${
-            isSuccess ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'
-          }`}
-        >
-          <Icon
-            icon={isSuccess ? 'solar:check-circle-bold' : 'solar:danger-triangle-bold'}
-            className="shrink-0 text-2xl"
-          />
-
-          <div className="text-lg">
-            <span className="font-bold">
-              {isSuccess ? 'Помещается.' : 'Подходящая конфигурация не найдена.'}
-            </span>
-            {isSuccess && (
-              <>
-                {' '}
-                Выбранный вариант — {number(servers, 0)} сервер(ов), {number(selected.gpuCount, 0)}{' '}
-                GPU {gpuName}.
-              </>
-            )}
-          </div>
-        </div>
-
-        {isSuccess && (
-          <>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <Metric
-                label="Достигнутая производительность"
-                value={`${number(performance?.achievedRps, 1)} RPS`}
-                hint={`Цель: ${number(targetRps, 2)} RPS`}
-              />
-
-              <Metric
-                label="TTFT / TPOT"
-                value={`${number(performance?.ttftMs, 2)} / ${number(performance?.tpotMs, 3)} мс`}
-                hint={`Цели: ${number(targetTtft, 0)} / ${number(targetTpot, 0)} мс`}
-              />
-
-              <Metric
-                label={`TCO за ${cost?.horizonYears ?? 5} лет`}
-                value={`${money(cost?.totalTcoRub)} ₽`}
-                hint={`CAPEX ${money(cost?.capexRub)} ₽`}
-              />
-            </div>
-
-            <Card className="rounded-2xl border border-slate-200 p-5 shadow-none">
-              <h2 className="mb-4 font-bold text-slate-900">Детали выбранной конфигурации</h2>
-
-              <div className="grid grid-cols-2 gap-5 text-sm md:grid-cols-4">
-                <div>
-                  <div className="text-slate-500">Память занята</div>
-                  <div className="mt-1 font-semibold">{number(memory?.totalGb)} ГБ</div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500">Доступно памяти</div>
-                  <div className="mt-1 font-semibold">{number(memory?.availableGb)} ГБ</div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500">Карт на копию</div>
-                  <div className="mt-1 font-semibold">{number(placement?.cardsPerCopy, 0)}</div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500">Мощность</div>
-                  <div className="mt-1 font-semibold">{number(totalPower, 2)} кВт</div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500">Копий всего</div>
-                  <div className="mt-1 font-semibold">{number(placement?.totalCopies, 0)}</div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500">Серверов в стойке</div>
-                  <div className="mt-1 font-semibold">{number(placement?.serversPerRack, 0)}</div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500">Горизонт TCO</div>
-                  <div className="mt-1 font-semibold">{number(cost?.horizonYears, 0)} лет</div>
-                </div>
-
-                <div>
-                  <div className="text-slate-500">Статус скорости</div>
-                  <div className="mt-1 font-semibold">
-                    {performance?.speedStatus || 'Нет данных'}
-                  </div>
-                </div>
-              </div>
-            </Card>
-          </>
-        )}
-
-        <section>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-slate-900">Сравнение GPU-конфигураций</h2>
-            <span className="text-sm text-slate-500">
-              Подходит: {candidates.length} из {candidates.length + rejectedCandidates.length}
-            </span>
-          </div>
-
-          {candidates.length > 0 ? (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table className="w-full min-w-[760px] border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-300 bg-slate-50 text-sm font-semibold text-slate-600">
-                    <th scope="col" className="px-4 py-4 text-left">
-                      GPU и платформа
-                    </th>
-                    <th scope="col" className="px-3 py-4">
-                      Количество карт
-                    </th>
-                    <th scope="col" className="px-3 py-4">
-                      Серверы
-                    </th>
-                    <th scope="col" className="px-3 py-4">
-                      CAPEX, ₽
-                    </th>
-                    <th scope="col" className="px-3 py-4">
-                      TCO, ₽
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {candidates.map((candidate) => {
-                    const isSelected =
-                      selected &&
-                      candidate.gpuId === selected.gpuId &&
-                      candidate.platformId === selected.platformId &&
-                      candidate.tp === selected.tp;
-
-                    return (
-                      <tr
-                        key={`${candidate.gpuId}-${candidate.platformId}-${candidate.tp}`}
-                        className={`border-b border-slate-100 ${isSelected ? 'bg-green-50' : 'bg-white'}`}
-                      >
-                        <th scope="row" className="px-4 py-4 text-left text-sm">
-                          <div className="font-semibold text-slate-900">{candidate.gpuName}</div>
-                          {candidate.platformName && (
-                            <div className="font-normal text-slate-600">
-                              {candidate.platformName}
-                            </div>
-                          )}
-                          {isSelected && (
-                            <div className="text-xs font-medium text-green-700">
-                              Выбранная конфигурация
-                            </div>
-                          )}
-                        </th>
-                        <TableCell>{number(candidate.gpuCount, 0)}</TableCell>
-                        <TableCell>{number(candidate.servers, 0)}</TableCell>
-                        <TableCell>{money(candidate.capexRub)}</TableCell>
-                        <TableCell>{money(candidate.totalTcoRub)}</TableCell>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="rounded-2xl border border-slate-200 p-5 text-sm text-slate-500">
-              Подходящих конфигураций нет.
-            </p>
-          )}
-        </section>
-
-        <details className="group overflow-hidden rounded-2xl border border-slate-200">
-          <summary className="flex cursor-pointer list-none items-center gap-3 p-5 font-bold text-slate-900">
-            <Icon
-              icon="solar:alt-arrow-right-linear"
-              className="transition-transform group-open:rotate-90"
-            />
-            Отсеяно: {rejectedCandidates.length}
-          </summary>
-
-          <div className="divide-y divide-slate-200 border-t border-slate-200">
-            {rejectedCandidates.length === 0 ? (
-              <p className="p-5 text-sm text-slate-500">Отсеянных вариантов нет.</p>
-            ) : (
-              rejectedCandidates.map((candidate, index) => (
-                <div key={`${candidate.gpuId}-${candidate.platformId}-${index}`} className="p-5">
-                  <div className="font-semibold text-slate-900">{candidate.gpuName}</div>
-                  {candidate.platformName && (
-                    <div className="text-sm text-slate-600">{candidate.platformName}</div>
-                  )}
-                  <p className="mt-1 text-sm text-slate-600">{candidate.reason || 'Не подходит'}</p>
-                  {candidate.code && (
-                    <p className="mt-1 text-xs text-slate-400">Код: {candidate.code}</p>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </details>
-      </div>
-    </div>
-  );
+  return <ResultContent key={key} data={data} demo={demo} />;
 }
