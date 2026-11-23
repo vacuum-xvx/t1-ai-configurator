@@ -20,6 +20,8 @@ spec:
         - name: backend
           image: "{{ .Values.image.repository }}/backend:{{ .Values.image.tag }}"
           env:
+            - name: LOGGING_STRUCTURED_FORMAT_CONSOLE
+              value: logstash
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
             - name: SPRING_DATASOURCE_URL
