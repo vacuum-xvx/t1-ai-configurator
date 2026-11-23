@@ -5,6 +5,10 @@ export const pages = {
     title: 'Новый расчёт',
     text: 'Здесь будет форма подбора конфигурации.',
   },
+  '/result': {
+    section: 'Расчёты',
+    title: 'Результат подбора',
+  },
   '/compare': {
     section: 'Расчёты',
     title: 'Сравнения',

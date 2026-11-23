@@ -7,7 +7,8 @@ import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from '@/api';
-import { useNavigate } from 'react-router';
+import { createDemoCalculation, demoModel } from '@/mocks/calculationResult';
+import { useLocation, useNavigate } from 'react-router';
 import { Switch } from '@/components/ui/switch';
 import {
   Select,
@@ -111,12 +112,17 @@ function ModelParameterField({ field, form, error }) {
 }
 
 export default function CalculatePage() {
-  const [models, setModels] = useState([]);
-  const [gpus, setGpus] = useState([]);
+  const [catalog, setCatalog] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [settingsLoading, setSettingsLoading] = useState(true);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const copiedForm = state?.copiedForm;
+  const [demoRequested, setDemoRequested] = useState(state?.demoMode === true);
+  const settingsLoading = catalog == null;
+  const demoMode = demoRequested || catalog?.useMock === true;
+  const models = catalog?.models.length ? catalog.models : demoMode ? [demoModel] : [];
+  const gpus = catalog?.gpus ?? [];
 
   const form = useForm({
     defaultValues: {
@@ -136,44 +142,52 @@ export default function CalculatePage() {
       kv_precision: '16',
       n_plus_one: false,
       manualModel: Object.fromEntries(manualModelFields.map(({ name }) => [name, ''])),
+      ...copiedForm,
     },
     mode: 'onTouched',
   });
 
-  const { resetField } = form;
+  const { getValues, resetField, setValue } = form;
 
   useEffect(() => {
-    api
-      .getModels()
-      .then(setModels)
-      .catch(() => toast.error('Ошибка загрузки моделей'));
-    api
-      .getGpus()
-      .then(setGpus)
-      .catch(() => toast.error('Ошибка загрузки GPU'));
-
     let active = true;
-    api
-      .getSettings()
-      .then(({ settings }) => {
+    Promise.allSettled([api.getModels(), api.getGpus(), api.getPlatforms(), api.getSettings()]).then(
+      ([modelsResponse, gpusResponse, platformsResponse, settingsResponse]) => {
         if (!active) return;
 
+        const models = modelsResponse.value ?? [];
+        const gpus = gpusResponse.value ?? [];
+        const platforms = platformsResponse.value ?? [];
+        const settings = settingsResponse.value?.settings ?? [];
         const rackLimit = settings.find((setting) => setting.settingKey === 'rack_power_limit_kw');
         const nPlusOne = settings.find((setting) => setting.settingKey === 'n_plus_one');
-        if (rackLimit) resetField('rack_limit', { defaultValue: String(rackLimit.value) });
-        if (nPlusOne) resetField('n_plus_one', { defaultValue: Number(nPlusOne.value) !== 0 });
-      })
-      .catch(() => {
-        if (active) toast.error('Не удалось загрузить настройки расчёта');
-      })
-      .finally(() => {
-        if (active) setSettingsLoading(false);
-      });
+
+        if (rackLimit) {
+          resetField('rack_limit', { defaultValue: String(rackLimit.value) });
+          if (copiedForm?.rack_limit != null) {
+            setValue('rack_limit', copiedForm.rack_limit, { shouldDirty: true });
+          }
+        }
+        if (nPlusOne) {
+          resetField('n_plus_one', { defaultValue: Number(nPlusOne.value) !== 0 });
+          if (copiedForm?.n_plus_one != null) {
+            setValue('n_plus_one', copiedForm.n_plus_one, { shouldDirty: true });
+          }
+        }
+
+        const useMock = !models.length || !gpus.length || !platforms.length || !settings.length;
+        if (useMock && !getValues('model')) {
+          const sample = models.find((item) => item.name === demoModel.name) ?? models[0] ?? demoModel;
+          resetField('model', { defaultValue: String(sample.id) });
+        }
+        setCatalog({ models, gpus, useMock });
+      }
+    );
 
     return () => {
       active = false;
     };
-  }, [resetField]);
+  }, [copiedForm, getValues, resetField, setValue]);
 
   const { errors, dirtyFields } = form.formState;
   const modelChoice = form.watch('model');
@@ -248,16 +262,20 @@ export default function CalculatePage() {
       author: 'user',
       comment: 'Подбор через интерфейс',
     };
+    const resultInput = {
+      formData: data,
+      calculationInput: payload,
+      modelName: model?.name ?? 'Модель (ручной ввод)',
+    };
+    if (demoMode) {
+      navigate('/result', { state: createDemoCalculation(resultInput) });
+      return;
+    }
+
     setIsLoading(true);
     try {
       const res = await api.calculate(payload);
-
-      navigate('/result', {
-        state: {
-          result: res,
-          formData: data,
-        },
-      });
+      navigate('/result', { state: { ...resultInput, result: res } });
     } catch (error) {
       console.error(error);
       if (manual && error.message === 'Для расчёта необходимо выбрать модель из каталога') {
@@ -633,7 +651,7 @@ export default function CalculatePage() {
                   </span>
                 </div>
                 <FieldError id="rack-limit-error">{errors.rack_limit?.message}</FieldError>
-                {!errors.rack_limit && dirtyFields.rack_limit && (
+                {!demoMode && !errors.rack_limit && dirtyFields.rack_limit && (
                   <FieldDescription>
                     Для расчёта применяется лимит из раздела «Настройки».
                   </FieldDescription>
@@ -732,7 +750,7 @@ export default function CalculatePage() {
                     )}
                   />
                 </div>
-                {dirtyFields.n_plus_one && (
+                {!demoMode && dirtyFields.n_plus_one && (
                   <FieldDescription>Для расчёта применяется значение из раздела «Настройки».</FieldDescription>
                 )}
               </Field>
@@ -740,7 +758,12 @@ export default function CalculatePage() {
           </div>
         </Card>
 
-        <div className="flex items-center gap-4 mt-2">
+        {demoMode && (
+          <p role="status" className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
+            Демо-режим.
+          </p>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button
             type="submit"
             size="lg"
@@ -749,6 +772,16 @@ export default function CalculatePage() {
           >
             {isLoading ? 'Подбираем...' : 'Подобрать'}
           </Button>
+          {catalog && !catalog.useMock && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isLoading}
+              onClick={() => setDemoRequested((enabled) => !enabled)}
+            >
+              {demoMode ? 'Перейти к реальному расчёту' : 'Включить демо-режим'}
+            </Button>
+          )}
         </div>
       </form>
     </div>
