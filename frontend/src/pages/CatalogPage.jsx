@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
+import { ArrowUpRight } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api';
@@ -76,14 +77,53 @@ const nameColumn = [
   ),
 ];
 
+function CatalogSource({ source }) {
+  if (!source?.trim()) return '—';
+
+  const parts = source.split(/(https?:\/\/[^\s;<>"'«»]+)/gi);
+  return parts.map((part, index) => {
+    const url = index % 2 === 1 && URL.canParse(part) ? new URL(part) : null;
+    if (!url) {
+      const label = part.trim().replace(/^;+|;+$/g, '').trim();
+      return label ? (
+        <span key={index} className="[overflow-wrap:anywhere]">
+          {label}
+        </span>
+      ) : null;
+    }
+
+    const host = url.host.replace(/^www\./, '');
+    const resource = url.pathname.split('/').filter(Boolean).at(-1);
+
+    return (
+      <a
+        key={index}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={part}
+        className="inline-flex max-w-full items-center gap-1 rounded-sm text-link underline-offset-2 hover:underline focus-visible:underline"
+      >
+        <span className="truncate">
+          <span className="font-medium">{host}</span>
+          {resource && <span className="text-muted-foreground"> / {resource}</span>}
+        </span>
+        <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+      </a>
+    );
+  });
+}
+
 const sourceColumn = [
   'Источник · дата',
   (item) => (
-    <div className="max-w-60">
-      <div className="line-clamp-2 [overflow-wrap:anywhere]" title={item.source}>
-        {item.source || '—'}
-      </div>
-      {item.sourceDate && <time className="whitespace-nowrap" dateTime={item.sourceDate}>{item.sourceDate}</time>}
+    <div className="flex max-w-48 flex-col items-start gap-1 text-xs">
+      <CatalogSource source={item.source} />
+      {item.sourceDate && (
+        <time className="whitespace-nowrap text-muted-foreground" dateTime={item.sourceDate}>
+          {item.sourceDate}
+        </time>
+      )}
     </div>
   ),
 ];
