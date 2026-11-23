@@ -1,0 +1,275 @@
+package com.example.backend;
+
+import java.time.OffsetDateTime;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.example.backend.dto.StandJobFailRequestDto;
+import com.example.backend.dto.StandJobResultRequestDto;
+import com.example.backend.entity.AiModel;
+import com.example.backend.entity.Gpu;
+import com.example.backend.entity.StandJob;
+import com.example.backend.entity.StandJobStatus;
+import com.example.backend.repository.StandJobRepository;
+import com.example.backend.service.BenchmarkTestService;
+import com.example.backend.service.StandJobService;
+
+@ExtendWith(MockitoExtension.class)
+class StandJobServiceTest {
+
+    private static final String TOKEN = "test-agent-token";
+    private static final String AUTHORIZATION = "Bearer " + TOKEN;
+
+    @Mock
+    private StandJobRepository jobRepository;
+
+    @Mock
+    private com.example.backend.repository.CalculationRepository calculationRepository;
+
+    @Mock
+    private com.example.backend.repository.AiModelRepository modelRepository;
+
+    @Mock
+    private com.example.backend.repository.GpuRepository gpuRepository;
+
+    @Mock
+    private com.example.backend.repository.ServerPlatformRepository platformRepository;
+
+    @Mock
+    private BenchmarkTestService benchmarkTestService;
+
+    @Mock
+    private tools.jackson.databind.ObjectMapper objectMapper;
+
+    @InjectMocks
+    private StandJobService jobService;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(jobService, "agentToken", TOKEN);
+    }
+
+    @Test
+    void cancelChangesQueuedJobToCancelled() {
+        StandJob job = createJob(StandJobStatus.QUEUED);
+
+        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
+        when(jobRepository.save(any(StandJob.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        jobService.cancel(1L);
+
+        assertEquals(StandJobStatus.CANCELLED, job.getStatus());
+        assertNotNull(job.getFinishedAt());
+
+        verify(jobRepository).save(job);
+    }
+
+    @Test
+    void cancelRunningJobThrowsConflict() {
+        StandJob job = createJob(StandJobStatus.RUNNING);
+
+        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> jobService.cancel(1L)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(StandJobStatus.RUNNING, job.getStatus());
+
+        verify(jobRepository, never()).save(any());
+    }
+
+    @Test
+    void getNextChangesQueuedJobToRunning() {
+        StandJob job = createJob(StandJobStatus.QUEUED);
+
+        AiModel model = mock(AiModel.class);
+        Gpu gpu = mock(Gpu.class);
+
+        when(model.getId()).thenReturn(10L);
+        when(model.getName()).thenReturn("Test model");
+        when(model.getHfId()).thenReturn("test/model");
+
+        when(gpu.getId()).thenReturn(20L);
+        when(gpu.getName()).thenReturn("Test GPU");
+
+        job.setModel(model);
+        job.setGpu(gpu);
+
+        when(jobRepository.lockNextQueued())
+                .thenReturn(java.util.Optional.of(job));
+
+        when(jobRepository.save(any(StandJob.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = jobService.getNext(AUTHORIZATION);
+
+        assertNotNull(response);
+        assertEquals(StandJobStatus.RUNNING, job.getStatus());
+        assertNotNull(job.getStartedAt());
+
+        verify(jobRepository).lockNextQueued();
+        verify(jobRepository).save(job);
+    }
+
+    @Test
+    void getNextReturnsNullWhenQueueIsEmpty() {
+        when(jobRepository.lockNextQueued())
+                .thenReturn(java.util.Optional.empty());
+
+        var response = jobService.getNext(AUTHORIZATION);
+
+        assertNull(response);
+        verify(jobRepository, never()).save(any());
+    }
+
+    @Test
+    void failChangesRunningJobToFailed() {
+        StandJob job = createJob(StandJobStatus.RUNNING);
+
+        StandJobFailRequestDto dto = new StandJobFailRequestDto();
+        dto.setError("  Ошибка запуска  ");
+        dto.setLog("Test log");
+
+        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
+
+        jobService.fail(1L, AUTHORIZATION, dto);
+
+        assertEquals(StandJobStatus.FAILED, job.getStatus());
+        assertEquals("Ошибка запуска", job.getError());
+        assertEquals("Test log", job.getLog());
+        assertNotNull(job.getFinishedAt());
+
+        verify(jobRepository).save(job);
+    }
+
+    @Test
+    void failQueuedJobThrowsConflict() {
+        StandJob job = createJob(StandJobStatus.QUEUED);
+
+        StandJobFailRequestDto dto = new StandJobFailRequestDto();
+        dto.setError("Ошибка");
+
+        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> jobService.fail(1L, AUTHORIZATION, dto)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(StandJobStatus.QUEUED, job.getStatus());
+
+        verify(jobRepository, never()).save(any());
+    }
+
+    @Test
+    void lateResultChangesJobToFailedAndThrowsConflict() {
+        StandJob job = createJob(StandJobStatus.RUNNING);
+        job.setStartedAt(OffsetDateTime.now().minusMinutes(16));
+
+        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> jobService.complete(
+                        1L,
+                        AUTHORIZATION,
+                        (StandJobResultRequestDto) null
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(StandJobStatus.FAILED, job.getStatus());
+        assertEquals("таймаут", job.getError());
+        assertNotNull(job.getFinishedAt());
+
+        verify(jobRepository).save(job);
+        verifyNoInteractions(benchmarkTestService);
+    }
+
+    @Test
+    void lateFailRequestAlsoDetectsTimeout() {
+        StandJob job = createJob(StandJobStatus.RUNNING);
+        job.setStartedAt(OffsetDateTime.now().minusMinutes(16));
+
+        StandJobFailRequestDto dto = new StandJobFailRequestDto();
+        dto.setError("Ошибка агента");
+
+        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> jobService.fail(1L, AUTHORIZATION, dto)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(StandJobStatus.FAILED, job.getStatus());
+        assertEquals("таймаут", job.getError());
+
+        verify(jobRepository).save(job);
+    }
+
+    @Test
+    void failTimedOutJobsDelegatesToRepositoryWithFifteenMinuteThreshold() {
+        jobService.failTimedOutJobs();
+
+        var timeoutCaptor =
+                org.mockito.ArgumentCaptor.forClass(OffsetDateTime.class);
+        var finishedCaptor =
+                org.mockito.ArgumentCaptor.forClass(OffsetDateTime.class);
+
+        verify(jobRepository).failTimedOutJobs(
+                eq(StandJobStatus.RUNNING),
+                eq(StandJobStatus.FAILED),
+                timeoutCaptor.capture(),
+                finishedCaptor.capture(),
+                eq("таймаут")
+        );
+
+        OffsetDateTime timeout = timeoutCaptor.getValue();
+        OffsetDateTime finishedAt = finishedCaptor.getValue();
+
+        assertEquals(15, java.time.Duration.between(
+                timeout,
+                finishedAt
+        ).toMinutes());
+
+        assertEquals(timeout.getOffset(), finishedAt.getOffset());
+    }
+
+    private StandJob createJob(StandJobStatus status) {
+        StandJob job = new StandJob();
+        job.setId(1L);
+        job.setStatus(status);
+        job.setCreatedAt(OffsetDateTime.now().minusMinutes(20));
+        job.setStartedAt(
+                status == StandJobStatus.RUNNING
+                        ? OffsetDateTime.now().minusMinutes(5)
+                        : null
+        );
+        return job;
+    }
+}

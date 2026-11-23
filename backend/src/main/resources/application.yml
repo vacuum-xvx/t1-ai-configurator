@@ -44,3 +44,7 @@ springdoc:
     doc-expansion: list
   api-docs:
     path: /v3/api-docs
+
+stand:
+  agent:
+    token: ${STAND_AGENT_TOKEN:}
