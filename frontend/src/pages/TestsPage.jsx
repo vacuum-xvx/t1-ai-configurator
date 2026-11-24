@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
+import StandJobsList from '@/components/tests/StandJobsList';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
 import TestEntryDialog from '@/components/tests/TestEntryDialog';
 import TestSourceBadge from '@/components/tests/TestSourceBadge';
@@ -23,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const importTypes = { tests: { label: 'Тесты скорости', importKey: 'tests' } };
 const emptyFilters = {
@@ -115,8 +117,7 @@ function matchesFilters(test, filters, query) {
   return !query || text.includes(query);
 }
 
-export default function TestsPage() {
-  const { testId } = useParams();
+function TestsCatalog({ testId }) {
   const navigate = useNavigate();
   const [list, setList] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -162,7 +163,7 @@ export default function TestsPage() {
     : tests.filter((test) => matchesFilters(test, filters, query));
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-4 md:p-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">Каталог тестов</h1>
         <div className="flex flex-wrap gap-2">
@@ -336,5 +337,55 @@ export default function TestsPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function TestsPage() {
+  const { testId } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = !testId && params.get('tab') === 'jobs' ? 'jobs' : 'catalog';
+  const demo = params.get('demo') === '1';
+
+  function changeTab(value) {
+    if (testId && value === 'jobs') {
+      navigate('/tests?tab=jobs');
+      return;
+    }
+
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value === 'jobs') {
+        next.set('tab', 'jobs');
+      } else {
+        next.delete('tab');
+        next.delete('demo');
+      }
+      return next;
+    });
+  }
+
+  function toggleDemo() {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (demo) next.delete('demo');
+      else next.set('demo', '1');
+      return next;
+    });
+  }
+
+  return (
+    <Tabs value={tab} onValueChange={changeTab} className="min-w-0 gap-4 p-4 md:p-6">
+      <TabsList aria-label="Разделы тестов">
+        <TabsTrigger value="catalog">Каталог тестов</TabsTrigger>
+        <TabsTrigger value="jobs">Заявки</TabsTrigger>
+      </TabsList>
+      <TabsContent value="catalog" className="min-w-0">
+        <TestsCatalog testId={testId} />
+      </TabsContent>
+      <TabsContent value="jobs" className="min-w-0">
+        <StandJobsList key={demo ? 'demo' : 'stand'} demo={demo} onToggleDemo={toggleDemo} />
+      </TabsContent>
+    </Tabs>
   );
 }

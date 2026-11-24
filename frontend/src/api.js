@@ -54,6 +54,7 @@ export const api = {
 
     return type;
   },
+  getStandJobs: (signal) => request('/stand/jobs', { signal }),
   createStandJob: (payload) =>
     request('/stand/jobs', {
       method: 'POST',
@@ -66,6 +67,7 @@ export const api = {
   getConfigurations: () => request('/configurations'),
   getPlatforms: () => request('/platforms'),
   getSettings: () => request('/settings'),
+  getCalculation: (id, signal) => request('/calculations/' + encodeURIComponent(id), { signal }),
   calculate: (payload) =>
     request('/calculations', {
       method: 'POST',

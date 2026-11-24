@@ -1,7 +1,11 @@
 const storageKey = 'ai-configurator:demo-stand-jobs';
 
+export function getMockStandJobs() {
+  return JSON.parse(sessionStorage.getItem(storageKey) ?? '[]');
+}
+
 export function createMockStandJob(payload, names) {
-  const jobs = JSON.parse(sessionStorage.getItem(storageKey) ?? '[]');
+  const jobs = getMockStandJobs();
   const { variant } = payload;
   const job = {
     ...payload,
