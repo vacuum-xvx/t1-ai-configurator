@@ -171,6 +171,9 @@ public class StandJobService {
                 })
                 .orElse(null);
     }
+    public void validateAgentToken(String authorization) {
+        checkAgentToken(authorization);
+    }
 
     public StandJobResultResponseDto complete(Long id, String authorization, StandJobResultRequestDto dto) {
 
