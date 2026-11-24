@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.InjectMocks;
@@ -23,12 +24,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.backend.dto.BenchmarkTestRequestDto;
+import com.example.backend.dto.BenchmarkTestResponseDto;
 import com.example.backend.dto.StandJobFailRequestDto;
 import com.example.backend.dto.StandJobResultRequestDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.StandJob;
 import com.example.backend.entity.StandJobStatus;
+import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.StandJobRepository;
 import com.example.backend.service.BenchmarkTestService;
 import com.example.backend.service.StandJobService;
@@ -271,5 +275,113 @@ class StandJobServiceTest {
                         : null
         );
         return job;
+    }
+
+    @Test
+    void completeCreatesSimulatorTestAndFinishesJob() throws Exception {
+        StandJob job = createJob(StandJobStatus.RUNNING);
+
+        AiModel model = mock(AiModel.class);
+        Gpu gpu = mock(Gpu.class);
+
+        when(model.getId()).thenReturn(10L);
+
+        when(gpu.getId()).thenReturn(20L);
+
+        job.setModel(model);
+        job.setGpu(gpu);
+        job.setGpuCount(2);
+        job.setTp(2);
+        job.setWeightsPrecision("BF16");
+        job.setKvPrecision("BF16");
+        job.setInputTokens(2000);
+        job.setOutputTokens(500);
+        job.setConcurrency(16);
+        job.setRequestRate(5.0);
+
+        StandJobResultRequestDto dto = new StandJobResultRequestDto();
+
+        StandJobResultRequestDto.MetricsDto metrics =
+                new StandJobResultRequestDto.MetricsDto();
+
+        StandJobResultRequestDto.PercentilesDto ttft =
+                new StandJobResultRequestDto.PercentilesDto();
+        ttft.setP50(50.0);
+        ttft.setP90(60.0);
+        ttft.setP99(70.0);
+
+        StandJobResultRequestDto.PercentilesDto tpot =
+                new StandJobResultRequestDto.PercentilesDto();
+        tpot.setP50(4.0);
+        tpot.setP90(5.0);
+        tpot.setP99(6.0);
+
+        metrics.setTtftMs(ttft);
+        metrics.setTpotMs(tpot);
+        metrics.setOutputThroughput(2500.0);
+        metrics.setRequestThroughput(5.5);
+        metrics.setCompletedRequests(100);
+        metrics.setFailedRequests(0);
+        metrics.setDurationS(60.0);
+
+        StandJobResultRequestDto.RunDto run =
+                new StandJobResultRequestDto.RunDto();
+
+        run.setRuntime("vLLM");
+        run.setRuntimeVersion("0.11.0");
+        run.setTool("vllm bench serve");
+        run.setToolVersion("0.11.0");
+        run.setCommand("vllm bench serve ...");
+        run.setNumPrompts(100);
+        run.setNumWarmups(10);
+        run.setStartedAt(OffsetDateTime.now().minusMinutes(2));
+        run.setFinishedAt(OffsetDateTime.now().minusMinutes(1));
+
+        dto.setMetrics(metrics);
+        dto.setRun(run);
+
+        BenchmarkTestResponseDto test =
+                mock(BenchmarkTestResponseDto.class);
+
+        when(test.id()).thenReturn(123L);
+
+        when(jobRepository.findById(1L))
+                .thenReturn(java.util.Optional.of(job));
+
+        when(benchmarkTestService.createFromStandJob(any()))
+                .thenReturn(test);
+
+        when(objectMapper.writeValueAsString(dto))
+                .thenReturn("{\"metrics\":{},\"run\":{}}");
+
+        when(jobRepository.save(any(StandJob.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = jobService.complete(1L, AUTHORIZATION, dto);
+
+        assertEquals(123L, response.testId());
+        assertEquals(StandJobStatus.DONE, job.getStatus());
+        assertEquals(123L, job.getTestId());
+        assertNotNull(job.getFinishedAt());
+        assertNotNull(job.getResultJson());
+
+        ArgumentCaptor<BenchmarkTestRequestDto> captor =
+                ArgumentCaptor.forClass(BenchmarkTestRequestDto.class);
+
+        verify(benchmarkTestService).createFromStandJob(captor.capture());
+
+        BenchmarkTestRequestDto testRequest = captor.getValue();
+
+        assertEquals(TestSourceType.SIMULATOR, testRequest.getSourceType());
+        assertEquals("stand://jobs/1", testRequest.getSourceUrl());
+        assertEquals(10L, testRequest.getModelId());
+        assertEquals(20L, testRequest.getGpuId());
+        assertEquals(2, testRequest.getGpuCount());
+        assertEquals(2000, testRequest.getInputTokens());
+        assertEquals(500, testRequest.getOutputTokens());
+        assertEquals(50.0, testRequest.getTtftP50Ms());
+        assertEquals(6.0, testRequest.getTpotP99Ms());
+
+        verify(jobRepository).save(job);
     }
 }
