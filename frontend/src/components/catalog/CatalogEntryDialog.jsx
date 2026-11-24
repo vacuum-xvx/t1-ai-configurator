@@ -158,6 +158,9 @@ export default function CatalogEntryDialog({ types, initialType, item, onSave, o
       Object.entries(fields).map(([name, field]) => {
         const value = String(values[name] ?? '').trim();
         if (name === 'nvlink') return [name, value === 'true'];
+        if (name === 'memoryBandwidthGbS') {
+          return ['memoryBandwidthTbS', value ? Number(value) / 1_000 : null];
+        }
         return [name, field.type === 'number' && value ? Number(value) : value || null];
       })
     );
@@ -166,7 +169,8 @@ export default function CatalogEntryDialog({ types, initialType, item, onSave, o
       await onSave(type, payload);
     } catch (error) {
       for (const [name, message] of Object.entries(error.fieldErrors ?? {})) {
-        if (Object.hasOwn(fields, name)) setError(name, { type: 'server', message });
+        const fieldName = name === 'memoryBandwidthTbS' ? 'memoryBandwidthGbS' : name;
+        if (Object.hasOwn(fields, fieldName)) setError(fieldName, { type: 'server', message });
       }
       setError('root', { message: error.message });
     }
