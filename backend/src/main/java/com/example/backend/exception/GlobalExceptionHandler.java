@@ -281,4 +281,25 @@ public class GlobalExceptionHandler {
                         request
                 );
         }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiErrorResponse> handleIllegalState(
+            IllegalStateException ex,
+            HttpServletRequest request
+    ) {
+        log.error(
+                "Ошибка обработки сохранённых данных. Метод: {}, URI: {}",
+                request.getMethod(),
+                request.getRequestURI(),
+                ex
+        );
+
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Не удалось обработать сохранённые данные расчёта. "
+                        + "Подробности записаны в журнал сервера.",
+                Map.of(),
+                request
+        );
+    }
 }

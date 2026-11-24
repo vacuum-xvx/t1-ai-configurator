@@ -557,6 +557,15 @@ public class CalculationExecutionService {
             MemoryCalculationResult result,
             CalculationResponseDto.ResultDto calculationResult
     ) {
+        CalculationResponseDto.PerformanceDto performance =
+                calculationResult.performance();
+
+        CalculationResponseDto.PlacementDto placement =
+                calculationResult.placement();
+
+        CalculationResponseDto.CostDto cost =
+                calculationResult.cost();
+
         return new CalculationResponseDto.CandidateDto(
                 model.getId(),
                 model.getName(),
@@ -566,10 +575,18 @@ public class CalculationExecutionService {
                 platform.getName(),
                 result.selectedGpuCount(),
                 result.selectedGpuCount(),
-                calculationResult.performance().usedTests(),
-                calculationResult.placement().servers(),
-                calculationResult.cost().capexRub(),
-                calculationResult.cost().totalTcoRub()
+                performance.usedTests(),
+                placement.totalCards(),
+                placement.servers(),
+                placement.racks(),
+                placement.totalPowerKw(),
+                performance.ttftMs(),
+                performance.tpotMs(),
+                performance.achievedRps(),
+                performance.speedLevel(),
+                performance.speedStatus(),
+                cost.capexRub(),
+                cost.totalTcoRub()
         );
     }
 
