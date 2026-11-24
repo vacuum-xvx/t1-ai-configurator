@@ -54,15 +54,32 @@ public class CalculationQueryService {
                             CalculationResponseDto.CandidateDto.class
                     );
 
-             CalculationResponseDto.CandidateDto[] candidates =
+            CalculationResponseDto.CandidateDto[] candidates =
                     objectMapper.treeToValue(
                             savedResult.get("candidates"),
                             CalculationResponseDto.CandidateDto[].class
                     );
 
+            JsonNode resultNode = savedResult.get("result");
+
+            // Обратная совместимость со старыми расчётами.
+            // Если значение отсутствует, отправка на тестирование запрещена.
+            if (resultNode != null && resultNode.isObject()) {
+                JsonNode performanceNode = resultNode.get("performance");
+
+                if (performanceNode instanceof ObjectNode performanceObject) {
+                    JsonNode canSendToTest =
+                            performanceObject.get("canSendToTest");
+
+                    if (canSendToTest == null || canSendToTest.isNull()) {
+                        performanceObject.put("canSendToTest", false);
+                    }
+                }
+            }
+
             CalculationResponseDto.ResultDto result =
                     objectMapper.treeToValue(
-                            savedResult.get("result"),
+                            resultNode,
                             CalculationResponseDto.ResultDto.class
                     );
 
@@ -80,12 +97,8 @@ public class CalculationQueryService {
                     calculation.getSettingsVersionId(),
                     calculation.getApplicationVersion(),
                     selected,
-                    candidates == null
-                            ? List.of()
-                            : List.of(candidates),
-                    rejected == null
-                            ? List.of()
-                            : List.of(rejected),
+                    candidates == null ? List.of() : List.of(candidates),
+                    rejected == null ? List.of() : List.of(rejected),
                     result
             );
 

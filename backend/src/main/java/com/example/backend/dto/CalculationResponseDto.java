@@ -45,7 +45,15 @@ public record CalculationResponseDto(
             Integer tp,
             Integer gpuCount,
             List<TestDto> tests,
+            Integer totalCards,
             Integer servers,
+            Integer racks,
+            BigDecimal totalPowerKw,
+            BigDecimal ttftP99Ms,
+            BigDecimal tpotP99Ms,
+            BigDecimal achievedRps,
+            String speedLevel,
+            String speedStatus,
             BigDecimal capexRub,
             BigDecimal totalTcoRub
     ) {}
