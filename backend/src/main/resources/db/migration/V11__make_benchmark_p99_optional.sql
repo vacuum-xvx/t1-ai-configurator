@@ -1,0 +1,3 @@
+ALTER TABLE benchmark_tests
+    ALTER COLUMN ttft_p99_ms DROP NOT NULL,
+    ALTER COLUMN tpot_p99_ms DROP NOT NULL;

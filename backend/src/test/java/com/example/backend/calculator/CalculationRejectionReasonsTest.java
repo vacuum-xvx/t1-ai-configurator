@@ -18,12 +18,14 @@ import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.repository.AiModelRepository;
+import com.example.backend.repository.BenchmarkTestRepository;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.CostItemRepository;
 import com.example.backend.repository.GpuRepository;
 import com.example.backend.repository.ServerPlatformRepository;
 import com.example.backend.repository.SettingValueRepository;
 import com.example.backend.repository.SettingsVersionRepository;
+import com.example.backend.service.BenchmarkCalibrationService;
 import com.example.backend.service.CalculationExecutionService;
 import com.example.backend.service.MemoryCalculationService;
 
@@ -144,7 +146,9 @@ class CalculationRejectionReasonsTest {
                         mock(CostItemRepository.class),
                         memoryService,
                         mock(ObjectMapper.class),
-                        mock(ServerPlatformRepository.class)
+                        mock(ServerPlatformRepository.class),
+                        mock(BenchmarkTestRepository.class),
+                        new BenchmarkCalibrationService()
                 );
 
         var result = service.calculate(
@@ -153,6 +157,7 @@ class CalculationRejectionReasonsTest {
                 List.of(gpu),
                 List.of(platform),
                 settings,
+                List.of(),
                 List.of()
         );
 

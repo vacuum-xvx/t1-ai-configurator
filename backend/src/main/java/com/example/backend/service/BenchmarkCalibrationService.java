@@ -1,0 +1,467 @@
+package com.example.backend.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
+import org.springframework.stereotype.Service;
+
+import com.example.backend.dto.CalculationRequestDto;
+import com.example.backend.dto.CalculationResponseDto;
+import com.example.backend.entity.AiModel;
+import com.example.backend.entity.BenchmarkTest;
+import com.example.backend.entity.Gpu;
+import com.example.backend.entity.TestSourceType;
+
+@Service
+public class BenchmarkCalibrationService {
+
+    private static final BigDecimal TWO = new BigDecimal("2");
+    private static final BigDecimal BILLION = new BigDecimal("1000000000");
+    private static final BigDecimal TRILLION = new BigDecimal("1000000000000");
+    private static final BigDecimal THOUSAND = new BigDecimal("1000");
+    private static final BigDecimal DEFAULT_K = BigDecimal.ONE;
+    private static final int SCALE = 12;
+
+    public record CalibrationResult(
+            BigDecimal ttftMs,
+            BigDecimal tpotMs,
+            String ttftLevel,
+            String ttftStatus,
+            String tpotLevel,
+            String tpotStatus,
+            List<CalculationResponseDto.TestDto> usedTests,
+            BigDecimal ttftK,
+            BigDecimal tpotK,
+            boolean canSendToTest
+    ) {
+        public String level() {
+            if (ttftLevel.equals(tpotLevel)) {
+                return ttftLevel;
+            }
+            return "TTFT: " + ttftLevel + "; TPOT: " + tpotLevel;
+        }
+
+        public String status() {
+            return "TTFT: " + ttftStatus + "; TPOT: " + tpotStatus;
+        }
+    }
+
+    public CalibrationResult calibrate(
+            AiModel model,
+            Gpu gpu,
+            CalculationRequestDto request,
+            int tp,
+            List<BenchmarkTest> catalogTests,
+            BigDecimal formulaTtftMs,
+            BigDecimal formulaTpotMs
+    ) {
+        List<BenchmarkTest> available = catalogTests == null
+                ? List.of()
+                : catalogTests.stream()
+                        .filter(Objects::nonNull)
+                        .filter(test -> test.getSourceType() != TestSourceType.SIMULATOR)
+                        .filter(test -> test.getModel() != null)
+                        .filter(test -> test.getGpu() != null)
+                        .toList();
+
+        /*
+         * По методике точный тест должен одновременно содержать
+         * TTFT p99 и TPOT p99.
+         */
+        BenchmarkTest exact = available.stream()
+                .filter(test -> isExact(test, model, gpu, request, tp))
+                .filter(test -> test.getTtftP99Ms() != null)
+                .filter(test -> test.getTpotP99Ms() != null)
+                .max(Comparator
+                        .comparing(
+                                BenchmarkTest::getMeasuredAt,
+                                Comparator.nullsFirst(Comparator.naturalOrder())
+                        )
+                        .thenComparing(
+                                BenchmarkTest::getId,
+                                Comparator.nullsFirst(Comparator.naturalOrder())
+                        ))
+                .orElse(null);
+
+        if (exact != null) {
+            return new CalibrationResult(
+                    decimal(exact.getTtftP99Ms()),
+                    decimal(exact.getTpotP99Ms()),
+                    "Подтверждено тестом",
+                    "Использован точный тест ID " + exact.getId(),
+                    "Подтверждено тестом",
+                    "Использован точный тест ID " + exact.getId(),
+                    List.of(toDto(exact)),
+                    coefficient(decimal(exact.getTtftP99Ms()), formulaTtftMs),
+                    coefficient(decimal(exact.getTpotP99Ms()), formulaTpotMs),
+                    false
+            );
+        }
+
+        List<BenchmarkTest> similar = available.stream()
+                .filter(test -> isSimilar(test, model, gpu, request))
+                .toList();
+
+        List<BenchmarkTest> ttftTests = similar.stream()
+                .filter(test -> test.getTtftP99Ms() != null)
+                .filter(test -> formulaTtftForTest(test) != null)
+                .toList();
+
+        List<BenchmarkTest> tpotTests = similar.stream()
+                .filter(test -> test.getTpotP99Ms() != null)
+                .filter(test -> formulaTpotForTest(test) != null)
+                .toList();
+
+        BigDecimal ttftK = DEFAULT_K;
+        BigDecimal tpotK = DEFAULT_K;
+
+        BigDecimal ttft = formulaTtftMs;
+        BigDecimal tpot = formulaTpotMs;
+
+        String ttftLevel = "Оценка";
+        String tpotLevel = "Оценка";
+
+        String ttftStatus = "Недостаточно похожих тестов; используется формула";
+        String tpotStatus = "Недостаточно похожих тестов; используется формула";
+
+        List<BenchmarkTest> usedTests = new ArrayList<>();
+
+        if (ttftTests.size() >= 3 && formulaTtftMs != null) {
+            ttftK = median(ttftTests.stream()
+                    .map(test -> coefficient(
+                            decimal(test.getTtftP99Ms()),
+                            formulaTtftForTest(test)
+                    ))
+                    .toList());
+
+            ttft = formulaTtftMs.multiply(ttftK);
+            ttftLevel = "С поправкой";
+            ttftStatus = "Медиана k рассчитана по "
+                    + ttftTests.size() + " похожим тестам";
+
+            usedTests.addAll(ttftTests);
+        }
+
+        if (tpotTests.size() >= 3 && formulaTpotMs != null) {
+            tpotK = median(tpotTests.stream()
+                    .map(test -> coefficient(
+                            decimal(test.getTpotP99Ms()),
+                            formulaTpotForTest(test)
+                    ))
+                    .toList());
+
+            tpot = formulaTpotMs.multiply(tpotK);
+            tpotLevel = "С поправкой";
+            tpotStatus = "Медиана k рассчитана по "
+                    + tpotTests.size() + " похожим тестам";
+
+            usedTests.addAll(tpotTests);
+        }
+
+        List<CalculationResponseDto.TestDto> usedDtos = usedTests.stream()
+                .distinct()
+                .sorted(Comparator.comparing(
+                        BenchmarkTest::getId,
+                        Comparator.nullsLast(Comparator.naturalOrder())
+                ))
+                .map(this::toDto)
+                .toList();
+
+        return new CalibrationResult(
+                ttft,
+                tpot,
+                ttftLevel,
+                ttftStatus,
+                tpotLevel,
+                tpotStatus,
+                usedDtos,
+                ttftK,
+                tpotK,
+                ttftLevel.equals("Оценка") || tpotLevel.equals("Оценка")
+        );
+    }
+
+    private boolean isExact(
+            BenchmarkTest test,
+            AiModel model,
+            Gpu gpu,
+            CalculationRequestDto request,
+            int tp
+    ) {
+        return Objects.equals(test.getModel().getId(), model.getId())
+                && Objects.equals(test.getGpu().getId(), gpu.getId())
+                && same(test.getWeightsPrecision(), request.weightsPrecision())
+                && same(test.getKvPrecision(), request.kvPrecision())
+                && Objects.equals(test.getTp(), tp)
+                && withinTenPercent(
+                        test.getInputTokens(),
+                        request.load().inputTokens()
+                )
+                && withinTenPercent(
+                        test.getOutputTokens(),
+                        request.load().outputTokens()
+                )
+                && withinTenPercent(
+                        test.getConcurrency(),
+                        request.load().sessionsPerCopy()
+                );
+    }
+
+    private boolean isSimilar(
+            BenchmarkTest test,
+            AiModel model,
+            Gpu gpu,
+            CalculationRequestDto request
+    ) {
+        return Objects.equals(test.getGpu().getId(), gpu.getId())
+                && same(test.getWeightsPrecision(), request.weightsPrecision())
+                && isMoe(test.getModel()) == isMoe(model)
+                && same(test.getKvPrecision(), request.kvPrecision())
+                && withinRange(
+                        test.getInputTokens(),
+                        request.load().inputTokens()
+                )
+                && withinRange(
+                        test.getOutputTokens(),
+                        request.load().outputTokens()
+                )
+                && withinRange(
+                        test.getConcurrency(),
+                        request.load().sessionsPerCopy()
+                );
+    }
+
+    private boolean isMoe(AiModel model) {
+        return model.getActiveParamsMrd() != null
+                && model.getParamsMrd() != null
+                && model.getActiveParamsMrd() < model.getParamsMrd();
+    }
+
+    private boolean withinTenPercent(Integer actual, Integer expected) {
+        if (actual == null || expected == null || expected <= 0) {
+            return false;
+        }
+
+        BigDecimal difference = BigDecimal.valueOf(actual)
+                .subtract(BigDecimal.valueOf(expected))
+                .abs();
+
+        return difference.compareTo(
+                BigDecimal.valueOf(expected)
+                        .multiply(new BigDecimal("0.10"))
+        ) <= 0;
+    }
+
+    private boolean withinRange(Integer actual, Integer expected) {
+        if (actual == null || expected == null || expected <= 0) {
+            return false;
+        }
+
+        BigDecimal value = BigDecimal.valueOf(actual);
+        BigDecimal min = BigDecimal.valueOf(expected).divide(TWO);
+        BigDecimal max = BigDecimal.valueOf(expected).multiply(TWO);
+
+        return value.compareTo(min) >= 0
+                && value.compareTo(max) <= 0;
+    }
+
+    /*
+     * Формула TTFT для параметров конкретного теста.
+     * Результат возвращается в миллисекундах.
+     */
+    private BigDecimal formulaTtftForTest(BenchmarkTest test) {
+        AiModel model = test.getModel();
+        Gpu gpu = test.getGpu();
+
+        BigDecimal activeParams = activeParams(model);
+        BigDecimal tflops = performanceForPrecision(
+                gpu,
+                test.getWeightsPrecision()
+        );
+
+        if (activeParams == null
+                || tflops == null
+                || tflops.signum() <= 0
+                || test.getTp() == null
+                || test.getTp() <= 0
+                || test.getInputTokens() == null) {
+            return null;
+        }
+
+        return TWO
+                .multiply(activeParams)
+                .multiply(BILLION)
+                .multiply(BigDecimal.valueOf(test.getInputTokens()))
+                .divide(
+                        BigDecimal.valueOf(test.getTp())
+                                .multiply(tflops)
+                                .multiply(TRILLION),
+                        SCALE,
+                        RoundingMode.HALF_UP
+                )
+                .multiply(THOUSAND);
+    }
+
+    /*
+     * Формула TPOT для параметров конкретного теста.
+     * Результат возвращается в миллисекундах.
+     */
+    private BigDecimal formulaTpotForTest(BenchmarkTest test) {
+        AiModel model = test.getModel();
+        Gpu gpu = test.getGpu();
+
+        BigDecimal activeParams = activeParams(model);
+        BigDecimal bandwidth = decimal(gpu.getMemoryBandwidthTbS());
+        BigDecimal weightBytes = bytesPerElement(test.getWeightsPrecision());
+        BigDecimal kvBytes = bytesPerElement(test.getKvPrecision());
+
+        if (activeParams == null
+                || bandwidth == null
+                || bandwidth.signum() <= 0
+                || weightBytes == null
+                || kvBytes == null
+                || test.getTp() == null
+                || test.getTp() <= 0
+                || test.getConcurrency() == null
+                || test.getInputTokens() == null
+                || test.getOutputTokens() == null
+                || model.getLayersCount() == null
+                || model.getKvHeads() == null
+                || model.getHeadSize() == null) {
+            return null;
+        }
+
+        int effectiveKvHeads = Math.max(
+                model.getKvHeads(),
+                test.getTp()
+        );
+
+        BigDecimal kvPerToken = TWO
+                .multiply(BigDecimal.valueOf(model.getLayersCount()))
+                .multiply(BigDecimal.valueOf(effectiveKvHeads))
+                .multiply(BigDecimal.valueOf(model.getHeadSize()))
+                .multiply(kvBytes);
+
+        BigDecimal kvTotal = kvPerToken
+                .multiply(BigDecimal.valueOf(test.getConcurrency()))
+                .multiply(BigDecimal.valueOf(
+                        (long) test.getInputTokens()
+                                + test.getOutputTokens()
+                ));
+
+        BigDecimal memoryWork = activeParams
+                .multiply(BILLION)
+                .multiply(weightBytes)
+                .add(kvTotal);
+
+        return memoryWork.divide(
+                BigDecimal.valueOf(test.getTp())
+                        .multiply(bandwidth)
+                        .multiply(TRILLION),
+                SCALE,
+                RoundingMode.HALF_UP
+        ).multiply(THOUSAND);
+    }
+
+    private BigDecimal activeParams(AiModel model) {
+        Double active = model.getActiveParamsMrd() == null
+                ? model.getParamsMrd()
+                : model.getActiveParamsMrd();
+
+        return active == null ? null : BigDecimal.valueOf(active);
+    }
+
+    private BigDecimal performanceForPrecision(Gpu gpu, String precision) {
+        if (precision == null) {
+            return null;
+        }
+
+        return switch (precision.trim().toUpperCase()) {
+            case "FP8", "INT8" -> decimal(gpu.getTflopsFp8());
+            case "FP4" -> decimal(gpu.getTflopsFp4());
+            case "FP16", "BF16" -> decimal(gpu.getTflopsFp16());
+            default -> null;
+        };
+    }
+
+    private BigDecimal bytesPerElement(String precision) {
+        if (precision == null) {
+            return null;
+        }
+
+        return switch (precision.trim().toUpperCase()) {
+            case "FP16", "BF16" -> new BigDecimal("2");
+            case "FP8", "INT8" -> BigDecimal.ONE;
+            case "FP4" -> new BigDecimal("0.5");
+            default -> null;
+        };
+    }
+
+    private BigDecimal coefficient(
+            BigDecimal measured,
+            BigDecimal formula
+    ) {
+        if (measured == null
+                || formula == null
+                || formula.signum() <= 0) {
+            return null;
+        }
+
+        return measured.divide(
+                formula,
+                SCALE,
+                RoundingMode.HALF_UP
+        );
+    }
+
+    private BigDecimal median(List<BigDecimal> values) {
+        List<BigDecimal> sorted = values.stream()
+                .filter(Objects::nonNull)
+                .sorted()
+                .toList();
+
+        if (sorted.isEmpty()) {
+            return DEFAULT_K;
+        }
+
+        int size = sorted.size();
+
+        if (size % 2 == 1) {
+            return sorted.get(size / 2);
+        }
+
+        return sorted.get(size / 2 - 1)
+                .add(sorted.get(size / 2))
+                .divide(TWO, SCALE, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal decimal(Double value) {
+        return value == null ? null : BigDecimal.valueOf(value);
+    }
+
+    private boolean same(String first, String second) {
+        return first != null
+                && second != null
+                && first.trim().equalsIgnoreCase(second.trim());
+    }
+
+    private CalculationResponseDto.TestDto toDto(BenchmarkTest test) {
+        return new CalculationResponseDto.TestDto(
+                test.getId(),
+                test.getRuntime() + " " + test.getRuntimeVersion(),
+                test.getSourceType().name(),
+                decimal(test.getTtftP50Ms()),
+                decimal(test.getTtftP90Ms()),
+                decimal(test.getTtftP99Ms()),
+                decimal(test.getTpotP50Ms()),
+                decimal(test.getTpotP90Ms()),
+                decimal(test.getTpotP99Ms()),
+                decimal(test.getRequestRate()),
+                decimal(test.getOutputThroughput())
+        );
+    }
+}

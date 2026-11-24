@@ -192,15 +192,15 @@ public class SettingsVersionService {
             }
         }
 
-        if (!receivedKeys.equals(requiredKeys)) {
+        if (!receivedKeys.containsAll(requiredKeys)) {
 
-            Set<String> missing = new HashSet<>(requiredKeys);
-            missing.removeAll(receivedKeys);
+        Set<String> missing = new HashSet<>(requiredKeys);
+        missing.removeAll(receivedKeys);
 
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Не переданы обязательные настройки: " + missing
-            );
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Не переданы обязательные настройки: " + missing
+        );
         }
 
         Set<String> names = new HashSet<>();

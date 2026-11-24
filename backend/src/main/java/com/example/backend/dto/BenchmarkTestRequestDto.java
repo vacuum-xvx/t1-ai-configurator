@@ -84,7 +84,6 @@ public class BenchmarkTestRequestDto {
     @DecimalMin(value = "0.0", inclusive = false)
     private Double ttftP90Ms;
 
-    @NotNull(message = "TTFT p99 обязателен")
     @DecimalMin(value = "0.0", inclusive = false)
     private Double ttftP99Ms;
 
@@ -96,7 +95,6 @@ public class BenchmarkTestRequestDto {
     @DecimalMin(value = "0.0", inclusive = false)
     private Double tpotP90Ms;
 
-    @NotNull(message = "TPOT p99 обязателен")
     @DecimalMin(value = "0.0", inclusive = false)
     private Double tpotP99Ms;
 

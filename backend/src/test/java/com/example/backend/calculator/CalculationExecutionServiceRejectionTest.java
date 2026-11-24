@@ -21,6 +21,7 @@ import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
+import com.example.backend.service.BenchmarkCalibrationService;
 import com.example.backend.service.CalculationExecutionService;
 import com.example.backend.service.MemoryCalculationService;
 
@@ -46,7 +47,9 @@ class CalculationExecutionServiceRejectionTest {
                 null,
                 memoryService,
                 null,
-                null
+                null,
+                null,
+                new BenchmarkCalibrationService()
         );
 
         model = new AiModel();
@@ -176,6 +179,7 @@ class CalculationExecutionServiceRejectionTest {
                 List.of(gpu),
                 platforms,
                 Map.of(),
+                List.of(),
                 List.of()
         );
     }
@@ -190,6 +194,7 @@ class CalculationExecutionServiceRejectionTest {
                 List.of(gpu),
                 List.of(platform),
                 Map.of(),
+                List.of(),
                 List.of()
         );
 
@@ -222,6 +227,7 @@ class CalculationExecutionServiceRejectionTest {
                 List.of(gpu),
                 List.of(platform),
                 Map.of(),
+                List.of(),
                 List.of()
         );
 
@@ -252,6 +258,7 @@ class CalculationExecutionServiceRejectionTest {
                 List.of(gpu),
                 List.of(platform),
                 Map.of(),
+                List.of(),
                 List.of()
         );
 
@@ -282,6 +289,7 @@ class CalculationExecutionServiceRejectionTest {
                 List.of(gpu),
                 List.of(platform),
                 Map.of(),
+                List.of(),
                 List.of()
         );
 

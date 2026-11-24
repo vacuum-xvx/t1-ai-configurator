@@ -12,14 +12,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.backend.dto.BenchmarkTestSnapshot;
 import com.example.backend.dto.CalculationRequestDto;
 import com.example.backend.dto.CalculationRerunResponseDto;
 import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.entity.AiModel;
+import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Calculation;
 import com.example.backend.entity.CostItem;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
+import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.CalculationRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -183,6 +186,8 @@ public class CalculationQueryService {
 
             List<CostItem> costItems = readSnapshotCostItems(snapshot);
 
+            List<BenchmarkTest> benchmarkTests = restoreBenchmarkTests(snapshot, gpus);
+
             // Повторный расчёт по сохранённым данным
             CalculationExecutionService.CalculationData data =
                     calculationExecutionService.calculate(
@@ -191,7 +196,8 @@ public class CalculationQueryService {
                             gpus,
                             platforms,
                             settings,
-                            costItems
+                            costItems,
+                            benchmarkTests
                     );
 
             Map<String, Object> rerunResultMap = new LinkedHashMap<>();
@@ -318,5 +324,66 @@ public class CalculationQueryService {
         }
 
         return objectMapper.treeToValue(gpuNode, Gpu.class);
+    }
+
+    private List<BenchmarkTest> restoreBenchmarkTests(JsonNode snapshot, List<Gpu> gpus) throws Exception {
+
+        JsonNode testsNode = snapshot.get("tests");
+
+        if (testsNode == null || !testsNode.isArray()) {
+            throw new IllegalStateException(
+                    "В снимке расчёта отсутствует каталог нагрузочных тестов"
+            );
+        }
+
+        List<BenchmarkTest> tests = new ArrayList<>();
+
+        for (JsonNode node : testsNode) {
+            BenchmarkTestSnapshot saved =
+                    objectMapper.treeToValue(
+                            node,
+                            BenchmarkTestSnapshot.class
+                    );
+
+            Gpu gpu = gpus.stream()
+                    .filter(item -> item.getId().equals(saved.gpuId()))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "В снимке теста " + saved.id()
+                                    + " отсутствует GPU с ID " + saved.gpuId()
+                    ));
+
+            BenchmarkTest test = new BenchmarkTest();
+
+            test.setId(saved.id());
+            AiModel testModel = new AiModel();
+
+            testModel.setId(saved.modelId());
+            testModel.setParamsMrd(saved.modelParamsMrd());
+            testModel.setActiveParamsMrd(saved.modelActiveParamsMrd());
+            testModel.setLayersCount(saved.modelLayersCount());
+            testModel.setKvHeads(saved.modelKvHeads());
+            testModel.setHeadSize(saved.modelHeadSize());
+
+            test.setModel(testModel);
+            test.setGpu(gpu);
+            test.setGpuCount(saved.gpuCount());
+            test.setTp(saved.tp());
+            test.setWeightsPrecision(saved.weightsPrecision());
+            test.setKvPrecision(saved.kvPrecision());
+            test.setInputTokens(saved.inputTokens());
+            test.setOutputTokens(saved.outputTokens());
+            test.setConcurrency(saved.concurrency());
+            test.setTtftP99Ms(saved.ttftP99Ms());
+            test.setTpotP99Ms(saved.tpotP99Ms());
+            test.setSourceType(TestSourceType.valueOf(saved.sourceType()));
+            test.setRuntime(saved.runtime());
+            test.setRuntimeVersion(saved.runtimeVersion());
+            test.setMeasuredAt(saved.measuredAt());
+
+            tests.add(test);
+        }
+
+        return tests;
     }
 }
