@@ -78,7 +78,7 @@ const nameColumn = [
 ];
 
 function CatalogSource({ source }) {
-  if (!source?.trim()) return '—';
+  if (!source?.trim()) return 'нет данных';
 
   const parts = source.split(/(https?:\/\/[^\s;<>"'«»]+)/gi);
   return parts.map((part, index) => {
@@ -148,7 +148,7 @@ const summaries = {
     ' · F FP4 ' +
     formatNumber(item.tflopsFp4) +
     ' TFLOPS · ' +
-    (item.formFactor || '—') +
+    (item.formFactor || 'нет данных') +
     ' · ' +
     formatNumber(item.powerW) +
     ' Вт',
@@ -216,7 +216,7 @@ const columnsByType = {
     ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
     ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
     ['F FP4 (TFLOPS)', (item) => formatNumber(item.tflopsFp4)],
-    ['Форм-фактор', (item) => item.formFactor || '—'],
+    ['Форм-фактор', (item) => item.formFactor || 'нет данных'],
     ['Мощность (Вт)', (item) => formatNumber(item.powerW)],
     sourceColumn,
   ],
@@ -243,7 +243,7 @@ const columnsByType = {
             ))}
           </ul>
         ) : (
-          '—'
+          'нет данных'
         ),
     ],
     sourceColumn,
@@ -407,7 +407,7 @@ export default function CatalogPage() {
       <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-6 p-6">
         <div className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList className="h-auto flex-wrap [&>[data-state=active]]:bg-white [&>[data-state=active]]:text-foreground [&>[data-state=active]]:shadow-sm">
+            <TabsList variant="segmented">
               <TabsTrigger value="all">Все</TabsTrigger>
               {Object.entries(types).map(([value, { label }]) => (
                 <TabsTrigger key={value} value={value}>

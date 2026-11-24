@@ -55,6 +55,7 @@ export const api = {
     return type;
   },
   getStandJobs: (signal) => request('/stand/jobs', { signal }),
+  cancelStandJob: (id) => request('/stand/jobs/' + encodeURIComponent(id), { method: 'DELETE' }),
   createStandJob: (payload) =>
     request('/stand/jobs', {
       method: 'POST',

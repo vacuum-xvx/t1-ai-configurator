@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { toast } from 'sonner';
 import { api } from '@/api';
-import { getMockStandJobs } from '@/mocks/standJobs';
+import { cancelMockStandJob, getMockStandJobs } from '@/mocks/standJobs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatTestDate, formatTestNumber as number } from './testFields';
+import { formatTestDate, formatTestNumber as number, testSources } from './testFields';
 
 const pollIntervalMs = 10_000;
 const statuses = {
@@ -29,6 +31,44 @@ function JobStatus({ status }) {
     <Badge variant="secondary" className={view?.style}>
       {view?.label ?? status ?? '—'}
     </Badge>
+  );
+}
+
+function JobResult({ job, demo, cancelling, onCancel }) {
+  const simulator = testSources.SIMULATOR;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <JobStatus status={job.status} />
+      {job.status === 'DONE' && job.testId != null && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Link
+            to={'/tests/' + encodeURIComponent(job.testId) + '?tab=jobs' + (demo ? '&demo=1' : '')}
+            className="text-xs font-medium text-link hover:underline"
+          >
+            Тест №{job.testId}
+          </Link>
+          <Badge variant="outline" className={simulator.color}>
+            {simulator.label}
+          </Badge>
+        </div>
+      )}
+      {job.status === 'FAILED' && job.error && (
+        <p className="max-w-60 text-xs whitespace-normal text-destructive [overflow-wrap:anywhere]">
+          {job.error}
+        </p>
+      )}
+      {job.status === 'QUEUED' && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onCancel(job.id)}
+          disabled={cancelling}
+        >
+          {cancelling ? 'Отменяем…' : 'Отменить'}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -50,6 +90,9 @@ function loadLabel(load) {
 export default function StandJobsList({ demo, onToggleDemo }) {
   const [list, setList] = useState(null);
   const [authors, setAuthors] = useState(new Map());
+  const [cancelling, setCancelling] = useState([]);
+  const pendingCancellations = useRef(new Set());
+  const revision = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,14 +119,15 @@ export default function StandJobsList({ demo, onToggleDemo }) {
     async function refresh() {
       if (refreshing) return;
       refreshing = true;
+      const requestRevision = revision.current;
       try {
         const jobs = demo ? getMockStandJobs() : await api.getStandJobs(signal);
-        if (!signal.aborted) {
+        if (!signal.aborted && requestRevision === revision.current) {
           setList({ jobs });
           if (!demo) loadAuthors(jobs);
         }
       } catch (error) {
-        if (!signal.aborted) {
+        if (!signal.aborted && requestRevision === revision.current) {
           setList((previous) => ({
             ...previous,
             error: error.message || 'Не удалось загрузить заявки',
@@ -101,6 +145,29 @@ export default function StandJobsList({ demo, onToggleDemo }) {
       controller.abort();
     };
   }, [demo]);
+
+  async function cancel(id) {
+    if (pendingCancellations.current.has(id)) return;
+
+    pendingCancellations.current.add(id);
+    setCancelling((current) => [...current, id]);
+    try {
+      if (demo) cancelMockStandJob(id);
+      else await api.cancelStandJob(id);
+
+      revision.current += 1;
+      setList((previous) => ({
+        ...previous,
+        jobs: previous.jobs.map((job) => (job.id === id ? { ...job, status: 'CANCELLED' } : job)),
+      }));
+      toast.success('Заявка №' + id + ' отменена');
+    } catch (error) {
+      toast.error(error.message || 'Не удалось отменить заявку');
+    } finally {
+      pendingCancellations.current.delete(id);
+      setCancelling((current) => current.filter((pendingId) => pendingId !== id));
+    }
+  }
 
   return (
     <section aria-labelledby="stand-jobs-title" className="grid min-w-0 grid-cols-1 gap-4">
@@ -155,7 +222,12 @@ export default function StandJobsList({ demo, onToggleDemo }) {
                       {loadLabel(load)}
                     </TableCell>
                     <TableCell className="px-3 py-3">
-                      <JobStatus status={job.status} />
+                      <JobResult
+                        job={job}
+                        demo={demo}
+                        cancelling={cancelling.includes(job.id)}
+                        onCancel={cancel}
+                      />
                     </TableCell>
                     <TableCell className="px-3 py-3 tabular-nums">
                       <time dateTime={createdAt}>{formatTestDate(createdAt, true)}</time>
