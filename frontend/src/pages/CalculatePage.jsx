@@ -45,9 +45,9 @@ const manualModelFields = [
 const inlineFields = {
   model: 'model',
   'model.modelId': 'model',
-  'load.sessionsPerCopy': 'sessions',
+  'load.sessionsPerCopy': 'batch_size',
   'load.totalSessions': 'sessions',
-  sessionsPerCopy: 'sessions',
+  sessionsPerCopy: 'batch_size',
   totalSessions: 'sessions',
   rackLimitKw: 'rack_limit',
 };
@@ -135,6 +135,7 @@ export default function CalculatePage() {
       request: '2000',
       response: '500',
       batch_mode: 'auto',
+      batch_size: '16',
       reserve_percent: '20',
       rack_limit: '8',
       gpu: 'auto',
@@ -191,6 +192,7 @@ export default function CalculatePage() {
 
   const { errors, dirtyFields } = form.formState;
   const modelChoice = form.watch('model');
+  const batchMode = form.watch('batch_mode');
   const isManualModel = modelChoice === MANUAL_MODEL;
   const selectedModel = models.find((model) => String(model.id) === modelChoice);
 
@@ -250,7 +252,7 @@ export default function CalculatePage() {
         inputTokens,
         outputTokens,
         contextTokens: inputTokens + outputTokens,
-        sessionsPerCopy: totalSessions,
+        sessionsPerCopy: data.batch_mode === 'manual' ? Number(data.batch_size) : totalSessions,
         totalSessions,
         targetTtftSeconds: Number(data.ttft_ms) / 1000,
         targetTpotMs: Number(data.tpot_ms),
@@ -286,13 +288,16 @@ export default function CalculatePage() {
       const fieldErrors = apiFieldErrors.filter(([field, message]) => {
         const manualField = field.replace(/^model\./, '');
         const isModelParameter = manualModelFields.some(({ name }) => name === manualField);
-        const name = isModelParameter
+        const inputName = isModelParameter
           ? (manual ? 'manualModel.' + manualField : 'model')
           : inlineFields[field];
+        const name = inputName === 'batch_size' && data.batch_mode !== 'manual'
+          ? 'sessions'
+          : inputName;
 
         if (!name) return true;
 
-        if (name === 'rack_limit') setIsAdvancedOpen(true);
+        if (name === 'rack_limit' || name === 'batch_size') setIsAdvancedOpen(true);
         form.setError(name, { message });
         return false;
       });
@@ -317,7 +322,7 @@ export default function CalculatePage() {
     <div className="flex flex-col gap-6 p-6 max-w-[1200px] mx-auto">
       <form
         onSubmit={form.handleSubmit(onSubmit, (invalidFields) => {
-          if (invalidFields.rack_limit) setIsAdvancedOpen(true);
+          if (invalidFields.rack_limit || invalidFields.batch_size) setIsAdvancedOpen(true);
         })}
         className="flex flex-col gap-4"
       >
@@ -588,7 +593,8 @@ export default function CalculatePage() {
                 </FieldLabel>
                 <ToggleGroup
                   type="single"
-                  value={form.watch('batch_mode')}
+                  aria-label="Батч на экземпляр"
+                  value={batchMode}
                   onValueChange={(v) => v && form.setValue('batch_mode', v)}
                   className="bg-muted p-1 rounded-lg w-fit justify-center"
                 >
@@ -605,6 +611,30 @@ export default function CalculatePage() {
                     Вручную
                   </ToggleGroupItem>
                 </ToggleGroup>
+                {batchMode === 'manual' && (
+                  <div className="flex flex-col gap-2">
+                    <FieldLabel htmlFor="batch-size">Запросов одновременно</FieldLabel>
+                    <Input
+                      id="batch-size"
+                      type="number"
+                      step="any"
+                      inputMode="numeric"
+                      aria-invalid={!!errors.batch_size}
+                      aria-describedby={errors.batch_size ? 'batch-size-error' : undefined}
+                      {...form.register('batch_size', {
+                        required: 'Укажите размер батча',
+                        validate: (value) => {
+                          const size = Number(value);
+                          return (
+                            (Number.isInteger(size) && size >= 1 && size <= 2147483647) ||
+                            'Введите целое число от 1 до 2147483647'
+                          );
+                        },
+                      })}
+                    />
+                    <FieldError id="batch-size-error">{errors.batch_size?.message}</FieldError>
+                  </div>
+                )}
               </Field>
 
               <Field>
