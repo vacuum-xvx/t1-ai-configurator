@@ -122,14 +122,13 @@ function TestField({ name, field, options, register, error }) {
   );
 }
 
-export default function TestEntryDialog({ test, initialValues, onClose, onSaved }) {
+export default function TestEntryDialog({ test, onClose, onSaved }) {
   const [catalogs, setCatalogs] = useState(null);
   const [catalogError, setCatalogError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const defaults = test ?? initialValues;
   const [defaultValues] = useState(() => ({
     ...Object.fromEntries(
-      Object.keys(testFields).map((name) => [name, String(defaults?.[name] ?? '')])
+      Object.keys(testFields).map((name) => [name, String(test?.[name] ?? '')])
     ),
     measuredAt: testDateInput(test?.measuredAt ?? Date.now()),
     rawJson: test?.rawJson == null ? '' : JSON.stringify(test.rawJson, null, 2),
@@ -180,11 +179,6 @@ export default function TestEntryDialog({ test, initialValues, onClose, onSaved 
       >
         <DialogHeader>
           <DialogTitle>{test ? 'Редактировать тест №' + test.id : 'Добавить тест'}</DialogTitle>
-          {initialValues && (
-            <p className="text-sm text-muted-foreground">
-              Конфигурация и нагрузка из расчёта. Заполните параметры запуска и результаты замера.
-            </p>
-          )}
         </DialogHeader>
         {catalogError ? (
           <div className="space-y-3">

@@ -54,6 +54,11 @@ export const api = {
 
     return type;
   },
+  createStandJob: (payload) =>
+    request('/stand/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getTests: () => request('/tests'),
   getTest: (id) => request('/tests/' + encodeURIComponent(id)),
   getModels: () => request('/models'),
