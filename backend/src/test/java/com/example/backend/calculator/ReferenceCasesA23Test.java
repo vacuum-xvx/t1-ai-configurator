@@ -570,7 +570,7 @@ class ReferenceCasesA23Test {
         CalculationExecutionService service =
                 new CalculationExecutionService(
                         null, null, null, null, null,
-                        null, memoryService, null, null
+                        null, memoryService, null, null, null, null
                 );
 
         AiModel model = model();
@@ -596,6 +596,7 @@ class ReferenceCasesA23Test {
                 List.of(gpu),
                 List.of(platform),
                 settings,
+                List.of(),
                 List.of()
         );
     }

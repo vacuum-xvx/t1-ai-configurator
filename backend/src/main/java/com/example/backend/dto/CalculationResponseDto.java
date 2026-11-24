@@ -106,7 +106,13 @@ public record CalculationResponseDto(
             BigDecimal achievedRps,
             List<TestDto> usedTests,
             BigDecimal ttftK,
-            BigDecimal tpotK
+            BigDecimal tpotK,
+
+            String ttftLevel,
+            String ttftStatus,
+            String tpotLevel,
+            String tpotStatus,
+            boolean canSendToTest
     ) {}
 
     public record PlacementDto(

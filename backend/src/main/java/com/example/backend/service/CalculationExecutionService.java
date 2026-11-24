@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -17,12 +16,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.backend.dto.BenchmarkTestSnapshot;
 import com.example.backend.dto.CalculationRequestDto;
 import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.dto.GpuComparisonResult;
 import com.example.backend.dto.MemoryCalculationRequest;
 import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
+import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Calculation;
 import com.example.backend.entity.CostItem;
 import com.example.backend.entity.Gpu;
@@ -30,6 +31,7 @@ import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.SettingValue;
 import com.example.backend.entity.SettingsVersion;
 import com.example.backend.repository.AiModelRepository;
+import com.example.backend.repository.BenchmarkTestRepository;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.CostItemRepository;
 import com.example.backend.repository.GpuRepository;
@@ -54,6 +56,8 @@ public class CalculationExecutionService {
     private final MemoryCalculationService memoryCalculationService;
     private final ObjectMapper objectMapper;
     private final ServerPlatformRepository platformRepository;
+    private final BenchmarkTestRepository benchmarkTestRepository;
+    private final BenchmarkCalibrationService benchmarkCalibrationService;
 
     @Value("${info.app.version:0.0.1-SNAPSHOT}")
     private String applicationVersion;
@@ -72,13 +76,6 @@ public class CalculationExecutionService {
             ServerPlatform platform,
             CalculationResponseDto.CandidateDto candidate,
             CalculationResponseDto.ResultDto result
-    ) {
-    }
-
-    private record SelectedConfiguration(
-            MemoryCalculationResult memoryResult,
-            Gpu gpu,
-            ServerPlatform platform
     ) {
     }
 
@@ -111,13 +108,16 @@ public class CalculationExecutionService {
 
         List<ServerPlatform> catalogPlatforms = platformRepository.findAllByOrderByNameAsc();
 
+        List<BenchmarkTest> benchmarkTests = benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc();
+
         CalculationData calculationData = calculate(
                 request,
                 model,
                 catalogGpus,
                 catalogPlatforms,
                 settings,
-                costItems
+                costItems,
+                benchmarkTests
         );
 
         CalculationResponseDto.CandidateDto selected = calculationData.selected();
@@ -160,7 +160,8 @@ public class CalculationExecutionService {
                                     settingValueRepository.findAllBySettingsVersionId(
                                             settingsVersion.getId()
                                     ),
-                                    costItems
+                                    costItems,
+                                    benchmarkTests
                             )
                     )
             );
@@ -204,7 +205,8 @@ public class CalculationExecutionService {
             List<Gpu> gpus,
             List<ServerPlatform> platforms,
             Map<String, BigDecimal> settings,
-            List<CostItem> costItems
+            List<CostItem> costItems,
+            List<BenchmarkTest> benchmarkTests
     ) {
         validateModelForCalculation(model);
 
@@ -220,8 +222,7 @@ public class CalculationExecutionService {
             );
         }
 
-        List<CalculationResponseDto.RejectedCandidateDto> rejected =
-                new ArrayList<>();
+        List<CalculationResponseDto.RejectedCandidateDto> rejected = new ArrayList<>();
 
         List<Gpu> filteredGpus = new ArrayList<>();
 
@@ -357,7 +358,16 @@ public class CalculationExecutionService {
                         continue;
                     }
 
-                    if (violatesTargets(memoryResult, request)) {
+            BenchmarkCalibrationService.CalibrationResult calibration = calibratePerformance(
+                            model,
+                            gpu,
+                            request,
+                            memoryResult,
+                            benchmarkTests,
+                            settings
+                    );
+
+                    if (violatesTargets(calibration, request)) {
                         rejected.add(toRejectedCandidate(
                                 gpu,
                                 platform,
@@ -376,7 +386,8 @@ public class CalculationExecutionService {
                                         gpu,
                                         platform,
                                         settings,
-                                        costItems
+                                        costItems,
+                                        calibration
                                 );
 
                         CalculationResponseDto.CandidateDto candidate =
@@ -440,7 +451,8 @@ public class CalculationExecutionService {
                                 null,
                                 null,
                                 settings,
-                                costItems
+                                costItems,
+                                null
                         )
                         : best.result()
         );
@@ -513,60 +525,21 @@ public class CalculationExecutionService {
         return memoryRequest;
     }
 
-    private MemoryCalculationResult selectBestCandidate(
-            List<MemoryCalculationResult> results,
-            CalculationRequestDto request) {
+    private boolean violatesTargets(BenchmarkCalibrationService.CalibrationResult calibration, CalculationRequestDto request) {
+        if (calibration == null
+                || calibration.ttftMs() == null
+                || calibration.tpotMs() == null) {
+            return true;
+        }
 
-        return results.stream()
-                .filter(MemoryCalculationResult::fits)
-                .filter(candidate -> !violatesTargets(candidate, request))
-                .sorted((first, second) -> {
+        BigDecimal targetTtftMs = request.load()
+                .targetTtftSeconds()
+                .multiply(new BigDecimal("1000"));
 
-                    boolean firstMeetsTargets = meetsTargets(first, request);
-                    boolean secondMeetsTargets = meetsTargets(second, request);
+        BigDecimal targetTpotMs = request.load().targetTpotMs();
 
-                    if (firstMeetsTargets != secondMeetsTargets) {
-                        return firstMeetsTargets ? -1 : 1;
-                    }
-
-                    return Integer.compare(
-                            first.selectedGpuCount(),
-                            second.selectedGpuCount()
-                    );
-                })
-                .findFirst()
-                .orElse(null);
-    }
-
-    private boolean violatesTargets(
-            MemoryCalculationResult candidate,
-            CalculationRequestDto request) {
-
-        boolean ttftExceeded = candidate.ttftSeconds() != null
-                && candidate.ttftSeconds().compareTo(
-                        request.load().targetTtftSeconds()
-                ) > 0;
-
-        boolean tpotExceeded = candidate.tpotMs() != null
-                && candidate.tpotMs().compareTo(
-                        request.load().targetTpotMs()
-                ) > 0;
-
-        return ttftExceeded || tpotExceeded;
-    }
-
-    private boolean meetsTargets(
-            MemoryCalculationResult candidate,
-            CalculationRequestDto request) {
-
-        return candidate.ttftSeconds() != null
-                && candidate.tpotMs() != null
-                && candidate.ttftSeconds().compareTo(
-                        request.load().targetTtftSeconds()
-                ) <= 0
-                && candidate.tpotMs().compareTo(
-                        request.load().targetTpotMs()
-                ) <= 0;
+        return calibration.ttftMs().compareTo(targetTtftMs) > 0
+                || calibration.tpotMs().compareTo(targetTpotMs) > 0;
     }
 
     private Gpu findGpu(List<Gpu> gpus, String name) {
@@ -593,7 +566,7 @@ public class CalculationExecutionService {
                 platform.getName(),
                 result.selectedGpuCount(),
                 result.selectedGpuCount(),
-                List.of(),
+                calculationResult.performance().usedTests(),
                 calculationResult.placement().servers(),
                 calculationResult.cost().capexRub(),
                 calculationResult.cost().totalTcoRub()
@@ -682,7 +655,8 @@ public class CalculationExecutionService {
             Gpu selectedGpu,
             ServerPlatform selectedPlatform,
             Map<String, BigDecimal> settings,
-            List<CostItem> costItems) {
+            List<CostItem> costItems,
+            BenchmarkCalibrationService.CalibrationResult calibration) {
 
         if (selected == null || selectedGpu == null || selectedPlatform == null) {
             return new CalculationResponseDto.ResultDto(
@@ -690,15 +664,22 @@ public class CalculationExecutionService {
                             null, null, null, null
                     ),
                     new CalculationResponseDto.PerformanceDto(
-                            null, null,
+                            null,
+                            null,
                             "Нет подходящей конфигурации",
                             "Не укладывается",
-                            null, null,
+                            null,
+                            null,
                             request.load().targetRps(),
                             null,
                             List.of(),
-                            BigDecimal.ONE,
-                            BigDecimal.ONE
+                            null,
+                            null,
+                            null,
+                            "Нет данных",
+                            null,
+                            "Нет данных",
+                            true
                     ),
                     new CalculationResponseDto.PlacementDto(
                             null, null, null, null, null, null,
@@ -708,6 +689,12 @@ public class CalculationExecutionService {
                             null, null, null, null, null, null, null
                     ),
                     List.of()
+            );
+        }
+
+        if (calibration == null) {
+            throw new IllegalArgumentException(
+                    "Для выбранной конфигурации отсутствует результат калибровки"
             );
         }
 
@@ -727,49 +714,57 @@ public class CalculationExecutionService {
         // 2. ПРОИЗВОДИТЕЛЬНОСТЬ И RPS
         // ---------------------------------------------------------
 
-        BigDecimal ttftMs = selected.ttftSeconds() == null
+        BigDecimal ttftMs = calibration.ttftMs();
+
+        BigDecimal tpotMs = calibration.tpotMs();
+
+        BigDecimal ttftSeconds = ttftMs == null
                 ? null
-                : selected.ttftSeconds()
-                        .multiply(new BigDecimal("1000"))
-                        .setScale(2, RoundingMode.HALF_UP);
+                : ttftMs.divide(
+                        new BigDecimal("1000"),
+                        12,
+                        RoundingMode.HALF_UP
+                );
 
-        BigDecimal tpotMs = selected.tpotMs();
+        BigDecimal tpotSeconds = tpotMs == null
+                ? null
+                : tpotMs.divide(
+                        new BigDecimal("1000"),
+                        12,
+                        RoundingMode.HALF_UP
+                );
 
-        BigDecimal outputTokensPerSecond = selected.outputTokensPerSecond();
+        BigDecimal outputTokensPerSecond =
+                tpotSeconds == null || tpotSeconds.signum() <= 0
+                        ? null
+                        : BigDecimal.valueOf(request.load().sessionsPerCopy())
+                                .divide(
+                                        tpotSeconds,
+                                        12,
+                                        RoundingMode.HALF_UP
+                                );
 
         BigDecimal rpsPerCopy = null;
 
-        if (selected.ttftSeconds() != null
-                && selected.tpotMs() != null
+        if (ttftSeconds != null
+                && tpotSeconds != null
                 && request.load().outputTokens() != null
                 && request.load().sessionsPerCopy() != null) {
 
-            // Переводим TPOT из миллисекунд в секунды.
-            BigDecimal tpotSeconds = selected.tpotMs()
-                    .divide(
-                            new BigDecimal("1000"),
-                            10,
-                            RoundingMode.HALF_UP
-                    );
-
-            // Время обработки одного запроса.
-            BigDecimal requestTimeSeconds = selected.ttftSeconds()
-                    .add(
-                            tpotSeconds.multiply(
-                                    BigDecimal.valueOf(
-                                            request.load().outputTokens()
-                                    )
-                            )
-                    );
+            BigDecimal requestTimeSeconds = ttftSeconds.add(
+                    tpotSeconds.multiply(
+                            BigDecimal.valueOf(request.load().outputTokens())
+                    )
+            );
 
             if (requestTimeSeconds.signum() > 0) {
-                // RPS одной копии модели.
-                rpsPerCopy = BigDecimal.valueOf(request.load().sessionsPerCopy())
-                        .divide(
-                                requestTimeSeconds,
-                                6,
-                                RoundingMode.HALF_UP
-                        );
+                rpsPerCopy = BigDecimal.valueOf(
+                        request.load().sessionsPerCopy()
+                ).divide(
+                        requestTimeSeconds,
+                        6,
+                        RoundingMode.HALF_UP
+                );
             }
         }
 
@@ -779,15 +774,20 @@ public class CalculationExecutionService {
                 new CalculationResponseDto.PerformanceDto(
                         ttftMs,
                         tpotMs,
-                        selected.speedStatus(),
-                        buildSpeedStatus(selected, request),
+                        calibration.level(),
+                        calibration.status(),
                         rpsPerCopy,
                         outputTokensPerSecond,
-                        targetRps,
+                        request.load().targetRps(),
                         null,
-                        List.of(),
-                        BigDecimal.ONE,
-                        BigDecimal.ONE
+                        calibration.usedTests(),
+                        calibration.ttftK(),
+                        calibration.tpotK(),
+                        calibration.ttftLevel(),
+                        calibration.ttftStatus(),
+                        calibration.tpotLevel(),
+                        calibration.tpotStatus(),
+                        calibration.canSendToTest()
                 );
 
         // ---------------------------------------------------------
@@ -1023,15 +1023,20 @@ public class CalculationExecutionService {
         performance = new CalculationResponseDto.PerformanceDto(
                 ttftMs,
                 tpotMs,
-                selected.speedStatus(),
-                buildSpeedStatus(selected, request),
+                calibration.level(),
+                calibration.status(),
                 rpsPerCopy,
                 totalThroughput,
                 targetRps,
                 achievedRps,
-                List.of(),
-                BigDecimal.ONE,
-                BigDecimal.ONE
+                calibration.usedTests(),
+                calibration.ttftK(),
+                calibration.tpotK(),
+                calibration.ttftLevel(),
+                calibration.ttftStatus(),
+                calibration.tpotLevel(),
+                calibration.tpotStatus(),
+                calibration.canSendToTest()
         );
 
         int totalCards = Math.multiplyExact(totalCopies, cardsPerCopy);
@@ -1392,30 +1397,6 @@ public class CalculationExecutionService {
         return new BigDecimal(value.toString());
     }
 
-    private String buildSpeedStatus(
-            MemoryCalculationResult selected,
-            CalculationRequestDto request) {
-
-        if (selected.ttftSeconds() == null
-                || selected.tpotMs() == null) {
-            return "Нет данных";
-        }
-
-        boolean ttftOk = selected.ttftSeconds().compareTo(
-                request.load().targetTtftSeconds()
-        ) <= 0;
-
-        boolean tpotOk = selected.tpotMs().compareTo(
-                request.load().targetTpotMs()
-        ) <= 0;
-
-        if (ttftOk && tpotOk) {
-            return "Укладывается в целевые показатели";
-        }
-
-        return "Не укладывается в целевые показатели";
-    }
-
     private Map<String, Object> buildCatalogSnapshot(
             AiModel model,
             Gpu selectedGpu,
@@ -1423,7 +1404,8 @@ public class CalculationExecutionService {
             List<Gpu> allGpus,
             List<ServerPlatform> platforms,
             List<SettingValue> settings,
-            List<CostItem> costItems) {
+            List<CostItem> costItems,
+            List<BenchmarkTest> benchmarkTests) {
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
 
@@ -1445,7 +1427,36 @@ public class CalculationExecutionService {
                         .map(this::platformSnapshot)
                         .toList()
         );
-        snapshot.put("tests", List.of());
+        snapshot.put(
+                "tests",
+                benchmarkTests == null
+                        ? List.of()
+                        : benchmarkTests.stream()
+                                .map(test -> new BenchmarkTestSnapshot(
+                                        test.getId(),
+                                        test.getModel().getId(),
+                                        test.getGpu().getId(),
+                                        test.getGpuCount(),
+                                        test.getTp(),
+                                        test.getWeightsPrecision(),
+                                        test.getKvPrecision(),
+                                        test.getInputTokens(),
+                                        test.getOutputTokens(),
+                                        test.getConcurrency(),
+                                        test.getTtftP99Ms(),
+                                        test.getTpotP99Ms(),
+                                        test.getSourceType().name(),
+                                        test.getRuntime(),
+                                        test.getRuntimeVersion(),
+                                        test.getMeasuredAt(),
+                                        test.getModel().getParamsMrd(),
+                                        test.getModel().getActiveParamsMrd(),
+                                        test.getModel().getLayersCount(),
+                                        test.getModel().getKvHeads(),
+                                        test.getModel().getHeadSize()
+                                ))
+                                .toList()
+        );
 
         snapshot.put("settingsVersionId", settingsVersion.getId());
         snapshot.put("settingsVersionNumber",
@@ -1559,6 +1570,19 @@ public class CalculationExecutionService {
         return value;
     }
 
+    public record BenchmarkCalibrationSnapshot(
+            Long gpuId,
+            Integer tp,
+            BigDecimal ttftK,
+            BigDecimal tpotK,
+            String ttftLevel,
+            String ttftStatus,
+            String tpotLevel,
+            String tpotStatus,
+            List<BenchmarkTestSnapshot> usedTests
+    ) {
+    }
+
     private String normalizeFormFactor(String formFactor) {
 
         if (formFactor == null || formFactor.isBlank()) {
@@ -1577,60 +1601,7 @@ public class CalculationExecutionService {
 
         return normalized;
     }
-
-    private SelectedConfiguration selectBestConfiguration(
-            List<MemoryCalculationResult> results,
-            List<Gpu> gpus,
-            List<ServerPlatform> platforms,
-            CalculationRequestDto request
-    ) {
-        return results.stream()
-                .filter(MemoryCalculationResult::fits)
-                .filter(candidate -> !violatesTargets(candidate, request))
-                .map(candidate -> {
-                    Gpu gpu = findGpu(gpus, candidate.gpuName());
-
-                    if (gpu == null) {
-                        return null;
-                    }
-
-                    ServerPlatform platform = findCompatiblePlatform(
-                            gpu,
-                            candidate.selectedGpuCount(),
-                            platforms
-                    );
-
-                    if (platform == null) {
-                        return null;
-                    }
-
-                    return new SelectedConfiguration(
-                            candidate,
-                            gpu,
-                            platform
-                    );
-                })
-                .filter(Objects::nonNull)
-                .sorted((first, second) -> {
-                    boolean firstMeetsTargets =
-                            meetsTargets(first.memoryResult(), request);
-
-                    boolean secondMeetsTargets =
-                            meetsTargets(second.memoryResult(), request);
-
-                    if (firstMeetsTargets != secondMeetsTargets) {
-                        return firstMeetsTargets ? -1 : 1;
-                    }
-
-                    return Integer.compare(
-                            first.memoryResult().selectedGpuCount(),
-                            second.memoryResult().selectedGpuCount()
-                    );
-                })
-                .findFirst()
-                .orElse(null);
-    }
-
+    
     private ServerPlatform findCompatiblePlatform(
             Gpu gpu,
             int requiredGpuSlots,
@@ -1811,5 +1782,31 @@ public class CalculationExecutionService {
         return precision == null
                 ? ""
                 : precision.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private BenchmarkCalibrationService.CalibrationResult calibratePerformance(
+            AiModel model,
+            Gpu gpu,
+            CalculationRequestDto request,
+            MemoryCalculationResult memoryResult,
+            List<BenchmarkTest> benchmarkTests,
+            Map<String, BigDecimal> settings
+    ) {
+        BigDecimal formulaTtftMs = memoryResult.ttftSeconds() == null
+                ? null
+                : memoryResult.ttftSeconds()
+                        .multiply(new BigDecimal("1000"));
+
+        BigDecimal formulaTpotMs = memoryResult.tpotMs();
+
+        return benchmarkCalibrationService.calibrate(
+                model,
+                gpu,
+                request,
+                memoryResult.selectedGpuCount(),
+                benchmarkTests,
+                formulaTtftMs,
+                formulaTpotMs
+        );
     }
 }

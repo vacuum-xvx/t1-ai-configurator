@@ -83,7 +83,7 @@ public class BenchmarkTest {
     @Column(name = "ttft_p90_ms", nullable = false)
     private Double ttftP90Ms;
 
-    @Column(name = "ttft_p99_ms", nullable = false)
+    @Column(name = "ttft_p99_ms")
     private Double ttftP99Ms;
 
     @Column(name = "tpot_p50_ms", nullable = false)
@@ -92,7 +92,7 @@ public class BenchmarkTest {
     @Column(name = "tpot_p90_ms", nullable = false)
     private Double tpotP90Ms;
 
-    @Column(name = "tpot_p99_ms", nullable = false)
+    @Column(name = "tpot_p99_ms")
     private Double tpotP99Ms;
 
     @Column(name = "itl_p99_ms")

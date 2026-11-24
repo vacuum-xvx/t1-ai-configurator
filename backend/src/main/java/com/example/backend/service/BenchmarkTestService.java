@@ -262,22 +262,21 @@ public class BenchmarkTestService {
     private void validatePercentiles(BenchmarkTestRequestDto dto) {
 
         if (dto.getTtftP50Ms() > dto.getTtftP90Ms()
-                || dto.getTtftP90Ms() > dto.getTtftP99Ms()) {
-
+                || (dto.getTtftP99Ms() != null
+                && dto.getTtftP90Ms() > dto.getTtftP99Ms())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Значения TTFT должны удовлетворять условию: "
-                            + "p50 <= p90 <= p99"
+                    "Значения TTFT должны удовлетворять условию: p50 <= p90 <= p99"
             );
         }
 
         if (dto.getTpotP50Ms() > dto.getTpotP90Ms()
-                || dto.getTpotP90Ms() > dto.getTpotP99Ms()) {
+                || (dto.getTpotP99Ms() != null
+                && dto.getTpotP90Ms() > dto.getTpotP99Ms())) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Значения TPOT должны удовлетворять условию: "
-                            + "p50 <= p90 <= p99"
+                    "Значения TPOT должны удовлетворять условию: p50 <= p90 <= p99"
             );
         }
 

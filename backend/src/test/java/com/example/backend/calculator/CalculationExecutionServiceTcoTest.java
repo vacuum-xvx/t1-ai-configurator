@@ -20,6 +20,7 @@ import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
+import com.example.backend.service.BenchmarkCalibrationService;
 import com.example.backend.service.CalculationExecutionService;
 import com.example.backend.service.MemoryCalculationService;
 
@@ -33,7 +34,7 @@ class CalculationExecutionServiceTcoTest {
         CalculationExecutionService service =
                 new CalculationExecutionService(
                         null, null, null, null, null,
-                        null, memoryService, null, null
+                        null, memoryService, null, null, null, new BenchmarkCalibrationService()
                 );
 
         CalculationRequestDto request = request();
@@ -61,6 +62,7 @@ class CalculationExecutionServiceTcoTest {
                         List.of(gpu),
                         List.of(platform),
                         settings,
+                        List.of(),
                         List.of()
                 );
 
