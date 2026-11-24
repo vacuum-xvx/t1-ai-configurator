@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
+import StandJobsList from '@/components/tests/StandJobsList';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
 import TestEntryDialog from '@/components/tests/TestEntryDialog';
 import TestSourceBadge from '@/components/tests/TestSourceBadge';
@@ -23,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const importTypes = { tests: { label: 'Тесты скорости', importKey: 'tests' } };
 const emptyFilters = {
@@ -115,17 +117,12 @@ function matchesFilters(test, filters, query) {
   return !query || text.includes(query);
 }
 
-export default function TestsPage() {
-  const { testId } = useParams();
+function TestsCatalog({ testId }) {
   const navigate = useNavigate();
-  const { state } = useLocation();
-  const testDraft = state?.testDraft;
   const [list, setList] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState(emptyFilters);
-  const [editor, setEditor] = useState(() =>
-    testDraft ? { test: null, initialValues: testDraft } : null
-  );
+  const [editor, setEditor] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
@@ -166,7 +163,7 @@ export default function TestsPage() {
     : tests.filter((test) => matchesFilters(test, filters, query));
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-4 md:p-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">Каталог тестов</h1>
         <div className="flex flex-wrap gap-2">
@@ -277,23 +274,36 @@ export default function TestsPage() {
           </Button>
         </div>
       )}
-      <div className="overflow-hidden rounded-xl border border-border bg-background">
-        <Table className="min-w-[1100px]">
-          <TableHeader>
-            <TableRow className="border-b border-navy hover:bg-transparent">
+      <div className="@container min-w-0 rounded-xl border border-border bg-background">
+        <Table
+          aria-label="Каталог тестов"
+          role="table"
+          className="block @min-[980px]:table @min-[980px]:text-xs"
+        >
+          <TableHeader
+            role="rowgroup"
+            className="sr-only @min-[980px]:not-sr-only @min-[980px]:table-header-group"
+          >
+            <TableRow role="row" className="border-b border-navy hover:bg-transparent">
               {columns.map(([label]) => (
-                <TableHead key={label} scope="col" className="px-3 py-3 font-bold text-brand">
+                <TableHead
+                  key={label}
+                  role="columnheader"
+                  scope="col"
+                  className="px-2 py-2 font-bold whitespace-normal text-brand [overflow-wrap:anywhere]"
+                >
                   {label}
                 </TableHead>
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody role="rowgroup" className="block @min-[980px]:table-row-group">
             {filtered.length === 0 && (
-              <TableRow>
+              <TableRow role="row" className="block @min-[980px]:table-row">
                 <TableCell
+                  role="cell"
                   colSpan={columns.length}
-                  className="py-8 text-center text-muted-foreground"
+                  className="block py-8 text-center whitespace-normal text-muted-foreground @min-[980px]:table-cell"
                 >
                   {!list
                     ? 'Загрузка…'
@@ -308,9 +318,28 @@ export default function TestsPage() {
               </TableRow>
             )}
             {filtered.map((test) => (
-              <TableRow key={test.id}>
-                {columns.map(([label, render]) => (
-                  <TableCell key={label} className="px-3 py-3">
+              <TableRow
+                key={test.id}
+                role="row"
+                className="grid grid-cols-2 gap-x-4 gap-y-3 p-3 @min-[980px]:table-row @min-[980px]:p-0"
+              >
+                {columns.map(([label, render], index) => (
+                  <TableCell
+                    key={label}
+                    role="cell"
+                    className={
+                      'block min-w-0 p-0 whitespace-normal [overflow-wrap:anywhere] ' +
+                      '@min-[980px]:table-cell @min-[980px]:px-2 @min-[980px]:py-3 ' +
+                      '[&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:whitespace-normal ' +
+                      (index === 0 ? 'col-span-2' : '')
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block text-xs text-muted-foreground @min-[980px]:hidden"
+                    >
+                      {label}
+                    </span>
                     {render(test)}
                   </TableCell>
                 ))}
@@ -329,12 +358,7 @@ export default function TestsPage() {
         />
       )}
       {editor && (
-        <TestEntryDialog
-          test={editor.test}
-          initialValues={editor.initialValues}
-          onClose={() => setEditor(null)}
-          onSaved={onSaved}
-        />
+        <TestEntryDialog test={editor.test} onClose={() => setEditor(null)} onSaved={onSaved} />
       )}
       {importOpen && (
         <CatalogImportDialog
@@ -345,5 +369,63 @@ export default function TestsPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function TestsPage() {
+  const { testId } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'jobs' ? 'jobs' : 'catalog';
+  const demo = params.get('demo') === '1';
+
+  function changeTab(value) {
+    if (testId) {
+      navigate(value === 'jobs' ? '/tests?tab=jobs' : '/tests');
+      return;
+    }
+
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value === 'jobs') {
+        next.set('tab', 'jobs');
+      } else {
+        next.delete('tab');
+        next.delete('demo');
+      }
+      return next;
+    });
+  }
+
+  function toggleDemo() {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (demo) next.delete('demo');
+      else next.set('demo', '1');
+      return next;
+    });
+  }
+
+  return (
+    <Tabs value={tab} onValueChange={changeTab} className="min-w-0 flex-col gap-4 p-4 md:p-6">
+      <TabsList variant="segmented" aria-label="Разделы тестов">
+        <TabsTrigger value="catalog">Каталог тестов</TabsTrigger>
+        <TabsTrigger value="jobs">Заявки</TabsTrigger>
+      </TabsList>
+      <TabsContent value="catalog" className="min-w-0">
+        <TestsCatalog testId={testId} />
+      </TabsContent>
+      <TabsContent value="jobs" className="min-w-0">
+        <StandJobsList key={demo ? 'demo' : 'stand'} demo={demo} onToggleDemo={toggleDemo} />
+        {testId && (
+          <TestDetailsDialog
+            key={testId + ':' + demo}
+            id={testId}
+            demo={demo}
+            onClose={() => navigate('/tests?tab=jobs' + (demo ? '&demo=1' : ''), { replace: true })}
+          />
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }

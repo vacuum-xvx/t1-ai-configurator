@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '@/api';
+import { getMockStandTest } from '@/mocks/standJobs';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -87,14 +88,15 @@ function TestPassport({ test }) {
   );
 }
 
-export default function TestDetailsDialog({ id, onClose, onEdit }) {
+export default function TestDetailsDialog({ id, onClose, onEdit, demo = false }) {
   const [details, setDetails] = useState(null);
   const [builds, setBuilds] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    api.getTest(id).then(
+    const testRequest = demo ? Promise.resolve().then(() => getMockStandTest(id)) : api.getTest(id);
+    testRequest.then(
       (test) => {
         if (active) setDetails({ test });
       },
@@ -102,7 +104,8 @@ export default function TestDetailsDialog({ id, onClose, onEdit }) {
         if (active) setDetails({ error: error.message });
       }
     );
-    api.getConfigurations().then(
+    const buildsRequest = demo ? Promise.resolve([]) : api.getConfigurations();
+    buildsRequest.then(
       (items) => {
         if (active) {
           setBuilds({
@@ -121,7 +124,7 @@ export default function TestDetailsDialog({ id, onClose, onEdit }) {
     return () => {
       active = false;
     };
-  }, [id, attempt]);
+  }, [id, attempt, demo]);
 
   const test = details?.test;
 
@@ -133,7 +136,8 @@ export default function TestDetailsDialog({ id, onClose, onEdit }) {
       >
         <DialogHeader>
           <DialogTitle>
-            Тест №{id}
+            {demo ? 'Демо-тест №' : 'Тест №'}
+            {id}
             {test ? ' · ' + test.modelName : ''}
           </DialogTitle>
         </DialogHeader>
@@ -219,9 +223,11 @@ export default function TestDetailsDialog({ id, onClose, onEdit }) {
                 <p className="text-sm text-muted-foreground">Тест не привязан к сборкам.</p>
               )}
             </section>
-            <Button variant="outline" onClick={() => onEdit(test)}>
-              Редактировать
-            </Button>
+            {onEdit && (
+              <Button variant="outline" onClick={() => onEdit(test)}>
+                Редактировать
+              </Button>
+            )}
           </div>
         )}
       </DialogContent>

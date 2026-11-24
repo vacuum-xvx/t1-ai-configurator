@@ -19,6 +19,8 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         default: 'bg-muted',
+        segmented:
+          'bg-muted h-auto flex-wrap [&>[data-state=active]]:bg-white [&>[data-state=active]]:text-foreground [&>[data-state=active]]:shadow-sm',
         line: 'gap-1 bg-transparent',
       },
     },

@@ -7,7 +7,6 @@ import {
   Columns3,
   Copy,
   Download,
-  FlaskConical,
   RotateCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -25,6 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import CandidateDetails from '@/components/result/CandidateDetails';
+import StandTestButton from '@/components/result/StandTestButton';
 import {
   candidateColumns,
   displayCandidateValue,
@@ -270,35 +270,6 @@ function ResultContent({ data, demo }) {
     } finally {
       setRerunning(false);
     }
-  }
-
-  function openTest(row) {
-    const input = calculationInput ?? {};
-    const load = input.load ?? {};
-    navigate('/tests', {
-      state: {
-        testDraft: {
-          modelId: demo ? undefined : (row.modelId ?? input.model?.modelId ?? formData?.model),
-          gpuId: demo ? undefined : row.gpuId,
-          platformId: demo ? undefined : row.platformId,
-          gpuCount: row.placement?.cardsPerCopy ?? row.gpuCount ?? row.tp,
-          tp: row.tp,
-          weightsPrecision: input.weightsPrecision,
-          kvPrecision: input.kvPrecision,
-          inputTokens: load.inputTokens ?? formData?.request,
-          outputTokens: load.outputTokens ?? formData?.response,
-          concurrency: load.sessionsPerCopy ?? formData?.sessions,
-          comment:
-            (demo ? 'Демонстрационный расчёт. ' : '') +
-            'Расчёт № ' +
-            (calculationId ?? '—') +
-            ' · ' +
-            row.gpuName +
-            ' · ' +
-            row.platformName,
-        },
-      },
-    });
   }
 
   return (
@@ -556,14 +527,14 @@ function ResultContent({ data, demo }) {
                           <SpeedBadge row={row} />
                         </td>
                         <td className="px-1 py-3">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            type="button"
-                            onClick={() => openTest(row)}
-                          >
-                            <FlaskConical aria-hidden="true" /> На тест
-                          </Button>
+                          <StandTestButton
+                            row={row}
+                            calculationId={calculationId}
+                            calculationInput={calculationInput}
+                            formData={formData}
+                            modelName={modelName}
+                            demo={demo}
+                          />
                         </td>
                       </tr>
                       {open && (

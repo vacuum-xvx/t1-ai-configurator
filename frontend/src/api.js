@@ -54,6 +54,13 @@ export const api = {
 
     return type;
   },
+  getStandJobs: (signal) => request('/stand/jobs', { signal }),
+  cancelStandJob: (id) => request('/stand/jobs/' + encodeURIComponent(id), { method: 'DELETE' }),
+  createStandJob: (payload) =>
+    request('/stand/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getTests: () => request('/tests'),
   getTest: (id) => request('/tests/' + encodeURIComponent(id)),
   getModels: () => request('/models'),
@@ -61,6 +68,7 @@ export const api = {
   getConfigurations: () => request('/configurations'),
   getPlatforms: () => request('/platforms'),
   getSettings: () => request('/settings'),
+  getCalculation: (id, signal) => request('/calculations/' + encodeURIComponent(id), { signal }),
   calculate: (payload) =>
     request('/calculations', {
       method: 'POST',
