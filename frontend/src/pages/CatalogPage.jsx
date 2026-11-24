@@ -319,7 +319,13 @@ export default function CatalogPage() {
     results.forEach((result, index) => {
       const [type] = entries[index];
       if (result.status === 'fulfilled') {
-        updated[type] = result.value.map((item) => ({ ...item, type }));
+        updated[type] = result.value.map((item) => {
+          const record = { ...item, type };
+          if (type === 'gpu' && item.memoryBandwidthTbS != null) {
+            record.memoryBandwidthGbS = Number((item.memoryBandwidthTbS * 1_000).toPrecision(15));
+          }
+          return record;
+        });
       } else {
         failed.push(type);
       }
