@@ -31,6 +31,7 @@ import {
   exportCandidates,
   formatMoney,
   formatNumber,
+  formatRejectionReason,
   resultRows,
   testLabel,
 } from '@/components/result/result-data';
@@ -40,7 +41,12 @@ function SpeedBadge({ row }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Badge tabIndex={0} className={row.speed.style}>
+        <Badge
+          tabIndex={0}
+          className={
+            'h-auto min-h-5 max-w-24 whitespace-normal text-center leading-tight ' + row.speed.style
+          }
+        >
           {row.speed.label}
         </Badge>
       </TooltipTrigger>
@@ -177,7 +183,9 @@ function RejectedCandidates({ rows }) {
                     {row.gpuName ?? '—'}
                   </th>
                   <td className="px-4 py-2">{row.platformName ?? '—'}</td>
-                  <td className="px-4 py-2">{row.reason ?? row.code ?? 'Причина не указана'}</td>
+                  <td className="px-4 py-2">
+                    {formatRejectionReason(row.reason ?? row.code ?? 'Причина не указана')}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -294,7 +302,7 @@ function ResultContent({ data, demo }) {
   }
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1680px] gap-5 p-4 md:p-6">
+    <div className="mx-auto grid w-full min-w-0 max-w-[1680px] grid-cols-1 gap-5 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -402,7 +410,7 @@ function ResultContent({ data, demo }) {
         </div>
       )}
 
-      <section aria-labelledby="candidate-heading" className="grid min-w-0 gap-3">
+      <section aria-labelledby="candidate-heading" className="grid min-w-0 grid-cols-1 gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="candidate-heading" className="text-lg font-semibold">
@@ -434,11 +442,13 @@ function ResultContent({ data, demo }) {
         </div>
 
         {rows.length ? (
-          <div className="min-w-0 overflow-x-auto rounded-xl border border-border">
-            <table
-              aria-label="Кандидаты по возрастанию TCO"
-              className="w-full min-w-[1120px] text-sm"
-            >
+          <div
+            className="relative min-w-0 overflow-x-auto rounded-xl border border-border"
+            role="region"
+            aria-labelledby="candidate-heading"
+            tabIndex={0}
+          >
+            <table aria-label="Кандидаты по возрастанию TCO" className="w-full text-xs">
               <thead className="bg-muted/60 text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="p-2">
@@ -464,14 +474,14 @@ function ResultContent({ data, demo }) {
                       key={column.field}
                       scope="col"
                       className={
-                        'px-2 py-3 font-medium ' +
+                        'px-1 py-3 font-medium ' +
                         (column.digits != null || column.money ? 'text-right' : 'text-left')
                       }
                     >
                       {column.label}
                     </th>
                   ))}
-                  <th scope="col" className="px-2 py-3 text-left font-medium">
+                  <th scope="col" className="px-1 py-3 text-left font-medium">
                     Статус скорости
                   </th>
                   <th scope="col" className="px-2">
@@ -522,7 +532,7 @@ function ResultContent({ data, demo }) {
                             <th
                               key={column.field}
                               scope="row"
-                              className="min-w-28 px-2 py-3 text-left font-semibold"
+                              className="min-w-24 px-1 py-3 text-left font-semibold [overflow-wrap:anywhere]"
                             >
                               {row.gpuName}
                             </th>
@@ -530,20 +540,22 @@ function ResultContent({ data, demo }) {
                             <td
                               key={column.field}
                               className={
-                                'px-2 py-3 tabular-nums ' +
-                                (column.digits != null || column.money
-                                  ? 'whitespace-nowrap text-right'
-                                  : 'min-w-28')
+                                'px-1 py-3 tabular-nums ' +
+                                (column.field === 'totalCards'
+                                  ? 'text-right'
+                                  : column.digits != null || column.money
+                                    ? 'whitespace-nowrap text-right'
+                                    : 'min-w-24 [overflow-wrap:anywhere]')
                               }
                             >
                               {displayCandidateValue(row, column)}
                             </td>
                           )
                         )}
-                        <td className="px-2 py-3">
+                        <td className="px-1 py-3">
                           <SpeedBadge row={row} />
                         </td>
-                        <td className="px-2 py-3">
+                        <td className="px-1 py-3">
                           <Button
                             variant="outline"
                             size="sm"

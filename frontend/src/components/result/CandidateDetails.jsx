@@ -59,6 +59,57 @@ function CostTable({ title, firstColumn, columns, rows }) {
   );
 }
 
+function costArticles(cost, yearlyCosts) {
+  if (!cost) return [];
+
+  const years = cost.horizonYears == null ? null : Number(cost.horizonYears);
+  const completeSchedule = years == null || yearlyCosts?.length === years ? yearlyCosts : null;
+
+  function periodTotal(field, perYearRub, chargedYears = years) {
+    const amounts = completeSchedule?.map((year) => year[field]) ?? [];
+    if (amounts.length && amounts.every((amount) => amount != null)) {
+      return amounts.reduce((total, amount) => total + Number(amount), 0);
+    }
+    return perYearRub != null && chargedYears != null ? perYearRub * chargedYears : null;
+  }
+
+  return [
+    {
+      key: 'electricity',
+      label: 'Электроэнергия',
+      perYearRub: cost.electricityPerYearRub,
+      totalRub: periodTotal('electricityRub', cost.electricityPerYearRub),
+    },
+    {
+      key: 'warranty',
+      label: 'Гарантия',
+      perYearRub: cost.warrantyPerYearRub,
+      totalRub: periodTotal(
+        'warrantyRub',
+        cost.warrantyPerYearRub,
+        years == null ? null : Math.max(0, years - 1)
+      ),
+    },
+    ...(cost.costItems?.length
+      ? cost.costItems.map((item) => ({
+          ...item,
+          key: 'cost-' + item.name,
+          label: item.name,
+          totalRub:
+            item.totalRub ??
+            (item.perYearRub != null && years != null ? item.perYearRub * years : null),
+        }))
+      : [
+          {
+            key: 'other',
+            label: 'Прочие расходы',
+            perYearRub: cost.otherCostsPerYearRub,
+            totalRub: periodTotal('otherCostsRub', cost.otherCostsPerYearRub),
+          },
+        ]),
+  ];
+}
+
 export default function CandidateDetails({ row }) {
   const { memory, placement, performance, cost, yearlyCosts } = row;
   if (!memory && !placement && !performance && !cost) {
@@ -69,21 +120,13 @@ export default function CandidateDetails({ row }) {
     );
   }
 
-  const annualCosts = cost
-    ? [
-        { key: 'electricity', label: 'Электроэнергия', perYearRub: cost.electricityPerYearRub },
-        { key: 'warranty', label: 'Гарантия', perYearRub: cost.warrantyPerYearRub },
-        ...(cost.costItems?.length
-          ? cost.costItems.map((item) => ({ ...item, key: 'cost-' + item.name, label: item.name }))
-          : [{ key: 'other', label: 'Прочие расходы', perYearRub: cost.otherCostsPerYearRub }]),
-      ]
-    : [];
+  const annualCosts = costArticles(cost, yearlyCosts);
   const hasAnnualCosts = annualCosts.some(
     (item) => item.perYearRub != null || item.totalRub != null
   );
 
   return (
-    <div className="grid gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3 [contain:inline-size]">
       <div className="grid gap-3 md:grid-cols-3">
         {memory && (
           <DetailsGroup

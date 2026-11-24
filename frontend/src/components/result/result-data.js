@@ -105,9 +105,24 @@ export function candidateColumns(horizon) {
 
 export function displayCandidateValue(row, column) {
   const value = row[column.field];
+  if (column.field === 'totalCards' && value == null && row.gpuCount != null) {
+    return formatNumber(row.gpuCount) + ' на копию';
+  }
   if (column.money) return formatMoney(value);
   if (column.digits != null) return formatNumber(value, column.digits);
   return value ?? '—';
+}
+
+export function formatRejectionReason(reason) {
+  return reason.replace(
+    /(-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)\s+(мс|ГБ|кВт)(?![\p{L}\d])/gu,
+    (_, value, unit) => {
+      const number = value.replace('.', ',');
+      if (unit === 'ГБ') return number + ' ' + unit;
+      const numericValue = Number(number.replace(/\s/g, '').replace(',', '.'));
+      return formatNumber(numericValue, unit === 'мс' ? 0 : 1) + ' ' + unit;
+    }
+  );
 }
 
 function csvCell(value) {
