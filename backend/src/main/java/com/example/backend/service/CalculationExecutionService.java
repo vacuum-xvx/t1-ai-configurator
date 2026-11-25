@@ -25,8 +25,10 @@ import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Calculation;
+import com.example.backend.entity.ConfigurationType;
 import com.example.backend.entity.CostItem;
 import com.example.backend.entity.Gpu;
+import com.example.backend.entity.GpuConfiguration;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.SettingValue;
 import com.example.backend.entity.SettingsVersion;
@@ -34,6 +36,7 @@ import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.BenchmarkTestRepository;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.CostItemRepository;
+import com.example.backend.repository.GpuConfigurationRepository;
 import com.example.backend.repository.GpuRepository;
 import com.example.backend.repository.ServerPlatformRepository;
 import com.example.backend.repository.SettingValueRepository;
@@ -58,6 +61,7 @@ public class CalculationExecutionService {
     private final ServerPlatformRepository platformRepository;
     private final BenchmarkTestRepository benchmarkTestRepository;
     private final BenchmarkCalibrationService benchmarkCalibrationService;
+    private final GpuConfigurationRepository gpuConfigurationRepository;
 
     @Value("${info.app.version:0.0.1-SNAPSHOT}")
     private String applicationVersion;
@@ -81,6 +85,8 @@ public class CalculationExecutionService {
 
     public CalculationResponseDto create(CalculationRequestDto request) {
 
+        CalculationRequestDto calculationRequest = request;
+
         SettingsVersion settingsVersion = settingsVersionRepository
                 .findTopByOrderByVersionNumberDesc()
                 .orElseThrow(() -> new ResponseStatusException(
@@ -90,7 +96,89 @@ public class CalculationExecutionService {
 
         AiModel model = resolveModel(request);
 
+        GpuConfiguration ownConfiguration = null;
+
+        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT) {
+
+            if (request.configurationId() != null) {
+
+                ownConfiguration = gpuConfigurationRepository
+                        .findDetailedById(request.configurationId())
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Сборка с ID " + request.configurationId() + " не найдена"
+                        ));
+
+                if (ownConfiguration.getConfigurationType() != ConfigurationType.BUILD) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Для собственного оборудования разрешены только сборки типа BUILD"
+                    );
+                }
+
+                if (ownConfiguration.getGpu() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "В выбранной сборке не указана GPU"
+                    );
+                }
+
+                calculationRequest = new CalculationRequestDto(
+                        request.scenario(),
+                        request.model(),
+                        request.weightsPrecision(),
+                        request.kvPrecision(),
+                        request.load(),
+                        new CalculationRequestDto.EquipmentInput(
+                                ownConfiguration.getCardsPerServer(),
+                                ownConfiguration.getServers(),
+                                request.equipment() == null
+                                        ? null
+                                        : request.equipment().racks()
+                        ),
+                        ownConfiguration.getGpu().getId(),
+                        ownConfiguration.getPlatform() == null
+                                ? null
+                                : ownConfiguration.getPlatform().getId(),
+                        ownConfiguration.getId(),
+                        request.author(),
+                        request.comment()
+                );
+            } else {
+
+                if (request.gpuId() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Для ручного оборудования необходимо указать GPU"
+                    );
+                }
+
+                if (request.equipment() == null
+                        || request.equipment().cardsPerServer() == null
+                        || request.equipment().servers() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Для ручного оборудования необходимо указать количество GPU в сервере и количество серверов"
+                    );
+                }
+            }
+        }
+
         List<Gpu> catalogGpus = gpuRepository.findAll();
+
+        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT) {
+            Long selectedGpuId = calculationRequest.gpuId();
+            catalogGpus = catalogGpus.stream()
+                    .filter(gpu -> selectedGpuId.equals(gpu.getId()))
+                    .toList();
+
+            if (catalogGpus.isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Видеокарта собственного оборудования не найдена"
+                );
+            }
+        }
 
         if (catalogGpus.isEmpty()) {
             throw new ResponseStatusException(
@@ -108,10 +196,19 @@ public class CalculationExecutionService {
 
         List<ServerPlatform> catalogPlatforms = platformRepository.findAllByOrderByNameAsc();
 
-        List<BenchmarkTest> benchmarkTests = benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc();
+        List<BenchmarkTest> benchmarkTests;
+
+        if (ownConfiguration != null) {
+            benchmarkTests = ownConfiguration.getTests() == null
+                    ? List.of()
+                    : new ArrayList<>(ownConfiguration.getTests());
+        } else {
+            benchmarkTests = benchmarkTestRepository
+                    .findAllByOrderByMeasuredAtDescIdDesc();
+        }
 
         CalculationData calculationData = calculate(
-                request,
+                calculationRequest,
                 model,
                 catalogGpus,
                 catalogPlatforms,
@@ -146,7 +243,7 @@ public class CalculationExecutionService {
 
         try {
             calculation.setInputData(
-                    objectMapper.writeValueAsString(request)
+                    objectMapper.writeValueAsString(calculationRequest)
             );
 
             calculation.setCatalogSnapshot(
@@ -251,10 +348,17 @@ public class CalculationExecutionService {
             filteredGpus.add(gpu);
         }
 
-        List<ServerPlatform> selectedPlatforms = platforms.stream()
-                .filter(platform -> request.platformId() == null
-                        || request.platformId().equals(platform.getId()))
-                .toList();
+        List<ServerPlatform> selectedPlatforms;
+
+        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                && request.platformId() == null) {
+            selectedPlatforms = List.of();
+        } else {
+            selectedPlatforms = platforms.stream()
+                    .filter(platform -> request.platformId() == null
+                            || request.platformId().equals(platform.getId()))
+                    .toList();
+        }
 
         if (request.platformId() != null && selectedPlatforms.isEmpty()) {
             throw new ResponseStatusException(
@@ -310,12 +414,21 @@ public class CalculationExecutionService {
                     continue;
                 }
 
-                List<ServerPlatform> compatiblePlatforms =
-                        findCompatiblePlatforms(
-                                gpu,
-                                memoryResult.selectedGpuCount(),
-                                filteredPlatforms
-                        );
+                List<ServerPlatform> compatiblePlatforms;
+
+                if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                        && request.platformId() == null) {
+
+                    compatiblePlatforms = new ArrayList<>();
+                    compatiblePlatforms.add(null);
+
+                } else {
+                    compatiblePlatforms = findCompatiblePlatforms(
+                            gpu,
+                            memoryResult.selectedGpuCount(),
+                            filteredPlatforms
+                    );
+                }
 
                 if (compatiblePlatforms.isEmpty()) {
                     rejected.add(new CalculationResponseDto.RejectedCandidateDto(
@@ -571,8 +684,8 @@ public class CalculationExecutionService {
                 model.getName(),
                 gpu.getId(),
                 gpu.getName(),
-                platform.getId(),
-                platform.getName(),
+                platform == null ? null : platform.getId(),
+                platform == null ? null : platform.getName(),
                 result.selectedGpuCount(),
                 result.selectedGpuCount(),
                 performance.usedTests(),
@@ -675,7 +788,7 @@ public class CalculationExecutionService {
             List<CostItem> costItems,
             BenchmarkCalibrationService.CalibrationResult calibration) {
 
-        if (selected == null || selectedGpu == null || selectedPlatform == null) {
+        if (selected == null || selectedGpu == null) {
             return new CalculationResponseDto.ResultDto(
                     new CalculationResponseDto.MemoryDto(
                             null, null, null, null
@@ -696,11 +809,11 @@ public class CalculationExecutionService {
                             "Нет данных",
                             null,
                             "Нет данных",
-                            true
+                            false
                     ),
                     new CalculationResponseDto.PlacementDto(
                             null, null, null, null, null, null,
-                            null, null, null, null, null, null
+                            null, null, null, null, null, null, null, null, null, null
                     ),
                     new CalculationResponseDto.CostDto(
                             null, null, null, null, null, null, null
@@ -712,6 +825,14 @@ public class CalculationExecutionService {
         if (calibration == null) {
             throw new IllegalArgumentException(
                     "Для выбранной конфигурации отсутствует результат калибровки"
+            );
+        }
+
+        List<String> warnings = new ArrayList<>();
+
+        if (selectedPlatform == null) {
+            warnings.add(
+                    "Серверная платформа не указана. Мощность рассчитана только по GPU, без учёта CPU и дополнительной мощности сервера."
             );
         }
 
@@ -876,33 +997,47 @@ public class CalculationExecutionService {
 
         int cardsPerCopy = selected.selectedGpuCount();
 
-        int platformGpuSlots = selectedPlatform.getGpuSlots();
+        Integer requestedCardsPerServer = request.equipment() == null
+                ? null
+                : request.equipment().cardsPerServer();
 
-        int cardsPerServer =
-                request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
-                        && request.equipment() != null
-                        && request.equipment().cardsPerServer() != null
-                        ? request.equipment().cardsPerServer()
-                        : platformGpuSlots;
+        boolean ownEquipment =
+                request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT;
 
-        if (cardsPerCopy <= 0 || cardsPerServer <= 0) {
+        if (ownEquipment && requestedCardsPerServer == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Количество GPU должно быть больше нуля"
+                    "Для собственного оборудования необходимо указать количество GPU в сервере"
+            );
+        }
+
+        int platformGpuSlots = selectedPlatform == null
+                ? (requestedCardsPerServer == null ? 0 : requestedCardsPerServer)
+                : selectedPlatform.getGpuSlots();
+
+        int cardsPerServer = ownEquipment
+                ? requestedCardsPerServer
+                : platformGpuSlots;
+
+        if (cardsPerServer <= 0 || platformGpuSlots <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Количество GPU в сервере должно быть больше нуля"
             );
         }
 
         if (cardsPerServer > platformGpuSlots) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Указанное количество GPU на сервер превышает вместимость выбранной платформы: " + platformGpuSlots
+                    "Указанное количество GPU на сервер превышает вместимость выбранной платформы: "
+                            + platformGpuSlots
             );
         }
 
         if (cardsPerServer < cardsPerCopy) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "На выбранной платформе недостаточно GPU-слотов для одной копии модели"
+                    "На одном сервере недостаточно GPU для размещения одной копии модели"
             );
         }
 
@@ -926,9 +1061,10 @@ public class CalculationExecutionService {
             );
         }
 
-        if (selectedPlatform.getCpuCount() == null
+        if (selectedPlatform != null
+                && (selectedPlatform.getCpuCount() == null
                 || selectedPlatform.getCpuTdpW() == null
-                || selectedPlatform.getOtherPowerW() == null) {
+                || selectedPlatform.getOtherPowerW() == null)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "В серверной платформе не заполнены данные о мощности"
@@ -940,15 +1076,18 @@ public class CalculationExecutionService {
                 .multiply(BigDecimal.valueOf(cardsPerServer));
 
         // Мощность CPU в одном сервере.
-        BigDecimal cpuPowerInServer = BigDecimal.valueOf(
-                (long) selectedPlatform.getCpuCount()
-                        * selectedPlatform.getCpuTdpW()
-        );
+        BigDecimal cpuPowerInServer = selectedPlatform == null
+                ? BigDecimal.ZERO
+                : BigDecimal.valueOf(
+                        (long) selectedPlatform.getCpuCount()
+                                * selectedPlatform.getCpuTdpW()
+                );
 
         // Дополнительная мощность платформы.
-        BigDecimal otherPowerInServer = BigDecimal.valueOf(
-                selectedPlatform.getOtherPowerW()
-        );
+
+        BigDecimal otherPowerInServer = selectedPlatform == null
+                ? BigDecimal.ZERO
+                : BigDecimal.valueOf(selectedPlatform.getOtherPowerW());
 
         // Общая мощность сервера в кВт.
         BigDecimal serverPowerKw = gpuPowerInServer
@@ -995,34 +1134,71 @@ public class CalculationExecutionService {
 
         // Для сценария собственного оборудования используем
         // количество серверов и стоек, введённое пользователем.
-        int servers = calculatedServers;
-        int racks = calculatedRacks;
+        // Необходимое количество серверов для размещения всех копий.
+        int requiredServers = calculatedServers;
 
-        if (request.scenario()
-                == CalculationRequestDto.Scenario.OWN_EQUIPMENT
-                && request.equipment() != null) {
+        int existingServers = ownEquipment
+                && request.equipment() != null
+                && request.equipment().servers() != null
+                ? request.equipment().servers()
+                : 0;
 
-            if (request.equipment().servers() != null) {
-                servers = request.equipment().servers();
-            }
+        int additionalServers = Math.max(
+                0,
+                requiredServers - existingServers
+        );
 
-            if (request.equipment().racks() != null) {
-                racks = request.equipment().racks();
-            }
+        int servers = requiredServers;
 
-            if ((long) servers * copiesPerServer < totalCopies) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Имеющегося количества серверов недостаточно для размещения всех копий модели"
-                );
-            }
+        int existingCards = ownEquipment
+                ? Math.multiplyExact(existingServers, cardsPerServer)
+                : 0;
 
-            if ((long) racks * serversPerRack < servers) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Имеющегося количества стоек недостаточно для размещения серверов"
-                );
-            }
+        int totalCards = Math.multiplyExact(totalCopies, cardsPerCopy);
+
+        // Покупаются дополнительные серверы, полностью укомплектованные GPU.
+        int additionalCards = Math.multiplyExact(
+                additionalServers,
+                cardsPerServer
+        );
+
+        if (additionalServers > 0) {
+            warnings.add(
+                    "Имеющегося оборудования недостаточно. "
+                            + "Необходимо докупить серверов: " + additionalServers
+                            + ", GPU: " + additionalCards
+            );
+        }
+
+        boolean equipmentSufficient = additionalServers == 0;
+
+        int existingRacks = ownEquipment
+                && request.equipment() != null
+                && request.equipment().racks() != null
+                ? request.equipment().racks()
+                : 0;
+
+        // Сколько стоек потребуется для всей рассчитанной инфраструктуры.
+        int racks = ownEquipment && request.equipment() != null
+                && request.equipment().racks() != null
+                ? Math.max(existingRacks, calculatedRacks)
+                : calculatedRacks;
+
+        int additionalRacks = Math.max(0, calculatedRacks - existingRacks);
+
+        if (ownEquipment && additionalRacks > 0) {
+            warnings.add(
+                    "Имеющихся стоек недостаточно. "
+                            + "Необходимо дополнительно " + additionalRacks + " стойки"
+            );
+        }
+
+        if (ownEquipment && existingRacks > 0
+                && (long) existingRacks * serversPerRack < existingServers) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Указанного количества стоек недостаточно для размещения имеющихся серверов"
+            );
         }
 
         // Суммарная мощность всех серверов.
@@ -1056,8 +1232,6 @@ public class CalculationExecutionService {
                 calibration.canSendToTest()
         );
 
-        int totalCards = Math.multiplyExact(totalCopies, cardsPerCopy);
-
         CalculationResponseDto.PlacementDto placement =
                 new CalculationResponseDto.PlacementDto(
                         copiesByRps,
@@ -1071,7 +1245,11 @@ public class CalculationExecutionService {
                         serverPowerKw.setScale(3, RoundingMode.HALF_UP),
                         serversPerRack,
                         racks,
-                        totalPowerKw.setScale(3, RoundingMode.HALF_UP)
+                        totalPowerKw.setScale(3, RoundingMode.HALF_UP),
+                        existingServers,
+                        additionalServers,
+                        additionalCards,
+                        equipmentSufficient
                 );
 
         // ---------------------------------------------------------
@@ -1087,8 +1265,9 @@ public class CalculationExecutionService {
             );
         }
 
-        BigDecimal platformPrice =
-                selectedPlatform.getPriceWithoutGpuRub();
+        BigDecimal platformPrice = selectedPlatform == null
+                ? BigDecimal.ZERO
+                : selectedPlatform.getPriceWithoutGpuRub();
 
         if (platformPrice == null || platformPrice.signum() < 0) {
             throw new ResponseStatusException(
@@ -1097,17 +1276,26 @@ public class CalculationExecutionService {
             );
         }
 
-        BigDecimal totalGpuCount = BigDecimal.valueOf(
-                (long) totalCopies * cardsPerCopy
+        // Количество GPU, за которые необходимо заплатить.
+        int cardsToPurchase = request.scenario()
+                == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                ? additionalCards
+                : totalCards;
+
+        // Количество серверов, за которые необходимо заплатить.
+        int serversToPurchase = request.scenario()
+                == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                ? additionalServers
+                : servers;
+
+        BigDecimal gpuCapex = gpuPrice.multiply(
+                BigDecimal.valueOf(cardsToPurchase)
         );
 
-        // Стоимость всех видеокарт.
-        BigDecimal gpuCapex = gpuPrice.multiply(totalGpuCount);
+        BigDecimal platformCapex = platformPrice.multiply(
+                BigDecimal.valueOf(serversToPurchase)
+        );
 
-        // Стоимость серверных платформ.
-        BigDecimal platformCapex = platformPrice.multiply(BigDecimal.valueOf(servers));
-
-        // Полный CAPEX.
         BigDecimal capex = gpuCapex.add(platformCapex);
 
         // ---------------------------------------------------------
@@ -1284,7 +1472,8 @@ public class CalculationExecutionService {
                 performance,
                 placement,
                 cost,
-                yearlyCosts
+                yearlyCosts,
+                warnings
         );
     }
 
@@ -1785,11 +1974,11 @@ public class CalculationExecutionService {
             String reason
     ) {
         return new CalculationResponseDto.RejectedCandidateDto(
-                gpu.getId(),
-                gpu.getName(),
-                platform.getId(),
-                platform.getName(),
-                result.selectedGpuCount(),
+                gpu == null ? null : gpu.getId(),
+                gpu == null ? null : gpu.getName(),
+                platform == null ? null : platform.getId(),
+                platform == null ? null : platform.getName(),
+                result == null ? null : result.selectedGpuCount(),
                 code,
                 reason == null ? "Конфигурация не прошла проверку" : reason
         );

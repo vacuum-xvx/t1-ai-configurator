@@ -106,6 +106,14 @@ public class BenchmarkCalibrationService {
                 .filter(test -> isSimilar(test, model, gpu, request))
                 .toList();
 
+        boolean coarseCorrection = available.stream()
+                .filter(test -> isComparableByLoad(test, gpu, request))
+                .anyMatch(test -> hasCoarseModelDifference(test.getModel(), model));
+
+        String coarseWarning = coarseCorrection
+                ? "Предупреждение: поправка грубая — тестовая модель отличается по архитектуре или размеру более чем в 2 раза."
+                : "";
+
         List<BenchmarkTest> ttftTests = similar.stream()
                 .filter(test -> test.getTtftP99Ms() != null)
                 .filter(test -> formulaTtftForTest(test) != null)
@@ -170,6 +178,11 @@ public class BenchmarkCalibrationService {
                 ))
                 .map(this::toDto)
                 .toList();
+
+        if (!coarseWarning.isBlank()) {
+            ttftStatus = ttftStatus + "; " + coarseWarning;
+            tpotStatus = tpotStatus + "; " + coarseWarning;
+        }
 
         return new CalibrationResult(
                 ttft,
@@ -463,5 +476,41 @@ public class BenchmarkCalibrationService {
                 decimal(test.getRequestRate()),
                 decimal(test.getOutputThroughput())
         );
+    }
+
+    private boolean isComparableByLoad(
+            BenchmarkTest test,
+            Gpu gpu,
+            CalculationRequestDto request
+    ) {
+        return Objects.equals(test.getGpu().getId(), gpu.getId())
+                && same(test.getWeightsPrecision(), request.weightsPrecision())
+                && same(test.getKvPrecision(), request.kvPrecision())
+                && withinRange(test.getInputTokens(), request.load().inputTokens())
+                && withinRange(test.getOutputTokens(), request.load().outputTokens())
+                && withinRange(test.getConcurrency(), request.load().sessionsPerCopy());
+    }
+
+    private boolean hasCoarseModelDifference(AiModel testModel, AiModel targetModel) {
+        if (isMoe(testModel) != isMoe(targetModel)) {
+            return true;
+        }
+
+        if (testModel.getParamsMrd() == null || targetModel.getParamsMrd() == null
+                || testModel.getParamsMrd() <= 0 || targetModel.getParamsMrd() <= 0) {
+            return false;
+        }
+
+        BigDecimal testSize = BigDecimal.valueOf(testModel.getParamsMrd());
+        BigDecimal targetSize = BigDecimal.valueOf(targetModel.getParamsMrd());
+
+        BigDecimal ratio = testSize.divide(
+                targetSize,
+                SCALE,
+                RoundingMode.HALF_UP
+        );
+
+        return ratio.compareTo(TWO) > 0
+                || ratio.compareTo(BigDecimal.ONE.divide(TWO, SCALE, RoundingMode.HALF_UP)) < 0;
     }
 }
