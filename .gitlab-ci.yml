@@ -15,14 +15,17 @@ test-backend:
     DB_URL: jdbc:postgresql://postgres:5432/test
     DB_USERNAME: test
     DB_PASSWORD: test
-    GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle-home
+    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
   cache:
-    key: gradle
+    key: "gradle-cache"
     paths:
-      - .gradle-home
+      - .gradle-home/caches/
+      - .gradle-home/wrapper/
+    when: always
   script:
     - cd backend
     - ./gradlew test --no-daemon
+
 
 test-frontend:
   stage: test
