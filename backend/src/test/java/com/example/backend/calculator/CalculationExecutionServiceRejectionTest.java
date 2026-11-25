@@ -49,7 +49,8 @@ class CalculationExecutionServiceRejectionTest {
                 null,
                 null,
                 null,
-                new BenchmarkCalibrationService()
+                new BenchmarkCalibrationService(),
+                null
         );
 
         model = new AiModel();

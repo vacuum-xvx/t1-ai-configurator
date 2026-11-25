@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -251,6 +252,69 @@ class BenchmarkCalibrationServiceTest {
 
         assertTrue(result.usedTests().isEmpty());
         assertTrue(result.canSendToTest());
+    }
+
+    @Test
+    void moeModelOnDenseBenchmarkMustProduceCoarseCorrectionWarning() {
+        AiModel moeModel = createModel(10L, 70.0, 8.0);
+        moeModel.setName("Qwen MoE");
+
+        AiModel denseTestModel = createModel(11L, 70.0, 70.0);
+        denseTestModel.setName("Dense test model");
+
+        BenchmarkTest denseTest = createTest(
+                1L,
+                denseTestModel,
+                gpu,
+                1000,
+                500,
+                4,
+                4,
+                200.0,
+                30.0,
+                TestSourceType.OPEN_SOURCE
+        );
+
+        CalculationRequestDto moeRequest = new CalculationRequestDto(
+                CalculationRequestDto.Scenario.OWN_EQUIPMENT,
+                new CalculationRequestDto.ModelInput(
+                        10L,
+                        "Qwen MoE",
+                        BigDecimal.valueOf(70),
+                        80,
+                        64,
+                        8,
+                        128,
+                        128000
+                ),
+                "FP16",
+                "FP16",
+                request.load(),
+                request.equipment(),
+                gpu.getId(),
+                null,
+                null,
+                "test",
+                null
+        );
+
+        var result = service.calibrate(
+                moeModel,
+                gpu,
+                moeRequest,
+                4,
+                List.of(denseTest),
+                new BigDecimal("150"),
+                new BigDecimal("25")
+        );
+
+        assertNotNull(result);
+        assertTrue(
+                result.status().contains("груб")
+                        || result.ttftStatus().contains("груб")
+                        || result.tpotStatus().contains("груб"),
+                "Для MoE на Dense-сборке должно появиться предупреждение о грубой поправке"
+        );
     }
 
     private AiModel createModel(

@@ -492,6 +492,114 @@ public class MemoryCalculationService {
         );
         }
 
+    /**
+     * Вычисляет максимальную суммарную длину входа и ответа,
+     * которая помещается в видеопамять выбранной конфигурации.
+     */
+    public Integer calculateMaxFittingContext(
+            MemoryCalculationRequest originalRequest,
+            AiModel model,
+            Gpu gpu,
+            Map<String, BigDecimal> settings
+    ) {
+        if (model == null || gpu == null) {
+            return null;
+        }
+
+        int maxContext = model.getMaxContextTokens();
+
+        if (maxContext <= 0) {
+            return null;
+        }
+
+        int originalInput = originalRequest.getInputTokens();
+        int originalOutput = originalRequest.getOutputTokens();
+
+        int originalTotal = originalInput + originalOutput;
+
+        if (originalTotal <= 0) {
+            return null;
+        }
+
+        // Сохраняем соотношение входных и выходных токенов.
+        double inputRatio = (double) originalInput / originalTotal;
+
+        int left = 1;
+        int right = maxContext;
+        int best = 0;
+
+        while (left <= right) {
+            int total = left + (right - left) / 2;
+
+            int inputTokens = (int) Math.floor(total * inputRatio);
+            int outputTokens = total - inputTokens;
+
+            MemoryCalculationRequest testRequest =
+                    new MemoryCalculationRequest();
+
+            testRequest.setModelId(originalRequest.getModelId());
+            testRequest.setCardsPerServer(originalRequest.getCardsPerServer());
+            testRequest.setSessions(originalRequest.getSessions());
+
+            testRequest.setInputTokens(inputTokens);
+            testRequest.setOutputTokens(outputTokens);
+            testRequest.setContextTokens(total);
+
+            testRequest.setWeightsPrecision(
+                    originalRequest.getWeightsPrecision()
+            );
+            testRequest.setKvPrecision(
+                    originalRequest.getKvPrecision()
+            );
+
+            testRequest.setTargetTtftSeconds(
+                    originalRequest.getTargetTtftSeconds()
+            );
+            testRequest.setTargetTpotMs(
+                    originalRequest.getTargetTpotMs()
+            );
+
+            MemoryCalculationResult result;
+
+            try {
+                ModelParameters parameters = new ModelParameters(
+                        model.getName(),
+                        BigDecimal.valueOf(model.getParamsMrd())
+                                .multiply(BILLION),
+                        model.getActiveParamsMrd() == null
+                                ? BigDecimal.valueOf(model.getParamsMrd())
+                                        .multiply(BILLION)
+                                : BigDecimal.valueOf(model.getActiveParamsMrd())
+                                        .multiply(BILLION),
+                        model.getLayersCount(),
+                        model.getAttentionHeads(),
+                        model.getKvHeads(),
+                        model.getHeadSize(),
+                        maxContext
+                );
+
+                result = calculateForGpu(
+                        testRequest,
+                        parameters,
+                        gpu,
+                        settings == null ? Map.of() : settings
+                );
+
+            } catch (Exception exception) {
+                result = null;
+            }
+
+            if (result != null && result.fits()) {
+                best = total;
+                left = total + 1;
+            } else {
+                right = total - 1;
+            }
+        }
+
+        return best == 0 ? null : best;
+    }
+
     public GpuComparisonResult calculateAll(
                 MemoryCalculationRequest request) {
 
