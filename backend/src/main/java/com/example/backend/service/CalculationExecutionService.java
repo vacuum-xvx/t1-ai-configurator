@@ -1649,12 +1649,23 @@ public class CalculationExecutionService {
                                         test.getInputTokens(),
                                         test.getOutputTokens(),
                                         test.getConcurrency(),
+
+                                        test.getTtftP50Ms(),
+                                        test.getTtftP90Ms(),
                                         test.getTtftP99Ms(),
+
+                                        test.getTpotP50Ms(),
+                                        test.getTpotP90Ms(),
                                         test.getTpotP99Ms(),
+
+                                        test.getRequestRate(),
+                                        test.getOutputThroughput(),
+
                                         test.getSourceType().name(),
                                         test.getRuntime(),
                                         test.getRuntimeVersion(),
                                         test.getMeasuredAt(),
+
                                         test.getModel().getParamsMrd(),
                                         test.getModel().getActiveParamsMrd(),
                                         test.getModel().getLayersCount(),
