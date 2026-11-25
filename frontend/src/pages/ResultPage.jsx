@@ -414,7 +414,7 @@ function ResultContent({ data, demo }) {
 
         {rows.length ? (
           <div
-            className="relative min-w-0 overflow-x-auto rounded-xl border border-border"
+            className="@container relative min-w-0 overflow-x-auto rounded-xl border border-border"
             role="region"
             aria-labelledby="candidate-heading"
             tabIndex={0}
@@ -446,10 +446,20 @@ function ResultContent({ data, demo }) {
                       scope="col"
                       className={
                         'px-1 py-3 font-medium ' +
-                        (column.digits != null || column.money ? 'text-right' : 'text-left')
+                        (column.digits != null || column.money ? 'text-right' : 'text-left') +
+                        (column.money || column.field === 'achievedRps' ? ' whitespace-nowrap' : '')
                       }
                     >
-                      {column.label}
+                      {column.field === 'achievedRps' ? (
+                        <>
+                          <span className="sr-only @min-[72rem]:not-sr-only">{column.label}</span>
+                          <span aria-hidden="true" title={column.label} className="@min-[72rem]:hidden">
+                            RPS
+                          </span>
+                        </>
+                      ) : (
+                        column.label
+                      )}
                     </th>
                   ))}
                   <th scope="col" className="px-1 py-3 text-left font-medium">
