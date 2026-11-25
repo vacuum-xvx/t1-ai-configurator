@@ -83,18 +83,23 @@ public record CalculationResponseDto(
     ) {}
 
     public record ResultDto(
-
             MemoryDto memory,
-
             PerformanceDto performance,
-
             PlacementDto placement,
-
             CostDto cost,
-
-            List<YearCostDto> yearlyCosts
-
-    ) {}
+            List<YearCostDto> yearlyCosts,
+            List<String> warnings
+    ) {
+        public ResultDto(
+                MemoryDto memory,
+                PerformanceDto performance,
+                PlacementDto placement,
+                CostDto cost,
+                List<YearCostDto> yearlyCosts
+        ) {
+            this(memory, performance, placement, cost, yearlyCosts, List.of());
+        }
+    }
 
     public record MemoryDto(
             BigDecimal weightsGb,
@@ -135,7 +140,11 @@ public record CalculationResponseDto(
             BigDecimal serverPowerKw,
             Integer serversPerRack,
             Integer racks,
-            BigDecimal totalPowerKw
+            BigDecimal totalPowerKw,
+            Integer existingServers,
+            Integer additionalServers,
+            Integer additionalCards,
+            Boolean equipmentSufficient
     ) {}
 
     public record CostDto(

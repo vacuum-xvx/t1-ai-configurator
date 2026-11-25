@@ -41,6 +41,9 @@ public record CalculationRequestDto(
         @Schema(description = "ID серверной платформы для ограничения подбора")
         Long platformId,
 
+        @Schema(description = "ID сборки из каталога для сценария OWN_EQUIPMENT")
+        Long configurationId,
+
         @Schema(description = "Автор расчёта", example = "user")
         String author,
 
@@ -48,6 +51,32 @@ public record CalculationRequestDto(
         String comment
 
 ) {
+    public CalculationRequestDto(
+            Scenario scenario,
+            ModelInput model,
+            String weightsPrecision,
+            String kvPrecision,
+            LoadInput load,
+            EquipmentInput equipment,
+            Long gpuId,
+            Long platformId,
+            String author,
+            String comment
+    ) {
+        this(
+                scenario,
+                model,
+                weightsPrecision,
+                kvPrecision,
+                load,
+                equipment,
+                gpuId,
+                platformId,
+                null,
+                author,
+                comment
+        );
+    }
 
     public enum Scenario {
         NEW_SELECTION,

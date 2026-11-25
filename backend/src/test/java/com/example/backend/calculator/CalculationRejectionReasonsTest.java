@@ -21,6 +21,7 @@ import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.BenchmarkTestRepository;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.CostItemRepository;
+import com.example.backend.repository.GpuConfigurationRepository;
 import com.example.backend.repository.GpuRepository;
 import com.example.backend.repository.ServerPlatformRepository;
 import com.example.backend.repository.SettingValueRepository;
@@ -148,7 +149,8 @@ class CalculationRejectionReasonsTest {
                         mock(ObjectMapper.class),
                         mock(ServerPlatformRepository.class),
                         mock(BenchmarkTestRepository.class),
-                        new BenchmarkCalibrationService()
+                        new BenchmarkCalibrationService(),
+                        mock(GpuConfigurationRepository.class)
                 );
 
         var result = service.calculate(

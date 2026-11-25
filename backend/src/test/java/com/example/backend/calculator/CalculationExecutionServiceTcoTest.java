@@ -34,7 +34,7 @@ class CalculationExecutionServiceTcoTest {
         CalculationExecutionService service =
                 new CalculationExecutionService(
                         null, null, null, null, null,
-                        null, memoryService, null, null, null, new BenchmarkCalibrationService()
+                        null, memoryService, null, null, null, new BenchmarkCalibrationService(), null
                 );
 
         CalculationRequestDto request = request();

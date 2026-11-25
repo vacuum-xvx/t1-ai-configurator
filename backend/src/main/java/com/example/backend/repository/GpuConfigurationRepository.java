@@ -3,6 +3,7 @@ package com.example.backend.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -30,6 +31,10 @@ public interface GpuConfigurationRepository
             @Param("type") ConfigurationType type
     );
 
+    @EntityGraph(attributePaths = {"gpu", "platform", "tests", "tests.model", "tests.gpu"})
+    @Query("SELECT c FROM GpuConfiguration c WHERE c.id = :id")
+    Optional<GpuConfiguration> findDetailedById(@Param("id") Long id);
+    
     Optional<GpuConfiguration> findByNameIgnoreCase(String name);
 
     List<GpuConfiguration>
