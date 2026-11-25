@@ -131,7 +131,7 @@ export default function ResultScreen() {
       tp: cfg.tp,
       cards,
       servers: res.servers,
-      racks: res.servers,
+      racks: res.racks,
       power: res.power,
       ttft: Math.round(res.tpot * 9),
       tpot: Math.round(res.tpot),
@@ -291,7 +291,7 @@ export default function ResultScreen() {
                     <TableCell className={cell}>{c.cards}</TableCell>
                     <TableCell className={cell}>{c.servers}</TableCell>
                     <TableCell className={cell}>
-                      {c.racks} · {num(c.power, 1)}
+                      {c.racks ?? '—'} · {num(c.power, 1)}
                     </TableCell>
                     <TableCell className={cell}>{c.ttft}</TableCell>
                     <TableCell className={cell}>{c.tpot}</TableCell>

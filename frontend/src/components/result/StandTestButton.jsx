@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { FlaskConical } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api } from '@/api';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ export default function StandTestButton({
   modelName,
   demo,
 }) {
+  const navigate = useNavigate();
   const pending = useRef(false);
   const [isSending, setIsSending] = useState(false);
 
@@ -80,10 +82,13 @@ export default function StandTestButton({
             platform: row.platformName,
           })
         : await api.createStandJob(payload);
-      toast.success(
-        'Заявка №' + job.id + ' создана',
-        demo ? { description: 'Демо-заявка сохранена.' } : undefined
-      );
+      toast.success('Заявка №' + job.id + ' создана', {
+        description: demo ? 'Демо-заявка сохранена.' : undefined,
+        action: {
+          label: 'К заявкам',
+          onClick: () => navigate('/tests?tab=jobs' + (demo ? '&demo=1' : '')),
+        },
+      });
     } catch (error) {
       const fieldErrors = Object.values(error.fieldErrors ?? {}).join(' · ');
       toast.error(error.message || 'Не удалось создать заявку', {
