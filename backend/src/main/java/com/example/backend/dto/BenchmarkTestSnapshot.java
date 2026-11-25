@@ -13,8 +13,18 @@ public record BenchmarkTestSnapshot(
         Integer inputTokens,
         Integer outputTokens,
         Integer concurrency,
+
+        Double ttftP50Ms,
+        Double ttftP90Ms,
         Double ttftP99Ms,
+
+        Double tpotP50Ms,
+        Double tpotP90Ms,
         Double tpotP99Ms,
+
+        Double requestRate,
+        Double outputThroughput,
+
         String sourceType,
         String runtime,
         String runtimeVersion,

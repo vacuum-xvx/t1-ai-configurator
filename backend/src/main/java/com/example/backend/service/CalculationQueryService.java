@@ -224,7 +224,7 @@ public class CalculationQueryService {
 
             JsonNode rerunResult = objectMapper.readTree(rerunResultJson);
 
-            boolean identical = originalResult.equals(rerunResult);
+            boolean identical = normalizePowerFormatting(originalResult).equals(normalizePowerFormatting(rerunResult));
 
             return new CalculationRerunResponseDto(
                     calculation.getId(),
@@ -387,8 +387,16 @@ public class CalculationQueryService {
             test.setInputTokens(saved.inputTokens());
             test.setOutputTokens(saved.outputTokens());
             test.setConcurrency(saved.concurrency());
+            test.setTtftP50Ms(saved.ttftP50Ms());
+            test.setTtftP90Ms(saved.ttftP90Ms());
             test.setTtftP99Ms(saved.ttftP99Ms());
+
+            test.setTpotP50Ms(saved.tpotP50Ms());
+            test.setTpotP90Ms(saved.tpotP90Ms());
             test.setTpotP99Ms(saved.tpotP99Ms());
+
+            test.setRequestRate(saved.requestRate());
+                test.setOutputThroughput(saved.outputThroughput());
             test.setSourceType(TestSourceType.valueOf(saved.sourceType()));
             test.setRuntime(saved.runtime());
             test.setRuntimeVersion(saved.runtimeVersion());
@@ -398,5 +406,31 @@ public class CalculationQueryService {
         }
 
         return tests;
+    }
+
+    private JsonNode normalizePowerFormatting(JsonNode node) throws Exception {
+        String json = objectMapper.writeValueAsString(node);
+
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "(-?\\d+(?:\\.\\d+)?)(?= кВт)"
+        );
+
+        java.util.regex.Matcher matcher = pattern.matcher(json);
+        StringBuffer normalized = new StringBuffer();
+
+        while (matcher.find()) {
+            String normalizedNumber = new BigDecimal(matcher.group(1))
+                    .stripTrailingZeros()
+                    .toPlainString();
+
+            matcher.appendReplacement(
+                    normalized,
+                    java.util.regex.Matcher.quoteReplacement(normalizedNumber)
+            );
+        }
+
+        matcher.appendTail(normalized);
+
+        return objectMapper.readTree(normalized.toString());
     }
 }
