@@ -2,9 +2,11 @@
 FROM node:24-alpine AS build
 
 WORKDIR /app
-COPY . .
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
 
-RUN npm ci && npm run build
+COPY . .
+RUN npm run build
 
 # Этап запуска
 FROM nginxinc/nginx-unprivileged:stable-alpine
