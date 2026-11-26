@@ -163,4 +163,12 @@ public class AiModelService {
 
         return aiModelRepository.save(model);
     }
+
+    public AiModel getByName(String name) {
+        return aiModelRepository.findByNameIgnoreCase(name.trim())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Модель '" + name + "' не найдена"
+                ));
+    }
 }

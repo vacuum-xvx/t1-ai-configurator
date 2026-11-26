@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -213,6 +214,9 @@ public class CsvImportService {
 
             return false;
         }, Set.of(
+                "название_модели",
+                "название_gpu",
+                "название_платформы",
                 "id_модели",
                 "id_gpu",
                 "id_платформы",
@@ -387,17 +391,43 @@ public class CsvImportService {
     private BenchmarkTestRequestDto mapTest(CSVRecord record, List<String> headers) {
         BenchmarkTestRequestDto dto = new BenchmarkTestRequestDto();
 
-        dto.setModelId(parseLong(value(
-                record, headers, "id_модели", "modelId"
-        )));
+        String modelName = value(record, headers, "название_модели");
+        String gpuName = value(record, headers, "название_gpu");
+        String platformName = value(record, headers, "название_платформы");
 
-        dto.setGpuId(parseLong(value(
-                record, headers, "id_gpu", "gpuId"
-        )));
+        String modelId = value(record, headers, "id_модели");
+        String gpuId = value(record, headers, "id_gpu");
+        String platformId = value(record, headers, "id_платформы");
 
-        dto.setPlatformId(parseLong(value(
-                record, headers, "id_платформы", "platformId"
-        )));
+        if (!modelName.isBlank()) {
+            dto.setModelId(aiModelService.getByName(modelName).getId());
+        } else {
+            dto.setModelId(parseLong(modelId));
+        }
+
+        if (!gpuName.isBlank()) {
+            dto.setGpuId(gpuService.getByName(gpuName).getId());
+        } else {
+            dto.setGpuId(parseLong(gpuId));
+        }
+
+        if (!platformName.isBlank()) {
+            dto.setPlatformId(platformService.getByName(platformName).getId());
+        } else {
+            dto.setPlatformId(parseLong(platformId));
+        }
+
+        // dto.setModelId(parseLong(value(
+        //         record, headers, "id_модели", "modelId"
+        // )));
+
+        // dto.setGpuId(parseLong(value(
+        //         record, headers, "id_gpu", "gpuId"
+        // )));
+
+        // dto.setPlatformId(parseLong(value(
+        //         record, headers, "id_платформы", "platformId"
+        // )));
 
         dto.setGpuCount(parseInteger(
                 value(record, headers, "количество_gpu", "gpuCount"),
@@ -531,10 +561,18 @@ public class CsvImportService {
 
         if (!measuredAt.isBlank()) {
             try {
-                dto.setMeasuredAt(OffsetDateTime.parse(measuredAt));
+                if (measuredAt.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                    dto.setMeasuredAt(
+                            LocalDate.parse(measuredAt)
+                                    .atTime(12, 0)
+                                    .atOffset(ZoneOffset.UTC)
+                    );
+                } else {
+                    dto.setMeasuredAt(OffsetDateTime.parse(measuredAt));
+                }
             } catch (DateTimeParseException exception) {
                 throw new IllegalArgumentException(
-                        "Некорректная дата замера. Используйте ISO 8601, например 2026-11-17T12:00:00Z"
+                        "Некорректная дата замера. Используйте YYYY-MM-DD или ISO 8601, например 2026-11-24"
                 );
             }
         }

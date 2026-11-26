@@ -149,4 +149,12 @@ public class GpuService {
 
         return gpuRepository.save(gpu);
     }
+
+    public Gpu getByName(String name) {
+        return gpuRepository.findByName(name.trim())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "GPU '" + name + "' не найден"
+                ));
+    }
 }
