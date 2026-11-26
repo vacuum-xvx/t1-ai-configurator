@@ -1212,17 +1212,12 @@ public class CalculationExecutionService {
                 "rack_power_limit_kw"
         );
 
-        String reason = String.format(
-                Locale.ROOT,
-                "Мощность одного сервера (%s кВт) превышает лимит стойки (%s кВт)",
-                formatKw(serverPowerKw),
-                formatKw(rackPowerLimitKw)
-        );
-
         if (serverPowerKw.compareTo(rackPowerLimitKw) > 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    reason
+                    "Мощность одного сервера (" + serverPowerKw
+                            + " кВт) превышает лимит стойки ("
+                            + rackPowerLimitKw + " кВт)"
             );
         }
 
@@ -2422,13 +2417,5 @@ public class CalculationExecutionService {
         } catch (ResponseStatusException | IllegalArgumentException exception) {
             return null;
         }
-    }
-
-    private String formatKw(BigDecimal value) {
-        return String.format(
-                Locale.ROOT,
-                "%.1f",
-                value.doubleValue()
-        );
     }
 }
