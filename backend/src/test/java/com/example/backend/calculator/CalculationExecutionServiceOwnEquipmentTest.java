@@ -25,6 +25,7 @@ import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
+import com.example.backend.repository.ServerPlatformRepository;
 import com.example.backend.service.BenchmarkCalibrationService;
 import com.example.backend.service.CalculationExecutionService;
 import com.example.backend.service.MemoryCalculationService;
@@ -38,6 +39,7 @@ class CalculationExecutionServiceOwnEquipmentTest {
     private Gpu gpu;
     private ServerPlatform platform;
     private BenchmarkCalibrationService benchmarkCalibrationService;
+    private ServerPlatformRepository platformRepository;
 
     private Map<String, BigDecimal> settings;
 
@@ -45,6 +47,7 @@ class CalculationExecutionServiceOwnEquipmentTest {
     void setUp() {
         memoryService = mock(MemoryCalculationService.class);
         benchmarkCalibrationService = mock(BenchmarkCalibrationService.class);
+        platformRepository = mock(ServerPlatformRepository.class);
 
         service = new CalculationExecutionService(
                 null,
@@ -55,7 +58,7 @@ class CalculationExecutionServiceOwnEquipmentTest {
                 null,
                 memoryService,
                 null,
-                null,
+                platformRepository,
                 null,
                 null,
                 null

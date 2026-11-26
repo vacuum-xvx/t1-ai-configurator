@@ -88,8 +88,20 @@ public record CalculationResponseDto(
             PlacementDto placement,
             CostDto cost,
             List<YearCostDto> yearlyCosts,
-            List<String> warnings
+            List<String> warnings,
+            MemoryAlternativesDto alternatives
     ) {
+        public ResultDto(
+                MemoryDto memory,
+                PerformanceDto performance,
+                PlacementDto placement,
+                CostDto cost,
+                List<YearCostDto> yearlyCosts,
+                List<String> warnings
+        ) {
+            this(memory, performance, placement, cost, yearlyCosts, warnings, null);
+        }
+
         public ResultDto(
                 MemoryDto memory,
                 PerformanceDto performance,
@@ -97,9 +109,36 @@ public record CalculationResponseDto(
                 CostDto cost,
                 List<YearCostDto> yearlyCosts
         ) {
-            this(memory, performance, placement, cost, yearlyCosts, List.of());
+            this(memory, performance, placement, cost, yearlyCosts, List.of(), null);
         }
     }
+
+    @Schema(description = "Альтернативные варианты размещения модели")
+    public record MemoryAlternativesDto(
+            Fp8AlternativeDto fp8,
+            Integer maxFittingContextTokens,
+            Integer maxFittingInputTokens,
+            Integer maxFittingOutputTokens,
+            Integer recommendedCardsPerServer,
+            Integer additionalCardsForMemory,
+            Boolean fitsWithRecommendedCards,
+            BigDecimal availableMemoryWithRecommendedCardsGb,
+            BigDecimal missingMemoryWithRecommendedCardsGb
+    ) {}
+
+    @Schema(description = "Результат перехода на FP8")
+    public record Fp8AlternativeDto(
+            String weightsPrecision,
+            String kvPrecision,
+            BigDecimal weightsGb,
+            BigDecimal kvGb,
+            BigDecimal totalGb,
+            BigDecimal availableGb,
+            BigDecimal missingGb,
+            Boolean fits,
+            BigDecimal ttftMs,
+            BigDecimal tpotMs
+    ) {}
 
     public record MemoryDto(
             BigDecimal weightsGb,
