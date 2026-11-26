@@ -352,25 +352,35 @@ public class CalculationQueryService {
         List<BenchmarkTest> tests = new ArrayList<>();
 
         for (JsonNode node : testsNode) {
+
             BenchmarkTestSnapshot saved =
                     objectMapper.treeToValue(
                             node,
                             BenchmarkTestSnapshot.class
                     );
 
+            // Ищем GPU, на котором был выполнен тест.
             Gpu gpu = gpus.stream()
                     .filter(item -> item.getId().equals(saved.gpuId()))
                     .findFirst()
-                    .orElseThrow(() -> new IllegalStateException(
-                            "В снимке теста " + saved.id()
-                                    + " отсутствует GPU с ID " + saved.gpuId()
-                    ));
+                    .orElse(null);
+
+            /*
+            * Если GPU теста отсутствует в снимке,
+            * пропускаем этот тест.
+            *
+            * Он не может участвовать в калибровке:
+            * BenchmarkCalibrationService проверяет совпадение gpuId.
+            */
+            if (gpu == null) {
+                continue;
+            }
 
             BenchmarkTest test = new BenchmarkTest();
 
             test.setId(saved.id());
-            AiModel testModel = new AiModel();
 
+            AiModel testModel = new AiModel();
             testModel.setId(saved.modelId());
             testModel.setParamsMrd(saved.modelParamsMrd());
             testModel.setActiveParamsMrd(saved.modelActiveParamsMrd());
@@ -384,9 +394,11 @@ public class CalculationQueryService {
             test.setTp(saved.tp());
             test.setWeightsPrecision(saved.weightsPrecision());
             test.setKvPrecision(saved.kvPrecision());
+
             test.setInputTokens(saved.inputTokens());
             test.setOutputTokens(saved.outputTokens());
             test.setConcurrency(saved.concurrency());
+
             test.setTtftP50Ms(saved.ttftP50Ms());
             test.setTtftP90Ms(saved.ttftP90Ms());
             test.setTtftP99Ms(saved.ttftP99Ms());
@@ -396,8 +408,12 @@ public class CalculationQueryService {
             test.setTpotP99Ms(saved.tpotP99Ms());
 
             test.setRequestRate(saved.requestRate());
-                test.setOutputThroughput(saved.outputThroughput());
-            test.setSourceType(TestSourceType.valueOf(saved.sourceType()));
+            test.setOutputThroughput(saved.outputThroughput());
+
+            test.setSourceType(
+                    TestSourceType.valueOf(saved.sourceType())
+            );
+
             test.setRuntime(saved.runtime());
             test.setRuntimeVersion(saved.runtimeVersion());
             test.setMeasuredAt(saved.measuredAt());

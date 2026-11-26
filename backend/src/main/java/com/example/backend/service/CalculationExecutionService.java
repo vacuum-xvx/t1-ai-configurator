@@ -207,6 +207,20 @@ public class CalculationExecutionService {
                     .findAllByOrderByMeasuredAtDescIdDesc();
         }
 
+        // Для собственного оборудования оставляем только тесты
+        // на выбранной видеокарте.
+        // Тесты на других GPU не участвуют в калибровке,
+        // поскольку BenchmarkCalibrationService требует совпадения gpuId.
+        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT) {
+            Long selectedGpuId = calculationRequest.gpuId();
+
+            benchmarkTests = benchmarkTests.stream()
+                    .filter(test -> test != null)
+                    .filter(test -> test.getGpu() != null)
+                    .filter(test -> selectedGpuId.equals(test.getGpu().getId()))
+                    .toList();
+        }
+
         CalculationData calculationData = calculate(
                 calculationRequest,
                 model,
