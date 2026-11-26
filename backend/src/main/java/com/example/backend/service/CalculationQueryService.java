@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +40,7 @@ public class CalculationQueryService {
     private final CalculationRepository calculationRepository;
     private final CalculationExecutionService calculationExecutionService;
     private final ObjectMapper objectMapper;
+    private static final Logger log = LoggerFactory.getLogger(CalculationQueryService.class);
 
     public CalculationResponseDto getById(Long id) {
 
@@ -224,7 +227,19 @@ public class CalculationQueryService {
 
             JsonNode rerunResult = objectMapper.readTree(rerunResultJson);
 
-            boolean identical = normalizePowerFormatting(originalResult).equals(normalizePowerFormatting(rerunResult));
+            //boolean identical = normalizePowerFormatting(originalResult).equals(normalizePowerFormatting(rerunResult));
+
+            JsonNode normalizedOriginal = normalizePowerFormatting(originalResult);
+
+            JsonNode normalizedRerun = normalizePowerFormatting(rerunResult);
+
+            boolean identical = jsonEquivalent(originalResult, rerunResult);
+
+            if (!identical) {
+                log.warn("RERUN DIFF calculationId={}", id);
+                log.warn("ORIGINAL: {}", normalizedOriginal.toPrettyString());
+                log.warn("RERUN: {}", normalizedRerun.toPrettyString());
+            }
 
             return new CalculationRerunResponseDto(
                     calculation.getId(),
@@ -448,5 +463,63 @@ public class CalculationQueryService {
         matcher.appendTail(normalized);
 
         return objectMapper.readTree(normalized.toString());
+    }
+
+    private boolean jsonEquivalent(JsonNode left, JsonNode right) {
+
+        if (left == right) {
+            return true;
+        }
+
+        if (left == null || right == null) {
+            return false;
+        }
+
+        // Числа сравниваем по математическому значению.
+        if (left.isNumber() && right.isNumber()) {
+            return left.decimalValue().compareTo(right.decimalValue()) == 0;
+        }
+
+        // Объекты: порядок полей не важен.
+        if (left.isObject() && right.isObject()) {
+
+            if (left.size() != right.size()) {
+                return false;
+            }
+
+            for (var field : left.properties()) {
+
+                String fieldName = field.getKey();
+
+                JsonNode leftValue = field.getValue();
+                JsonNode rightValue = right.get(fieldName);
+
+                if (rightValue == null
+                        || !jsonEquivalent(leftValue, rightValue)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Массивы: порядок элементов важен.
+        if (left.isArray() && right.isArray()) {
+
+            if (left.size() != right.size()) {
+                return false;
+            }
+
+            for (int i = 0; i < left.size(); i++) {
+
+                if (!jsonEquivalent(left.get(i), right.get(i))) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return left.equals(right);
     }
 }
