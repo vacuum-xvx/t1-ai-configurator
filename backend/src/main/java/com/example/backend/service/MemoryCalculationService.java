@@ -515,14 +515,19 @@ public class MemoryCalculationService {
         int originalInput = originalRequest.getInputTokens();
         int originalOutput = originalRequest.getOutputTokens();
 
-        int originalTotal = originalInput + originalOutput;
+        long originalTotal = (long) originalInput + originalOutput;
 
         if (originalTotal <= 0) {
             return null;
         }
 
         // Сохраняем соотношение входных и выходных токенов.
-        double inputRatio = (double) originalInput / originalTotal;
+        BigDecimal inputRatio = BigDecimal.valueOf(originalInput)
+                .divide(
+                        BigDecimal.valueOf(originalTotal),
+                        12,
+                        RoundingMode.HALF_UP
+                );
 
         int left = 1;
         int right = maxContext;
@@ -531,7 +536,11 @@ public class MemoryCalculationService {
         while (left <= right) {
             int total = left + (right - left) / 2;
 
-            int inputTokens = (int) Math.floor(total * inputRatio);
+            int inputTokens = BigDecimal.valueOf(total)
+                    .multiply(inputRatio)
+                    .setScale(0, RoundingMode.DOWN)
+                    .intValue();
+
             int outputTokens = total - inputTokens;
 
             MemoryCalculationRequest testRequest =

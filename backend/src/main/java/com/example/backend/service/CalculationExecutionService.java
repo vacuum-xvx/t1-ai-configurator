@@ -405,6 +405,11 @@ public class CalculationExecutionService {
 
         List<EvaluatedConfiguration> accepted = new ArrayList<>();
 
+        MemoryCalculationResult bestMemoryDiagnostic = null;
+        ServerPlatform diagnosticPlatform = null;
+        CalculationResponseDto.ResultDto diagnosticResult = null;
+        Gpu diagnosticGpu = null;
+
         if (comparison != null) {
             for (MemoryCalculationResult memoryResult : comparison.results()) {
 
@@ -412,6 +417,20 @@ public class CalculationExecutionService {
 
                 if (gpu == null) {
                     continue;
+                }
+
+                if (!memoryResult.fits()
+                        && memoryResult.requiredMemoryGb() != null
+                        && memoryResult.availableMemoryGb() != null) {
+
+                    if (bestMemoryDiagnostic == null
+                            || memoryResult.missingMemoryGb().compareTo(
+                                    bestMemoryDiagnostic.missingMemoryGb()
+                            ) < 0) {
+
+                        bestMemoryDiagnostic = memoryResult;
+                        diagnosticGpu = gpu;
+                    }
                 }
 
                 List<ServerPlatform> compatiblePlatforms;
@@ -468,6 +487,41 @@ public class CalculationExecutionService {
                                 "MEMORY_NOT_FIT",
                                 memoryResult.message()
                         ));
+
+                        if (memoryResult.selectedGpuCount() != null
+                                && memoryResult.selectedGpuCount() > 0
+                                && (diagnosticResult == null
+                                    || memoryResult.missingMemoryGb().compareTo(
+                                            bestMemoryDiagnostic.missingMemoryGb()
+                                    ) <= 0)) {
+
+                            BenchmarkCalibrationService.CalibrationResult diagnosticCalibration =
+                                    calibratePerformance(
+                                            model,
+                                            gpu,
+                                            request,
+                                            memoryResult,
+                                            benchmarkTests,
+                                            settings
+                                    );
+
+                            try {
+                                diagnosticResult = buildResult(
+                                        request,
+                                        memoryResult,
+                                        gpu,
+                                        platform,
+                                        settings,
+                                        costItems,
+                                        diagnosticCalibration
+                                );
+
+                                diagnosticPlatform = platform;
+                            } catch (ResponseStatusException exception) {
+                                diagnosticResult = null;
+                            }
+                        }
+
                         continue;
                     }
 
@@ -550,24 +604,63 @@ public class CalculationExecutionService {
                         .map(EvaluatedConfiguration::candidate)
                         .toList();
 
-        EvaluatedConfiguration best =
-                accepted.isEmpty() ? null : accepted.getFirst();
+        EvaluatedConfiguration best = accepted.isEmpty() ? null : accepted.getFirst();
+
+        CalculationResponseDto.ResultDto finalResult;
+
+        if (best != null) {
+
+            finalResult = best.result();
+
+        } else if (diagnosticResult != null) {
+
+            finalResult = diagnosticResult;
+
+        } else if (bestMemoryDiagnostic != null) {
+
+            finalResult = buildMemoryDiagnosticResult(
+                    request,
+                    bestMemoryDiagnostic
+            );
+
+        } else {
+
+            finalResult = buildResult(
+                    request,
+                    null,
+                    null,
+                    null,
+                    settings,
+                    costItems,
+                    null
+            );
+        }
+
+        if (best == null && diagnosticGpu != null) {
+            CalculationResponseDto.MemoryAlternativesDto alternatives =
+                    calculateMemoryAlternatives(
+                            request,
+                            model,
+                            diagnosticGpu,
+                            settings
+                    );
+
+            finalResult = new CalculationResponseDto.ResultDto(
+                    finalResult.memory(),
+                    finalResult.performance(),
+                    finalResult.placement(),
+                    finalResult.cost(),
+                    finalResult.yearlyCosts(),
+                    finalResult.warnings(),
+                    alternatives
+            );
+        }
 
         return new CalculationData(
                 best == null ? null : best.candidate(),
                 candidates,
                 rejected,
-                best == null
-                        ? buildResult(
-                                request,
-                                null,
-                                null,
-                                null,
-                                settings,
-                                costItems,
-                                null
-                        )
-                        : best.result()
+                finalResult
         );
     }
 
@@ -2025,5 +2118,290 @@ public class CalculationExecutionService {
                 formulaTtftMs,
                 formulaTpotMs
         );
+    }
+
+    private CalculationResponseDto.ResultDto buildMemoryDiagnosticResult(
+            CalculationRequestDto request,
+            MemoryCalculationResult memoryResult
+    ) {
+        BigDecimal missingMemory = memoryResult.missingMemoryGb();
+
+        List<String> warnings = new ArrayList<>();
+
+        warnings.add(
+                "Модель не помещается в имеющееся оборудование."
+        );
+
+        warnings.add(
+                "Требуется видеопамяти: "
+                        + memoryResult.requiredMemoryGb()
+                        + " ГБ."
+        );
+
+        warnings.add(
+                "Доступно видеопамяти: "
+                        + memoryResult.availableMemoryGb()
+                        + " ГБ."
+        );
+
+        warnings.add(
+                "Недостаток видеопамяти: "
+                        + missingMemory
+                        + " ГБ."
+        );
+
+        warnings.add(
+                "Для размещения модели необходимо изменить конфигурацию "
+                        + "или уменьшить требования к памяти."
+        );
+
+        CalculationResponseDto.MemoryDto memory =
+                new CalculationResponseDto.MemoryDto(
+                        memoryResult.weightsGb(),
+                        memoryResult.kvCacheGb(),
+                        memoryResult.requiredMemoryGb(),
+                        memoryResult.availableMemoryGb()
+                );
+
+        CalculationResponseDto.PerformanceDto performance =
+                new CalculationResponseDto.PerformanceDto(
+                        memoryResult.ttftSeconds() == null
+                                ? null
+                                : memoryResult.ttftSeconds().multiply(
+                                        new BigDecimal("1000")
+                                ),
+                        memoryResult.tpotMs(),
+                        "Не рассчитано",
+                        "Модель не помещается в видеопамять",
+                        null,
+                        memoryResult.outputTokensPerSecond(),
+                        request.load().targetRps(),
+                        null,
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        "Не рассчитано",
+                        null,
+                        "Не рассчитано",
+                        false
+                );
+
+        CalculationResponseDto.PlacementDto placement =
+                new CalculationResponseDto.PlacementDto(
+                        null, null, null, null,
+                        memoryResult.selectedGpuCount(),
+                        null, null, null, null, null, null, null,
+                        null, null, null, false
+                );
+
+        CalculationResponseDto.CostDto cost =
+                new CalculationResponseDto.CostDto(
+                        null, null, null, null, null, null, List.of()
+                );
+
+        return new CalculationResponseDto.ResultDto(
+                memory,
+                performance,
+                placement,
+                cost,
+                List.of(),
+                warnings
+        );
+    }
+
+    private CalculationResponseDto.MemoryAlternativesDto calculateMemoryAlternatives(
+            CalculationRequestDto request,
+            AiModel model,
+            Gpu gpu,
+            Map<String, BigDecimal> settings
+    ) {
+        if (gpu == null || model == null) {
+            return null;
+        }
+
+        CalculationResponseDto.Fp8AlternativeDto fp8 =
+                calculateFp8Alternative(request, model, gpu, settings);
+
+        MemoryCalculationRequest memoryRequest = toMemoryRequest(request, model);
+
+        Integer maxContext = memoryCalculationService.calculateMaxFittingContext(
+                memoryRequest,
+                model,
+                gpu,
+                settings
+        );
+
+        Integer maxInput = null;
+        Integer maxOutput = null;
+
+        if (maxContext != null) {
+            long originalTotal = (long) request.load().inputTokens()
+                    + request.load().outputTokens();
+
+            if (originalTotal > 0) {
+                BigDecimal inputRatio = BigDecimal.valueOf(
+                        request.load().inputTokens()
+                ).divide(
+                        BigDecimal.valueOf(originalTotal),
+                        12,
+                        RoundingMode.HALF_UP
+                );
+
+                maxInput = BigDecimal.valueOf(maxContext)
+                        .multiply(inputRatio)
+                        .setScale(0, RoundingMode.DOWN)
+                        .intValue();
+
+                maxOutput = maxContext - maxInput;
+            }
+        }
+
+        int currentCardsPerServer = request.equipment() != null
+                && request.equipment().cardsPerServer() != null
+                ? request.equipment().cardsPerServer()
+                : 1;
+
+        int maxCardsPerServer = 8;
+
+        if (request.platformId() != null) {
+            ServerPlatform platform = platformRepository.findById(request.platformId())
+                    .orElse(null);
+
+            if (platform != null && platform.getGpuSlots() != null) {
+                maxCardsPerServer = Math.min(platform.getGpuSlots(), 8);
+            }
+        }
+
+        Integer recommendedCardsPerServer = null;
+        Integer additionalCardsForMemory = null;
+        Boolean fitsWithRecommendedCards = false;
+
+        BigDecimal availableMemoryWithRecommendedCardsGb = null;
+        BigDecimal missingMemoryWithRecommendedCardsGb = null;
+
+        // Проверяем конфигурации с 1, 2, 4 и 8 GPU.
+        List<Integer> gpuCounts = List.of(1, 2, 4, 8);
+
+        for (Integer cardsCount : gpuCounts) {
+
+            if (cardsCount > maxCardsPerServer
+                    || cardsCount < currentCardsPerServer) {
+                continue;
+            }
+
+            MemoryCalculationRequest alternativeRequest =
+                    toMemoryRequest(request, model);
+
+            alternativeRequest.setCardsPerServer(cardsCount);
+
+            GpuComparisonResult alternativeComparison =
+                    memoryCalculationService.calculateSnapshot(
+                            alternativeRequest,
+                            model,
+                            List.of(gpu),
+                            settings
+                    );
+
+            MemoryCalculationResult alternativeResult =
+                    alternativeComparison.results().stream()
+                            .findFirst()
+                            .orElse(null);
+
+            if (alternativeResult == null) {
+                continue;
+            }
+
+            availableMemoryWithRecommendedCardsGb =
+                    alternativeResult.availableMemoryGb();
+
+            missingMemoryWithRecommendedCardsGb =
+                    alternativeResult.missingMemoryGb();
+
+            if (alternativeResult.fits()) {
+                recommendedCardsPerServer = cardsCount;
+                additionalCardsForMemory = cardsCount - currentCardsPerServer;
+                fitsWithRecommendedCards = true;
+                break;
+            }
+        }
+
+        return new CalculationResponseDto.MemoryAlternativesDto(
+                fp8,
+                maxContext,
+                maxInput,
+                maxOutput,
+                recommendedCardsPerServer,
+                additionalCardsForMemory,
+                fitsWithRecommendedCards,
+                availableMemoryWithRecommendedCardsGb,
+                missingMemoryWithRecommendedCardsGb
+        );
+    }
+
+    private CalculationResponseDto.Fp8AlternativeDto calculateFp8Alternative(
+            CalculationRequestDto request,
+            AiModel model,
+            Gpu gpu,
+            Map<String, BigDecimal> settings
+    ) {
+        if (getGpuDataError(gpu, "FP8") != null) {
+            return null;
+        }
+
+        try {
+            CalculationRequestDto fp8Request = new CalculationRequestDto(
+                    request.scenario(),
+                    request.model(),
+                    "FP8",
+                    "FP8",
+                    request.load(),
+                    request.equipment(),
+                    request.gpuId(),
+                    request.platformId(),
+                    request.configurationId(),
+                    request.author(),
+                    request.comment()
+            );
+
+            MemoryCalculationRequest memoryRequest = toMemoryRequest(
+                    fp8Request,
+                    model
+            );
+
+            GpuComparisonResult comparison =
+                    memoryCalculationService.calculateSnapshot(
+                            memoryRequest,
+                            model,
+                            List.of(gpu),
+                            settings
+                    );
+
+            if (comparison.results().isEmpty()) {
+                return null;
+            }
+
+            MemoryCalculationResult result = comparison.results().getFirst();
+
+            return new CalculationResponseDto.Fp8AlternativeDto(
+                    "FP8",
+                    "FP8",
+                    result.weightsGb(),
+                    result.kvCacheGb(),
+                    result.requiredMemoryGb(),
+                    result.availableMemoryGb(),
+                    result.missingMemoryGb(),
+                    result.fits(),
+                    result.ttftSeconds() == null
+                            ? null
+                            : result.ttftSeconds().multiply(
+                                    new BigDecimal("1000")
+                            ),
+                    result.tpotMs()
+            );
+
+        } catch (ResponseStatusException | IllegalArgumentException exception) {
+            return null;
+        }
     }
 }
