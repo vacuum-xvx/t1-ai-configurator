@@ -77,19 +77,19 @@ public class BenchmarkTest {
     @Column(name = "num_warmups", nullable = false)
     private Integer numWarmups;
 
-    @Column(name = "ttft_p50_ms", nullable = false)
+    @Column(name = "ttft_p50_ms")
     private Double ttftP50Ms;
 
-    @Column(name = "ttft_p90_ms", nullable = false)
+    @Column(name = "ttft_p90_ms")
     private Double ttftP90Ms;
 
     @Column(name = "ttft_p99_ms")
     private Double ttftP99Ms;
 
-    @Column(name = "tpot_p50_ms", nullable = false)
+    @Column(name = "tpot_p50_ms")
     private Double tpotP50Ms;
 
-    @Column(name = "tpot_p90_ms", nullable = false)
+    @Column(name = "tpot_p90_ms")
     private Double tpotP90Ms;
 
     @Column(name = "tpot_p99_ms")
@@ -104,7 +104,7 @@ public class BenchmarkTest {
     @Column(name = "output_throughput", nullable = false)
     private Double outputThroughput;
 
-    @Column(name = "request_throughput", nullable = false)
+    @Column(name = "request_throughput")
     private Double requestThroughput;
 
     @Column(name = "peak_vram_gb")

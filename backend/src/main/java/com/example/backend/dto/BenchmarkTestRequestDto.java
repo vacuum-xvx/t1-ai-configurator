@@ -76,22 +76,18 @@ public class BenchmarkTestRequestDto {
     @PositiveOrZero(message = "Количество прогревочных запросов не может быть отрицательным")
     private Integer numWarmups;
 
-    @NotNull(message = "TTFT p50 обязателен")
     @DecimalMin(value = "0.0", inclusive = false)
     private Double ttftP50Ms;
 
-    @NotNull(message = "TTFT p90 обязателен")
     @DecimalMin(value = "0.0", inclusive = false)
     private Double ttftP90Ms;
 
     @DecimalMin(value = "0.0", inclusive = false)
     private Double ttftP99Ms;
 
-    @NotNull(message = "TPOT p50 обязателен")
     @DecimalMin(value = "0.0", inclusive = false)
     private Double tpotP50Ms;
 
-    @NotNull(message = "TPOT p90 обязателен")
     @DecimalMin(value = "0.0", inclusive = false)
     private Double tpotP90Ms;
 
@@ -108,7 +104,6 @@ public class BenchmarkTestRequestDto {
     @DecimalMin(value = "0.0", inclusive = false)
     private Double outputThroughput;
 
-    @NotNull(message = "RPS обязателен")
     @DecimalMin(value = "0.0", inclusive = false)
     private Double requestThroughput;
 

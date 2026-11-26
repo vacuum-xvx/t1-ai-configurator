@@ -1,0 +1,6 @@
+ALTER TABLE benchmark_tests
+    ALTER COLUMN ttft_p50_ms DROP NOT NULL,
+    ALTER COLUMN ttft_p90_ms DROP NOT NULL,
+    ALTER COLUMN tpot_p50_ms DROP NOT NULL,
+    ALTER COLUMN tpot_p90_ms DROP NOT NULL,
+    ALTER COLUMN request_throughput DROP NOT NULL;
