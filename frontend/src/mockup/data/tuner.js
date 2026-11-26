@@ -80,6 +80,9 @@ export function calc({ gpu, w, kv, tp, instances: manual, margin }) {
   const tpot = 24 / (boost * Math.sqrt(tp / 2));
   const servers = Math.ceil((instances * tp) / 8);
   const serverKw = 8 * g.kw + g.base;
+  const serversPerRack = Math.floor(RACK / serverKw);
+  const rackOk = serversPerRack > 0;
+  const racks = rackOk ? Math.ceil(servers / serversPerRack) : null;
   const priced = g.price !== null;
   const capex = priced ? servers * (g.basePrice + 8 * g.price) : null;
   const power = servers * serverKw;
@@ -98,7 +101,8 @@ export function calc({ gpu, w, kv, tp, instances: manual, margin }) {
     servers,
     serverKw,
     power,
-    rackOk: serverKw <= RACK,
+    racks,
+    rackOk,
     capex,
     tco,
   };

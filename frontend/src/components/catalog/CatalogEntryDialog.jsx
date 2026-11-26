@@ -39,7 +39,7 @@ const fieldsByType = {
   },
   gpu: {
     vramGb: number('Память (ГБ)', { required: true }),
-    memoryBandwidthGbS: number('Пропускная способность (ГБ/с)', { step: 'any' }),
+    memoryBandwidthTbS: number('Пропускная способность (ТБ/с)', { step: 'any' }),
     tflopsFp16: number('F FP16 (TFLOPS)', { step: 'any' }),
     tflopsFp8: number('F FP8 (TFLOPS)', { step: 'any' }),
     tflopsFp4: number('F FP4 (TFLOPS)', { step: 'any' }),
@@ -158,9 +158,6 @@ export default function CatalogEntryDialog({ types, initialType, item, onSave, o
       Object.entries(fields).map(([name, field]) => {
         const value = String(values[name] ?? '').trim();
         if (name === 'nvlink') return [name, value === 'true'];
-        if (name === 'memoryBandwidthGbS') {
-          return ['memoryBandwidthTbS', value ? Number(value) / 1_000 : null];
-        }
         return [name, field.type === 'number' && value ? Number(value) : value || null];
       })
     );
@@ -169,8 +166,7 @@ export default function CatalogEntryDialog({ types, initialType, item, onSave, o
       await onSave(type, payload);
     } catch (error) {
       for (const [name, message] of Object.entries(error.fieldErrors ?? {})) {
-        const fieldName = name === 'memoryBandwidthTbS' ? 'memoryBandwidthGbS' : name;
-        if (Object.hasOwn(fields, fieldName)) setError(fieldName, { type: 'server', message });
+        if (Object.hasOwn(fields, name)) setError(name, { type: 'server', message });
       }
       setError('root', { message: error.message });
     }

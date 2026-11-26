@@ -24,4 +24,8 @@ export const pages = {
     section: 'Справочники',
     title: 'Тесты скорости',
   },
+  '/settings': {
+    section: 'Администрирование',
+    title: 'Настройки',
+  },
 };

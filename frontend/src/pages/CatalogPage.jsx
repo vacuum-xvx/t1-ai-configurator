@@ -212,7 +212,7 @@ const columnsByType = {
   gpu: [
     nameColumn,
     ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
-    ['Пропускная (ГБ/с)', (item) => formatNumber(item.memoryBandwidthGbS)],
+    ['Пропускная (ТБ/с)', (item) => formatNumber(item.memoryBandwidthTbS)],
     ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
     ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
     ['F FP4 (TFLOPS)', (item) => formatNumber(item.tflopsFp4)],
@@ -321,8 +321,8 @@ export default function CatalogPage() {
       if (result.status === 'fulfilled') {
         updated[type] = result.value.map((item) => {
           const record = { ...item, type };
-          if (type === 'gpu' && item.memoryBandwidthTbS != null) {
-            record.memoryBandwidthGbS = Number((item.memoryBandwidthTbS * 1_000).toPrecision(15));
+          if (type === 'gpu' && item.memoryBandwidthTbS == null && item.memoryBandwidthGbS != null) {
+            record.memoryBandwidthTbS = item.memoryBandwidthGbS / 1_000;
           }
           return record;
         });

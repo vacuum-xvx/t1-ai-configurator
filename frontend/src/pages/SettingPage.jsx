@@ -258,6 +258,7 @@ export default function SettingsPage() {
                         {groupFields.map(({ field, index }) => {
                           const isSwitch = field.settingKey === 'n_plus_one';
                           const label = KEY_LABELS[field.settingKey] ?? field.settingKey;
+                          const unit = field.unit === 'коэффициент' ? 'коэф.' : field.unit;
                           const saved = currentCoefficients.get(field.settingKey);
 
                           if (versionView) {
@@ -269,13 +270,13 @@ export default function SettingsPage() {
                                     Number(field.value) !== Number(saved?.value) ||
                                     field.unit !== saved?.unit
                                   }
-                                  className="font-bold tabular-nums"
+                                  className="font-bold tabular-nums whitespace-nowrap"
                                 >
                                   {isSwitch
                                     ? Number(field.value) !== 0
                                       ? 'Включён'
                                       : 'Выключен'
-                                    : [field.value, field.unit]
+                                    : [field.value, unit]
                                         .filter((part) => part != null)
                                         .join(' ')}
                                 </VersionDiffCell>
@@ -313,9 +314,9 @@ export default function SettingsPage() {
                                       className="h-9 w-24 text-sm font-bold"
                                       {...form.register(`settings.${index}.value`)}
                                     />
-                                    {field.unit && (
-                                      <span className="text-xs text-muted-foreground">
-                                        {field.unit}
+                                    {unit && (
+                                      <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                                        {unit}
                                       </span>
                                     )}
                                   </div>

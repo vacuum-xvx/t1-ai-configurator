@@ -117,9 +117,7 @@ export function formatRejectionReason(reason) {
   return reason.replace(
     /(-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)\s+(мс|ГБ|кВт)(?![\p{L}\d])/gu,
     (_, value, unit) => {
-      const number = value.replace('.', ',');
-      if (unit === 'ГБ') return number + ' ' + unit;
-      const numericValue = Number(number.replace(/\s/g, '').replace(',', '.'));
+      const numericValue = Number(value.replace(/\s/g, '').replace(',', '.'));
       return formatNumber(numericValue, unit === 'мс' ? 0 : 1) + ' ' + unit;
     }
   );

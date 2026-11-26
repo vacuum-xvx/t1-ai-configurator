@@ -86,7 +86,7 @@ export default function SelectScreen() {
     },
     v.ttft < v.tpot && {
       level: 'warn',
-      text: 'TTFT меньше TPOT: первый токен не бывает быстрее следующего',
+      text: 'TTFT меньше TPOT. Проверьте заданные значения.',
     },
     batch === 'manual' &&
       v.batch > v.sessions && {
