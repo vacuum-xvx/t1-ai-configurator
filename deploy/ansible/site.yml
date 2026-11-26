@@ -338,7 +338,8 @@
             executor = "docker"
             [runners.docker]
               image = "alpine:3"
-              volumes = ["/var/run/docker.sock:/var/run/docker.sock", "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"]
+              volumes = ["/srv/gitlab-runner/cache:/cache:rw", "/var/run/docker.sock:/var/run/docker.sock", "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"]
+
       no_log: true
 
   handlers:

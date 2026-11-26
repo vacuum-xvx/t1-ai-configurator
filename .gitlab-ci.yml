@@ -1,3 +1,7 @@
+default:
+  tags:
+    - ai-configurator
+
 stages:
   - test
   - build
@@ -27,9 +31,16 @@ test-backend:
 test-frontend:
   stage: test
   image: node:24-alpine
+  cache:
+    key:
+      prefix: npm
+      files:
+        - frontend/package-lock.json
+    paths:
+      - .npm/
   script:
     - cd frontend
-    - npm ci
+    - npm ci --cache "$CI_PROJECT_DIR/.npm" --prefer-offline
     - npm run lint
     - npm run build
 
