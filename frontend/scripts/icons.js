@@ -7,7 +7,7 @@ import { getIcons } from '@iconify/utils';
 const solar = JSON.parse(readFileSync('node_modules/@iconify-json/solar/icons.json', 'utf8'));
 const names = new Set();
 for (const file of readdirSync('src', { recursive: true })) {
-  if (!/\.jsx?$/.test(file)) continue;
+  if (!/\.[jt]sx?$/.test(file)) continue;
   for (const [, name] of readFileSync(`src/${file}`, 'utf8').matchAll(/solar:([a-z0-9-]+)/g)) {
     names.add(name);
   }

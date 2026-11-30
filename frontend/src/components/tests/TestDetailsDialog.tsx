@@ -1,0 +1,245 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { api } from '@/api';
+import type { BenchmarkTest, GpuConfiguration } from '@/api-types';
+import { getMockStandTest } from '@/mocks/standJobs';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import TestSourceBadge from './TestSourceBadge';
+import { formatTestDate, formatTestNumber as number } from './testFields';
+
+const percentileRows = [
+  ['TTFT', ['ttftP50Ms', 'ttftP90Ms', 'ttftP99Ms']],
+  ['TPOT', ['tpotP50Ms', 'tpotP90Ms', 'tpotP99Ms']],
+  ['ITL', ['itlP50Ms', 'itlP90Ms', 'itlP99Ms']],
+  ['E2E', ['e2eP50Ms', 'e2eP90Ms', 'e2eP99Ms']],
+] as const;
+
+function SourceLink({ url }: { url?: string | null }) {
+  let href;
+  try {
+    const parsed = new URL(url ?? '');
+    if (['http:', 'https:', 'stand:'].includes(parsed.protocol)) href = parsed.href;
+  } catch {
+    href = null;
+  }
+
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" className="break-all text-link underline">
+      {url}
+    </a>
+  ) : (
+    <span className="break-all">{url || '—'}</span>
+  );
+}
+
+function TestPassport({ test }: { test: BenchmarkTest }) {
+  const rows: [string, ReactNode][] = [
+    ['Модель', test.modelName],
+    ['GPU', test.gpuName],
+    ['Платформа', test.platformName],
+    ['Количество карт', number(test.gpuCount)],
+    ['TP', number(test.tp)],
+    ['Рантайм', test.runtime],
+    ['Версия рантайма', test.runtimeVersion],
+    ['Точность весов', test.weightsPrecision],
+    ['Точность KV-кэша', test.kvPrecision],
+    ['T_in, токенов', number(test.inputTokens)],
+    ['T_out, токенов', number(test.outputTokens)],
+    ['S, одновременных запросов', number(test.concurrency)],
+    ['Заданная частота запросов, запр/с', number(test.requestRate)],
+    ['Количество запросов', number(test.numRequests)],
+    ['Прогревочных запросов', number(test.numWarmups)],
+    ['Throughput, ток/с', number(test.outputThroughput)],
+    ['RPS, запр/с', number(test.requestThroughput)],
+    ['Пиковая VRAM, ГБ', number(test.peakVramGb)],
+    ['Тип источника', <TestSourceBadge source={test.sourceType} />],
+    ['Источник', <SourceLink url={test.sourceUrl} />],
+    ['Дата и время замера', formatTestDate(test.measuredAt, true)],
+  ];
+  return (
+    <section className="space-y-3">
+      <h3 className="font-semibold">Паспорт прогона</h3>
+      <dl className="grid gap-x-5 gap-y-3 rounded-xl border border-border p-4 text-sm sm:grid-cols-3">
+        {rows.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="mt-1 break-words font-medium">{value ?? 'нет данных'}</dd>
+          </div>
+        ))}
+      </dl>
+      {test.comment && <p className="whitespace-pre-wrap break-words text-sm">{test.comment}</p>}
+      {test.rawJson != null && (
+        <details className="rounded-xl border border-border p-3">
+          <summary className="cursor-pointer font-medium">Исходные данные (JSON)</summary>
+          <pre className="mt-2 max-h-60 overflow-auto text-xs">
+            {JSON.stringify(test.rawJson, null, 2)}
+          </pre>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export default function TestDetailsDialog({
+  id,
+  onClose,
+  onEdit,
+  demo = false,
+}: {
+  id: string;
+  onClose: () => void;
+  onEdit?: (test: BenchmarkTest) => void;
+  demo?: boolean;
+}) {
+  const [details, setDetails] = useState<{ test?: BenchmarkTest; error?: string } | null>(null);
+  const [builds, setBuilds] = useState<{ items?: GpuConfiguration[]; error?: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const testRequest = demo ? Promise.resolve().then(() => getMockStandTest(id)) : api.getTest(id);
+    testRequest.then(
+      (test) => {
+        if (active) setDetails({ test });
+      },
+      (error) => {
+        if (active) setDetails({ error: error.message });
+      }
+    );
+    const buildsRequest = demo ? Promise.resolve([]) : api.getConfigurations();
+    buildsRequest.then(
+      (items) => {
+        if (active) {
+          setBuilds({
+            items: items.filter(
+              (item) =>
+                item.configurationType === 'BUILD' &&
+                item.testIds?.some((testId) => String(testId) === id)
+            ),
+          });
+        }
+      },
+      (error) => {
+        if (active) setBuilds({ error: error.message });
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [id, attempt, demo]);
+
+  const test = details?.test;
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-3xl"
+        aria-describedby={undefined}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {demo ? 'Демо-тест №' : 'Тест №'}
+            {id}
+            {test ? ' · ' + test.modelName : ''}
+          </DialogTitle>
+        </DialogHeader>
+        {!details && (
+          <p role="status" className="text-muted-foreground">
+            Загрузка теста…
+          </p>
+        )}
+        {details?.error && (
+          <div className="space-y-3">
+            <p role="alert" className="text-destructive">
+              {details.error}
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDetails(null);
+                setBuilds(null);
+                setAttempt(attempt + 1);
+              }}
+            >
+              Повторить
+            </Button>
+          </div>
+        )}
+        {test && (
+          <div className="space-y-5">
+            <TestPassport test={test} />
+            <section className="space-y-2">
+              <h3 className="font-semibold">Перцентили задержек, мс</h3>
+              <div className="overflow-hidden rounded-xl border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {['Метрика', 'p50', 'p90', 'p99'].map((label) => (
+                        <TableHead key={label} scope="col">
+                          {label}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {percentileRows.map(([label, fields]) => (
+                      <TableRow key={label}>
+                        <th scope="row" className="px-2.5 text-left font-medium">
+                          {label}
+                        </th>
+                        {fields.map((field) => (
+                          <TableCell key={field}>{number(test[field])}</TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </section>
+            <section className="space-y-2">
+              <h3 className="font-semibold">Используется в сборках</h3>
+              {!builds ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Загружаем сборки…
+                </p>
+              ) : builds.error ? (
+                <p role="alert" className="text-sm text-destructive">
+                  Не удалось загрузить сборки. {builds.error}
+                </p>
+              ) : builds.items?.length ? (
+                <ul className="space-y-1 text-sm">
+                  {builds.items?.map((build) => (
+                    <li key={build.id}>
+                      <Link
+                        to={'/catalog?tab=config&build=' + build.id}
+                        className="text-link underline"
+                      >
+                        {build.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Тест не привязан к сборкам.</p>
+              )}
+            </section>
+            {onEdit && (
+              <Button variant="outline" onClick={() => onEdit(test)}>
+                Редактировать
+              </Button>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
