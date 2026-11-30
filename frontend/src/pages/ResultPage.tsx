@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import {
   CheckCircle2,
@@ -17,13 +17,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import CandidateDetails from '@/components/result/CandidateDetails';
 import StandTestButton from '@/components/result/StandTestButton';
@@ -36,7 +29,6 @@ import {
   formatRejectionReason,
   resultRows,
   type CandidateRow,
-  type CandidateColumn,
   testLabel,
 } from '@/components/result/result-data';
 import demoCalculation from '@/mocks/calculationResult';
@@ -66,81 +58,6 @@ function SpeedBadge({ row }: { row: CandidateRow }) {
         )}
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-function CandidateComparison({
-  onClose,
-  rows,
-  columns,
-}: {
-  onClose: () => void;
-  rows: CandidateRow[];
-  columns: CandidateColumn[];
-}) {
-  const title = useRef<HTMLHeadingElement>(null);
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-5xl"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          title.current?.focus();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle ref={title} tabIndex={-1}>
-            Сравнение кандидатов
-          </DialogTitle>
-          <DialogDescription>
-            Выбрано вариантов: {rows.length}. Порядок по возрастанию TCO.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className="p-2 text-left">
-                  Показатель
-                </th>
-                {rows.map((row) => (
-                  <th key={row.key} scope="col" className="min-w-36 p-2 text-left">
-                    {row.gpuName}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {columns
-                .filter(({ field }) => field !== 'gpuName')
-                .map((column) => (
-                  <tr key={column.field} className="border-b border-border">
-                    <th scope="row" className="p-2 text-left font-medium">
-                      {column.label}
-                    </th>
-                    {rows.map((row) => (
-                      <td key={row.key} className="p-2 tabular-nums">
-                        {displayCandidateValue(row, column)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              <tr>
-                <th scope="row" className="p-2 text-left font-medium">
-                  Статус скорости
-                </th>
-                {rows.map((row) => (
-                  <td key={row.key} className="p-2">
-                    <SpeedBadge row={row} />
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -221,12 +138,12 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
   const [response, setResponse] = useState(data.result);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
-  const [comparing, setComparing] = useState(false);
   const [rerunning, setRerunning] = useState(false);
   const [version, setVersion] = useState<{ id: number; number: number } | null>(null);
 
   const { formData, calculationInput } = data;
   const calculationId = response.calculationId ?? response.id;
+  const compareId = demo ? 'demo' : calculationId;
   const versionId = response.settingsVersionId;
   const versionNumber =
     response.settingsVersionNumber ?? (version?.id === versionId ? version?.number : null);
@@ -257,6 +174,14 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
   const workload = workloadLabel(formData, calculationInput, response.result);
   const timestamp = response.createdAt ? new Date(response.createdAt) : null;
   const hasDate = timestamp && !Number.isNaN(timestamp.getTime());
+
+  function openComparison(candidates: CandidateRow[]) {
+    if (compareId == null || candidates.length !== 2) return;
+
+    const [a, b] = candidates;
+    const params = new URLSearchParams({ a: String(a.key), b: String(b.key) });
+    navigate({ pathname: '/calculations/' + compareId + '/compare', search: '?' + params });
+  }
 
   async function rerun() {
     if (demo) {
@@ -417,19 +342,16 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
             <Button
               variant="outline"
               type="button"
-              disabled={checkedRows.length !== 2}
-              onClick={() => setComparing(true)}
+              disabled={compareId == null || checkedRows.length !== 2}
+              onClick={() => openComparison(checkedRows)}
             >
               <Columns3 aria-hidden="true" /> Сравнить
             </Button>
             <Button
               variant="outline"
               type="button"
-              disabled={rows.length < 2}
-              onClick={() => {
-                setChecked(rows.slice(0, 2).map(({ key }) => key));
-                setComparing(true);
-              }}
+              disabled={compareId == null || rows.length < 2}
+              onClick={() => openComparison(rows.slice(0, 2))}
             >
               Сравнить два лучших
             </Button>
@@ -607,13 +529,6 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
       </section>
 
       <RejectedCandidates rows={rejected} />
-      {comparing && (
-        <CandidateComparison
-          rows={checkedRows}
-          columns={columns}
-          onClose={() => setComparing(false)}
-        />
-      )}
     </div>
   );
 }
