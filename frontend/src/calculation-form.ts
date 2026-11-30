@@ -1,0 +1,42 @@
+import type { CalculationInput, CalculationResponse } from './api-types';
+
+export type ManualModelField =
+  | 'paramsMrd'
+  | 'activeParamsMrd'
+  | 'layersCount'
+  | 'attentionHeads'
+  | 'kvHeads'
+  | 'headSize'
+  | 'maxContextTokens';
+
+export interface CalculationForm {
+  model: string;
+  weight_precision: string;
+  ttft_ms: string;
+  ttft?: string;
+  tpot_ms: string;
+  rps: string;
+  sessions: string;
+  request: string;
+  response: string;
+  batch_mode: string;
+  batch_size: string;
+  reserve_percent: string;
+  rack_limit: string;
+  gpu: string;
+  server_platform: string;
+  kv_precision: string;
+  n_plus_one: boolean;
+  manualModel: Record<ManualModelField, string>;
+}
+
+export interface ResultInput {
+  demo?: boolean;
+  formData?: Partial<CalculationForm>;
+  calculationInput?: CalculationInput;
+  modelName?: string;
+}
+
+export interface ResultState extends ResultInput {
+  result: CalculationResponse;
+}
