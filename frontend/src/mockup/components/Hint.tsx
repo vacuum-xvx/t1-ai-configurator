@@ -1,4 +1,3 @@
-// Подсказка по наведению — вместо поясняющего текста на странице (Tooltip сайта)
 import { Icon } from '@iconify/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 

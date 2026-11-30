@@ -1,8 +1,3 @@
-// Ручная настройка варианта — упрощённая модель макета. Подобрана так, чтобы исходные варианты
-// давали те же числа, что в таблице результата (H200: 182,5 / 253,8 ГБ, 3 сервера, TCO 149,2).
-
-// GPU: память, мощность карты (кВт), цена (млн руб.), скорость относительно H200; платформа под неё.
-// platform: null — в каталоге нет сервера под эту карту; price: null — цены нет в каталоге
 export const gpus = {
   H200: {
     mem: 141,
@@ -51,7 +46,6 @@ export const gpus = {
   },
 };
 
-// Точность весов: байт на параметр и прирост скорости
 export const weights = {
   BF16: { bytes: 2, speed: 1 },
   FP8: { bytes: 1, speed: 1.6 },
@@ -61,12 +55,11 @@ export const weights = {
 
 export const kvs = { '16 бит': 1, FP8: 0.5 };
 
-const N = 70.6; // Llama 3.3 70B, млрд параметров
-const KV = 13.1; // KV-кэш экземпляра при 16 битах, батч 16, 2 500 ток., ГБ
-const RPS = 10; // целевой RPS
-const RACK = 8; // лимит стойки, кВт
+const N = 70.6;
+const KV = 13.1;
+const RPS = 10;
+const RACK = 8;
 
-// instances: null — авто: столько, чтобы держать RPS с запасом, плюс один запасной (N+1)
 export interface TuningConfig {
   gpu: keyof typeof gpus;
   w: keyof typeof weights;
@@ -85,7 +78,7 @@ export function calc({ gpu, w, kv, tp, instances: manual, margin }: TuningConfig
   const target = RPS * (1 + margin / 100);
   const auto = Math.ceil(target / rpsOne) + 1;
   const instances = manual ?? auto;
-  const holds = (instances - 1) * rpsOne; // один экземпляр — запасной (N+1)
+  const holds = (instances - 1) * rpsOne;
   const tpot = 24 / (boost * Math.sqrt(tp / 2));
   const servers = Math.ceil((instances * tp) / 8);
   const serverKw = 8 * g.kw + g.base;

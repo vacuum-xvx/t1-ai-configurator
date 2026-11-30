@@ -1,7 +1,6 @@
 import type { SpeedStatus, SourceKind } from '../components/Badges';
 import type { TuningConfig } from './tuner';
 
-// Экран 2 «Результат» — кандидаты по возрастанию TCO и отсеянные варианты
 export const model = 'Llama 3.3 70B Instruct · BF16, KV 16 бит';
 
 export const request = '10 RPS · 100 сессий · 2 000 → 500 токенов · TTFT ≤ 500 мс · TPOT ≤ 50 мс';
@@ -10,10 +9,8 @@ export const date = '14.11.2026 12:40';
 
 export const settingsVersion = 3;
 
-// Снимок расчёта (Б2.2): по ссылке через месяц откроется этот же расчёт с теми же числами
 export const snapshot = { id: 128, catalog: '14.11.2026', app: 'v0.2.0' };
 
-// Цены старше 90 дней — предупреждаем: CAPEX может быть неточным. Можно отложить проверку на 30 дней
 export const stalePrices = [{ name: 'MetaX C500', date: '01.08.2026' }];
 
 export interface MockCandidate {
@@ -56,8 +53,6 @@ export const candidates: MockCandidate[] = [
     speed: 'adjusted',
     testKey: 'Llama 3.3 70B · 2 карты H200',
     tune: { gpu: 'H200', w: 'BF16', kv: '16 бит', tp: 2, instances: 11, margin: 20 },
-    // Раскрытие строки: число, короткая подпись, источники; формула — в подсказке ⓘ.
-    // src: form — форма, catalog — каталог, settings — настройки, test — тест, auto — подобрано
     breakdown: [
       {
         label: 'Видеопамять экземпляра',
@@ -120,9 +115,7 @@ export const candidates: MockCandidate[] = [
         src: ['settings'],
       },
     ],
-    // TCO накопительно по годам: CAPEX + электричество + гарантия со 2-го года
     years: [98.7, 111.3, 124.0, 136.6, 149.2],
-    // Подсказка к статусу скорости — какие тесты использованы
     speedNote: 'Похожие тесты № 1, 2, 4 · k 1,5',
   },
   {

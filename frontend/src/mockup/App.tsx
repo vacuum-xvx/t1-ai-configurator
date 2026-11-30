@@ -26,7 +26,6 @@ export default function App() {
   const active: MockupRoute = Object.hasOwn(screens, name) ? (name as MockupRoute) : 'select';
   const Screen = screens[active];
 
-  // Новый экран открывается сверху, а не с прокруткой предыдущего
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [name, param]);

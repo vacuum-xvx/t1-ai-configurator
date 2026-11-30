@@ -1,5 +1,3 @@
-// Простая навигация по hash: #/result → 'result', #/tests/27 → 'tests/27'.
-// Роутер сайта не используется и не меняется.
 import { useSyncExternalStore } from 'react';
 
 function subscribe(callback: () => void) {

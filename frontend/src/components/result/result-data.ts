@@ -55,7 +55,6 @@ export function resultRows(response: CalculationResponse) {
         ...candidate,
         key: candidate.id ?? [candidate.gpuId, candidate.platformId, candidate.tp, index].join('-'),
         isSelected,
-        // In the current API, gpuCount refers to one model copy.
         totalCards: placement?.totalCards ?? candidate.totalCards,
         servers: placement?.servers ?? candidate.servers,
         racks: placement?.racks ?? candidate.racks,

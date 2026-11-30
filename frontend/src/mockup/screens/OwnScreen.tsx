@@ -1,4 +1,3 @@
-// Экран 5 «Своё оборудование» — потянет ли имеющееся железо модель и нагрузку, и чего не хватает
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Badge } from '@/components/ui/badge';

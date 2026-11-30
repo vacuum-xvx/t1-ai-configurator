@@ -179,7 +179,6 @@ export interface CalculationResponse {
   request?: CalculationInput | null;
 }
 
-// Older results can store detail fields directly on a candidate.
 export interface CalculationCandidate extends CalculationDetails {
   modelId?: number | null;
   modelName?: string | null;

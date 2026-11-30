@@ -1,4 +1,3 @@
-// Экран 3 «Сравнение» — вариант A против варианта B: таблица и два графика
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -27,7 +26,6 @@ function winner(row: ComparisonRow) {
   return aBetter ? 'a' : 'b';
 }
 
-// Заголовок столбца в две строки: буква варианта и его состав — чтобы таблица помещалась рядом с графиками
 function VariantHead({ letter, name }: { letter: string; name: string }) {
   return (
     <TableHead className={`${head} text-right h-auto`}>
@@ -37,7 +35,6 @@ function VariantHead({ letter, name }: { letter: string; name: string }) {
   );
 }
 
-// Разница в %: зелёная — A лучше, красная — хуже, серая — не сравниваем
 function Percent({ row }: { row: ComparisonRow }) {
   if (row.a === row.b)
     return <TableCell className="px-3 text-right text-muted-foreground">—</TableCell>;

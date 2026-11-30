@@ -1,5 +1,3 @@
-// Экран 2 «Результат подбора» — вердикт, главное по лучшему варианту, кандидаты по возрастанию TCO.
-// Своя таблица вместо ResultVariantCard сайта: там подписи «Первый / Следующий токен», а нужны TTFT / TPOT.
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -35,7 +33,6 @@ import { Bell } from '../components/Bell';
 import { Tuner } from '../components/Tuner';
 import { calc, gpus, type TuningConfig } from '../data/tuner';
 
-// Активная заявка на похожую сборку — тогда вторую не создаём
 const activeRequest = (key?: string) =>
   requests.find((q) => q.target === key && ['queued', 'running'].includes(q.status));
 
@@ -43,7 +40,6 @@ const head = 'text-brand font-bold py-3 px-2.5';
 const right = `${head} text-right`;
 const cell = 'px-2.5 text-right tabular';
 
-// Последняя колонка строки: похожая уже в тесте → ссылка; отправили → статус и колокольчик; иначе кнопка
 type SentRequest = { no: number; status: RequestStatus; watch?: boolean };
 
 function TestAction({
@@ -102,17 +98,14 @@ export default function ResultScreen() {
   const [sent, setSent] = useState<Record<string, SentRequest>>({});
   const [rerun, setRerun] = useState(false);
   const [copied, setCopied] = useState(false);
-  // Свои варианты из ручной настройки добавляются к кандидатам; исходные не меняются
   const [rows, setRows] = useState(candidates);
   const [tuning, setTuning] = useState<{
     title: string;
     tune: TuningConfig;
     baseTco?: number | null;
-  } | null>(null); // { title, tune, baseTco }
+  } | null>(null);
   const [snoozed, setSnoozed] = useState(false);
 
-  // Мок стенда: раз в 10 с заявка идёт дальше — «ждёт агента» → «выполняется» → «готово».
-  // Текущее состояние читаем из ref: уведомление — вне setState (StrictMode вызывает его дважды)
   const sentRef = useRef(sent);
   const rowsRef = useRef(rows);
   useEffect(() => {
@@ -137,7 +130,6 @@ export default function ResultScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  // Сохранить настройку как новый вариант (оценка по формуле); test — сразу отправить на тест
   const saveTuned = (cfg: TuningConfig, res: ReturnType<typeof calc>, test: boolean) => {
     const id = `custom${rows.length}`;
     const cards = res.instances * cfg.tp;

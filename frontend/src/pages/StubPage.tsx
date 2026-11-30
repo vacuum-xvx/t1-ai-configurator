@@ -1,7 +1,6 @@
 import { useLocation } from 'react-router';
 import { pages } from '@/pages';
 
-// Заглушка раздела, пока экран не сверстан
 export default function StubPage() {
   const page = pages[useLocation().pathname] ?? pages['/'];
   return (

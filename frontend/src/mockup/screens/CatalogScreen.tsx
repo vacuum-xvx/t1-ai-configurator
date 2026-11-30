@@ -1,4 +1,3 @@
-// Экран «Каталог» — справочники моделей, GPU, платформ и сборок: поиск, добавление, импорт CSV.
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -32,7 +31,6 @@ import { daysOld } from '../format';
 
 const ALL = 'Все';
 
-// Фильтр по колонке: варианты — уникальные значения (у «Точностей» — каждая отдельно)
 function ColumnFilter({
   title,
   rows,
@@ -183,7 +181,6 @@ function CatalogTable({
   );
 }
 
-// Форма записи: поля — колонки вкладки; у правки есть «Удалить» с подтверждением
 function RecordDialog({
   tab,
   row,
@@ -263,9 +260,8 @@ export default function CatalogScreen() {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState('models');
   const [rows, setRows] = useState(() => Object.fromEntries(tabs.map((t) => [t.id, t.rows])));
-  const [editing, setEditing] = useState<{ row: MockCatalogRow | null } | null>(null); // { row } или { row: null } для новой записи
+  const [editing, setEditing] = useState<{ row: MockCatalogRow | null } | null>(null);
   const [imported, setImported] = useState(false);
-  // Цены, которые подтвердили «актуальна» — следующая проверка через 30 дней
   const [snoozed, setSnoozed] = useState<string[]>([]);
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
 

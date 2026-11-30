@@ -1,4 +1,3 @@
-// Экран 5 «Своё оборудование» — проверка имеющейся сборки
 export const options = {
   builds: ['Стойка А: 2 сервера, 16 карт H100'],
   models: [
@@ -11,7 +10,6 @@ export const options = {
   platforms: ['Не указана', 'HGX, 8 карт SXM', 'PCIe-сервер, 8 карт', 'MetaX-сервер, 8 карт'],
 };
 
-// Те же варианты точности, что в «Новом подборе»
 export { kvPrecisions, precisions } from './select';
 
 export const defaults = {
@@ -31,14 +29,12 @@ export const defaults = {
   tpot: 50,
 };
 
-// Нужно с учётом запаса 20 %: 8 · 1,2 = 9,6 RPS
 export const verdict = {
   title: 'Модель помещается, но нагрузку не держит',
   has: { rps: 5.7, sessions: 48 },
   need: { rps: 9.6, sessions: 100 },
 };
 
-// Тесты выбранной сборки (Ф2.9: «видны её тесты»)
 export const buildTests = [{ id: 1, label: '№ 1 · Llama 3.3 70B' }];
 
 export const metrics = [
@@ -48,9 +44,6 @@ export const metrics = [
   { label: 'Эксплуатация', value: '17,2 млн руб.', hint: 'за 5 лет' },
 ];
 
-// Варианты без докупки — смена точности весов: число карт под одну модель (TP) подбирается само, экземпляров в сервере становится больше.
-// quality — как смена точности скажется на ответах модели
-// quality: same — качество как у BF16, lower — ниже
 export const remedies = [
   {
     id: 'fp8',

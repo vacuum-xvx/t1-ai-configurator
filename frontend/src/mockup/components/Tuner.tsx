@@ -1,5 +1,3 @@
-// Ручная настройка варианта: ползунки и переключатели, проверка и TCO пересчитываются сразу.
-// Исходный вариант не меняется — результат сохраняется как новый вариант.
 import { useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -62,7 +60,6 @@ function Check({ ok, label, value }: { ok: boolean; label: string; value: string
 
 const options = <T extends string>(obj: Record<T, unknown>): [T, T][] =>
   (Object.keys(obj) as T[]).map((key) => [key, key]);
-// Экземпляры по умолчанию считаются сами (null), ручной ползунок — переопределение
 const TP: [string, string][] = [1, 2, 4, 8].map((n) => [String(n), String(n)]);
 
 type OnTune = (config: TuningConfig, result: ReturnType<typeof calc>) => void;

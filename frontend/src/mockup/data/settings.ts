@@ -1,5 +1,3 @@
-// Экран 6 «Настройки» (Ф2.3) — коэффициенты по группам, статьи затрат и версии.
-// Значения — строки с запятой, как их вводит человек. source — короткая подпись, url — ссылка.
 export type SettingValue = string | boolean;
 
 interface MockSetting {
@@ -64,8 +62,6 @@ export const groups: { title: string; items: MockSetting[] }[] = [
   },
 ];
 
-// Статьи затрат TCO: включённая статья показывает поле значения.
-// value: null — значение берётся из коэффициентов выше
 export interface MockCost {
   id: string;
   name: string;
@@ -82,7 +78,6 @@ export const costs: MockCost[] = [
   { id: 'licenses', name: 'Лицензии на ПО', how: 'руб. за сервер в год', value: '', on: false },
 ];
 
-// Отличия старых версий от следующей за ней: № 2 — PUE был 1,60; № 1 — ещё и тариф 7,00
 export const versionDiffs: Partial<Record<number, Record<string, SettingValue>>> = {
   2: { pue: '1,60' },
   1: { pue: '1,60', tariff: '7,00' },

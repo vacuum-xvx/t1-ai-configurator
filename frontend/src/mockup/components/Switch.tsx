@@ -1,4 +1,3 @@
-// Переключатель: в src/components/ui его нет, а новые зависимости ставить нельзя
 export function Switch({
   checked,
   onChange,

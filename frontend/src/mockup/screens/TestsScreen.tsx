@@ -1,4 +1,3 @@
-// Экран 4 «Тесты» — каталог тестов, заявки на тест и карточка теста (#/tests/27)
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -125,7 +124,6 @@ function CatalogTable() {
   );
 }
 
-// Шаг очереди раз в 10 с (Ф2.7): «выполняется» → «готово», первая «ждёт агента» → «выполняется»
 function advance(list: MockRequest[]): MockRequest[] {
   const next = list.map<MockRequest>((r) =>
     r.status === 'running' ? { ...r, status: 'done', action: 'open', link: 'tests/27' } : r
@@ -137,7 +135,6 @@ function advance(list: MockRequest[]): MockRequest[] {
 
 function RequestsTable() {
   const [list, setList] = useState(requests);
-  // Уведомление — вне setState: StrictMode вызывает функцию обновления дважды
   const listRef = useRef(list);
   useEffect(() => {
     listRef.current = list;
