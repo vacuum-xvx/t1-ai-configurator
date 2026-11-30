@@ -1,0 +1,213 @@
+import { useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router';
+import { api, getApiError } from '@/api';
+import type { CalculationResponse } from '@/api-types';
+import {
+  candidateColumns,
+  formatMoney,
+  formatNumber,
+  resultRows,
+  type CandidateRow,
+} from '@/components/result/result-data';
+import demoCalculation from '@/mocks/calculationResult';
+
+interface Metric {
+  label: string;
+  read: (candidate: CandidateRow) => number | null | undefined;
+  better: 'higher' | 'lower';
+  digits?: number;
+  money?: boolean;
+}
+
+const metrics: Metric[] = [
+  {
+    label: 'Требуемая видеопамять, ГБ',
+    read: (row) => row.memory?.totalGb,
+    better: 'lower',
+    digits: 1,
+  },
+  {
+    label: 'Доступная видеопамять, ГБ',
+    read: (row) => row.memory?.availableGb,
+    better: 'higher',
+    digits: 1,
+  },
+  { label: 'Throughput, ток/с', read: (row) => row.performance?.throughput, better: 'higher' },
+  { label: 'TTFT p99, мс', read: (row) => row.ttftMs, better: 'lower' },
+  { label: 'TPOT p99, мс', read: (row) => row.tpotMs, better: 'lower' },
+  { label: 'Достигаемый RPS', read: (row) => row.achievedRps, better: 'higher', digits: 1 },
+  { label: 'Карт', read: (row) => row.totalCards, better: 'lower' },
+  { label: 'Серверов', read: (row) => row.servers, better: 'lower' },
+  { label: 'Стоек', read: (row) => row.racks, better: 'lower' },
+  { label: 'Мощность, кВт', read: (row) => row.totalPowerKw, better: 'lower', digits: 1 },
+  { label: 'CAPEX', read: (row) => row.capexRub, better: 'lower', money: true },
+  { label: 'TCO', read: (row) => row.totalTcoRub, better: 'lower', money: true },
+];
+
+function formatMetric(metric: Metric, value: number | null | undefined) {
+  if (value == null) return 'нет данных';
+  return metric.money ? formatMoney(value) : formatNumber(value, metric.digits);
+}
+
+function difference(metric: Metric, a: number | null | undefined, b: number | null | undefined) {
+  if (a == null || b == null) return 'нет данных';
+
+  const delta = b - a;
+  const amount = (delta > 0 ? '+' : '') + formatMetric(metric, delta);
+  if (a === 0) return amount + ' (нет данных для %)';
+
+  const percent = formatNumber((delta / Math.abs(a)) * 100, 1);
+  return amount + ' (' + (delta > 0 ? '+' : '') + percent + ' %)';
+}
+
+function ComparisonTable({
+  a,
+  b,
+  response,
+}: {
+  a: CandidateRow;
+  b: CandidateRow;
+  response: CalculationResponse;
+}) {
+  const horizon =
+    response.result?.cost?.horizonYears ?? a.cost?.horizonYears ?? b.cost?.horizonYears;
+  const tcoLabel =
+    candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
+  const betterClassName =
+    'bg-green-100 font-semibold text-green-950 dark:bg-green-950 dark:text-green-100';
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border">
+      <table aria-label="Показатели сравнения" className="w-full text-sm">
+        <thead className="bg-muted/60 text-left">
+          <tr>
+            <th scope="col" className="px-4 py-3">
+              Показатель
+            </th>
+            {[a, b].map((candidate, index) => (
+              <th scope="col" key={candidate.key} className="px-4 py-3">
+                {index === 0 ? 'A' : 'B'} · {candidate.gpuName}
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {[candidate.platformName, candidate.tp != null ? 'TP ' + candidate.tp : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </th>
+            ))}
+            <th scope="col" className="px-4 py-3">
+              Разница B − A
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {metrics.map((metric) => {
+            const left = metric.read(a);
+            const right = metric.read(b);
+            const winner =
+              left == null || right == null || left === right
+                ? null
+                : left < right === (metric.better === 'lower')
+                  ? 'a'
+                  : 'b';
+
+            return (
+              <tr key={metric.label} className="border-t border-border">
+                <th scope="row" className="px-4 py-2.5 text-left font-medium">
+                  {metric.label === 'TCO' ? tcoLabel : metric.label}
+                </th>
+                <td
+                  className={'px-4 py-2.5 tabular-nums ' + (winner === 'a' ? betterClassName : '')}
+                >
+                  {winner === 'a' && <span className="sr-only">Лучшее значение. </span>}
+                  {formatMetric(metric, left)}
+                </td>
+                <td
+                  className={'px-4 py-2.5 tabular-nums ' + (winner === 'b' ? betterClassName : '')}
+                >
+                  {winner === 'b' && <span className="sr-only">Лучшее значение. </span>}
+                  {formatMetric(metric, right)}
+                </td>
+                <td className="px-4 py-2.5 tabular-nums">{difference(metric, left, right)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type LoadState = { response: CalculationResponse } | { error: string } | null;
+
+function SavedComparison({
+  calculationId,
+  aKey,
+  bKey,
+}: {
+  calculationId: string;
+  aKey: string;
+  bKey: string;
+}) {
+  const demo = calculationId === 'demo';
+  const [state, setState] = useState<LoadState>(demo ? { response: demoCalculation.result } : null);
+
+  useEffect(() => {
+    if (demo) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.getCalculation(calculationId, signal).then(
+      (response) => {
+        if (signal.aborted) return;
+        setState(response ? { response } : { error: 'Сохранённый расчёт не найден.' });
+      },
+      (cause: unknown) => {
+        if (!signal.aborted) {
+          setState({ error: getApiError(cause).message || 'Не удалось загрузить расчёт.' });
+        }
+      }
+    );
+    return () => controller.abort();
+  }, [calculationId, demo]);
+
+  if (!state) return <p role="status">Загружаем сохранённый расчёт…</p>;
+  if ('error' in state)
+    return (
+      <p role="alert" className="text-destructive">
+        {state.error}
+      </p>
+    );
+
+  const { response } = state;
+  const candidates = resultRows(response);
+  const a = candidates.find(({ key }) => String(key) === aKey);
+  const b = candidates.find(({ key }) => String(key) === bKey);
+  if (!a || !b) return <p role="alert">Кандидаты из ссылки не найдены в сохранённом расчёте.</p>;
+
+  return <ComparisonTable a={a} b={b} response={response} />;
+}
+
+export default function ComparePage() {
+  const { calculationId } = useParams();
+  const [params] = useSearchParams();
+  const aKey = params.get('a');
+  const bKey = params.get('b');
+  const validCalculation =
+    calculationId && (calculationId === 'demo' || /^[1-9]\d*$/.test(calculationId));
+
+  return (
+    <section className="mx-auto grid w-full min-w-0 max-w-[1440px] gap-4 p-4 md:p-6">
+      <h1 className="text-xl font-bold">Сравнение конфигураций</h1>
+      {validCalculation && aKey && bKey && aKey !== bKey ? (
+        <SavedComparison
+          key={calculationId}
+          calculationId={calculationId}
+          aKey={aKey}
+          bKey={bKey}
+        />
+      ) : (
+        <p role="alert">В ссылке укажите расчёт и двух разных кандидатов.</p>
+      )}
+    </section>
+  );
+}
