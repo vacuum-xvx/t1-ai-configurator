@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
+import { Copy } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import { api, getApiError } from '@/api';
 import type { CalculationResponse } from '@/api-types';
 import {
@@ -137,6 +140,15 @@ function ComparisonTable({
   );
 }
 
+async function copyComparisonLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    toast.success('Ссылка скопирована');
+  } catch {
+    toast.error('Скопируйте ссылку из адресной строки браузера.');
+  }
+}
+
 type LoadState = { response: CalculationResponse } | { error: string } | null;
 
 function SavedComparison({
@@ -184,7 +196,16 @@ function SavedComparison({
   const b = candidates.find(({ key }) => String(key) === bKey);
   if (!a || !b) return <p role="alert">Кандидаты из ссылки не найдены в сохранённом расчёте.</p>;
 
-  return <ComparisonTable a={a} b={b} response={response} />;
+  return (
+    <>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" onClick={copyComparisonLink}>
+          <Copy aria-hidden="true" /> Скопировать ссылку
+        </Button>
+      </div>
+      <ComparisonTable a={a} b={b} response={response} />
+    </>
+  );
 }
 
 export default function ComparePage() {
