@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
+import { Check, ChevronDown } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 import {
+  Controller,
   useForm,
+  type Control,
   type FieldError as FormError,
   type RegisterOptions,
   type UseFormRegister,
 } from 'react-hook-form';
 import { getApiError } from '@/api';
-import type { CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
+import type { CatalogPayload, CatalogRow, CatalogType, ServerPlatform } from '@/api-types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -25,6 +29,7 @@ interface CatalogFieldDefinition {
   max?: number;
   maxLength?: number;
   options?: Record<string, string>;
+  formats?: string[];
   validate?: (value: FormValues[string], values: FormValues) => boolean | string;
 }
 
@@ -45,6 +50,15 @@ function number(
 const source = text('Источник', { required: true });
 const sourceDate = text('Дата сверки', { type: 'date', required: true });
 
+const cacheFormats = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4'];
+const weightFormats = [...cacheFormats, 'NVFP4', 'INT4', 'AWQ', 'GPTQ'];
+const gpuFormats = ['FP32', ...cacheFormats, 'NVFP4', 'INT4'];
+
+function formatOptions(formats: string[], saved?: string | null) {
+  const available = saved ? [...new Set([...formats, saved])] : formats;
+  return Object.fromEntries(available.map((format) => [format, format]));
+}
+
 const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> = {
   model: {
     developer: text('Разработчик', { required: true, maxLength: 255 }),
@@ -58,7 +72,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     }),
     maxContextTokens: number('Контекст (токенов)', { required: true }),
     modality: text('Модальность', { required: true, maxLength: 100 }),
-    precisions: text('Точность', { required: true, maxLength: 100 }),
+    precisions: text('Форматы весов', { required: true, maxLength: 100, formats: weightFormats }),
     layersCount: number('Слои'),
     attentionHeads: number('Головы'),
     kvHeads: number('KV-головы'),
@@ -75,7 +89,11 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     tflopsFp4: number('F FP4 (TFLOPS)', { step: 'any' }),
     powerW: number('Мощность (Вт)'),
     formFactor: text('Форм-фактор', { required: true, maxLength: 50 }),
-    supportedPrecisions: text('Точности', { required: true, maxLength: 100 }),
+    supportedPrecisions: text('Поддерживаемые форматы', {
+      required: true,
+      maxLength: 100,
+      formats: gpuFormats,
+    }),
     source,
     sourceDate,
     priceRub: number('Цена (₽)', { step: '0.01' }),
@@ -134,25 +152,104 @@ function fieldRules(field: CatalogFieldDefinition): RegisterOptions<FormValues> 
   };
 }
 
+function PrecisionSelect({
+  id,
+  label,
+  value,
+  options,
+  error,
+  onChange,
+  onBlur,
+  triggerRef,
+}: {
+  id: string;
+  label: string;
+  value: FormValues[string];
+  options: string[];
+  error?: FormError;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  triggerRef: (element: HTMLButtonElement | null) => void;
+}) {
+  const selected = [
+    ...new Set(
+      String(value ?? '')
+        .split(/[;,]+/)
+        .map((format) => format.trim())
+        .filter(Boolean)
+    ),
+  ];
+  const formats = [...new Set([...options, ...selected])];
+
+  return (
+    <DropdownMenu.Root modal={false} onOpenChange={(open) => !open && onBlur()}>
+      <DropdownMenu.Trigger
+        ref={triggerRef}
+        id={id}
+        type="button"
+        aria-label={label}
+        aria-invalid={!!error}
+        aria-describedby={error ? id + '-error' : undefined}
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input px-2.5 text-left text-sm focus-visible:outline-ring"
+      >
+        <span className="truncate">{selected.join(', ') || 'Выберите форматы'}</span>
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 max-h-56 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-md"
+        >
+          {formats.map((format) => (
+            <DropdownMenu.CheckboxItem
+              key={format}
+              checked={selected.includes(format)}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) => {
+                const next = checked
+                  ? [...selected, format]
+                  : selected.filter((item) => item !== format);
+                onChange(next.join(';'));
+              }}
+              className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 outline-none focus:bg-accent focus:text-accent-foreground"
+            >
+              <span className="size-4">
+                <DropdownMenu.ItemIndicator>
+                  <Check aria-hidden="true" className="size-4" />
+                </DropdownMenu.ItemIndicator>
+              </span>
+              {format}
+            </DropdownMenu.CheckboxItem>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 function CatalogField({
   name,
   field,
+  control,
   register,
   error,
 }: {
   name: string;
   field: CatalogFieldDefinition;
+  control: Control<FormValues>;
   register: UseFormRegister<FormValues>;
   error?: FormError;
 }) {
   const inputProps = {
-    ...register(name, fieldRules(field)),
+    ...(!field.formats && register(name, fieldRules(field))),
     id: 'catalog-' + name,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? 'catalog-' + name + '-error' : undefined,
   };
   const controlClass = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5';
   const label = <FieldLabel htmlFor={inputProps.id}>{field.label}</FieldLabel>;
+  const formats = field.formats;
 
   return (
     <Field data-invalid={!!error} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
@@ -173,7 +270,26 @@ function CatalogField({
       ) : (
         label
       )}
-      {field.options ? (
+      {formats ? (
+        <Controller
+          name={name}
+          control={control}
+          rules={fieldRules(field)}
+          defaultValue=""
+          render={({ field: selection }) => (
+            <PrecisionSelect
+              id={inputProps.id}
+              label={field.label}
+              value={selection.value}
+              options={formats}
+              error={error}
+              onChange={selection.onChange}
+              onBlur={selection.onBlur}
+              triggerRef={selection.ref}
+            />
+          )}
+        />
+      ) : field.options ? (
         <select {...inputProps} className={controlClass}>
           <option value="">Выберите значение</option>
           {Object.entries(field.options).map(([value, label]) => (
@@ -200,12 +316,14 @@ function CatalogField({
 export default function CatalogEntryDialog({
   types,
   initialType,
+  platforms,
   item,
   onSave,
   onClose,
 }: {
   types: Record<CatalogType, { singular: string }>;
   initialType: CatalogType;
+  platforms: Pick<ServerPlatform, 'id' | 'name'>[];
   item?: CatalogRow | null;
   onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
   onClose: () => void;
@@ -214,8 +332,20 @@ export default function CatalogEntryDialog({
   const fields = {
     name: text('Название', { required: true, maxLength: 255 }),
     ...fieldsByType[type],
+    ...(type === 'config' && {
+      platformId: number('Серверная платформа', {
+        required: true,
+        options: Object.fromEntries(platforms.map(({ id, name }) => [String(id), name])),
+      }),
+      weightsPrecision: text('Точность весов', {
+        options: formatOptions(weightFormats, item?.weightsPrecision),
+      }),
+      kvPrecision: text('Точность KV-кэша', {
+        options: formatOptions(cacheFormats, item?.kvPrecision),
+      }),
+    }),
   };
-  const { handleSubmit, register, setError, formState } = useForm<FormValues>({
+  const { control, handleSubmit, register, setError, formState } = useForm<FormValues>({
     defaultValues: item
       ? { ...item, nvlink: 'nvlink' in item && item.nvlink != null ? String(item.nvlink) : '' }
       : { sourceDate: new Date().toLocaleDateString('sv-SE') },
@@ -232,6 +362,13 @@ export default function CatalogEntryDialog({
         return [name, field.type === 'number' && value ? Number(value) : value || null];
       })
     );
+
+    if (item?.type === 'config') {
+      payload.configurationType = item.configurationType ?? null;
+      payload.modelId = item.modelId ?? null;
+      payload.tp = item.tp ?? null;
+      payload.testIds = item.testIds ?? null;
+    }
 
     try {
       await onSave(type, payload);
@@ -279,6 +416,7 @@ export default function CatalogEntryDialog({
                 key={name}
                 name={name}
                 field={field}
+                control={control}
                 register={register}
                 error={errors[name]}
               />

@@ -558,6 +558,7 @@ export default function CatalogPage() {
           key={editingItem ? editingItem.type + '-' + editingItem.id : 'new'}
           types={types}
           initialType={activeTab}
+          platforms={records.platform ?? []}
           item={editingItem}
           onSave={saveItem}
           onClose={closeModal}
