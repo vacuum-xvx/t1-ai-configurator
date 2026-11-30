@@ -161,7 +161,8 @@ interface CalculationCsvMetadata {
 
 function csvCell(value: CsvCell) {
   if (value == null) return '';
-  if (typeof value === 'number') return Number.isFinite(value) ? String(value).replace('.', ',') : '';
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? String(value).replace('.', ',') : '';
   const safeText = /^\s*[=+\-@]/.test(value) ? "'" + value : value;
   return '"' + safeText.replaceAll('"', '""') + '"';
 }
