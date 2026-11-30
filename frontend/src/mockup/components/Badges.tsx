@@ -1,4 +1,3 @@
-// Бейджи статусов макета на базе Badge сайта (src/components/ui/badge.tsx)
 import { Badge } from '@/components/ui/badge';
 import { Hint } from './Hint';
 import { terms } from '../data/terms';
@@ -9,7 +8,6 @@ const speed = {
   estimate: { label: 'оценка', className: 'bg-secondary text-muted-foreground' },
 };
 
-// Статус скорости варианта: зелёный / жёлтый / серый
 export type SpeedStatus = keyof typeof speed;
 
 export function SpeedBadge({ status }: { status: SpeedStatus }) {
@@ -17,7 +15,6 @@ export function SpeedBadge({ status }: { status: SpeedStatus }) {
   return <Badge className={`border-0 ${s.className}`}>{s.label}</Badge>;
 }
 
-// Источник теста: симулятор — серый бейдж «на проверке» с подсказкой, почему его пока нет в подборе
 export function SourceBadge({ source }: { source: string }) {
   if (source === 'sim') {
     return (
@@ -44,7 +41,6 @@ const source = {
   auto: { label: 'подобрано', className: 'bg-secondary text-muted-foreground', href: undefined },
 };
 
-// Откуда взято число: короткая цветная метка, ведёт на экран-источник
 export type SourceKind = keyof typeof source;
 
 export function SourceTag({ kind }: { kind: SourceKind }) {
@@ -67,7 +63,6 @@ const request = {
   cancelled: { label: 'отменена', className: 'bg-secondary text-muted-foreground' },
 };
 
-// Статус заявки на тест
 export type RequestStatus = keyof typeof request;
 
 export function RequestBadge({ status, note }: { status: RequestStatus; note?: string }) {

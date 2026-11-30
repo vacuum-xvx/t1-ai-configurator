@@ -55,7 +55,6 @@ export function resultRows(response: CalculationResponse) {
         ...candidate,
         key: candidate.id ?? [candidate.gpuId, candidate.platformId, candidate.tp, index].join('-'),
         isSelected,
-        // In the current API, gpuCount refers to one model copy.
         totalCards: placement?.totalCards ?? candidate.totalCards,
         servers: placement?.servers ?? candidate.servers,
         racks: placement?.racks ?? candidate.racks,
@@ -152,18 +151,47 @@ export function formatRejectionReason(reason: string) {
   );
 }
 
-function csvCell(value: string | number | null | undefined) {
+type CsvCell = string | number | null | undefined;
+
+interface CalculationCsvMetadata {
+  createdAt?: string | null;
+  settingsVersionNumber?: number | null;
+}
+
+function csvCell(value: CsvCell) {
   if (value == null) return '';
-  if (typeof value === 'number') return String(value);
-  const text = String(value);
-  const safeText = /^\s*[=+\-@]/.test(text) ? "'" + text : text;
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? String(value).replace('.', ',') : '';
+  const safeText = /^\s*[=+\-@]/.test(value) ? "'" + value : value;
   return '"' + safeText.replaceAll('"', '""') + '"';
+}
+
+export function downloadCalculationCsv(
+  fileName: string,
+  records: CsvCell[][],
+  metadata?: CalculationCsvMetadata
+) {
+  const header = metadata
+    ? [
+        ['Дата расчёта', metadata.createdAt ?? 'нет данных'],
+        ['Версия настроек', metadata.settingsVersionNumber ?? 'нет данных'],
+        [],
+      ]
+    : [];
+  const csv = [...header, ...records].map((record) => record.map(csvCell).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function exportCandidates(
   rows: CandidateRow[],
   columns: CandidateColumn[],
-  calculationId?: number | null
+  calculationId?: number | null,
+  metadata?: CalculationCsvMetadata
 ) {
   const headings = columns.map(({ label, money }) => (money ? label + ', ₽' : label));
   const records = rows.map((row) => [
@@ -173,15 +201,11 @@ export function exportCandidates(
     row.speed.label,
     row.tests.map(testLabel).join(', '),
   ]);
-  const csv = [[...headings, 'Статус скорости', 'Тесты'], ...records]
-    .map((record) => record.map(csvCell).join(';'))
-    .join('\r\n');
-  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8;' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'calculation-' + (calculationId ?? 'demo') + '.csv';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadCalculationCsv(
+    'calculation-' + (calculationId ?? 'demo') + '.csv',
+    [[...headings, 'Статус скорости', 'Тесты'], ...records],
+    metadata
+  );
 }
 
 export function testLabel(test: CalculationTest) {

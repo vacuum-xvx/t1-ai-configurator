@@ -1,5 +1,3 @@
-// Копия раскладки сайта (src/components/ui/Layout.tsx): боковое меню, логотип Т1, хлебные крошки.
-// Своя, потому что оригинал завязан на роутер сайта и знает только его страницы.
 import { Icon } from '@iconify/react';
 import type { ReactNode } from 'react';
 import { menu, pages, type MockupRoute } from '../routes';

@@ -1,4 +1,3 @@
-// Поля формы макета на базе компонентов сайта (field, input, select) — без react-hook-form и API
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -35,7 +34,6 @@ function Label({ id, label, hint }: FieldLabelProps) {
   );
 }
 
-// Числовое поле: без стрелок браузера (они налезали на единицу), ошибка «больше 0» под полем (Ф2.2)
 export function NumberField({
   id,
   label,
@@ -81,8 +79,6 @@ export function NumberField({
   );
 }
 
-// Список с полем поиска — для справочников, которые растут (модели, GPU, платформы).
-// Стрелки — по вариантам, Enter — выбрать, Esc — закрыть (диалог при этом не закрывается)
 function SearchSelect({
   id,
   items,
@@ -199,8 +195,6 @@ function SearchSelect({
   );
 }
 
-// Выбор из списка. Вариант — строка или { value, disabled, note } (неактивный, с причиной).
-// value — управляемый режим, иначе defaultValue; search — список с полем поиска
 export function Choice({
   id,
   label,
@@ -243,7 +237,6 @@ export function Choice({
   );
 }
 
-// Переключатель из 2–3 вариантов, в стиле TabsList сайта
 export function Segmented<T extends string>({
   label,
   hint,

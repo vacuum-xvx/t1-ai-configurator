@@ -1,6 +1,3 @@
-// Собирает в src/icons.json только те иконки Solar, что есть в коде (solar:имя).
-// Так иконки входят в сборку, и браузер не ходит за ними в интернет (api.iconify.design).
-// Запускается сам перед npm run dev и npm run build.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { getIcons } from '@iconify/utils';
 

@@ -1,12 +1,10 @@
-// Уведомление о готовности теста: системное (если инженер разрешил) и метка в заголовке вкладки,
-// чтобы увидеть, даже если ушёл на другую вкладку
 export async function allowNotify() {
   try {
     if ('Notification' in window && Notification.permission === 'default') {
       await Notification.requestPermission();
     }
   } catch {
-    // браузер без уведомлений — останется метка во вкладке
+    return;
   }
 }
 
@@ -15,8 +13,8 @@ export function notify(title: string, body: string) {
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(title, { body });
     }
-  } catch {
-    // без системного уведомления
+  } catch (error) {
+    void error;
   }
   if (document.hidden) {
     const old = document.title;

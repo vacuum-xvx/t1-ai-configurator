@@ -364,7 +364,6 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {/* Таблица статей затрат */}
           <div hidden={hideTables} className="p-6 rounded-xl border border-border bg-background">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold">Статьи затрат TCO</h2>
@@ -497,7 +496,6 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* ПРАВАЯ КОЛОНКА (САЙДБАР) */}
         <div className="p-6 rounded-xl border border-border bg-background sticky top-6">
           <h2 className="text-xl font-bold mb-6">Версии</h2>
 

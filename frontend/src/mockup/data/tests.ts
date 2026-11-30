@@ -1,4 +1,3 @@
-// Экран 4 «Тесты» — каталог тестов, заявки и карточка теста № 27
 export const filters = {
   models: ['Все модели', 'Llama 3.3 70B', 'Llama 3.1 70B', 'Llama 3.1 8B', 'Qwen3 30B-A3B (MoE)'],
   gpus: ['Все GPU', 'H100 SXM', 'H200', 'MetaX C500'],
@@ -7,7 +6,6 @@ export const filters = {
   periods: ['За всё время', 'За месяц', 'За неделю'],
 };
 
-// source: 'open' — открытый источник, 'sim' — симулятор
 export const catalog = [
   {
     id: 1,
@@ -92,8 +90,6 @@ export const catalog = [
   },
 ];
 
-// target — модель и сборка: по нему ищем «похожую» заявку, чтобы не создавать вторую.
-// Нагрузку в заявках взял из параметров тестов каталога (в задании её значений нет)
 export interface MockRequest {
   id: number;
   target: string;
@@ -161,7 +157,6 @@ export const testCard = {
     ['Throughput', '500 ток/с'],
     ['RPS', '1,0'],
   ],
-  // Симулятор не считает задержки сам — показываем, с какими настройками он запущен
   simConfig: 'TTFT 350 мс, ITL 30 мс, ×1,1 под нагрузкой',
   source: 'заявка № 12 со стенда',
   percentiles: [

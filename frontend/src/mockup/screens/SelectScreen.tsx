@@ -1,5 +1,3 @@
-// Экран 1 «Новый подбор». Сверху — то, что инженер знает от заказчика: модель, нагрузка, нормы.
-// Всё остальное подставлено из настроек и спрятано в «Дополнительно».
 import { useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -68,7 +66,6 @@ export default function SelectScreen() {
   const [model, setModel] = useState(d.model);
   const [gpu, setGpu] = useState(d.gpu);
   const [platform, setPlatform] = useState(d.platform);
-  // Сменили GPU, а выбранная платформа ему не подходит — сбрасываем на «любые»
   const pickGpu = (g: string) => {
     setGpu(g);
     if (fits[g] && !fits[g]?.includes(platform)) setPlatform(options.platforms[0]);
@@ -77,7 +74,6 @@ export default function SelectScreen() {
   const manual = model === 'Ввести вручную';
   const context = manual ? 128000 : (models.find((m) => m.name === model)?.context ?? 0);
   const used = tokens.tin + tokens.tout;
-  // Значения, которые проверяем друг против друга
   const [v, setV] = useState({
     ttft: d.ttft,
     tpot: d.tpot,
@@ -88,7 +84,6 @@ export default function SelectScreen() {
     nAct: 70.6,
   });
   const track = (key: keyof typeof v) => (value: number) => setV((x) => ({ ...x, [key]: value }));
-  // error — расчёт невозможен, кнопка неактивна; warn — посчитаем, но данные спорят
   const issues = [
     used > context && {
       level: 'warn',

@@ -1,4 +1,3 @@
-// Графики обычным inline SVG — без библиотек. Ширина тянется по блоку (viewBox).
 import { num } from '../format';
 
 interface LegendItem {
@@ -11,7 +10,6 @@ interface ChartSeries extends LegendItem {
 
 const W = 640;
 
-// Удобная шкала: круглый шаг 1/2/5 × 10^n и границы, кратные шагу
 function niceScale(lo: number, hi: number, ticks = 4) {
   if (hi === lo) hi = lo + 1;
   const raw = (hi - lo) / ticks;
@@ -38,8 +36,6 @@ function Legend({ items }: { items: LegendItem[] }) {
   );
 }
 
-// Линейный график. series: [{ name, color, values }], labels — подписи по оси X.
-// showValues — подписать значения в точках (для коротких рядов).
 export function LineChart({
   title,
   labels,
@@ -62,13 +58,11 @@ export function LineChart({
   const pad = { l: 44, r: 28, t: 18, b: 26 };
   const all = series.flatMap((s) => s.values);
   const scale = niceScale(yMin ?? Math.min(...all), Math.max(...all));
-  // Отступ точек от оси: подписи крайних значений не налезают на шкалу
   const inset = showValues ? 28 : 0;
   const x = (i: number) =>
     pad.l + inset + (i * (W - pad.l - pad.r - 2 * inset)) / (labels.length - 1);
   const y = (v: number) =>
     height - pad.b - ((v - scale.min) * (height - pad.t - pad.b)) / (scale.max - scale.min);
-  // У нижней линии подпись под точкой, у остальных — над ней
   const isLowest = (s: ChartSeries, i: number) =>
     series.every((o) => o === s || o.values[i] > s.values[i]);
 
@@ -134,8 +128,6 @@ export function LineChart({
   );
 }
 
-// Горизонтальные столбцы с накоплением. rows: [{ name, values: [часть1, часть2] }],
-// parts: [{ name, color }] — части столбца в том же порядке.
 export function StackedBarChart({
   title,
   rows,

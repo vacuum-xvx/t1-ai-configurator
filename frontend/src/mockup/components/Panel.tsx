@@ -1,4 +1,3 @@
-// Блоки в стиле сайта: белая плашка с рамкой (как форма на CalculatePage) и подзаголовок раздела
 import type { ReactNode } from 'react';
 
 export function Panel({

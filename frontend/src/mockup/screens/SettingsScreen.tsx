@@ -1,5 +1,3 @@
-// Экран 6 «Настройки» (Ф2.3) — коэффициенты по группам, статьи затрат, версии.
-// Изменённое подсвечено; «Сохранить» создаёт новую версию; старая версия открывается только для чтения.
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Badge } from '@/components/ui/badge';
@@ -29,15 +27,12 @@ const head = 'text-brand font-bold py-3 px-4';
 const items = groups.flatMap((g) => g.items);
 const current = Object.fromEntries(items.map((c) => [c.id, c.value]));
 
-// Снимок значений каждой версии: текущая + отличия старых
 const initialSnapshots = Object.fromEntries(
   initialVersions.map((v) => [v.id, { ...current, ...versionDiffs[v.id] }])
 );
 
-// Значение для подписи «было …»: тумблер словами
 const show = (v: SettingValue) => (typeof v === 'boolean' ? (v ? 'вкл.' : 'выкл.') : v);
 
-// Поле значения: текст с запятой (type=number показал бы точку) и единица справа
 function ValueInput({
   id,
   label,
@@ -85,14 +80,12 @@ export default function SettingsScreen() {
   const [costs, setCosts] = useState(initialCosts);
   const [viewing, setViewing] = useState<number | null>(null);
   const [comment, setComment] = useState('');
-  // Источник нового значения: вводится рядом с изменённым коэффициентом, после сохранения — с датой
   const [sources, setSources] = useState<Record<string, string>>({});
   const [savedSources, setSavedSources] = useState<Record<string, string>>({});
 
   const latest = versions[0].id;
   const saved = snapshots[latest];
   const shown = viewing ? snapshots[viewing] : values;
-  // В просмотре старой версии подсвечиваем отличия от текущей, иначе — несохранённые правки
   const changed = (id: string) => shown[id] !== saved[id];
   const edited = items.filter((c) => values[c.id] !== saved[c.id]);
   const changedCount = edited.length;

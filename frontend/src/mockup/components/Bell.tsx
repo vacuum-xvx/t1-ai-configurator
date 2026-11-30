@@ -2,7 +2,6 @@ import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-// Колокольчик: прислать уведомление, когда тест закончится
 export function Bell({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
     <Tooltip>

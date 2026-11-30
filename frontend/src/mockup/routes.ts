@@ -1,5 +1,3 @@
-// Экраны макета: id — адрес после #/ (например, #/result).
-// menu — раздел бокового меню; у «Результата» своего пункта нет, он подсвечивает «Новый подбор».
 export const menu = [
   {
     section: 'Расчёты',
@@ -22,7 +20,6 @@ export const menu = [
   },
 ];
 
-// Хлебные крошки: раздел и название экрана; parent — какой пункт меню подсветить
 export type MockupRoute =
   'select' | 'result' | 'own' | 'compare' | 'catalog' | 'tests' | 'settings';
 

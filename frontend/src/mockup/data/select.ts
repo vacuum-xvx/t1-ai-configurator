@@ -1,6 +1,3 @@
-// Экран 1 «Новый подбор» — значения формы по умолчанию.
-// Батч S по умолчанию «авто»: инженер обычно его не знает, сервис подбирает сам.
-// Поля ручного ввода модели (Ф2.2): обозначение, подпись, пример
 export const manualFields: [string, string, string, number][] = [
   ['n', 'Параметров N', 'млрд', 70.6],
   ['nAct', 'Активных N_акт', 'млрд', 70.6],
@@ -17,8 +14,6 @@ export const models = [
   { name: 'Qwen3 30B-A3B', context: 32768 },
 ];
 
-// Точность весов и KV-кэша: как на сайте (CalculatePage) + INT4 (AWQ / GPTQ) из плана спринта 2.
-// gb — сколько весит Llama 3.3 70B в этой точности, чтобы инженер видел выигрыш сразу в списке
 export const precisions = [
   { id: 'bf16', label: 'BF16 / FP16', gb: 141 },
   { id: 'fp8', label: 'FP8', gb: 71 },
@@ -33,7 +28,6 @@ export const kvPrecisions: [string, string][] = [
   ['int8', 'INT8'],
 ];
 
-// Совместимость GPU и платформы по форм-фактору карты (как в каталоге): в какие платформы ставится GPU
 export const formFactor: Partial<Record<string, string>> = {
   'H200 141 ГБ': 'SXM',
   'H100 80 ГБ SXM': 'SXM',
@@ -45,7 +39,6 @@ export const fits: Partial<Record<string, string[]>> = {
   'MetaX C500 64 ГБ': ['MetaX-сервер, 8 карт'],
 };
 
-// Варианты платформы для выбранного GPU: несовместимые неактивны, с причиной
 export function platformOptions(platforms: string[], gpu: string) {
   const compatible = fits[gpu];
   return platforms.map((p) =>
@@ -55,7 +48,6 @@ export function platformOptions(platforms: string[], gpu: string) {
   );
 }
 
-// И обратно: GPU для выбранной платформы
 export function gpuOptions(gpus: string[], platform: string) {
   if (!platform.includes(',')) return gpus;
   return gpus.map((g) =>

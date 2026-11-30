@@ -1,4 +1,3 @@
-// Разделы меню: адрес → раздел и название для хлебных крошек и заглушки страницы
 export const pages: Record<string, { section: string; title: string; text?: string }> = {
   '/': {
     section: 'Расчёты',

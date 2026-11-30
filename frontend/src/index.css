@@ -1,9 +1,3 @@
-/* =========================================================================
-   Тема shadcn/ui (Tailwind v4) для проекта «ИИ-конфигуратор».
-   Палитра и шрифт — слайд 29 одобренной презентации; раскладка и правила —
-   скилл t1-design. Положить в src/index.css (Vite) вместо стандартной темы.
-   Значения с пометкой [derived] добавлены ради контраста, на слайде их нет.
-   ========================================================================= */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
@@ -11,39 +5,38 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --radius: 0.75rem; /* 12px — плашки */
+  --radius: 0.75rem;
 
   --background: #ffffff;
   --foreground: #151515;
 
-  --card: #ecf2f9; /* плашки: заливка, без теней и рамок */
+  --card: #ecf2f9;
   --card-foreground: #151515;
   --popover: #ffffff;
   --popover-foreground: #151515;
 
-  --primary: #0071ff; /* кнопки: подписи bold ≥ 16px */
+  --primary: #0071ff;
   --primary-foreground: #ffffff;
   --secondary: #ecf2f9;
   --secondary-foreground: #151515;
   --muted: #ecf2f9;
-  --muted-foreground: #5b6b7a; /* [derived] вторичный текст */
-  --accent: #71f6ff; /* hover строк, подсветка */
+  --muted-foreground: #5b6b7a;
+  --accent: #71f6ff;
   --accent-foreground: #151515;
-  --destructive: #fe519c; /* заливки и рамки ошибок */
+  --destructive: #fe519c;
 
-  --border: #d5dfea; /* [derived] рамки инпутов, линии таблиц */
+  --border: #d5dfea;
   --input: #d5dfea;
   --ring: #0071ff;
 
-  --brand: #1daff7; /* бренд-плашки, иконки, заголовки карточек ≥ 18px bold */
+  --brand: #1daff7;
   --brand-foreground: #ffffff;
-  --success: #7fff64; /* чипы «помещается», «дешевле всех»; текст на нём — foreground */
+  --success: #7fff64;
   --success-foreground: #151515;
-  --link: #005fd6; /* [derived] ссылки и мелкий синий текст, 5.8:1 */
-  --destructive-text: #c2185b; /* [derived] текст ошибок, 5.9:1 */
+  --link: #005fd6;
+  --destructive-text: #c2185b;
 
-  /* Совместимость с рецептами references/components.md (там классы text-navy, bg-brand-deep и т. п.) */
-  --navy: #151515; /* в нашем проекте «navy» = основной текст со слайда 29 */
+  --navy: #151515;
   --brand-deep: #0059aa;
   --brand-sky: #afe0ff;
 
@@ -67,7 +60,7 @@
   --font-sans: 'Inter', Arial, 'Helvetica Neue', system-ui, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 4px); /* 8px — кнопки и инпуты */
+  --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
