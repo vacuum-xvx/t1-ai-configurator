@@ -13,6 +13,7 @@ import {
   type CandidateRow,
 } from '@/components/result/result-data';
 import demoCalculation from '@/mocks/calculationResult';
+import { LineChart, StackedBarChart } from '@/mockup/components/Charts';
 
 interface Metric {
   label: string;
@@ -140,6 +141,121 @@ function ComparisonTable({
   );
 }
 
+const rublesPerMillion = 1_000_000;
+
+function cumulativeCosts(candidate: CandidateRow, horizon?: number | null) {
+  const years = candidate.yearlyCosts;
+  if (!years?.length || (horizon != null && years.length !== horizon)) return null;
+
+  const byYear = [...years].sort((a, b) => (a.year ?? 0) - (b.year ?? 0));
+  const points = [0];
+  let cumulative = 0;
+  for (const [index, { year, totalRub }] of byYear.entries()) {
+    if (year !== index + 1 || totalRub == null || !Number.isFinite(totalRub) || totalRub < 0) {
+      return null;
+    }
+    cumulative += totalRub;
+    points.push(cumulative / rublesPerMillion);
+  }
+  return points;
+}
+
+function costBreakdown(candidate: CandidateRow) {
+  const { capexRub, totalTcoRub } = candidate;
+  if (
+    capexRub == null ||
+    totalTcoRub == null ||
+    !Number.isFinite(capexRub) ||
+    !Number.isFinite(totalTcoRub) ||
+    capexRub < 0 ||
+    totalTcoRub < capexRub
+  ) {
+    return null;
+  }
+  return [capexRub / rublesPerMillion, (totalTcoRub - capexRub) / rublesPerMillion];
+}
+
+function ComparisonCharts({
+  a,
+  b,
+  horizon,
+}: {
+  a: CandidateRow;
+  b: CandidateRow;
+  horizon?: number | null;
+}) {
+  const variants = [
+    { name: 'A', candidate: a, color: 'var(--chart-1)' },
+    { name: 'B', candidate: b, color: 'var(--foreground)' },
+  ];
+  const annualCosts = variants.map(({ name, candidate, color }) => ({
+    name,
+    color,
+    values: cumulativeCosts(candidate, horizon),
+  }));
+  const series = annualCosts.flatMap(({ name, color, values }) =>
+    values ? [{ name, color, values }] : []
+  );
+  const yearCount = Math.max(0, ...series.map(({ values }) => values.length - 1));
+  const labels = [
+    'Начало',
+    ...Array.from({ length: yearCount }, (_, index) => index + 1 + '-й год'),
+  ];
+
+  const split = variants.map(({ name, candidate }) => ({ name, values: costBreakdown(candidate) }));
+  const bars = split.flatMap(({ name, values }) => (values ? [{ name, values }] : []));
+  const hasPositiveCosts = bars.some(({ values }) => values.some((value) => value > 0));
+
+  return (
+    <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+      <section className="min-w-0 rounded-xl border border-border p-4">
+        <h2 className="mb-2 font-semibold">TCO накопительно по годам, млн ₽</h2>
+        {series.length ? (
+          <LineChart
+            title="TCO накопительно по годам, млн ₽"
+            labels={labels}
+            series={series}
+            yMin={0}
+            tickEvery={Math.max(1, Math.ceil(yearCount / 8))}
+            digits={1}
+            showValues={yearCount <= 6}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">нет данных</p>
+        )}
+        {series.length === 1 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {annualCosts.find(({ values }) => values == null)?.name} · нет данных
+          </p>
+        )}
+      </section>
+      <section className="min-w-0 rounded-xl border border-border p-4">
+        <h2 className="mb-2 font-semibold">CAPEX и эксплуатация, млн ₽</h2>
+        {hasPositiveCosts ? (
+          <StackedBarChart
+            title="CAPEX и эксплуатация, млн ₽"
+            rows={bars}
+            parts={[
+              { name: 'CAPEX', color: 'var(--primary)' },
+              { name: 'Эксплуатация', color: 'var(--brand-sky)' },
+            ]}
+            unit="млн ₽"
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {bars.length ? 'Совокупные затраты составляют 0 ₽.' : 'нет данных'}
+          </p>
+        )}
+        {bars.length === 1 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {split.find(({ values }) => values == null)?.name} · нет данных
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 async function copyComparisonLink() {
   try {
     await navigator.clipboard.writeText(window.location.href);
@@ -204,6 +320,7 @@ function SavedComparison({
         </Button>
       </div>
       <ComparisonTable a={a} b={b} response={response} />
+      <ComparisonCharts a={a} b={b} horizon={response.result?.cost?.horizonYears} />
     </>
   );
 }
