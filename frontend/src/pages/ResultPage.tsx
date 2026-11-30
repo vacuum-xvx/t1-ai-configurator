@@ -184,7 +184,11 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
 
     const [a, b] = candidates;
     const params = new URLSearchParams({ a: String(a.key), b: String(b.key) });
-    navigate({ pathname: '/calculations/' + compareId + '/compare', search: '?' + params });
+    window.open(
+      '/calculations/' + compareId + '/compare?' + params,
+      '_blank',
+      'noopener,noreferrer'
+    );
   }
 
   async function rerun() {
