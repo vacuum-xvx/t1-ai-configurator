@@ -417,10 +417,21 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
             <Button
               variant="outline"
               type="button"
-              disabled={checkedRows.length < 2}
+              disabled={checkedRows.length !== 2}
               onClick={() => setComparing(true)}
             >
               <Columns3 aria-hidden="true" /> Сравнить
+            </Button>
+            <Button
+              variant="outline"
+              type="button"
+              disabled={rows.length < 2}
+              onClick={() => {
+                setChecked(rows.slice(0, 2).map(({ key }) => key));
+                setComparing(true);
+              }}
+            >
+              Сравнить два лучших
             </Button>
             <Button
               variant="outline"
