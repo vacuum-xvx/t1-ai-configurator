@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { Copy } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { api, getApiError } from '@/api';
 import type { CalculationResponse } from '@/api-types';
 import {
   candidateColumns,
+  downloadCalculationCsv,
   formatMoney,
   formatNumber,
   resultRows,
@@ -53,30 +54,68 @@ function formatMetric(metric: Metric, value: number | null | undefined) {
   return metric.money ? formatMoney(value) : formatNumber(value, metric.digits);
 }
 
-function difference(metric: Metric, a: number | null | undefined, b: number | null | undefined) {
-  if (a == null || b == null) return 'нет данных';
+function differenceValues(a: number | null | undefined, b: number | null | undefined) {
+  if (a == null || b == null) return { delta: null, percent: null };
 
   const delta = b - a;
-  const amount = (delta > 0 ? '+' : '') + formatMetric(metric, delta);
-  if (a === 0) return amount + ' (нет данных для %)';
+  return { delta, percent: a === 0 ? null : (delta / Math.abs(a)) * 100 };
+}
 
-  const percent = formatNumber((delta / Math.abs(a)) * 100, 1);
-  return amount + ' (' + (delta > 0 ? '+' : '') + percent + ' %)';
+function difference(metric: Metric, a: number | null | undefined, b: number | null | undefined) {
+  const { delta, percent } = differenceValues(a, b);
+  if (delta == null) return 'нет данных';
+
+  const sign = delta > 0 ? '+' : '';
+  const amount = sign + formatMetric(metric, delta);
+  return percent == null
+    ? amount + ' (нет данных для %)'
+    : amount + ' (' + sign + formatNumber(percent, 1) + ' %)';
+}
+
+function candidatePlatform(candidate: CandidateRow) {
+  return [candidate.platformName, candidate.tp != null ? 'TP ' + candidate.tp : null]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function metricLabel(metric: Metric, tcoLabel: string) {
+  return metric.label === 'TCO' ? tcoLabel : metric.label;
+}
+
+function comparisonRecords(a: CandidateRow, b: CandidateRow, tcoLabel: string) {
+  const candidates = [a, b].map((candidate, index) =>
+    [index === 0 ? 'A' : 'B', candidate.gpuName, candidatePlatform(candidate)]
+      .filter(Boolean)
+      .join(' · ')
+  );
+  return [
+    ['Показатель', ...candidates, 'Разница B − A', 'Разница B − A, %'],
+    ...metrics.map((metric) => {
+      const left = metric.read(a);
+      const right = metric.read(b);
+      const { delta, percent } = differenceValues(left, right);
+      return [
+        metricLabel(metric, tcoLabel) + (metric.money ? ', ₽' : ''),
+        left ?? 'нет данных',
+        right ?? 'нет данных',
+        delta == null
+          ? 'нет данных'
+          : Number(delta.toFixed(metric.money ? 2 : (metric.digits ?? 0))),
+        percent == null ? 'нет данных' : Number(percent.toFixed(1)),
+      ];
+    }),
+  ];
 }
 
 function ComparisonTable({
   a,
   b,
-  response,
+  tcoLabel,
 }: {
   a: CandidateRow;
   b: CandidateRow;
-  response: CalculationResponse;
+  tcoLabel: string;
 }) {
-  const horizon =
-    response.result?.cost?.horizonYears ?? a.cost?.horizonYears ?? b.cost?.horizonYears;
-  const tcoLabel =
-    candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
   const betterClassName =
     'bg-green-100 font-semibold text-green-950 dark:bg-green-950 dark:text-green-100';
 
@@ -92,9 +131,7 @@ function ComparisonTable({
               <th scope="col" key={candidate.key} className="px-4 py-3">
                 {index === 0 ? 'A' : 'B'} · {candidate.gpuName}
                 <span className="block text-xs font-normal text-muted-foreground">
-                  {[candidate.platformName, candidate.tp != null ? 'TP ' + candidate.tp : null]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {candidatePlatform(candidate)}
                 </span>
               </th>
             ))}
@@ -117,7 +154,7 @@ function ComparisonTable({
             return (
               <tr key={metric.label} className="border-t border-border">
                 <th scope="row" className="px-4 py-2.5 text-left font-medium">
-                  {metric.label === 'TCO' ? tcoLabel : metric.label}
+                  {metricLabel(metric, tcoLabel)}
                 </th>
                 <td
                   className={'px-4 py-2.5 tabular-nums ' + (winner === 'a' ? betterClassName : '')}
@@ -279,6 +316,8 @@ function SavedComparison({
   const demo = calculationId === 'demo';
   const [state, setState] = useState<LoadState>(demo ? { response: demoCalculation.result } : null);
 
+  const [exporting, setExporting] = useState(false);
+
   useEffect(() => {
     if (demo) return;
 
@@ -312,15 +351,48 @@ function SavedComparison({
   const b = candidates.find(({ key }) => String(key) === bKey);
   if (!a || !b) return <p role="alert">Кандидаты из ссылки не найдены в сохранённом расчёте.</p>;
 
+  const horizon =
+    response.result?.cost?.horizonYears ?? a.cost?.horizonYears ?? b.cost?.horizonYears;
+  const tcoLabel =
+    candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
+
+  async function exportComparison(a: CandidateRow, b: CandidateRow) {
+    setExporting(true);
+    try {
+      let settingsVersionNumber = response.settingsVersionNumber;
+      if (settingsVersionNumber == null && response.settingsVersionId != null) {
+        const version = await api.getSettingsVersion(response.settingsVersionId).catch(() => null);
+        settingsVersionNumber = version?.versionNumber;
+      }
+      downloadCalculationCsv(
+        'comparison-' + calculationId + '.csv',
+        comparisonRecords(a, b, tcoLabel),
+        { createdAt: response.createdAt, settingsVersionNumber }
+      );
+    } catch {
+      toast.error('Не удалось выгрузить сравнение.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" onClick={copyComparisonLink}>
           <Copy aria-hidden="true" /> Скопировать ссылку
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={exporting}
+          onClick={() => exportComparison(a, b)}
+        >
+          <Download aria-hidden="true" /> {exporting ? 'Готовим CSV…' : 'Экспорт CSV'}
+        </Button>
       </div>
-      <ComparisonTable a={a} b={b} response={response} />
-      <ComparisonCharts a={a} b={b} horizon={response.result?.cost?.horizonYears} />
+      <ComparisonTable a={a} b={b} tcoLabel={tcoLabel} />
+      <ComparisonCharts a={a} b={b} horizon={horizon} />
     </>
   );
 }
