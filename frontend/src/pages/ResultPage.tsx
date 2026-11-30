@@ -139,22 +139,26 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [rerunning, setRerunning] = useState(false);
-  const [version, setVersion] = useState<{ id: number; number: number } | null>(null);
+  const [version, setVersion] = useState<{ id: number; number: number | null } | null>(null);
 
   const { formData, calculationInput } = data;
   const calculationId = response.calculationId ?? response.id;
   const compareId = demo ? 'demo' : calculationId;
   const versionId = response.settingsVersionId;
+  const versionLoading =
+    versionId != null && response.settingsVersionNumber == null && version?.id !== versionId;
   const versionNumber =
     response.settingsVersionNumber ?? (version?.id === versionId ? version?.number : null);
   useEffect(() => {
     if (versionId == null || response.settingsVersionNumber != null) return;
     let active = true;
     api.getSettingsVersion(versionId).then(
-      ({ versionNumber: number }) => {
-        if (active) setVersion({ id: versionId, number });
+      (snapshot) => {
+        if (active) setVersion({ id: versionId, number: snapshot?.versionNumber ?? null });
       },
-      () => {}
+      () => {
+        if (active) setVersion({ id: versionId, number: null });
+      }
     );
     return () => {
       active = false;
@@ -358,8 +362,13 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
             <Button
               variant="outline"
               type="button"
-              disabled={!checkedRows.length}
-              onClick={() => exportCandidates(checkedRows, columns, demo ? null : calculationId)}
+              disabled={!checkedRows.length || versionLoading}
+              onClick={() =>
+                exportCandidates(checkedRows, columns, demo ? null : calculationId, {
+                  createdAt: response.createdAt,
+                  settingsVersionNumber: versionNumber,
+                })
+              }
             >
               <Download aria-hidden="true" /> Экспорт CSV
             </Button>
