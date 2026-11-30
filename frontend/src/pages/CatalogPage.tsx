@@ -36,6 +36,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
 const formatNumber = (value?: number | null) =>
@@ -63,7 +64,7 @@ const configurationTypes = {
   BUILD: 'Сборка',
 };
 
-type CatalogColumn = [string, (item: CatalogRow) => ReactNode];
+type CatalogColumn = [label: string, render: (item: CatalogRow) => ReactNode, hint?: string];
 
 const nameColumn: CatalogColumn = [
   'Название',
@@ -146,7 +147,11 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     nameColumn,
     ['Разработчик', (item) => item.developer],
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
-    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd)],
+    [
+      'N_акт (млрд)',
+      (item) => formatNumber(item.activeParamsMrd),
+      'Веса активации.',
+    ],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
     [
       'HF ID',
@@ -471,13 +476,25 @@ export default function CatalogPage() {
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-navy hover:bg-transparent">
-                  {columns.map(([label]) => (
+                  {columns.map(([label, , hint]) => (
                     <TableHead
                       key={label}
                       scope="col"
                       className="px-2 py-3 font-bold text-brand whitespace-normal leading-tight"
                     >
                       {label}
+                      {hint && (
+                        <Tooltip>
+                          <TooltipTrigger
+                            type="button"
+                            aria-label={`Что означает ${label}`}
+                            className="ml-1 inline-flex align-middle text-muted-foreground"
+                          >
+                            <Icon icon="solar:question-circle-linear" aria-hidden="true" />
+                          </TooltipTrigger>
+                          <TooltipContent sideOffset={5}>{hint}</TooltipContent>
+                        </Tooltip>
+                      )}
                     </TableHead>
                   ))}
                   <TableHead scope="col" className="w-18">

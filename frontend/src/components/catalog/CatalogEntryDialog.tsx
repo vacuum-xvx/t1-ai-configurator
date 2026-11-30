@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from '@iconify/react';
 import {
   useForm,
   type FieldError as FormError,
@@ -11,11 +12,13 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 type FormValues = Record<string, string | number | boolean | number[] | null>;
 
 interface CatalogFieldDefinition {
   label: string;
+  hint?: string;
   type?: 'number' | 'date' | 'textarea';
   required?: boolean;
   step?: string;
@@ -47,6 +50,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     developer: text('Разработчик', { required: true, maxLength: 255 }),
     paramsMrd: number('Параметры (млрд)', { required: true, step: 'any' }),
     activeParamsMrd: number('N_акт (млрд)', {
+      hint: 'Веса активации.',
       step: 'any',
       validate: (value, { paramsMrd }) =>
         Number(value) <= Number(paramsMrd) ||
@@ -148,10 +152,27 @@ function CatalogField({
     'aria-describedby': error ? 'catalog-' + name + '-error' : undefined,
   };
   const controlClass = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5';
+  const label = <FieldLabel htmlFor={inputProps.id}>{field.label}</FieldLabel>;
 
   return (
     <Field data-invalid={!!error} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
-      <FieldLabel htmlFor={inputProps.id}>{field.label}</FieldLabel>
+      {field.hint ? (
+        <div className="flex items-center gap-1">
+          {label}
+          <Tooltip>
+            <TooltipTrigger
+              type="button"
+              aria-label={`Что означает ${field.label}`}
+              className="inline-flex text-muted-foreground"
+            >
+              <Icon icon="solar:question-circle-linear" aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent sideOffset={5}>{field.hint}</TooltipContent>
+          </Tooltip>
+        </div>
+      ) : (
+        label
+      )}
       {field.options ? (
         <select {...inputProps} className={controlClass}>
           <option value="">Выберите значение</option>
