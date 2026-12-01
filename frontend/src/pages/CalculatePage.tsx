@@ -1,11 +1,4 @@
-import {
-  Controller,
-  useForm,
-  useWatch,
-  type FieldError as FormError,
-  type FieldPath,
-  type UseFormReturn,
-} from 'react-hook-form';
+import { Controller, useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Icon } from '@iconify/react';
@@ -15,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, getApiError } from '@/api';
 import type { AiModel, CalculationInput, Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
-import type { CalculationForm, ManualModelField } from '@/calculation-form';
+import type { CalculationForm } from '@/calculation-form';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -29,36 +22,7 @@ import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import OwnEquipmentFields from '@/components/calculation/OwnEquipmentFields';
 
-const MANUAL_MODEL = 'manual';
 const precisionOptions = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'];
-interface ModelField {
-  name: ManualModelField;
-  label: string;
-  message?: string;
-  validate?: (value: number) => boolean;
-  optional?: boolean;
-}
-
-const manualModelFields: ModelField[] = [
-  {
-    name: 'paramsMrd',
-    label: 'Полное число параметров N, млрд',
-    message: 'Число параметров должно быть от 0,1 до 2000 млрд',
-    validate: (value) => value >= 0.1 && value <= 2000,
-  },
-  {
-    name: 'activeParamsMrd',
-    label: 'Активные параметры N_акт, млрд',
-    message: 'Число активных параметров должно быть больше нуля',
-    validate: (value) => Number.isFinite(value) && value > 0,
-    optional: true,
-  },
-  { name: 'layersCount', label: 'Число слоёв' },
-  { name: 'attentionHeads', label: 'Число голов внимания' },
-  { name: 'kvHeads', label: 'Число KV-голов' },
-  { name: 'headSize', label: 'Размер головы' },
-  { name: 'maxContextTokens', label: 'Максимальный контекст, токенов' },
-];
 
 const inlineFields: Partial<Record<string, FieldPath<CalculationForm>>> = {
   model: 'model',
@@ -99,56 +63,6 @@ const calculationFieldLabels: Record<string, string> = {
   'load.targetRps': 'Целевой RPS',
   gpuId: 'GPU',
 };
-
-function ModelParameterField({
-  field,
-  form,
-  error,
-}: {
-  field: ModelField;
-  form: UseFormReturn<CalculationForm>;
-  error?: FormError;
-}) {
-  const { name, label, message, validate, optional } = field;
-  const id = 'manual-' + name;
-
-  return (
-    <Field data-invalid={!!error}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type="number"
-        step="any"
-        inputMode={validate ? 'decimal' : 'numeric'}
-        placeholder={optional ? 'По умолчанию равно N' : undefined}
-        aria-invalid={!!error}
-        aria-describedby={error ? id + '-error' : undefined}
-        {...form.register(`manualModel.${name}`, {
-          required: optional ? false : 'Заполните поле',
-          deps: name === 'paramsMrd' ? 'manualModel.activeParamsMrd' : undefined,
-          validate: (value, values) => {
-            if (optional && value === '') return true;
-
-            const number = Number(value);
-            if (validate) {
-              if (!validate(number)) return message;
-            } else if (!Number.isInteger(number) || number < 1 || number > 2147483647) {
-              return 'Введите целое число от 1 до 2147483647';
-            }
-
-            return (
-              name !== 'activeParamsMrd' ||
-              !values.manualModel.paramsMrd ||
-              number <= Number(values.manualModel.paramsMrd) ||
-              'Число активных параметров не должно превышать полное число параметров'
-            );
-          },
-        })}
-      />
-      <FieldError id={id + '-error'}>{error?.message}</FieldError>
-    </Field>
-  );
-}
 
 export default function CalculatePage({ ownEquipment = false }: { ownEquipment?: boolean }) {
   const [catalog, setCatalog] = useState<{
@@ -197,7 +111,6 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       existing_racks: '',
       kv_precision: '16',
       n_plus_one: false,
-      manualModel: Object.fromEntries(manualModelFields.map(({ name }) => [name, ''])),
       ...copiedForm,
     },
     mode: 'onTouched',
@@ -265,60 +178,40 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   }, [copiedForm, ownEquipment, resetField, setValue]);
 
   const { errors, dirtyFields } = form.formState;
-  const [
-    modelChoice,
-    batchMode,
-    request,
-    response,
-    manualMaxContext,
-    weightPrecision,
-    gpu,
-    platform,
-    kvPrecision,
-  ] = useWatch({
-    control: form.control,
-    name: [
-      'model',
-      'batch_mode',
-      'request',
-      'response',
-      'manualModel.maxContextTokens',
-      'weight_precision',
-      'gpu',
-      'server_platform',
-      'kv_precision',
-    ],
-  });
-  const isManualModel = modelChoice === MANUAL_MODEL;
+  const [modelChoice, batchMode, request, response, weightPrecision, gpu, platform, kvPrecision] =
+    useWatch({
+      control: form.control,
+      name: [
+        'model',
+        'batch_mode',
+        'request',
+        'response',
+        'weight_precision',
+        'gpu',
+        'server_platform',
+        'kv_precision',
+      ],
+    });
   const selectedModel = models.find((model) => String(model.id) === modelChoice);
 
   const reqLen = Number(request) || 0;
   const resLen = Number(response) || 0;
   const currentCtx = reqLen + resLen;
-  const maxCtx = isManualModel ? Number(manualMaxContext) : selectedModel?.maxContextTokens || 0;
+  const maxCtx = selectedModel?.maxContextTokens ?? 0;
 
   const onSubmit = async (data: CalculationForm) => {
-    const manual = data.model === MANUAL_MODEL;
     const model = models.find((item) => String(item.id) === data.model);
 
-    if (!manual && !model) {
+    if (!model) {
       form.setError('model', { message: 'Выберите модель' }, { shouldFocus: true });
       return;
     }
-
-    const modelInput = manual
-      ? Object.fromEntries(
-          Object.entries(data.manualModel)
-            .filter(([, value]) => value !== '')
-            .map(([name, value]) => [name, Number(value)])
-        )
-      : { modelId: Number(data.model), maxContextTokens: Number(model?.maxContextTokens) };
 
     const inputTokens = Number(data.request);
     const outputTokens = Number(data.response);
     const totalSessions = Number(data.sessions);
 
-    if (inputTokens + outputTokens > Number(modelInput.maxContextTokens)) {
+    if (model.maxContextTokens != null && inputTokens + outputTokens > model.maxContextTokens) {
       form.setError(
         'response',
         {
@@ -330,7 +223,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     }
 
     const availablePrecisions =
-      model?.precisions
+      model.precisions
         ?.toUpperCase()
         .split(/[;,/\s]+/)
         .filter((p) => ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)) || [];
@@ -341,11 +234,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         ? 'FP16'
         : availablePrecisions[0];
     const weightsPrecision =
-      data.weight_precision === '16'
-        ? manual
-          ? 'FP16'
-          : catalogPrecision
-        : data.weight_precision.toUpperCase();
+      data.weight_precision === '16' ? catalogPrecision : data.weight_precision.toUpperCase();
     if (!weightsPrecision) {
       form.setError('weight_precision', {
         message: 'У модели нет поддерживаемых форматов весов. Выберите точность.',
@@ -380,7 +269,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     const payload: CalculationInput = {
       scenario: ownEquipment ? 'OWN_EQUIPMENT' : 'NEW_SELECTION',
 
-      model: modelInput,
+      model: { modelId: model.id, maxContextTokens: model.maxContextTokens },
 
       weightsPrecision,
       kvPrecision,
@@ -419,7 +308,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     const resultInput = {
       formData: data,
       calculationInput: payload,
-      modelName: model?.name ?? 'Модель (ручной ввод)',
+      modelName: model.name,
     };
     setIsLoading(true);
     try {
@@ -428,19 +317,9 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     } catch (cause) {
       const error = getApiError(cause);
       console.error(error);
-      if (manual && error.message === 'Для расчёта необходимо выбрать модель из каталога') {
-        form.setError('model', { message: error.message });
-        return;
-      }
       const apiFieldErrors = Object.entries(error.fieldErrors ?? {});
       const fieldErrors = apiFieldErrors.filter(([field, message]) => {
-        const manualField = field.replace(/^model\./, '');
-        const parameter = manualModelFields.find(({ name }) => name === manualField);
-        const inputName: FieldPath<CalculationForm> | undefined = parameter
-          ? manual
-            ? `manualModel.${parameter.name}`
-            : 'model'
-          : inlineFields[field];
+        const inputName = field.startsWith('model.') ? 'model' : inlineFields[field];
         const name =
           inputName === 'batch_size' && data.batch_mode !== 'manual' ? 'sessions' : inputName;
 
@@ -518,9 +397,6 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                             {model.name}
                           </SelectItem>
                         ))}
-                        {!ownEquipment && (
-                          <SelectItem value={MANUAL_MODEL}>Ввести вручную</SelectItem>
-                        )}
                       </SelectContent>
                     </Select>
                   )}
@@ -571,19 +447,6 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   {errors.weight_precision?.message}
                 </FieldError>
               </Field>
-
-              {isManualModel && (
-                <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {manualModelFields.map((field) => (
-                    <ModelParameterField
-                      key={field.name}
-                      field={field}
-                      form={form}
-                      error={errors.manualModel?.[field.name]}
-                    />
-                  ))}
-                </div>
-              )}
 
               <div className="col-span-2 text-sm text-muted-foreground flex items-center gap-1 mt-1">
                 Тип нагрузки: инференс
