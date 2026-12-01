@@ -19,18 +19,20 @@ export function formatMoney(value: unknown) {
 }
 
 const speedStatuses = {
-  confirmed: { label: 'подтверждено тестом', style: 'bg-green-100 text-green-900' },
-  adjusted: { label: 'с поправкой', style: 'bg-amber-100 text-amber-950' },
-  estimate: { label: 'оценка', style: 'bg-secondary text-secondary-foreground' },
+  confirmed: { text: 'подтверждено тестом', style: 'bg-green-100 text-green-900' },
+  adjusted: { text: 'с поправкой', style: 'bg-amber-100 text-amber-950' },
+  estimate: { text: 'оценка', style: 'bg-secondary text-secondary-foreground' },
+  unavailable: { text: 'не рассчитано', style: 'bg-secondary text-muted-foreground' },
 };
 
-function speedLevel(
-  performance: { speedLevel?: string | null; speedStatus?: string | null } | null | undefined
-) {
-  const level = (performance?.speedLevel ?? performance?.speedStatus ?? '').toLowerCase();
+type SpeedLevel = keyof typeof speedStatuses;
+
+function speedLevel(value?: string | null): SpeedLevel {
+  const level = value?.trim().toLowerCase() ?? '';
   if (['test', 'confirmed', 'подтверждено тестом'].includes(level)) return 'confirmed';
   if (['adjusted', 'с поправкой'].includes(level)) return 'adjusted';
-  return 'estimate';
+  if (['estimate', 'оценка'].includes(level)) return 'estimate';
+  return 'unavailable';
 }
 
 function sameCandidate(candidate: CalculationCandidate, selected?: CalculationCandidate | null) {
@@ -51,6 +53,14 @@ export function resultRows(response: CalculationResponse) {
       const isSelected = sameCandidate(candidate, selected);
       const details = candidate.result ?? (isSelected ? response.result : candidate) ?? candidate;
       const { memory, performance, placement, cost, yearlyCosts } = details;
+      const level =
+        performance?.speedLevel ??
+        performance?.speedStatus ??
+        candidate.speedLevel ??
+        candidate.speedStatus;
+      const split = level?.match(/^TTFT:\s*([^;]+);\s*TPOT:\s*(.+)$/i);
+      const ttftLevel = speedLevel(performance?.ttftLevel ?? split?.[1] ?? level);
+      const tpotLevel = speedLevel(performance?.tpotLevel ?? split?.[2] ?? level);
       return {
         ...candidate,
         key: candidate.id ?? [candidate.gpuId, candidate.platformId, candidate.tp, index].join('-'),
@@ -64,7 +74,9 @@ export function resultRows(response: CalculationResponse) {
         achievedRps: performance?.achievedRps ?? candidate.achievedRps,
         capexRub: cost?.capexRub ?? candidate.capexRub,
         totalTcoRub: cost?.totalTcoRub ?? candidate.totalTcoRub,
-        speed: speedStatuses[speedLevel(performance ?? candidate)],
+        speed: { ttft: speedStatuses[ttftLevel], tpot: speedStatuses[tpotLevel] },
+        canSendToTest:
+          performance?.canSendToTest ?? (ttftLevel === 'estimate' || tpotLevel === 'estimate'),
         tests: performance?.usedTests?.length ? performance.usedTests : (candidate.tests ?? []),
         memory,
         performance,
@@ -198,11 +210,13 @@ export function exportCandidates(
     ...columns.map(({ field, digits, money }) =>
       digits != null || money ? exactNumber(row[field]) : row[field]
     ),
-    row.speed.label,
+    row.speed.ttft === row.speed.tpot
+      ? row.speed.ttft.text
+      : 'TTFT: ' + row.speed.ttft.text + ' · TPOT: ' + row.speed.tpot.text,
     row.tests.map(testLabel).join(', '),
   ]);
   downloadCalculationCsv(
-    'calculation-' + (calculationId ?? 'demo') + '.csv',
+    calculationId == null ? 'calculation.csv' : 'calculation-' + calculationId + '.csv',
     [[...headings, 'Статус скорости', 'Тесты'], ...records],
     metadata
   );

@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api } from '@/api';
 import type { BenchmarkTest, GpuConfiguration } from '@/api-types';
-import { getMockStandTest } from '@/mocks/standJobs';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -93,12 +92,10 @@ export default function TestDetailsDialog({
   id,
   onClose,
   onEdit,
-  demo = false,
 }: {
   id: string;
   onClose: () => void;
   onEdit?: (test: BenchmarkTest) => void;
-  demo?: boolean;
 }) {
   const [details, setDetails] = useState<{ test?: BenchmarkTest; error?: string } | null>(null);
   const [builds, setBuilds] = useState<{ items?: GpuConfiguration[]; error?: string } | null>(null);
@@ -106,8 +103,7 @@ export default function TestDetailsDialog({
 
   useEffect(() => {
     let active = true;
-    const testRequest = demo ? Promise.resolve().then(() => getMockStandTest(id)) : api.getTest(id);
-    testRequest.then(
+    api.getTest(id).then(
       (test) => {
         if (active) setDetails({ test });
       },
@@ -115,8 +111,7 @@ export default function TestDetailsDialog({
         if (active) setDetails({ error: error.message });
       }
     );
-    const buildsRequest = demo ? Promise.resolve([]) : api.getConfigurations();
-    buildsRequest.then(
+    api.getConfigurations().then(
       (items) => {
         if (active) {
           setBuilds({
@@ -135,7 +130,7 @@ export default function TestDetailsDialog({
     return () => {
       active = false;
     };
-  }, [id, attempt, demo]);
+  }, [id, attempt]);
 
   const test = details?.test;
 
@@ -147,8 +142,7 @@ export default function TestDetailsDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {demo ? 'Демо-тест №' : 'Тест №'}
-            {id}
+            Тест №{id}
             {test ? ' · ' + test.modelName : ''}
           </DialogTitle>
         </DialogHeader>

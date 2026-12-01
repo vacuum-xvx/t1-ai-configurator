@@ -4,6 +4,7 @@ export const pages: Record<string, { section: string; title: string; text?: stri
     title: 'Новый расчёт',
     text: 'Здесь будет форма подбора конфигурации.',
   },
+  '/own': { section: 'Расчёты', title: 'Своё оборудование' },
   '/result': {
     section: 'Расчёты',
     title: 'Результат подбора',

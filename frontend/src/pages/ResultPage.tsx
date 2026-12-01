@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
 import StandTestButton from '@/components/result/StandTestButton';
 import {
@@ -31,33 +31,48 @@ import {
   type CandidateRow,
   testLabel,
 } from '@/components/result/result-data';
-import demoCalculation from '@/mocks/calculationResult';
 
 function SpeedBadge({ row }: { row: CandidateRow }) {
+  const statuses =
+    row.speed.ttft === row.speed.tpot
+      ? [{ label: '', ...row.speed.ttft }]
+      : [
+          { label: 'TTFT', ...row.speed.ttft },
+          { label: 'TPOT', ...row.speed.tpot },
+        ];
+
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
+    <div className="flex flex-col items-start gap-1">
+      {statuses.map(({ label, style, text }) => (
         <Badge
-          tabIndex={0}
-          className={
-            'h-auto min-h-5 max-w-24 whitespace-normal text-center leading-tight ' + row.speed.style
-          }
+          key={label}
+          variant="outline"
+          className={'h-auto min-h-5 whitespace-normal leading-tight ' + style}
         >
-          {row.speed.label}
+          {label ? label + ' · ' : ''}
+          {text}
         </Badge>
-      </TooltipTrigger>
-      <TooltipContent sideOffset={5}>
-        {row.tests.length ? (
-          <ul className="space-y-1">
-            {row.tests.map((test, index) => (
-              <li key={test.id ?? index}>{testLabel(test)}</li>
-            ))}
-          </ul>
-        ) : (
-          'В расчёте скорости тесты не использованы.'
-        )}
-      </TooltipContent>
-    </Tooltip>
+      ))}
+      {row.tests.length > 0 && (
+        <ul className="space-y-1">
+          {row.tests.map((test, index) => (
+            <li key={test.id ?? index}>
+              {test.id != null ? (
+                <Link
+                  to={'/tests/' + encodeURIComponent(test.id)}
+                  title={testLabel(test)}
+                  className="text-link hover:underline"
+                >
+                  Тест № {test.id}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">{testLabel(test)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -133,7 +148,7 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
   );
 }
 
-function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
+function ResultContent({ data }: { data: ResultState }) {
   const navigate = useNavigate();
   const [response, setResponse] = useState(data.result);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
@@ -142,8 +157,9 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
   const [version, setVersion] = useState<{ id: number; number: number | null } | null>(null);
 
   const { formData, calculationInput } = data;
+  const ownEquipment = (response.scenario ?? calculationInput?.scenario) === 'OWN_EQUIPMENT';
+  const warnings = response.result?.warnings ?? [];
   const calculationId = response.calculationId ?? response.id;
-  const compareId = demo ? 'demo' : calculationId;
   const versionId = response.settingsVersionId;
   const versionLoading =
     versionId != null && response.settingsVersionNumber == null && version?.id !== versionId;
@@ -180,25 +196,18 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
   const hasDate = timestamp && !Number.isNaN(timestamp.getTime());
 
   function openComparison(candidates: CandidateRow[]) {
-    if (compareId == null || candidates.length !== 2) return;
+    if (calculationId == null || candidates.length !== 2) return;
 
     const [a, b] = candidates;
     const params = new URLSearchParams({ a: String(a.key), b: String(b.key) });
     window.open(
-      '/calculations/' + compareId + '/compare?' + params,
+      '/calculations/' + calculationId + '/compare?' + params,
       '_blank',
       'noopener,noreferrer'
     );
   }
 
   async function rerun() {
-    if (demo) {
-      setResponse(data.result);
-      setChecked([]);
-      setExpanded(null);
-      toast.success('Демонстрационный расчёт повторён');
-      return;
-    }
     if (calculationId == null) return;
     setRerunning(true);
     try {
@@ -227,16 +236,8 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
     <div className="mx-auto grid w-full min-w-0 max-w-[1680px] grid-cols-1 gap-5 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold">{modelName}</h1>
-            {demo && <Badge variant="outline">Демо</Badge>}
-          </div>
+          <h1 className="text-xl font-bold">{modelName}</h1>
           {workload && <p className="mt-1 text-sm text-muted-foreground">{workload}</p>}
-          {demo && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Показатели и тесты кандидатов взяты из демонстрационного примера.
-            </p>
-          )}
           <p className="mt-2 text-xs text-muted-foreground">
             {calculationId != null && <>Расчёт № {calculationId} · </>}
             {versionNumber != null
@@ -259,7 +260,7 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
           <Button
             variant="outline"
             type="button"
-            disabled={rerunning || (!demo && calculationId == null)}
+            disabled={rerunning || calculationId == null}
             onClick={rerun}
           >
             <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : ''} />
@@ -269,70 +270,91 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
             variant="outline"
             type="button"
             disabled={!formData}
-            onClick={() => navigate('/', { state: { copiedForm: formData, demoMode: demo } })}
+            onClick={() =>
+              navigate(ownEquipment ? '/own' : '/', {
+                state: { copiedForm: formData },
+              })
+            }
           >
             <Copy aria-hidden="true" /> Скопировать в форму
           </Button>
         </div>
       </header>
 
-      <div
-        className={
-          'flex items-start gap-3 rounded-xl px-4 py-3 ' +
-          (best ? 'bg-green-100 text-green-950' : 'bg-amber-100 text-amber-950')
-        }
-      >
-        {best ? (
-          <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-        ) : (
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-        )}
-        <p className="font-semibold">
-          {best
-            ? [
-                'Помещается',
-                best.tp != null ? 'TP = ' + formatNumber(best.tp) : null,
-                best.placement?.copiesPerServer != null
-                  ? 'копий в сервере — ' + formatNumber(best.placement.copiesPerServer)
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            : onlyMemoryRejections
-              ? 'Не помещается ни на одну GPU каталога.'
-              : 'Подходящая конфигурация не найдена.'}
-        </p>
-      </div>
+      {ownEquipment ? (
+        <OwnEquipmentResult
+          result={response.result}
+          input={calculationInput}
+          hasCandidate={!!best}
+        />
+      ) : (
+        <>
+          <div
+            className={
+              'flex items-start gap-3 rounded-xl px-4 py-3 ' +
+              (best ? 'bg-green-100 text-green-950' : 'bg-amber-100 text-amber-950')
+            }
+          >
+            {best ? (
+              <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            ) : (
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            )}
+            <p className="font-semibold">
+              {best
+                ? [
+                    'Помещается',
+                    best.tp != null ? 'TP = ' + formatNumber(best.tp) : null,
+                    best.placement?.copiesPerServer != null
+                      ? 'копий в сервере — ' + formatNumber(best.placement.copiesPerServer)
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : onlyMemoryRejections
+                  ? 'Не помещается ни на одну GPU каталога.'
+                  : 'Подходящая конфигурация не найдена.'}
+            </p>
+          </div>
 
-      {best && (
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[
-            ['Серверов', formatNumber(best.servers), best.gpuName],
-            [
-              'Достигаемый RPS',
-              formatNumber(best.achievedRps, 1),
-              workload &&
-                'Цель — ' +
-                  formatNumber(
-                    calculationInput?.load?.targetRps ??
-                      formData?.rps ??
-                      best.performance?.targetRps,
-                    1
-                  ),
-            ],
-            [
-              columns.at(-1)?.label ?? 'TCO',
-              formatMoney(best.totalTcoRub),
-              'CAPEX ' + formatMoney(best.capexRub),
-            ],
-          ].map(([label, value, hint]) => (
-            <Card key={label} className="gap-1 bg-muted/60 px-4 py-3 shadow-none">
-              <p className="text-sm text-muted-foreground">{label}</p>
-              <p className="text-2xl font-semibold tabular-nums">{value}</p>
-              {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-            </Card>
+          {best && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                ['Серверов', formatNumber(best.servers), best.gpuName],
+                [
+                  'Достигаемый RPS',
+                  formatNumber(best.achievedRps, 1),
+                  workload &&
+                    'Цель — ' +
+                      formatNumber(
+                        calculationInput?.load?.targetRps ??
+                          formData?.rps ??
+                          best.performance?.targetRps,
+                        1
+                      ),
+                ],
+                [
+                  columns.at(-1)?.label ?? 'TCO',
+                  formatMoney(best.totalTcoRub),
+                  'CAPEX ' + formatMoney(best.capexRub),
+                ],
+              ].map(([label, value, hint]) => (
+                <Card key={label} className="gap-1 bg-muted/60 px-4 py-3 shadow-none">
+                  <p className="text-sm text-muted-foreground">{label}</p>
+                  <p className="text-2xl font-semibold tabular-nums">{value}</p>
+                  {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {warnings.length > 0 && (
+        <ul className="list-disc space-y-1 rounded-xl border border-border bg-muted/50 py-3 pl-9 pr-4 text-sm">
+          {warnings.map((warning, index) => (
+            <li key={index}>{formatRejectionReason(warning)}</li>
           ))}
-        </div>
+        </ul>
       )}
 
       <section aria-labelledby="candidate-heading" className="grid min-w-0 grid-cols-1 gap-3">
@@ -350,7 +372,7 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
             <Button
               variant="outline"
               type="button"
-              disabled={compareId == null || checkedRows.length !== 2}
+              disabled={calculationId == null || checkedRows.length !== 2}
               onClick={() => openComparison(checkedRows)}
             >
               <Columns3 aria-hidden="true" /> Сравнить
@@ -358,7 +380,7 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
             <Button
               variant="outline"
               type="button"
-              disabled={compareId == null || rows.length < 2}
+              disabled={calculationId == null || rows.length < 2}
               onClick={() => openComparison(rows.slice(0, 2))}
             >
               Сравнить два лучших
@@ -368,7 +390,7 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
               type="button"
               disabled={!checkedRows.length || versionLoading}
               onClick={() =>
-                exportCandidates(checkedRows, columns, demo ? null : calculationId, {
+                exportCandidates(checkedRows, columns, calculationId, {
                   createdAt: response.createdAt,
                   settingsVersionNumber: versionNumber,
                 })
@@ -508,14 +530,14 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
                           <SpeedBadge row={row} />
                         </td>
                         <td className="px-1 py-3">
-                          <StandTestButton
-                            row={row}
-                            calculationId={calculationId}
-                            calculationInput={calculationInput}
-                            formData={formData}
-                            modelName={modelName}
-                            demo={demo}
-                          />
+                          {row.canSendToTest && (
+                            <StandTestButton
+                              row={row}
+                              calculationId={calculationId}
+                              calculationInput={calculationInput}
+                              formData={formData}
+                            />
+                          )}
                         </td>
                       </tr>
                       {open && (
@@ -547,27 +569,20 @@ function ResultContent({ data, demo }: { data: ResultState; demo: boolean }) {
 }
 
 export default function ResultPage() {
-  const { state, search, key } = useLocation();
-  const openDemoExample = new URLSearchParams(search).get('demo') === '1';
-  const data = openDemoExample ? demoCalculation : (state as ResultState | null);
-  const demo = data?.demo === true;
+  const { state, key } = useLocation();
+  const data = state as ResultState | null;
 
   if (!data?.result) {
     return (
       <div className="mx-auto w-full max-w-[1200px] space-y-3 p-6">
         <h1 className="text-xl font-bold">Результат подбора</h1>
         <p className="text-sm text-muted-foreground">Результат расчёта не найден.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link to="/">Вернуться к подбору</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link to="/result?demo=1">Открыть демо</Link>
-          </Button>
-        </div>
+        <Button asChild>
+          <Link to="/">Вернуться к подбору</Link>
+        </Button>
       </div>
     );
   }
 
-  return <ResultContent key={key} data={data} demo={demo} />;
+  return <ResultContent key={key} data={data} />;
 }

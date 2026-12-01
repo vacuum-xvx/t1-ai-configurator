@@ -1,11 +1,4 @@
-import {
-  Controller,
-  useForm,
-  useWatch,
-  type FieldError as FormError,
-  type FieldPath,
-  type UseFormReturn,
-} from 'react-hook-form';
+import { Controller, useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Icon } from '@iconify/react';
@@ -14,10 +7,9 @@ import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, getApiError } from '@/api';
-import type { AiModel, CalculationInput, Gpu } from '@/api-types';
-import type { CalculationForm, ManualModelField } from '@/calculation-form';
-import { createDemoCalculation, demoModel } from '@/mocks/calculationResult';
-import { useLocation, useNavigate } from 'react-router';
+import type { AiModel, CalculationInput, Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
+import type { CalculationForm } from '@/calculation-form';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Switch } from '@/components/ui/switch';
 import {
   Select,
@@ -28,36 +20,9 @@ import {
 } from '@/components/ui/select';
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
+import OwnEquipmentFields from '@/components/calculation/OwnEquipmentFields';
 
-const MANUAL_MODEL = 'manual';
-interface ModelField {
-  name: ManualModelField;
-  label: string;
-  message?: string;
-  validate?: (value: number) => boolean;
-  optional?: boolean;
-}
-
-const manualModelFields: ModelField[] = [
-  {
-    name: 'paramsMrd',
-    label: 'Полное число параметров N, млрд',
-    message: 'Число параметров должно быть от 0,1 до 2000 млрд',
-    validate: (value) => value >= 0.1 && value <= 2000,
-  },
-  {
-    name: 'activeParamsMrd',
-    label: 'Активные параметры N_акт, млрд',
-    message: 'Число активных параметров должно быть больше нуля',
-    validate: (value) => Number.isFinite(value) && value > 0,
-    optional: true,
-  },
-  { name: 'layersCount', label: 'Число слоёв' },
-  { name: 'attentionHeads', label: 'Число голов внимания' },
-  { name: 'kvHeads', label: 'Число KV-голов' },
-  { name: 'headSize', label: 'Размер головы' },
-  { name: 'maxContextTokens', label: 'Максимальный контекст, токенов' },
-];
+const precisionOptions = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'];
 
 const inlineFields: Partial<Record<string, FieldPath<CalculationForm>>> = {
   model: 'model',
@@ -67,6 +32,19 @@ const inlineFields: Partial<Record<string, FieldPath<CalculationForm>>> = {
   sessionsPerCopy: 'batch_size',
   totalSessions: 'sessions',
   rackLimitKw: 'rack_limit',
+  gpuId: 'gpu',
+  platformId: 'server_platform',
+  configurationId: 'configuration',
+  'equipment.cardsPerServer': 'cards_per_server',
+  'equipment.servers': 'existing_servers',
+  'equipment.racks': 'existing_racks',
+  'load.inputTokens': 'request',
+  'load.outputTokens': 'response',
+  'load.targetTtftSeconds': 'ttft_ms',
+  'load.targetTpotMs': 'tpot_ms',
+  'load.targetRps': 'rps',
+  weightsPrecision: 'weight_precision',
+  kvPrecision: 'kv_precision',
 };
 
 const calculationFieldLabels: Record<string, string> = {
@@ -86,61 +64,14 @@ const calculationFieldLabels: Record<string, string> = {
   gpuId: 'GPU',
 };
 
-function ModelParameterField({
-  field,
-  form,
-  error,
-}: {
-  field: ModelField;
-  form: UseFormReturn<CalculationForm>;
-  error?: FormError;
-}) {
-  const { name, label, message, validate, optional } = field;
-  const id = 'manual-' + name;
-
-  return (
-    <Field data-invalid={!!error}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type="number"
-        step="any"
-        inputMode={validate ? 'decimal' : 'numeric'}
-        placeholder={optional ? 'По умолчанию равно N' : undefined}
-        aria-invalid={!!error}
-        aria-describedby={error ? id + '-error' : undefined}
-        {...form.register(`manualModel.${name}`, {
-          required: optional ? false : 'Заполните поле',
-          deps: name === 'paramsMrd' ? 'manualModel.activeParamsMrd' : undefined,
-          validate: (value, values) => {
-            if (optional && value === '') return true;
-
-            const number = Number(value);
-            if (validate) {
-              if (!validate(number)) return message;
-            } else if (!Number.isInteger(number) || number < 1 || number > 2147483647) {
-              return 'Введите целое число от 1 до 2147483647';
-            }
-
-            return (
-              name !== 'activeParamsMrd' ||
-              !values.manualModel.paramsMrd ||
-              number <= Number(values.manualModel.paramsMrd) ||
-              'Число активных параметров не должно превышать полное число параметров'
-            );
-          },
-        })}
-      />
-      <FieldError id={id + '-error'}>{error?.message}</FieldError>
-    </Field>
-  );
-}
-
-export default function CalculatePage() {
+export default function CalculatePage({ ownEquipment = false }: { ownEquipment?: boolean }) {
   const [catalog, setCatalog] = useState<{
     models: AiModel[];
     gpus: Gpu[];
-    useMock: boolean;
+    platforms: ServerPlatform[];
+    builds: GpuConfiguration[];
+    loadFailed: boolean;
+    platformsLoaded: boolean;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
@@ -148,14 +79,14 @@ export default function CalculatePage() {
   const location = useLocation();
   const state = location.state as {
     copiedForm?: Partial<CalculationForm>;
-    demoMode?: boolean;
   } | null;
   const copiedForm = state?.copiedForm;
-  const [demoRequested, setDemoRequested] = useState(state?.demoMode === true);
   const settingsLoading = catalog == null;
-  const demoMode = demoRequested || catalog?.useMock === true;
-  const models = catalog?.models.length ? catalog.models : demoMode ? [demoModel] : [];
+  const models = catalog?.models ?? [];
   const gpus = catalog?.gpus ?? [];
+  const platforms = catalog?.platforms ?? [];
+  const builds = catalog?.builds ?? [];
+  const missingPlatforms = !ownEquipment && catalog?.platformsLoaded && platforms.length === 0;
 
   const form = useForm<CalculationForm>({
     defaultValues: {
@@ -173,15 +104,19 @@ export default function CalculatePage() {
       rack_limit: '8',
       gpu: 'auto',
       server_platform: 'auto',
+      equipment_mode: 'manual',
+      configuration: '',
+      cards_per_server: '4',
+      existing_servers: '1',
+      existing_racks: '',
       kv_precision: '16',
       n_plus_one: false,
-      manualModel: Object.fromEntries(manualModelFields.map(({ name }) => [name, ''])),
       ...copiedForm,
     },
     mode: 'onTouched',
   });
 
-  const { getValues, resetField, setValue } = form;
+  const { resetField, setValue } = form;
 
   useEffect(() => {
     let active = true;
@@ -190,100 +125,93 @@ export default function CalculatePage() {
       api.getGpus(),
       api.getPlatforms(),
       api.getSettings(),
-    ]).then(([modelsResponse, gpusResponse, platformsResponse, settingsResponse]) => {
-      if (!active) return;
+      ownEquipment ? api.getConfigurations() : Promise.resolve([]),
+    ]).then(
+      ([modelsResponse, gpusResponse, platformsResponse, settingsResponse, buildsResponse]) => {
+        if (!active) return;
 
-      const models = modelsResponse.status === 'fulfilled' ? (modelsResponse.value ?? []) : [];
-      const gpus = gpusResponse.status === 'fulfilled' ? (gpusResponse.value ?? []) : [];
-      const platforms =
-        platformsResponse.status === 'fulfilled' ? (platformsResponse.value ?? []) : [];
-      const settings =
-        settingsResponse.status === 'fulfilled' ? (settingsResponse.value?.settings ?? []) : [];
-      const rackLimit = settings.find((setting) => setting.settingKey === 'rack_power_limit_kw');
-      const nPlusOne = settings.find((setting) => setting.settingKey === 'n_plus_one');
+        const models = modelsResponse.status === 'fulfilled' ? (modelsResponse.value ?? []) : [];
+        const gpus = gpusResponse.status === 'fulfilled' ? (gpusResponse.value ?? []) : [];
+        const platforms =
+          platformsResponse.status === 'fulfilled' ? (platformsResponse.value ?? []) : [];
+        const settings =
+          settingsResponse.status === 'fulfilled' ? (settingsResponse.value?.settings ?? []) : [];
+        const rackLimit = settings.find((setting) => setting.settingKey === 'rack_power_limit_kw');
+        const nPlusOne = settings.find((setting) => setting.settingKey === 'n_plus_one');
 
-      if (rackLimit) {
-        resetField('rack_limit', { defaultValue: String(rackLimit.value) });
-        if (copiedForm?.rack_limit != null) {
-          setValue('rack_limit', copiedForm.rack_limit, { shouldDirty: true });
+        if (rackLimit) {
+          resetField('rack_limit', { defaultValue: String(rackLimit.value) });
+          if (copiedForm?.rack_limit != null) {
+            setValue('rack_limit', copiedForm.rack_limit, { shouldDirty: true });
+          }
         }
-      }
-      if (nPlusOne) {
-        resetField('n_plus_one', { defaultValue: Number(nPlusOne.value) !== 0 });
-        if (copiedForm?.n_plus_one != null) {
-          setValue('n_plus_one', copiedForm.n_plus_one, { shouldDirty: true });
+        if (nPlusOne) {
+          resetField('n_plus_one', { defaultValue: Number(nPlusOne.value) !== 0 });
+          if (copiedForm?.n_plus_one != null) {
+            setValue('n_plus_one', copiedForm.n_plus_one, { shouldDirty: true });
+          }
         }
-      }
 
-      const useMock = !models.length || !gpus.length || !platforms.length || !settings.length;
-      if (useMock && !getValues('model')) {
-        const sample =
-          models.find((item) => item.name === demoModel.name) ?? models[0] ?? demoModel;
-        resetField('model', { defaultValue: String(sample.id) });
+        const builds =
+          buildsResponse.status === 'fulfilled'
+            ? (buildsResponse.value ?? []).filter(
+                ({ configurationType }) => configurationType === 'BUILD'
+              )
+            : [];
+        const loadFailed = [modelsResponse, gpusResponse, platformsResponse, buildsResponse].some(
+          ({ status }) => status === 'rejected'
+        );
+        setCatalog({
+          models,
+          gpus,
+          platforms,
+          builds,
+          loadFailed,
+          platformsLoaded: platformsResponse.status === 'fulfilled',
+        });
       }
-      setCatalog({ models, gpus, useMock });
-    });
+    );
 
     return () => {
       active = false;
     };
-  }, [copiedForm, getValues, resetField, setValue]);
+  }, [copiedForm, ownEquipment, resetField, setValue]);
 
   const { errors, dirtyFields } = form.formState;
-  const [
-    modelChoice,
-    batchMode,
-    request,
-    response,
-    manualMaxContext,
-    weightPrecision,
-    gpu,
-    platform,
-    kvPrecision,
-  ] = useWatch({
-    control: form.control,
-    name: [
-      'model',
-      'batch_mode',
-      'request',
-      'response',
-      'manualModel.maxContextTokens',
-      'weight_precision',
-      'gpu',
-      'server_platform',
-      'kv_precision',
-    ],
-  });
-  const isManualModel = modelChoice === MANUAL_MODEL;
+  const [modelChoice, batchMode, request, response, weightPrecision, gpu, platform, kvPrecision] =
+    useWatch({
+      control: form.control,
+      name: [
+        'model',
+        'batch_mode',
+        'request',
+        'response',
+        'weight_precision',
+        'gpu',
+        'server_platform',
+        'kv_precision',
+      ],
+    });
   const selectedModel = models.find((model) => String(model.id) === modelChoice);
 
   const reqLen = Number(request) || 0;
   const resLen = Number(response) || 0;
   const currentCtx = reqLen + resLen;
-  const maxCtx = isManualModel ? Number(manualMaxContext) : selectedModel?.maxContextTokens || 0;
+  const maxCtx = selectedModel?.maxContextTokens ?? 0;
 
   const onSubmit = async (data: CalculationForm) => {
-    const manual = data.model === MANUAL_MODEL;
     const model = models.find((item) => String(item.id) === data.model);
 
-    if (!manual && !model) {
+    if (!model) {
       form.setError('model', { message: 'Выберите модель' }, { shouldFocus: true });
       return;
     }
-
-    const modelInput = manual
-      ? Object.fromEntries(
-          Object.entries(data.manualModel)
-            .filter(([, value]) => value !== '')
-            .map(([name, value]) => [name, Number(value)])
-        )
-      : { modelId: Number(data.model), maxContextTokens: Number(model?.maxContextTokens) };
 
     const inputTokens = Number(data.request);
     const outputTokens = Number(data.response);
     const totalSessions = Number(data.sessions);
 
-    if (inputTokens + outputTokens > Number(modelInput.maxContextTokens)) {
+    if (model.maxContextTokens != null && inputTokens + outputTokens > model.maxContextTokens) {
       form.setError(
         'response',
         {
@@ -295,24 +223,56 @@ export default function CalculatePage() {
     }
 
     const availablePrecisions =
-      model?.precisions
+      model.precisions
         ?.toUpperCase()
         .split(/[;,/\s]+/)
         .filter((p) => ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)) || [];
 
-    const catalogPrecision = availablePrecisions.includes('BF16') ? 'BF16' : availablePrecisions[0];
+    const catalogPrecision = availablePrecisions.includes('BF16')
+      ? 'BF16'
+      : availablePrecisions.includes('FP16')
+        ? 'FP16'
+        : availablePrecisions[0];
+    const weightsPrecision =
+      data.weight_precision === '16' ? catalogPrecision : data.weight_precision.toUpperCase();
+    if (!weightsPrecision) {
+      form.setError('weight_precision', {
+        message: 'У модели нет поддерживаемых форматов весов. Выберите точность.',
+      });
+      return;
+    }
+
+    const usingBuild = ownEquipment && data.equipment_mode === 'catalog';
+    const build = usingBuild
+      ? builds.find(({ id }) => String(id) === data.configuration)
+      : undefined;
+    if (usingBuild && !build) {
+      form.setError('configuration', { message: 'Выберите сборку из каталога' });
+      return;
+    }
+    const selectedGpu = gpus.find(({ id, name }) =>
+      build ? name === build.gpuName : String(id) === data.gpu
+    );
+    if (ownEquipment && !usingBuild && !selectedGpu) {
+      form.setError('gpu', { message: 'Выберите GPU' });
+      return;
+    }
+    const gpuFormats = selectedGpu?.supportedPrecisions?.toUpperCase().split(/[;,/\s]+/) ?? [];
+    const kvPrecision =
+      data.kv_precision === '16'
+        ? weightsPrecision === 'FP16' ||
+          (!gpuFormats.includes('BF16') && gpuFormats.includes('FP16'))
+          ? 'FP16'
+          : 'BF16'
+        : data.kv_precision.toUpperCase();
 
     const payload: CalculationInput = {
-      scenario: 'NEW_SELECTION',
+      scenario: ownEquipment ? 'OWN_EQUIPMENT' : 'NEW_SELECTION',
 
-      model: modelInput,
+      model: { modelId: model.id, maxContextTokens: model.maxContextTokens },
 
-      weightsPrecision: manual
-        ? data.weight_precision === 'fp8'
-          ? 'FP8'
-          : 'FP16'
-        : catalogPrecision,
-      kvPrecision: 'BF16',
+      weightsPrecision,
+      kvPrecision,
 
       load: {
         inputTokens,
@@ -325,21 +285,31 @@ export default function CalculatePage() {
         targetRps: Number(data.rps),
       },
 
-      equipment: data.gpu !== 'auto' ? { gpuId: Number(data.gpu) } : null,
+      gpuId: selectedGpu?.id,
+      platformId:
+        build?.platformId ??
+        (!usingBuild
+          ? platforms.find(({ id }) => String(id) === data.server_platform)?.id
+          : undefined),
+      configurationId: build?.id,
+      equipment: ownEquipment
+        ? {
+            cardsPerServer: usingBuild
+              ? (build?.cardsPerServer ?? undefined)
+              : Number(data.cards_per_server),
+            servers: usingBuild ? (build?.servers ?? undefined) : Number(data.existing_servers),
+            racks: data.existing_racks ? Number(data.existing_racks) : undefined,
+          }
+        : null,
 
       author: 'user',
-      comment: 'Подбор через интерфейс',
+      comment: ownEquipment ? 'Проверка своего оборудования' : 'Подбор через интерфейс',
     };
     const resultInput = {
       formData: data,
       calculationInput: payload,
-      modelName: model?.name ?? 'Модель (ручной ввод)',
+      modelName: model.name,
     };
-    if (demoMode) {
-      navigate('/result', { state: createDemoCalculation(resultInput) });
-      return;
-    }
-
     setIsLoading(true);
     try {
       const res = await api.calculate(payload);
@@ -347,25 +317,22 @@ export default function CalculatePage() {
     } catch (cause) {
       const error = getApiError(cause);
       console.error(error);
-      if (manual && error.message === 'Для расчёта необходимо выбрать модель из каталога') {
-        form.setError('model', { message: error.message });
-        return;
-      }
       const apiFieldErrors = Object.entries(error.fieldErrors ?? {});
       const fieldErrors = apiFieldErrors.filter(([field, message]) => {
-        const manualField = field.replace(/^model\./, '');
-        const parameter = manualModelFields.find(({ name }) => name === manualField);
-        const inputName: FieldPath<CalculationForm> | undefined = parameter
-          ? manual
-            ? `manualModel.${parameter.name}`
-            : 'model'
-          : inlineFields[field];
+        const inputName = field.startsWith('model.') ? 'model' : inlineFields[field];
         const name =
           inputName === 'batch_size' && data.batch_mode !== 'manual' ? 'sessions' : inputName;
 
         if (!name) return true;
 
-        if (name === 'rack_limit' || name === 'batch_size') setIsAdvancedOpen(true);
+        if (
+          name === 'rack_limit' ||
+          name === 'batch_size' ||
+          name === 'kv_precision' ||
+          name === 'gpu' ||
+          name === 'server_platform'
+        )
+          setIsAdvancedOpen(true);
         form.setError(name, { message });
         return false;
       });
@@ -394,6 +361,15 @@ export default function CalculatePage() {
         })}
         className="flex flex-col gap-4"
       >
+        {ownEquipment && (
+          <OwnEquipmentFields
+            form={form}
+            builds={builds}
+            gpus={gpus}
+            platforms={platforms}
+            loading={settingsLoading}
+          />
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
           <Card className="p-5 rounded-xl border-border bg-background shadow-none">
             <h3 className="font-bold text-lg">Модель</h3>
@@ -421,7 +397,6 @@ export default function CalculatePage() {
                             {model.name}
                           </SelectItem>
                         ))}
-                        <SelectItem value={MANUAL_MODEL}>Ввести вручную</SelectItem>
                       </SelectContent>
                     </Select>
                   )}
@@ -429,8 +404,8 @@ export default function CalculatePage() {
                 <FieldError id="model-error">{errors.model?.message}</FieldError>
               </Field>
 
-              <Field className="col-span-2 md:col-span-1">
-                <FieldLabel>
+              <Field className="col-span-2 md:col-span-1" data-invalid={!!errors.weight_precision}>
+                <FieldLabel htmlFor="weight-precision">
                   Точность весов{' '}
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -445,31 +420,33 @@ export default function CalculatePage() {
                   </Tooltip>
                 </FieldLabel>
                 <Select
-                  value={weightPrecision}
-                  onValueChange={(v) => form.setValue('weight_precision', v)}
+                  value={weightPrecision.toUpperCase()}
+                  onValueChange={(v) =>
+                    form.setValue('weight_precision', v, { shouldValidate: true })
+                  }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger
+                    id="weight-precision"
+                    aria-invalid={!!errors.weight_precision}
+                    aria-describedby={
+                      errors.weight_precision ? 'weight-precision-error' : undefined
+                    }
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="16">BF16 / FP16</SelectItem>
-                    <SelectItem value="fp8">FP8</SelectItem>
+                    <SelectItem value="16">Авто по модели</SelectItem>
+                    {precisionOptions.map((precision) => (
+                      <SelectItem key={precision} value={precision}>
+                        {precision}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
+                <FieldError id="weight-precision-error">
+                  {errors.weight_precision?.message}
+                </FieldError>
               </Field>
-
-              {isManualModel && (
-                <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {manualModelFields.map((field) => (
-                    <ModelParameterField
-                      key={field.name}
-                      field={field}
-                      form={form}
-                      error={errors.manualModel?.[field.name]}
-                    />
-                  ))}
-                </div>
-              )}
 
               <div className="col-span-2 text-sm text-muted-foreground flex items-center gap-1 mt-1">
                 Тип нагрузки: инференс
@@ -488,8 +465,8 @@ export default function CalculatePage() {
           <Card className="p-5 rounded-xl border-border bg-background shadow-none">
             <h3 className="font-bold text-lg">Нормы задержки, p99</h3>
             <div className="grid grid-cols-2 gap-4">
-              <Field>
-                <FieldLabel>
+              <Field data-invalid={!!errors.ttft_ms}>
+                <FieldLabel htmlFor="ttft_ms">
                   TTFT{' '}
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -504,14 +481,29 @@ export default function CalculatePage() {
                   </Tooltip>
                 </FieldLabel>
                 <div className="relative">
-                  <Input type="number" className="pr-10" {...form.register('ttft_ms')} />
+                  <Input
+                    id="ttft_ms"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    className="pr-10"
+                    aria-invalid={!!errors.ttft_ms}
+                    aria-describedby={errors.ttft_ms ? 'ttft_ms-error' : undefined}
+                    {...form.register('ttft_ms', {
+                      required: 'Укажите TTFT',
+                      validate: (value) =>
+                        (Number.isFinite(Number(value)) && Number(value) >= 50) ||
+                        'Введите число от 50 мс',
+                    })}
+                  />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
                     мс
                   </span>
                 </div>
+                <FieldError id="ttft_ms-error">{errors.ttft_ms?.message}</FieldError>
               </Field>
-              <Field>
-                <FieldLabel>
+              <Field data-invalid={!!errors.tpot_ms}>
+                <FieldLabel htmlFor="tpot_ms">
                   TPOT{' '}
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -526,11 +518,26 @@ export default function CalculatePage() {
                   </Tooltip>
                 </FieldLabel>
                 <div className="relative">
-                  <Input type="number" className="pr-10" {...form.register('tpot_ms')} />
+                  <Input
+                    id="tpot_ms"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    className="pr-10"
+                    aria-invalid={!!errors.tpot_ms}
+                    aria-describedby={errors.tpot_ms ? 'tpot_ms-error' : undefined}
+                    {...form.register('tpot_ms', {
+                      required: 'Укажите TPOT',
+                      validate: (value) =>
+                        (Number.isFinite(Number(value)) && Number(value) >= 5) ||
+                        'Введите число от 5 мс',
+                    })}
+                  />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
                     мс
                   </span>
                 </div>
+                <FieldError id="tpot_ms-error">{errors.tpot_ms?.message}</FieldError>
               </Field>
             </div>
           </Card>
@@ -750,83 +757,99 @@ export default function CalculatePage() {
                   </span>
                 </div>
                 <FieldError id="rack-limit-error">{errors.rack_limit?.message}</FieldError>
-                {!demoMode && !errors.rack_limit && dirtyFields.rack_limit && (
+                {!errors.rack_limit && dirtyFields.rack_limit && (
                   <FieldDescription>
                     Для расчёта применяется лимит из раздела «Настройки».
                   </FieldDescription>
                 )}
               </Field>
-              <Field>
-                <FieldLabel>GPU</FieldLabel>
-                <Select value={gpu} onValueChange={(v) => form.setValue('gpu', v)}>
-                  <SelectTrigger>
+              {!ownEquipment && (
+                <>
+                  <Field data-invalid={!!errors.gpu}>
+                    <FieldLabel htmlFor="selection-gpu">GPU</FieldLabel>
+                    <Select
+                      value={gpu}
+                      onValueChange={(v) => {
+                        form.setValue('gpu', v);
+                        form.clearErrors('gpu');
+                      }}
+                    >
+                      <SelectTrigger
+                        id="selection-gpu"
+                        aria-invalid={!!errors.gpu}
+                        aria-describedby={errors.gpu ? 'selection-gpu-error' : undefined}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">Любые из каталога</SelectItem>
+                        {gpus.map((g) => (
+                          <SelectItem key={g.id} value={String(g.id)}>
+                            {g.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldError id="selection-gpu-error">{errors.gpu?.message}</FieldError>
+                  </Field>
+                  <Field data-invalid={!!errors.server_platform}>
+                    <FieldLabel htmlFor="selection-platform">Серверная платформа</FieldLabel>
+                    <Select
+                      value={platform}
+                      onValueChange={(v) => {
+                        form.setValue('server_platform', v);
+                        form.clearErrors('server_platform');
+                      }}
+                    >
+                      <SelectTrigger
+                        id="selection-platform"
+                        aria-invalid={!!errors.server_platform}
+                        aria-describedby={
+                          errors.server_platform ? 'selection-platform-error' : undefined
+                        }
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">Любые из каталога</SelectItem>
+                        {platforms.map(({ id, name }) => (
+                          <SelectItem key={id} value={String(id)}>
+                            {name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldError id="selection-platform-error">
+                      {errors.server_platform?.message}
+                    </FieldError>
+                  </Field>
+                </>
+              )}
+              <Field data-invalid={!!errors.kv_precision}>
+                <FieldLabel htmlFor="kv-precision">Точность KV-кэша</FieldLabel>
+                <Select
+                  value={kvPrecision.toUpperCase()}
+                  onValueChange={(value) =>
+                    form.setValue('kv_precision', value, { shouldValidate: true })
+                  }
+                >
+                  <SelectTrigger
+                    id="kv-precision"
+                    aria-invalid={!!errors.kv_precision}
+                    aria-describedby={errors.kv_precision ? 'kv-precision-error' : undefined}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="auto">Любые из каталога</SelectItem>
-                    {gpus.map((g) => (
-                      <SelectItem key={g.id} value={String(g.id)}>
-                        {g.name}
+                    <SelectItem value="16">16 бит (авто)</SelectItem>
+                    {precisionOptions.map((precision) => (
+                      <SelectItem key={precision} value={precision}>
+                        {precision}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </Field>
-              <Field>
-                <FieldLabel>Серверная платформа</FieldLabel>
-                <Select value={platform} onValueChange={(v) => form.setValue('server_platform', v)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="auto">Любые из каталога</SelectItem>
-                    <SelectItem value="supermicro-421ge">Supermicro 421GE</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field>
-                <FieldLabel>
-                  Точность KV-кэша
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Icon
-                        icon="solar:question-circle-linear"
-                        className="inline text-muted-foreground"
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>
-                        FP8 вдвое уменьшает KV-кэш — полезно на длинном контексте. Качество почти не
-                        меняется
-                      </p>
-                    </TooltipContent>
-                  </Tooltip>
-                </FieldLabel>
-                <ToggleGroup
-                  type="single"
-                  value={kvPrecision}
-                  onValueChange={(v) => v && form.setValue('kv_precision', v)}
-                  className="bg-muted p-1 rounded-lg w-fit justify-center"
-                >
-                  <ToggleGroupItem
-                    value="16"
-                    className="flex-1 justify-center rounded-md px-4 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                  >
-                    16 бит
-                  </ToggleGroupItem>
-                  <ToggleGroupItem
-                    value="fp8"
-                    className="flex-1 justify-center rounded-md px-4 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                  >
-                    FP8
-                  </ToggleGroupItem>
-                  <ToggleGroupItem
-                    value="int8"
-                    className="flex-1 justify-center rounded-md px-4 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                  >
-                    INT8
-                  </ToggleGroupItem>
-                </ToggleGroup>
+                <FieldError id="kv-precision-error">{errors.kv_precision?.message}</FieldError>
               </Field>
               <Field className="pt-8">
                 <div className="flex items-center justify-between gap-3">
@@ -846,7 +869,7 @@ export default function CalculatePage() {
                     )}
                   />
                 </div>
-                {!demoMode && dirtyFields.n_plus_one && (
+                {dirtyFields.n_plus_one && (
                   <FieldDescription>
                     Для расчёта применяется значение из раздела «Настройки».
                   </FieldDescription>
@@ -856,12 +879,17 @@ export default function CalculatePage() {
           </div>
         </Card>
 
-        {demoMode && (
-          <p
-            role="status"
-            className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm"
-          >
-            Демо-режим.
+        {missingPlatforms && (
+          <p role="status" className="text-sm">
+            Для подбора нужна серверная платформа. В каталоге пока нет ни одной.{' '}
+            <Link to="/catalog?tab=platform" className="text-link underline">
+              Открыть каталог платформ
+            </Link>
+          </p>
+        )}
+        {catalog?.loadFailed && (
+          <p role="alert" className="text-sm text-destructive">
+            Не удалось загрузить часть данных каталога.
           </p>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -869,20 +897,10 @@ export default function CalculatePage() {
             type="submit"
             size="lg"
             className="px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
-            disabled={settingsLoading || isLoading}
+            disabled={settingsLoading || isLoading || missingPlatforms}
           >
-            {isLoading ? 'Подбираем...' : 'Подобрать'}
+            {isLoading ? 'Считаем…' : ownEquipment ? 'Проверить оборудование' : 'Подобрать'}
           </Button>
-          {catalog && !catalog.useMock && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isLoading}
-              onClick={() => setDemoRequested((enabled) => !enabled)}
-            >
-              {demoMode ? 'Перейти к реальному расчёту' : 'Включить демо-режим'}
-            </Button>
-          )}
         </div>
       </form>
     </div>

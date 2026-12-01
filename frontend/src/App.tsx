@@ -17,6 +17,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Layout />}>
             <Route index element={<CalculatePage />} />
+            <Route path="own" element={<CalculatePage key="own" ownEquipment />} />
             <Route path="compare" element={<StubPage />} />
             <Route path="calculations/:calculationId/compare" element={<ComparePage />} />
             <Route path="result" element={<ResultPage />} />

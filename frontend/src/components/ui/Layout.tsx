@@ -46,6 +46,15 @@ export function Layout() {
           <span className="hidden lg:block">Новый расчёт</span>
         </NavLink>
         <NavLink
+          to="/own"
+          className={({ isActive }) =>
+            `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
+          }
+        >
+          <Icon icon="solar:server-square-linear" className="text-[18px] shrink-0" />
+          <span className="hidden lg:block">Своё оборудование</span>
+        </NavLink>
+        <NavLink
           to="/compare"
           className={({ isActive }) =>
             `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`

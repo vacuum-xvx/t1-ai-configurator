@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type { StandJob, StandJobStatus } from '@/api-types';
-import { cancelMockStandJob, getMockStandJobs } from '@/mocks/standJobs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,12 +36,10 @@ function JobStatus({ status }: { status: StandJobStatus }) {
 
 function JobResult({
   job,
-  demo,
   cancelling,
   onCancel,
 }: {
   job: StandJob;
-  demo: boolean;
   cancelling: boolean;
   onCancel: (id: number) => void;
 }) {
@@ -53,7 +50,7 @@ function JobResult({
       {job.status === 'DONE' && job.testId != null && (
         <div className="flex flex-wrap items-center gap-1.5">
           <Link
-            to={'/tests/' + encodeURIComponent(job.testId) + '?tab=jobs' + (demo ? '&demo=1' : '')}
+            to={'/tests/' + encodeURIComponent(job.testId) + '?tab=jobs'}
             className="text-xs font-medium text-link hover:underline"
           >
             Тест №{job.testId}
@@ -98,13 +95,7 @@ function loadLabel(load?: StandJob['load']) {
   );
 }
 
-export default function StandJobsList({
-  demo,
-  onToggleDemo,
-}: {
-  demo: boolean;
-  onToggleDemo: () => void;
-}) {
+export default function StandJobsList() {
   const [list, setList] = useState<{ jobs?: StandJob[]; error?: string } | null>(null);
   const [authors, setAuthors] = useState(new Map<number, string | null | undefined>());
   const [cancelling, setCancelling] = useState<number[]>([]);
@@ -138,10 +129,10 @@ export default function StandJobsList({
       refreshing = true;
       const requestRevision = revision.current;
       try {
-        const jobs = demo ? getMockStandJobs() : await api.getStandJobs(signal);
+        const jobs = await api.getStandJobs(signal);
         if (!signal.aborted && requestRevision === revision.current) {
           setList({ jobs });
-          if (!demo) loadAuthors(jobs);
+          loadAuthors(jobs);
         }
       } catch (cause) {
         const error = getApiError(cause);
@@ -162,7 +153,7 @@ export default function StandJobsList({
       clearInterval(timer);
       controller.abort();
     };
-  }, [demo]);
+  }, []);
 
   async function cancel(id: number) {
     if (pendingCancellations.current.has(id)) return;
@@ -170,8 +161,7 @@ export default function StandJobsList({
     pendingCancellations.current.add(id);
     setCancelling((current) => [...current, id]);
     try {
-      if (demo) cancelMockStandJob(id);
-      else await api.cancelStandJob(id);
+      await api.cancelStandJob(id);
 
       revision.current += 1;
       setList((previous) => ({
@@ -190,14 +180,9 @@ export default function StandJobsList({
 
   return (
     <section aria-labelledby="stand-jobs-title" className="grid min-w-0 grid-cols-1 gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="stand-jobs-title" className="text-xl font-bold">
-          {demo ? 'Демо-заявки' : 'Заявки на тест'}
-        </h1>
-        <Button variant="outline" type="button" onClick={onToggleDemo}>
-          {demo ? 'Показать заявки стенда' : 'Показать демо-заявки'}
-        </Button>
-      </div>
+      <h1 id="stand-jobs-title" className="text-xl font-bold">
+        Заявки на тест
+      </h1>
       {list?.error && (
         <p
           role="alert"
@@ -207,7 +192,7 @@ export default function StandJobsList({
         </p>
       )}
       <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-background">
-        <Table aria-label={demo ? 'Демо-заявки' : 'Заявки на тест'}>
+        <Table aria-labelledby="stand-jobs-title">
           <TableHeader>
             <TableRow className="border-b border-navy hover:bg-transparent">
               {headings.map((label) => (
@@ -227,8 +212,7 @@ export default function StandJobsList({
                 ]
                   .filter(Boolean)
                   .join(' ');
-                const author =
-                  job.author || (demo ? 'Демо' : authors.get(calculationId ?? 0)) || '—';
+                const author = job.author || authors.get(calculationId ?? 0) || '—';
                 return (
                   <TableRow key={job.id}>
                     <TableCell className="px-3 py-3 font-medium tabular-nums">{job.id}</TableCell>
@@ -244,7 +228,6 @@ export default function StandJobsList({
                     <TableCell className="px-3 py-3">
                       <JobResult
                         job={job}
-                        demo={demo}
                         cancelling={cancelling.includes(job.id)}
                         onCancel={cancel}
                       />

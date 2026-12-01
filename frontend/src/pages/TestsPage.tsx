@@ -402,7 +402,6 @@ export default function TestsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'jobs' ? 'jobs' : 'catalog';
-  const demo = params.get('demo') === '1';
 
   function changeTab(value: string) {
     if (testId) {
@@ -416,17 +415,7 @@ export default function TestsPage() {
         next.set('tab', 'jobs');
       } else {
         next.delete('tab');
-        next.delete('demo');
       }
-      return next;
-    });
-  }
-
-  function toggleDemo() {
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      if (demo) next.delete('demo');
-      else next.set('demo', '1');
       return next;
     });
   }
@@ -441,13 +430,12 @@ export default function TestsPage() {
         <TestsCatalog testId={testId} />
       </TabsContent>
       <TabsContent value="jobs" className="min-w-0">
-        <StandJobsList key={demo ? 'demo' : 'stand'} demo={demo} onToggleDemo={toggleDemo} />
+        <StandJobsList />
         {testId && (
           <TestDetailsDialog
-            key={testId + ':' + demo}
+            key={testId}
             id={testId}
-            demo={demo}
-            onClose={() => navigate('/tests?tab=jobs' + (demo ? '&demo=1' : ''), { replace: true })}
+            onClose={() => navigate('/tests?tab=jobs', { replace: true })}
           />
         )}
       </TabsContent>
