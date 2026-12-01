@@ -50,6 +50,7 @@ public class CsvImportService {
     private final GpuConfigurationService configurationService;
     private final Validator validator;
     private final ServerPlatformService platformService;
+    private final AiModelService modelService;
     private final BenchmarkTestService benchmarkTestService;
 
     public ImportReportDto importModels(MultipartFile file) {
@@ -129,20 +130,18 @@ public class CsvImportService {
         Set<String> importedNames = new HashSet<>();
 
         processFile(file, report, (record, headers) -> {
-                GpuConfigurationRequestDto dto =
-                        mapConfiguration(record, headers);
+                GpuConfigurationRequestDto dto = mapConfiguration(record, headers);
 
                 validate(dto);
                 checkDuplicateName(dto.getName(), importedNames);
 
-                boolean exists =
-                        configurationService.existsByName(dto.getName());
+                boolean exists = configurationService.existsByName(dto.getName());
 
                 configurationService.saveOrUpdate(dto);
 
                 return exists;
         }, Set.of(
-                "название", "название_модели",
+                "название", "название_модели", "модель",
                 "название_конфигурации", "name",
 
                 "тип_конфигурации", "configurationType",
@@ -770,15 +769,11 @@ public class CsvImportService {
         return dto;
     }
 
-        private GpuConfigurationRequestDto mapConfiguration(
-                CSVRecord record,
-                List<String> headers
-        ) {
+        private GpuConfigurationRequestDto mapConfiguration(CSVRecord record, List<String> headers) {
         GpuConfigurationRequestDto dto = new GpuConfigurationRequestDto();
 
         dto.setName(value(record, headers,
-                "название", "название_модели",
-                "название_конфигурации", "name"));
+                "название", "название_конфигурации", "name"));
 
         dto.setLoadType(value(record, headers,
                 "тип_нагрузки", "сценарий", "loadType"));
@@ -832,8 +827,20 @@ public class CsvImportService {
                 );
         }
 
-        dto.setModelId(parseLong(value(record, headers,
-                "модель_id", "modelId")));
+        String modelId = value (record, headers, "модель_id", "modelId");
+
+        String modelName = value (record, headers, "модель", "название_модели");
+
+        if (!modelId.isBlank()) {
+                dto.setModelId(parseLong(modelId));
+        } else if (!modelName.isBlank()) {
+                dto.setModelId(
+                        modelService.getByName(modelName).getId()
+                );
+        }
+
+        // dto.setModelId(parseLong(value(record, headers,
+        //         "модель_id", "modelId")));
 
         dto.setTp(parseInteger(
                 value(record, headers, "tp"),
