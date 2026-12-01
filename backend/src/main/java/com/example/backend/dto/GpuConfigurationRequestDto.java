@@ -79,5 +79,8 @@ public class GpuConfigurationRequestDto {
     @Size(max = 20, message = "Точность KV-кэша не должна превышать 20 символов")
     private String kvPrecision;
 
+    @Size(max = 50, message = "Метод квантования не должен превышать 50 символов")
+    private String quantizationMethod;
+
     private List<@Positive(message = "ID теста должен быть больше 0") Long> testIds;
 }

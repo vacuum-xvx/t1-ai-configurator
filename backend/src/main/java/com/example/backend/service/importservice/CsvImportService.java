@@ -82,7 +82,8 @@ public class CsvImportService {
                 "источник", "source",
                 "дата", "дата_проверки", "sourceDate",
                 "hfId", "hf_id",
-                "активные_параметры_млрд", "activeParamsMrd"
+                "активные_параметры_млрд", "activeParamsMrd",
+                "метод_квантования", "quantization_method", "quantizationMethod"
         ));
 
         return report;
@@ -143,28 +144,22 @@ public class CsvImportService {
         }, Set.of(
                 "название", "название_модели", "модель",
                 "название_конфигурации", "name",
-
                 "тип_конфигурации", "configurationType",
-
                 "тип_нагрузки", "сценарий", "loadType",
-
                 "gpu", "gpu_или_система", "gpuName",
-
                 "карт_в_сервере", "gpu_в_сервере", "cardsPerServer",
                 "серверов", "servers",
                 "лимит_стойки_квт", "rackLimitKw",
-
                 "платформа_id", "platformId",
                 "платформа", "серверная_платформа", "platformName",
-
                 "модель_id", "modelId",
                 "tp",
                 "точность_весов", "weightsPrecision",
                 "точность_kv", "kvPrecision",
                 "тесты_id", "testIds",
-
                 "источник", "source",
-                "дата", "дата_проверки", "sourceDate"
+                "дата", "дата_проверки", "sourceDate",
+                "метод_квантования", "quantization_method", "quantizationMethod"
         ));
 
         return report;
@@ -679,6 +674,14 @@ public class CsvImportService {
                 "вариант_точности"
         ));
 
+        dto.setQuantizationMethod(value(
+                record,
+                headers,
+                "метод_квантования",
+                "quantization_method",
+                "quantizationMethod"
+        ));
+
         dto.setLayersCount(parseInteger(
                 value(record, headers, "число_слоёв", "число_слоев", "layersCount"),
                 "Число слоёв"
@@ -852,6 +855,14 @@ public class CsvImportService {
 
         dto.setKvPrecision(value(record, headers,
                 "точность_kv", "kvPrecision"));
+
+        dto.setQuantizationMethod(value(
+                record,
+                headers,
+                "метод_квантования",
+                "quantization_method",
+                "quantizationMethod"
+        ));
 
         if (hasHeader(headers, "тесты_id", "testIds")) {
                 dto.setTestIds(parseLongList(value(record, headers,

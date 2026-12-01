@@ -1815,6 +1815,7 @@ public class CalculationExecutionService {
         value.put("maxContextTokens", model.getMaxContextTokens());
         value.put("modality", model.getModality());
         value.put("precisions", model.getPrecisions());
+        value.put("quantizationMethod", model.getQuantizationMethod());
         value.put("layersCount", model.getLayersCount());
         value.put("attentionHeads", model.getAttentionHeads());
         value.put("kvHeads", model.getKvHeads());
