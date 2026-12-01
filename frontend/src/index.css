@@ -113,6 +113,11 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  [aria-invalid='true'],
+  [data-slot='field'][data-invalid='true'],
+  [data-slot='field-error'] {
+    --destructive: var(--destructive-text);
+  }
   h1,
   h2,
   h3 {

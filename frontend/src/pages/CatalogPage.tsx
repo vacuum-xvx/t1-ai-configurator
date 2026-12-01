@@ -36,6 +36,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
 const formatNumber = (value?: number | null) =>
@@ -63,15 +64,7 @@ const configurationTypes = {
   BUILD: 'Сборка',
 };
 
-const typeBadgeStyles = {
-  model: 'bg-blue-700 text-white',
-  gpu: 'bg-green-300 text-black',
-  config: 'border-gray-400 bg-white text-gray-600',
-  platform: 'bg-purple-100 text-purple-800',
-};
-
-type CatalogColumn = [string, (item: CatalogRow) => ReactNode];
-type CatalogTab = CatalogType | 'all';
+type CatalogColumn = [label: string, render: (item: CatalogRow) => ReactNode, hint?: string];
 
 const nameColumn: CatalogColumn = [
   'Название',
@@ -136,31 +129,8 @@ const sourceColumn: CatalogColumn = [
   ),
 ];
 
-const summaries: Record<CatalogType, (item: CatalogRow) => string> = {
-  model: (item) =>
-    item.developer +
-    ' · ' +
-    formatNumber(item.paramsMrd) +
-    ' млрд · N_акт ' +
-    formatNumber(item.activeParamsMrd) +
-    ' · ' +
-    formatNumber(item.maxContextTokens) +
-    ' токенов' +
-    (item.hfId ? ' · ' + item.hfId : ''),
-  gpu: (item) =>
-    formatNumber(item.vramGb) +
-    ' ГБ · F FP16 ' +
-    formatNumber(item.tflopsFp16) +
-    ' · F FP8 ' +
-    formatNumber(item.tflopsFp8) +
-    ' · F FP4 ' +
-    formatNumber(item.tflopsFp4) +
-    ' TFLOPS · ' +
-    (item.formFactor || 'нет данных') +
-    ' · ' +
-    formatNumber(item.powerW) +
-    ' Вт',
-  config: (item) =>
+function configurationSummary(item: CatalogRow) {
+  return (
     item.gpuName +
     ' · ' +
     item.cardsPerServer +
@@ -168,46 +138,20 @@ const summaries: Record<CatalogType, (item: CatalogRow) => string> = {
     item.servers +
     ' серверов · лимит ' +
     formatNumber(item.rackLimitKw) +
-    ' кВт',
-  platform: (item) =>
-    item.manufacturer +
-    ' · ' +
-    item.gpuFormFactor +
-    ' · слотов: ' +
-    item.gpuSlots +
-    ' · NVLink: ' +
-    (item.nvlink ? 'да' : 'нет'),
-};
+    ' кВт'
+  );
+}
 
-const columnsByType: Record<CatalogTab, CatalogColumn[]> = {
-  all: [
-    [
-      'Тип',
-      (item) => {
-        const label = types[item.type].singular;
-        const style = typeBadgeStyles[item.type];
-        return style ? <Badge className={style}>{label}</Badge> : label;
-      },
-    ],
-    nameColumn,
-    [
-      'Характеристики',
-      (item) => {
-        const text = summaries[item.type](item);
-        return (
-          <div className="line-clamp-2 [overflow-wrap:anywhere]" title={text}>
-            {text}
-          </div>
-        );
-      },
-    ],
-    sourceColumn,
-  ],
+const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   model: [
     nameColumn,
     ['Разработчик', (item) => item.developer],
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
-    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd)],
+    [
+      'N_акт (млрд)',
+      (item) => formatNumber(item.activeParamsMrd),
+      'Веса активации.',
+    ],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
     [
       'HF ID',
@@ -238,7 +182,7 @@ const columnsByType: Record<CatalogTab, CatalogColumn[]> = {
         <Badge variant="outline">{configurationTypes[item.configurationType ?? 'PRESET']}</Badge>
       ),
     ],
-    ['Характеристики', (item) => summaries.config(item)],
+    ['Характеристики', configurationSummary],
     [
       'Тесты',
       (item) =>
@@ -316,13 +260,13 @@ export default function CatalogPage() {
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab');
-  const activeTab: CatalogTab = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'all';
+  const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'model';
   const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
   const latestRequest = useRef(0);
 
   const changeTab = (nextTab: string) => {
     setSearchParams((params) => {
-      if (nextTab === 'all') params.delete('tab');
+      if (nextTab === 'model') params.delete('tab');
       else params.set('tab', nextTab);
       params.delete('build');
       return params;
@@ -402,8 +346,7 @@ export default function CatalogPage() {
   };
 
   const query = search.trim().toLowerCase();
-  const currentRecords =
-    activeTab === 'all' ? Object.values(records).flat() : (records[activeTab] ?? []);
+  const currentRecords = records[activeTab] ?? [];
   const rows = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
     if (activeTab === 'config') {
@@ -425,9 +368,8 @@ export default function CatalogPage() {
     );
   });
   const columns = columnsByType[activeTab];
-  const initialType = activeTab === 'all' ? 'model' : activeTab;
   const visibleFailures =
-    activeTab === 'all' ? failedTypes : failedTypes.filter((type) => type === activeTab);
+    activeTab === 'model' ? failedTypes : failedTypes.filter((type) => type === activeTab);
 
   return (
     <>
@@ -435,7 +377,6 @@ export default function CatalogPage() {
         <div className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <TabsList variant="segmented">
-              <TabsTrigger value="all">Все</TabsTrigger>
               {Object.entries(types).map(([value, { label }]) => (
                 <TabsTrigger key={value} value={value}>
                   {label}
@@ -535,13 +476,25 @@ export default function CatalogPage() {
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-navy hover:bg-transparent">
-                  {columns.map(([label]) => (
+                  {columns.map(([label, , hint]) => (
                     <TableHead
                       key={label}
                       scope="col"
                       className="px-2 py-3 font-bold text-brand whitespace-normal leading-tight"
                     >
                       {label}
+                      {hint && (
+                        <Tooltip>
+                          <TooltipTrigger
+                            type="button"
+                            aria-label={`Что означает ${label}`}
+                            className="ml-1 inline-flex align-middle text-muted-foreground"
+                          >
+                            <Icon icon="solar:question-circle-linear" aria-hidden="true" />
+                          </TooltipTrigger>
+                          <TooltipContent sideOffset={5}>{hint}</TooltipContent>
+                        </Tooltip>
+                      )}
                     </TableHead>
                   ))}
                   <TableHead scope="col" className="w-18">
@@ -604,7 +557,8 @@ export default function CatalogPage() {
         <CatalogEntryDialog
           key={editingItem ? editingItem.type + '-' + editingItem.id : 'new'}
           types={types}
-          initialType={initialType}
+          initialType={activeTab}
+          platforms={records.platform ?? []}
           item={editingItem}
           onSave={saveItem}
           onClose={closeModal}
@@ -614,7 +568,7 @@ export default function CatalogPage() {
       {searchParams.get('import') === 'true' && (
         <CatalogImportDialog
           types={types}
-          initialType={initialType}
+          initialType={activeTab}
           onImported={loadData}
           onClose={closeModal}
         />
