@@ -85,6 +85,9 @@ public class GpuConfiguration {
     @Column(name = "kv_precision", length = 20)
     private String kvPrecision;
 
+    @Column(name = "quantization_method", length = 50)
+    private String quantizationMethod;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "configuration_tests",

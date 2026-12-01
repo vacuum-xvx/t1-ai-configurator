@@ -153,6 +153,7 @@ public class GpuConfigurationController {
                 configuration.getTp(),
                 configuration.getWeightsPrecision(),
                 configuration.getKvPrecision(),
+                configuration.getQuantizationMethod(),
                 configuration.getTests() == null
                         ? List.of()
                         : configuration.getTests().stream()

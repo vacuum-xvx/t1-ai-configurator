@@ -38,6 +38,9 @@ public class AiModel {
     @Column(nullable = false, length = 100)
     private String precisions;
 
+    @Column(name = "quantization_method", length = 50)
+    private String quantizationMethod;
+
     @Column(name = "layers_count")
     private Integer layersCount;
 

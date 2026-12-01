@@ -36,6 +36,7 @@ public class GpuConfigurationResponseDto {
     private Integer tp;
     private String weightsPrecision;
     private String kvPrecision;
+    private String quantizationMethod;
 
     private List<Long> testIds;
 }

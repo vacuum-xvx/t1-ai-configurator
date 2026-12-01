@@ -158,6 +158,12 @@ public class GpuConfigurationService {
         configuration.setTp(dto.getTp());
         configuration.setWeightsPrecision(dto.getWeightsPrecision());
         configuration.setKvPrecision(dto.getKvPrecision());
+        configuration.setQuantizationMethod(
+                dto.getQuantizationMethod() == null
+                        || dto.getQuantizationMethod().isBlank()
+                        ? null
+                        : dto.getQuantizationMethod().trim()
+        );
         configuration.setTests(tests);
     }
 

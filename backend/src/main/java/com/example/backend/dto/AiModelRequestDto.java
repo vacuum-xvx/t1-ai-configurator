@@ -47,6 +47,9 @@ public class AiModelRequestDto {
     @Size(max = 100, message = "Варианты точности не должны превышать 100 символов")
     private String precisions;
 
+    @Size(max = 50, message = "Метод квантования не должен превышать 50 символов")
+    private String quantizationMethod;  
+
     @Positive(message = "Количество слоёв должно быть больше 0")
     @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer layersCount;

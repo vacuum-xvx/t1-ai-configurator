@@ -20,6 +20,7 @@ public class AiModelResponseDto {
     private Integer maxContextTokens;
     private String modality;
     private String precisions;
+    private String quantizationMethod;
     private Integer layersCount;
     private Integer attentionHeads;
     private Integer kvHeads;

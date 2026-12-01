@@ -60,6 +60,12 @@ public class AiModelService {
         model.setMaxContextTokens(dto.getMaxContextTokens());
         model.setModality(dto.getModality());
         model.setPrecisions(dto.getPrecisions());
+        model.setQuantizationMethod(
+                dto.getQuantizationMethod() == null
+                        || dto.getQuantizationMethod().isBlank()
+                        ? null
+                        : dto.getQuantizationMethod().trim()
+        );
         model.setLayersCount(dto.getLayersCount());
         model.setAttentionHeads(dto.getAttentionHeads());
         model.setKvHeads(dto.getKvHeads());
@@ -102,6 +108,12 @@ public class AiModelService {
         model.setMaxContextTokens(dto.getMaxContextTokens());
         model.setModality(dto.getModality());
         model.setPrecisions(dto.getPrecisions());
+        model.setQuantizationMethod(
+        dto.getQuantizationMethod() == null
+                        || dto.getQuantizationMethod().isBlank()
+                        ? null
+                        : dto.getQuantizationMethod().trim()
+        );
         model.setLayersCount(dto.getLayersCount());
         model.setAttentionHeads(dto.getAttentionHeads());
         model.setKvHeads(dto.getKvHeads());
@@ -148,6 +160,12 @@ public class AiModelService {
         model.setMaxContextTokens(dto.getMaxContextTokens());
         model.setModality(dto.getModality());
         model.setPrecisions(dto.getPrecisions());
+        model.setQuantizationMethod(
+        dto.getQuantizationMethod() == null
+                        || dto.getQuantizationMethod().isBlank()
+                        ? null
+                        : dto.getQuantizationMethod().trim()
+        );
         model.setLayersCount(dto.getLayersCount());
         model.setAttentionHeads(dto.getAttentionHeads());
         model.setKvHeads(dto.getKvHeads());
