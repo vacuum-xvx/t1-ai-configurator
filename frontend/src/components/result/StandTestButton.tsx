@@ -7,7 +7,6 @@ import type { CalculationInput } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
 import type { CandidateRow } from './result-data';
 import { Button } from '@/components/ui/button';
-import { createMockStandJob } from '@/mocks/standJobs';
 
 function positiveNumber(value: unknown) {
   const number = Number(value);
@@ -19,15 +18,11 @@ export default function StandTestButton({
   calculationId,
   calculationInput,
   formData,
-  modelName,
-  demo,
 }: {
   row: CandidateRow;
   calculationId?: number | null;
   calculationInput?: CalculationInput;
   formData?: Partial<CalculationForm>;
-  modelName: string;
-  demo: boolean;
 }) {
   const navigate = useNavigate();
   const pending = useRef(false);
@@ -69,14 +64,13 @@ export default function StandTestButton({
     };
 
     if (
-      !demo &&
-      (!payload.calculationId ||
-        !modelId ||
-        !gpuId ||
-        !gpuCount ||
-        !tp ||
-        !weightsPrecision ||
-        !kvPrecision)
+      !payload.calculationId ||
+      !modelId ||
+      !gpuId ||
+      !gpuCount ||
+      !tp ||
+      !weightsPrecision ||
+      !kvPrecision
     ) {
       toast.error('В результате не хватает данных для заявки. Выполните подбор заново.');
       return;
@@ -85,18 +79,11 @@ export default function StandTestButton({
     pending.current = true;
     setIsSending(true);
     try {
-      const job = demo
-        ? createMockStandJob(payload, {
-            model: modelName,
-            gpu: row.gpuName,
-            platform: row.platformName,
-          })
-        : await api.createStandJob(payload);
+      const job = await api.createStandJob(payload);
       toast.success('Заявка №' + job.id + ' создана', {
-        description: demo ? 'Демо-заявка сохранена.' : undefined,
         action: {
           label: 'К заявкам',
-          onClick: () => navigate('/tests?tab=jobs' + (demo ? '&demo=1' : '')),
+          onClick: () => navigate('/tests?tab=jobs'),
         },
       });
     } catch (cause) {

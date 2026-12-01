@@ -25,13 +25,17 @@ export interface CalculationForm {
   rack_limit: string;
   gpu: string;
   server_platform: string;
+  equipment_mode: 'manual' | 'catalog';
+  configuration: string;
+  cards_per_server: string;
+  existing_servers: string;
+  existing_racks: string;
   kv_precision: string;
   n_plus_one: boolean;
   manualModel: Record<ManualModelField, string>;
 }
 
 export interface ResultInput {
-  demo?: boolean;
   formData?: Partial<CalculationForm>;
   calculationInput?: CalculationInput;
   modelName?: string;

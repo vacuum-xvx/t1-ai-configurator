@@ -376,7 +376,10 @@ export interface CalculationInput {
     targetTpotMs?: number;
     targetRps?: number;
   };
-  equipment?: { gpuId: number } | null;
+  equipment?: { cardsPerServer?: number; servers?: number; racks?: number } | null;
+  gpuId?: number;
+  platformId?: number;
+  configurationId?: number;
   author?: string;
   comment?: string;
 }

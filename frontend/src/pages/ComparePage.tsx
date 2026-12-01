@@ -13,7 +13,6 @@ import {
   resultRows,
   type CandidateRow,
 } from '@/components/result/result-data';
-import demoCalculation from '@/mocks/calculationResult';
 import { LineChart, StackedBarChart } from '@/mockup/components/Charts';
 
 interface Metric {
@@ -38,8 +37,8 @@ const metrics: Metric[] = [
     digits: 1,
   },
   { label: 'Throughput, ток/с', read: (row) => row.performance?.throughput, better: 'higher' },
-  { label: 'TTFT p99, мс', read: (row) => row.ttftMs, better: 'lower' },
-  { label: 'TPOT p99, мс', read: (row) => row.tpotMs, better: 'lower' },
+  { label: 'TTFT p99, мс', read: (row) => row.ttftMs, better: 'lower', digits: 2 },
+  { label: 'TPOT p99, мс', read: (row) => row.tpotMs, better: 'lower', digits: 3 },
   { label: 'Достигаемый RPS', read: (row) => row.achievedRps, better: 'higher', digits: 1 },
   { label: 'Карт', read: (row) => row.totalCards, better: 'lower' },
   { label: 'Серверов', read: (row) => row.servers, better: 'lower' },
@@ -121,6 +120,9 @@ function ComparisonTable({
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
+      <span id="comparison-best-value" className="sr-only select-none">
+        Лучшее значение.
+      </span>
       <table aria-label="Показатели сравнения" className="w-full text-sm">
         <thead className="bg-muted/60 text-left">
           <tr>
@@ -158,14 +160,14 @@ function ComparisonTable({
                 </th>
                 <td
                   className={'px-4 py-2.5 tabular-nums ' + (winner === 'a' ? betterClassName : '')}
+                  aria-describedby={winner === 'a' ? 'comparison-best-value' : undefined}
                 >
-                  {winner === 'a' && <span className="sr-only">Лучшее значение. </span>}
                   {formatMetric(metric, left)}
                 </td>
                 <td
                   className={'px-4 py-2.5 tabular-nums ' + (winner === 'b' ? betterClassName : '')}
+                  aria-describedby={winner === 'b' ? 'comparison-best-value' : undefined}
                 >
-                  {winner === 'b' && <span className="sr-only">Лучшее значение. </span>}
                   {formatMetric(metric, right)}
                 </td>
                 <td className="px-4 py-2.5 tabular-nums">{difference(metric, left, right)}</td>
@@ -313,14 +315,11 @@ function SavedComparison({
   aKey: string;
   bKey: string;
 }) {
-  const demo = calculationId === 'demo';
-  const [state, setState] = useState<LoadState>(demo ? { response: demoCalculation.result } : null);
+  const [state, setState] = useState<LoadState>(null);
 
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
-    if (demo) return;
-
     const controller = new AbortController();
     const { signal } = controller;
     api.getCalculation(calculationId, signal).then(
@@ -335,7 +334,7 @@ function SavedComparison({
       }
     );
     return () => controller.abort();
-  }, [calculationId, demo]);
+  }, [calculationId]);
 
   if (!state) return <p role="status">Загружаем сохранённый расчёт…</p>;
   if ('error' in state)
@@ -402,8 +401,7 @@ export default function ComparePage() {
   const [params] = useSearchParams();
   const aKey = params.get('a');
   const bKey = params.get('b');
-  const validCalculation =
-    calculationId && (calculationId === 'demo' || /^[1-9]\d*$/.test(calculationId));
+  const validCalculation = calculationId && /^[1-9]\d*$/.test(calculationId);
 
   return (
     <section className="mx-auto grid w-full min-w-0 max-w-[1440px] gap-4 p-4 md:p-6">
