@@ -6,6 +6,8 @@ export interface AiModel {
   maxContextTokens?: number | null;
   modality?: string | null;
   precisions?: string | null;
+  quantizationMethod?: string | null;
+  kvPrecision?: string | null;
   layersCount?: number | null;
   attentionHeads?: number | null;
   kvHeads?: number | null;

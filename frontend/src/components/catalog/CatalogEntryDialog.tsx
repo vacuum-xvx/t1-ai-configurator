@@ -51,7 +51,7 @@ const source = text('Источник', { required: true });
 const sourceDate = text('Дата сверки', { type: 'date', required: true });
 
 const cacheFormats = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4'];
-const weightFormats = [...cacheFormats, 'NVFP4', 'INT4', 'AWQ', 'GPTQ'];
+const weightFormats = [...cacheFormats, 'NVFP4', 'INT4'];
 const gpuFormats = ['FP32', ...cacheFormats, 'NVFP4', 'INT4'];
 
 function formatOptions(formats: string[], saved?: string | null) {
@@ -72,7 +72,11 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     }),
     maxContextTokens: number('Контекст (токенов)', { required: true }),
     modality: text('Модальность', { required: true, maxLength: 100 }),
-    precisions: text('Форматы весов', { required: true, maxLength: 100, formats: weightFormats }),
+    precisions: text('Точность весов', { required: true, maxLength: 100, formats: weightFormats }),
+    quantizationMethod: text('Метод квантования', {
+      options: { NONE: 'Без квантования', AWQ: 'AWQ', GPTQ: 'GPTQ' },
+    }),
+    kvPrecision: text('Точность KV-кэша', { options: formatOptions(cacheFormats) }),
     layersCount: number('Слои'),
     attentionHeads: number('Головы'),
     kvHeads: number('KV-головы'),
@@ -231,12 +235,14 @@ function PrecisionSelect({
 function CatalogField({
   name,
   field,
+  storedValue,
   control,
   register,
   error,
 }: {
   name: string;
   field: CatalogFieldDefinition;
+  storedValue?: FormValues[string];
   control: Control<FormValues>;
   register: UseFormRegister<FormValues>;
   error?: FormError;
@@ -250,6 +256,15 @@ function CatalogField({
   const controlClass = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5';
   const label = <FieldLabel htmlFor={inputProps.id}>{field.label}</FieldLabel>;
   const formats = field.formats;
+  const options = field.options && Object.entries(field.options);
+  if (
+    options &&
+    typeof storedValue === 'string' &&
+    storedValue &&
+    !options.some(([value]) => value === storedValue)
+  ) {
+    options.push([storedValue, storedValue]);
+  }
 
   return (
     <Field data-invalid={!!error} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
@@ -289,10 +304,10 @@ function CatalogField({
             />
           )}
         />
-      ) : field.options ? (
+      ) : options ? (
         <select {...inputProps} className={controlClass}>
           <option value="">Выберите значение</option>
-          {Object.entries(field.options).map(([value, label]) => (
+          {options.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
@@ -416,6 +431,7 @@ export default function CatalogEntryDialog({
                 key={name}
                 name={name}
                 field={field}
+                storedValue={item?.[name as keyof CatalogRow]}
                 control={control}
                 register={register}
                 error={errors[name]}
