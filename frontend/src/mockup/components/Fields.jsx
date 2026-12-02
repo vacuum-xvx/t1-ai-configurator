@@ -60,12 +60,6 @@ export function NumberField({
   disabled,
   onChange,
   className = '',
-}: FieldLabelProps & {
-  defaultValue?: string | number;
-  suffix?: ReactNode;
-  disabled?: boolean;
-  onChange?: (value: number) => void;
-  className?: string;
 }) {
   const [bad, setBad] = useState(false);
   const controlled = value !== undefined ? { value } : { defaultValue };

@@ -1,9 +1,9 @@
 // Подсказка ТОЛЬКО по наведению курсора (focus при открытии модального окна не раскрывает тултип автоматически)
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-export function Hint({ children }) {
+export function Hint({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
 
   return (

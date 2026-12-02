@@ -1,9 +1,8 @@
-import { useEffect, type ComponentType } from 'react';
+import { useEffect } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { MockupProvider, useMockup } from './store/MockupContext';
 import { MockupLayout } from './components/MockupLayout';
-import type { MockupRoute } from './routes';
 import { useHashRoute } from './useHashRoute';
 import LoginScreen from './screens/LoginScreen';
 import SelectScreen from './screens/SelectScreen';
@@ -16,7 +15,7 @@ import StandsScreen from './screens/StandsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import UsersScreen from './screens/UsersScreen';
 
-const screens: Record<MockupRoute, ComponentType<{ param?: string }>> = {
+const screens = {
   select: SelectScreen,
   result: ResultScreen,
   compare: CompareScreen,

@@ -20,12 +20,14 @@ const speed = {
   },
 };
 
-export function SpeedBadge({ status }) {
+export type SpeedStatus = keyof typeof speed;
+
+export function SpeedBadge({ status }: { status: SpeedStatus }) {
   const s = speed[status] || speed.estimate;
   return <Badge className={`${pillBase} ${s.className}`}>{s.label}</Badge>;
 }
 
-export function SourceBadge({ source }) {
+export function SourceBadge({ source }: { source: string }) {
   if (source === 'sim') {
     return (
       <span className="inline-flex items-center gap-1">
@@ -66,10 +68,12 @@ const source = {
   },
 };
 
-export function SourceTag({ kind }) {
+export type SourceKind = keyof typeof source;
+
+export function SourceTag({ kind }: { kind: SourceKind }) {
   const s = source[kind] || source.auto;
   const className = `rounded px-1.5 py-px text-[11px] font-medium border ${s.className}`;
-  return s.href ? (
+  return 'href' in s ? (
     <a href={s.href} className={`${className} hover:underline underline-offset-2`}>
       {s.label}
     </a>
@@ -106,7 +110,7 @@ const request = {
   },
 };
 
-export function RequestBadge({ status, note }) {
+export function RequestBadge({ status, note }: { status: keyof typeof request; note?: string }) {
   const s = request[status] || request.queued;
   return (
     <Badge className={`${pillBase} gap-1.5 ${s.className}`}>

@@ -24,8 +24,6 @@ import { useMockup } from '../store/MockupContext';
 import {
   groups,
   versionDiffs,
-  type MockCost,
-  type SettingValue,
   versions as initialVersions,
 } from '../data/settings';
 

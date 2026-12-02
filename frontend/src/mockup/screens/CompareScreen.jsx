@@ -21,9 +21,7 @@ import { diff, num } from '../format';
 
 const head = 'text-xs font-semibold text-slate-600 py-3 px-3.5';
 
-type ComparisonRow = (typeof rows)[number];
-
-function winner(row: ComparisonRow) {
+function winner(row) {
   if (!row.best || row.a === row.b) return null;
   const aBetter = row.best === 'min' ? row.a < row.b : row.a > row.b;
   return aBetter ? 'a' : 'b';
@@ -51,7 +49,7 @@ function Percent({ row }) {
   );
 }
 
-function Value({ row, side }: { row: ComparisonRow; side: 'a' | 'b' }) {
+function Value({ row, side }) {
   const best = winner(row) === side;
   return (
     <TableCell

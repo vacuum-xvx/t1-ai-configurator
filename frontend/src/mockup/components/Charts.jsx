@@ -1,14 +1,6 @@
 // Графики inline SVG: с достаточным отступом по оси Y и снизу, чтобы подписи точек никогда не налезали на подписи лет.
 import { num } from '../format';
 
-interface LegendItem {
-  name: string;
-  color: string;
-}
-interface ChartSeries extends LegendItem {
-  values: number[];
-}
-
 const W = 640;
 
 function niceScale(lo, hi, ticks = 4, padBottom = false) {
@@ -27,7 +19,7 @@ function niceScale(lo, hi, ticks = 4, padBottom = false) {
   return { min, max, values };
 }
 
-function Legend({ items }: { items: LegendItem[] }) {
+function Legend({ items }) {
   return (
     <div className="flex flex-wrap gap-4 mt-2.5 text-xs text-muted-foreground">
       {items.map((item) => (
@@ -49,15 +41,6 @@ export function LineChart({
   digits = 0,
   yMin,
   showValues = false,
-}: {
-  title: string;
-  labels: string[];
-  series: ChartSeries[];
-  height?: number;
-  tickEvery?: number;
-  digits?: number;
-  yMin?: number;
-  showValues?: boolean;
 }) {
   const pad = { l: 52, r: 34, t: 24, b: 42 };
   const all = series.flatMap((s) => s.values);
@@ -138,7 +121,7 @@ export function StackedBarChart({ title, rows, parts, digits = 1, unit = '' }) {
   const rowH = 46;
   const height = rows.length * rowH + 8;
   const max = Math.max(...rows.map((r) => r.values.reduce((a, b) => a + b, 0)));
-  const w = (v: number) => (v * (W - pad.l - pad.r)) / max;
+  const w = (v) => (v * (W - pad.l - pad.r)) / max;
 
   return (
     <figure className="min-w-0">
