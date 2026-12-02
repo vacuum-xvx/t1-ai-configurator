@@ -1,19 +1,27 @@
+// Подсказка ТОЛЬКО по наведению курсора (focus при открытии модального окна не раскрывает тултип автоматически)
+import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-export function Hint({ children }: { children: import('react').ReactNode }) {
+export function Hint({ children }) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <Tooltip>
+    <Tooltip open={open}>
       <TooltipTrigger asChild>
-        <button
-          type="button"
+        <span
+          role="img"
           aria-label="Подсказка"
-          className="inline-flex align-middle text-muted-foreground hover:text-primary"
+          onMouseEnter={() => setOpen(true)}
+          onMouseLeave={() => setOpen(false)}
+          className="inline-flex align-middle text-muted-foreground hover:text-foreground cursor-help"
         >
           <Icon icon="solar:question-circle-linear" className="text-[15px]" />
-        </button>
+        </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-64 text-[13px] leading-snug">{children}</TooltipContent>
+      <TooltipContent className="max-w-64 text-[13px] leading-snug pointer-events-none">
+        {children}
+      </TooltipContent>
     </Tooltip>
   );
 }

@@ -1,51 +1,74 @@
+// Бейджи статусов макета: без грязно-жёлтого цвета — только чистые emerald, rose, sky и slate оттенки.
 import { Badge } from '@/components/ui/badge';
 import { Hint } from './Hint';
 import { terms } from '../data/terms';
 
+const pillBase = 'rounded-md px-2 py-0.5 text-[11px] font-medium border shadow-none';
+
 const speed = {
-  test: { label: 'подтверждено тестом', className: 'bg-success text-success-foreground' },
-  adjusted: { label: 'с поправкой', className: 'bg-yellow-200 text-yellow-900' },
-  estimate: { label: 'оценка', className: 'bg-secondary text-muted-foreground' },
+  test: {
+    label: 'тест',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+  },
+  adjusted: {
+    label: 'с поправкой',
+    className: 'bg-sky-50 text-sky-700 border-sky-200/80',
+  },
+  estimate: {
+    label: 'оценка',
+    className: 'bg-slate-100 text-slate-600 border-slate-200/80',
+  },
 };
 
-export type SpeedStatus = keyof typeof speed;
-
-export function SpeedBadge({ status }: { status: SpeedStatus }) {
-  const s = speed[status];
-  return <Badge className={`border-0 ${s.className}`}>{s.label}</Badge>;
+export function SpeedBadge({ status }) {
+  const s = speed[status] || speed.estimate;
+  return <Badge className={`${pillBase} ${s.className}`}>{s.label}</Badge>;
 }
 
-export function SourceBadge({ source }: { source: string }) {
+export function SourceBadge({ source }) {
   if (source === 'sim') {
     return (
-      <span className="inline-flex items-center gap-1.5">
-        <Badge className="border-0 bg-secondary text-muted-foreground">симулятор</Badge>
-        <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
-          на проверке <Hint>{terms.sim}</Hint>
-        </span>
+      <span className="inline-flex items-center gap-1">
+        <Badge className={`${pillBase} bg-slate-100 text-slate-700 border-slate-200/80`}>
+          симулятор
+        </Badge>
+        <Hint>{terms.sim}</Hint>
       </span>
     );
   }
-  return <Badge className="border-0 bg-brand/15 text-brand-deep">открытый источник</Badge>;
+  return (
+    <Badge className={`${pillBase} bg-sky-50 text-sky-700 border-sky-200/80`}>
+      бенчмарк
+    </Badge>
+  );
 }
 
 const source = {
-  form: { label: 'форма', className: 'bg-primary/10 text-primary', href: '#/select' },
-  catalog: { label: 'каталог', className: 'bg-teal-100 text-teal-900', href: '#/catalog' },
+  form: { label: 'форма', className: 'bg-sky-50 text-sky-700 border-sky-200/70', href: '#/select' },
+  catalog: {
+    label: 'каталог',
+    className: 'bg-slate-100 text-slate-700 border-slate-200/80',
+    href: '#/catalog',
+  },
   settings: {
-    label: 'настройки № 3',
-    className: 'bg-violet-100 text-violet-900',
+    label: 'настройки',
+    className: 'bg-slate-100 text-slate-700 border-slate-200/80',
     href: '#/settings',
   },
-  test: { label: 'тесты', className: 'bg-success/40 text-green-900', href: '#/tests' },
-  auto: { label: 'подобрано', className: 'bg-secondary text-muted-foreground', href: undefined },
+  test: {
+    label: 'тесты',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    href: '#/tests',
+  },
+  auto: {
+    label: 'авто',
+    className: 'bg-slate-50 text-slate-500 border-slate-200/70',
+  },
 };
 
-export type SourceKind = keyof typeof source;
-
-export function SourceTag({ kind }: { kind: SourceKind }) {
-  const s = source[kind];
-  const className = `rounded px-1.5 py-px text-[11px] font-medium ${s.className}`;
+export function SourceTag({ kind }) {
+  const s = source[kind] || source.auto;
+  const className = `rounded px-1.5 py-px text-[11px] font-medium border ${s.className}`;
   return s.href ? (
     <a href={s.href} className={`${className} hover:underline underline-offset-2`}>
       {s.label}
@@ -56,21 +79,42 @@ export function SourceTag({ kind }: { kind: SourceKind }) {
 }
 
 const request = {
-  running: { label: 'выполняется', className: 'bg-primary/10 text-primary' },
-  queued: { label: 'ждёт агента', className: 'bg-secondary text-muted-foreground' },
-  done: { label: 'готово', className: 'bg-success text-success-foreground' },
-  error: { label: 'ошибка', className: 'bg-destructive/15 text-destructive-text' },
-  cancelled: { label: 'отменена', className: 'bg-secondary text-muted-foreground' },
+  running: {
+    label: 'выполняется',
+    className: 'bg-sky-50 text-sky-700 border-sky-200/90',
+    dot: 'bg-sky-500 animate-pulse',
+  },
+  queued: {
+    label: 'в очереди',
+    className: 'bg-slate-100 text-slate-600 border-slate-200/80',
+    dot: 'bg-slate-400',
+  },
+  done: {
+    label: 'готово',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    dot: 'bg-emerald-500',
+  },
+  error: {
+    label: 'ошибка',
+    className: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    dot: 'bg-rose-500',
+  },
+  cancelled: {
+    label: 'отменена',
+    className: 'bg-slate-50 text-slate-500 border-slate-200/70',
+    dot: 'bg-slate-300',
+  },
 };
 
-export type RequestStatus = keyof typeof request;
-
-export function RequestBadge({ status, note }: { status: RequestStatus; note?: string }) {
-  const s = request[status];
+export function RequestBadge({ status, note }) {
+  const s = request[status] || request.queued;
   return (
-    <Badge className={`border-0 ${s.className}`}>
-      {s.label}
-      {note && `: ${note}`}
+    <Badge className={`${pillBase} gap-1.5 ${s.className}`}>
+      <span className={`size-1.5 rounded-full shrink-0 ${s.dot}`} />
+      <span>
+        {s.label}
+        {note && `: ${note}`}
+      </span>
     </Badge>
   );
 }

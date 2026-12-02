@@ -1,35 +1,46 @@
+// Разделы и названия экранов в точном соответствии с основным сайтом (Layout.jsx).
 export const menu = [
   {
-    section: 'Расчёты',
+    section: 'РАСЧЁТЫ',
     items: [
-      { id: 'select', title: 'Новый подбор', icon: 'solar:calculator-linear' },
+      { id: 'select', title: 'Новый расчёт', icon: 'solar:calculator-linear' },
       { id: 'own', title: 'Своё оборудование', icon: 'solar:server-square-linear' },
-      { id: 'compare', title: 'Сравнение', icon: 'solar:chart-2-linear' },
+      { id: 'compare', title: 'Сравнения', icon: 'solar:chart-2-linear' },
     ],
   },
   {
-    section: 'Справочники',
+    section: 'СПРАВОЧНИКИ',
     items: [
       { id: 'catalog', title: 'Каталог', icon: 'solar:database-linear' },
       { id: 'tests', title: 'Тесты скорости', icon: 'solar:stopwatch-linear' },
     ],
   },
   {
-    section: 'Администрирование',
-    items: [{ id: 'settings', title: 'Настройки', icon: 'solar:tuning-2-linear' }],
+    section: 'АДМИНИСТРИРОВАНИЕ',
+    items: [
+      { id: 'stands', title: 'Стенды', icon: 'solar:server-path-linear' },
+      { id: 'settings', title: 'Настройки', icon: 'solar:tuning-2-linear' },
+      {
+        id: 'users',
+        title: 'Пользователи',
+        icon: 'solar:users-group-rounded-linear',
+        permission: 'users.view',
+      },
+    ],
   },
 ];
 
-export type MockupRoute =
-  'select' | 'result' | 'own' | 'compare' | 'catalog' | 'tests' | 'settings';
+export type MockupRoute = 'select' | 'result' | 'own' | 'compare' | 'catalog' | 'tests' | 'stands' | 'settings' | 'users';
 
-export const pages: Record<MockupRoute, { section: string; title: string; parent?: MockupRoute }> =
-  {
-    select: { section: 'Расчёты', title: 'Новый подбор' },
-    result: { section: 'Расчёты', title: 'Результат подбора', parent: 'select' },
-    own: { section: 'Расчёты', title: 'Своё оборудование' },
-    compare: { section: 'Расчёты', title: 'Сравнение' },
-    catalog: { section: 'Справочники', title: 'Каталог' },
-    tests: { section: 'Справочники', title: 'Тесты скорости' },
-    settings: { section: 'Администрирование', title: 'Настройки' },
-  };
+export const pages: Record<MockupRoute | 'login', { section: string; title: string; parent?: MockupRoute }> = {
+  login: { section: 'Авторизация', title: 'Вход' },
+  select: { section: 'Расчёты', title: 'Новый расчёт' },
+  result: { section: 'Расчёты', title: 'Результат подбора', parent: 'select' },
+  own: { section: 'Расчёты', title: 'Своё оборудование' },
+  compare: { section: 'Расчёты', title: 'Сравнения' },
+  catalog: { section: 'Справочники', title: 'Каталог' },
+  tests: { section: 'Справочники', title: 'Тесты скорости' },
+  stands: { section: 'Администрирование', title: 'Стенды' },
+  settings: { section: 'Администрирование', title: 'Настройки' },
+  users: { section: 'Администрирование', title: 'Пользователи' },
+};

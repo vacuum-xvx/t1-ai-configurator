@@ -1,432 +1,635 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+// Экран «Результат подбора» — один-в-один по дизайну текущего стенда (src/pages/ResultPage.jsx):
+// - Блок «Детали выбранной конфигурации» с 8 показателями 2×4 (Память занята, Доступно памяти, Карт на копию, Мощность, Копий всего, Серверов в стойке, Горизонт TCO, Статус скорости)
+// - При клике по строке таблицы выбранная конфигурация переключается и обновляет верхние метрики и блок деталей
+// - Ползунки открываются в модальном окне без автофокуса на комбобоксе
+import { useState } from 'react';
 import { Icon } from '@iconify/react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Metric } from '../components/Panel';
-import { RequestBadge, SourceTag, SpeedBadge, type RequestStatus } from '../components/Badges';
+import { SpeedBadge } from '../components/Badges';
 import { Hint } from '../components/Hint';
-import { go } from '../useHashRoute';
-import { cards, num, onCards, rub } from '../format';
-import { terms } from '../data/terms';
-import {
-  candidates,
-  date,
-  model,
-  rejected,
-  request,
-  settingsVersion,
-  snapshot,
-  stalePrices,
-  type MockCandidate,
-} from '../data/result';
-import { requests } from '../data/tests';
-import { allowNotify, notify } from '../notify';
-import { Bell } from '../components/Bell';
+import { ModelLogo } from '../components/ModelLogo';
+import { GpuVendorLogo } from '../components/VendorLogo';
+import { PaginationBar } from '../components/PaginationBar';
 import { Tuner } from '../components/Tuner';
-import { calc, gpus, type TuningConfig } from '../data/tuner';
+import { useMockup } from '../store/MockupContext';
+import { go } from '../useHashRoute';
+import { cards, num, onCards } from '../format';
+import { terms } from '../data/terms';
 
-const activeRequest = (key?: string) =>
-  requests.find((q) => q.target === key && ['queued', 'running'].includes(q.status));
+const SPEED_STATUS_TEXT = {
+  test: 'Подтверждено тестом',
+  adjusted: 'С поправкой по тестам',
+  estimate: 'Оценка по формуле',
+};
 
-const head = 'text-brand font-bold py-3 px-2.5';
-const right = `${head} text-right`;
-const cell = 'px-2.5 text-right tabular';
-
-type SentRequest = { no: number; status: RequestStatus; watch?: boolean };
-
-function TestAction({
-  c,
-  q,
-  onSend,
-  onWatch,
-}: {
-  c: MockCandidate;
-  q?: SentRequest;
-  onSend: () => void;
-  onWatch: () => void;
-}) {
-  const similar = activeRequest(c.testKey);
-  if (similar) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <a href="#/tests" className="text-xs text-link whitespace-nowrap hover:underline">
-            похожая в тесте
-          </a>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-64">
-          Заявка № {similar.id}. {terms.similar}
-        </TooltipContent>
-      </Tooltip>
-    );
-  }
-  if (q) {
-    return (
-      <span className="flex items-center gap-1 whitespace-nowrap">
-        <a href="#/tests" className="text-xs text-link hover:underline">
-          № {q.no}
-        </a>
-        <RequestBadge status={q.status} />
-        {q.status !== 'done' && <Bell on={!!q.watch} onClick={onWatch} />}
-      </span>
-    );
-  }
-  if (c.speed === 'test') return null;
+function MetricCard({ label, value, hint }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="outline" size="icon-sm" aria-label="Отправить на тест" onClick={onSend}>
-          <Icon icon="solar:test-tube-linear" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Отправить на тест</TooltipContent>
-    </Tooltip>
+    <Card className="rounded-2xl border-0 bg-[#edf3fa] p-5 shadow-none gap-0">
+      <div className="text-sm text-slate-500">{label}</div>
+      <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">{value}</div>
+      {hint && <div className="mt-1 text-sm text-slate-500 tabular-nums">{hint}</div>}
+    </Card>
   );
 }
 
+// Вычисляем все 8 полей блока «Детали выбранной конфигурации» строго как на стенде ResultPage.jsx
+function extractStandDetails(c) {
+  if (!c) return null;
+  let usedGb = c.usedGb;
+  let availGb = c.availGb;
+  if (usedGb == null && c.breakdown?.[0]?.value) {
+    const m = /([\d,]+)\s*(?:из|\/)\s*([\d,]+)/.exec(c.breakdown[0].value);
+    if (m) {
+      usedGb = Number(m[1].replace(',', '.'));
+      availGb = Number(m[2].replace(',', '.'));
+    }
+  }
+  const copies = c.tune?.instances ?? Math.max(1, Math.round(c.cards / Math.max(1, c.tp)));
+  const serversPerRack = Math.max(1, Math.ceil(c.servers / Math.max(1, c.racks)));
+  return {
+    usedGb: usedGb != null ? `${num(usedGb, 1)} ГБ` : 'Нет данных',
+    availGb: availGb != null ? `${num(availGb, 1)} ГБ` : 'Нет данных',
+    cardsPerCopy: String(c.tp),
+    powerKw: `${num(c.power, 1)} кВт`,
+    totalCopies: String(copies),
+    serversPerRack: String(serversPerRack),
+    horizonYears: '5 лет',
+    speedLabel: SPEED_STATUS_TEXT[c.speed] || 'Оценка по формуле',
+  };
+}
+
 export default function ResultScreen() {
-  const [selected, setSelected] = useState(['h200', 'h100']);
-  const [open, setOpen] = useState<string | null>('h200');
-  const [sent, setSent] = useState<Record<string, SentRequest>>({});
-  const [rerun, setRerun] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [rows, setRows] = useState(candidates);
-  const [tuning, setTuning] = useState<{
-    title: string;
-    tune: TuningConfig;
-    baseTco?: number | null;
-  } | null>(null);
-  const [snoozed, setSnoozed] = useState(false);
+  const {
+    calcParams,
+    resultCandidates: rows,
+    setResultCandidates: setRows,
+    resultRejected: rejected,
+    compareSelection: selected,
+    setCompareSelection: setSelected,
+    standRequests,
+    enqueueStandJob,
+    pushNotification,
+  } = useMockup();
 
-  const sentRef = useRef(sent);
-  const rowsRef = useRef(rows);
-  useEffect(() => {
-    rowsRef.current = rows;
-  }, [rows]);
-  useEffect(() => {
-    sentRef.current = sent;
-  }, [sent]);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const all = sentRef.current;
-      const next = { ...all };
-      for (const [id, q] of Object.entries(all)) {
-        if (q.status === 'done') continue;
-        next[id] = { ...q, status: q.status === 'queued' ? 'running' : 'done' };
-        if (next[id].status === 'done' && q.watch) {
-          notify(`Тест № ${q.no} готов`, rowsRef.current.find((c) => c.id === id)?.testKey ?? '');
-        }
-      }
-      setSent(next);
-    }, 10000);
-    return () => clearInterval(timer);
-  }, []);
+  const sorted = [...rows].sort((a, b) => a.tco - b.tco);
+  const [activeId, setActiveId] = useState(sorted[0]?.id ?? null);
+  const [tuning, setTuning] = useState(null);
+  const [query, setQuery] = useState('');
+  const [speedFilter, setSpeedFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
 
-  const saveTuned = (cfg: TuningConfig, res: ReturnType<typeof calc>, test: boolean) => {
-    const id = `custom${rows.length}`;
-    const cards = res.instances * cfg.tp;
-    const row: MockCandidate = {
+  const activeVariant = sorted.find((c) => c.id === activeId) || sorted[0] || null;
+  const details = extractStandDetails(activeVariant);
+
+  const filtered = sorted.filter((c) => {
+    const q = query.trim().toLowerCase();
+    const matchText =
+      !q ||
+      c.gpu.toLowerCase().includes(q) ||
+      c.platform.toLowerCase().includes(q);
+    const matchSpeed = speedFilter === 'all' || c.speed === speedFilter;
+    return matchText && matchSpeed;
+  });
+
+  const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const pagedRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const toggleSelect = (id) => {
+    setSelected((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 2) return [prev[1], id];
+      return [...prev, id];
+    });
+  };
+
+  const saveTuned = async (cfg, res, sendToStand = false) => {
+    const id = `custom-${Date.now()}`;
+    const label = `${cfg.gpu} · ${cfg.w}`;
+    const testKey = `${calcParams.model} · ${cfg.tp} карты ${cfg.gpu}`;
+    const newRow = {
       id,
-      gpu: `${cfg.gpu} · вручную`,
-      platform: `${gpus[cfg.gpu].platform} · ${cfg.w}`,
+      gpu: label,
+      gpuName: cfg.gpu,
+      platform: res.platformName || 'Платформа каталога',
       tp: cfg.tp,
-      cards,
+      cards: res.cards,
       servers: res.servers,
       racks: res.racks,
       power: res.power,
-      ttft: Math.round(res.tpot * 9),
-      tpot: Math.round(res.tpot),
+      ttft: res.ttft,
+      tpot: res.tpot,
       rps: res.holds,
       capex: res.capex,
       tco: res.tco,
+      years: res.years,
+      usedGb: res.need,
+      availGb: res.avail,
       speed: 'estimate',
-      speedNote: 'Ручная настройка — по формуле',
-      testKey: `Llama 3.3 70B · ${cards} карт ${cfg.gpu} · ${cfg.w}`,
-      tune: cfg,
+      speedNote: 'Пользовательская настройка ползунками',
+      testKey,
+      tune: { ...cfg, instances: res.instances },
     };
-    setRows((x) => [...x, row]);
-    if (test) send(id);
+
+    setRows((prev) => [...prev, newRow]);
+    setActiveId(id);
+    pushNotification({
+      title: 'Вариант добавлен в таблицу',
+      body: `${label}: ${res.servers} серв., TCO ${num(res.tco, 1)} млн ₽`,
+      kind: 'success',
+    });
+
+    if (sendToStand) {
+      await enqueueStandJob({
+        target: testKey,
+        load: `${calcParams.tokensIn} / ${calcParams.tokensOut} ток. · ${cfg.batch} сессий`,
+      });
+    }
     setTuning(null);
   };
 
-  const send = (id: string) =>
-    setSent((x) => ({ ...x, [id]: { no: 15 + Object.keys(x).length, status: 'queued' } }));
-  const watch = async (id: string) => {
-    await allowNotify();
-    setSent((x) => ({ ...x, [id]: { ...x[id], watch: !x[id].watch } }));
-  };
-  const best = candidates[0];
-  const sorted = [...rows].sort((a, b) => Number(a.tco) - Number(b.tco));
-
-  const toggle = (id: string) =>
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-
   return (
-    <div className="flex flex-col gap-5">
+    <div className="mockup-fade-up flex flex-col gap-6">
+      {/* Шапка как на стенде ResultPage.jsx */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="text-xl font-bold">{model}</div>
-          <div className="text-sm text-muted-foreground mt-1 tabular">{request}</div>
-          <div className="text-xs text-muted-foreground mt-1 tabular">
-            Расчёт № {snapshot.id} · настройки № {settingsVersion} · каталог от {snapshot.catalog} ·{' '}
-            {snapshot.app} · {date}
+        <div className="flex items-center gap-3.5 min-w-0">
+          <ModelLogo name={calcParams.model} size={42} />
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-slate-900 truncate">{calcParams.model}</h1>
+            <p className="mt-1 text-sm text-slate-500 tabular-nums">
+              {calcParams.rps} RPS · {calcParams.sessions} сессий · {num(calcParams.tokensIn)} /{' '}
+              {num(calcParams.tokensOut)} токенов · TTFT ≤ {calcParams.ttft} мс · TPOT ≤{' '}
+              {calcParams.tpot} мс
+            </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="lg" onClick={() => setRerun(true)}>
-            <Icon icon="solar:restart-linear" />
-            Повторить расчёт
-          </Button>
-          <Button variant="outline" size="lg" onClick={() => go('select')}>
-            <Icon icon="solar:copy-linear" />
-            Скопировать в форму
-          </Button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="outline" size="lg" onClick={() => setCopied(true)}>
-                <Icon icon={copied ? 'solar:check-circle-linear' : 'solar:link-linear'} />
-                {copied ? 'Скопировано' : 'Ссылка'}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-64">{terms.link}</TooltipContent>
-          </Tooltip>
-          <Button variant="outline" size="lg">
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-lg"
+            onClick={() =>
+              pushNotification({
+                title: 'CSV выгружен',
+                body: `Сохранено ${sorted.length} конфигураций`,
+                kind: 'success',
+              })
+            }
+          >
             <Icon icon="solar:download-linear" />
-            Экспорт CSV
+            CSV
+          </Button>
+          <Button variant="outline" size="sm" className="rounded-lg" onClick={() => go('select')}>
+            <Icon icon="solar:refresh-linear" />
+            Новый подбор
           </Button>
         </div>
       </div>
 
-      {rerun && (
-        <div className="text-sm px-4 py-2 rounded-lg bg-card">
-          Пересчитано на настройках № {settingsVersion} и том же каталоге — результат совпал
+      {activeVariant ? (
+        <>
+          {/* Вердикт */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/80 p-5 text-emerald-950">
+            <div className="flex items-center gap-3">
+              <Icon icon="solar:check-circle-bold" className="shrink-0 text-2xl text-emerald-600" />
+              <div className="text-lg">
+                <span className="font-bold">Помещается.</span> Выбранный вариант —{' '}
+                {activeVariant.servers} сервер(ов), {cards(activeVariant.cards)} {activeVariant.gpu}.
+              </div>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  aria-label="Настроить конфигурацию"
+                  className="size-9 rounded-lg bg-white border-emerald-200 hover:border-foreground text-slate-900"
+                  onClick={() =>
+                    setTuning({
+                      id: activeVariant.id,
+                      title: activeVariant.gpu,
+                      tune: activeVariant.tune,
+                      baseTco: activeVariant.tco,
+                    })
+                  }
+                >
+                  <Icon icon="solar:tuning-2-linear" className="text-base" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Тонкая настройка конфигурации</TooltipContent>
+            </Tooltip>
+          </div>
+
+          {/* 3 ключевые метрики со стенда */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <MetricCard
+              label="Достигнутая производительность"
+              value={`${num(activeVariant.rps, 1)} RPS`}
+              hint={`Цель: ${calcParams.rps} RPS`}
+            />
+            <MetricCard
+              label="TTFT / TPOT"
+              value={`${activeVariant.ttft} / ${activeVariant.tpot} мс`}
+              hint={`Цели: ${calcParams.ttft} / ${calcParams.tpot} мс`}
+            />
+            <MetricCard
+              label="TCO за 5 лет"
+              value={`${num(activeVariant.tco, 1)} млн ₽`}
+              hint={`CAPEX ${num(activeVariant.capex, 1)} млн ₽`}
+            />
+          </div>
+
+          {/* Точный блок «Детали выбранной конфигурации» со стенда ResultPage.jsx */}
+          {details && (
+            <Card className="rounded-2xl border border-slate-200 p-5 shadow-none gap-0 bg-white">
+              <h2 className="mb-4 font-bold text-slate-900">Детали выбранной конфигурации</h2>
+
+              <div className="grid grid-cols-2 gap-5 text-sm md:grid-cols-4">
+                <div>
+                  <div className="text-slate-500">Память занята</div>
+                  <div className="mt-1 font-semibold tabular-nums">{details.usedGb}</div>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Доступно памяти</div>
+                  <div className="mt-1 font-semibold tabular-nums">{details.availGb}</div>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Карт на копию</div>
+                  <div className="mt-1 font-semibold tabular-nums">{details.cardsPerCopy}</div>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Мощность</div>
+                  <div className="mt-1 font-semibold tabular-nums">{details.powerKw}</div>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Копий всего</div>
+                  <div className="mt-1 font-semibold tabular-nums">{details.totalCopies}</div>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Серверов в стойке</div>
+                  <div className="mt-1 font-semibold tabular-nums">{details.serversPerRack}</div>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Горизонт TCO</div>
+                  <div className="mt-1 font-semibold tabular-nums">{details.horizonYears}</div>
+                </div>
+
+                <div>
+                  <div className="text-slate-500">Статус скорости</div>
+                  <div className="mt-1 font-semibold">{details.speedLabel}</div>
+                </div>
+              </div>
+            </Card>
+          )}
+        </>
+      ) : (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-900 font-medium">
+          Подходящая конфигурация не найдена.
         </div>
       )}
 
-      <div className="flex items-center gap-3 p-4 rounded-xl bg-success/20 text-green-900">
-        <Icon icon="solar:check-circle-bold" className="text-2xl text-green-700 shrink-0" />
-        <span className="text-lg">
-          <b>Помещается.</b> Лучший вариант — {best.servers} сервера, {cards(best.cards)} H200
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Metric label="Держит" value={`${num(best.rps, 1)} RPS`} hint="нужно 10" />
-        <Metric
-          label="TTFT / TPOT, p99"
-          value={`${best.ttft} / ${best.tpot} мс`}
-          hint="нормы 500 / 50"
-        />
-        <Metric
-          label="TCO за 5 лет"
-          value={rub(Number(best.tco))}
-          hint={`CAPEX ${rub(Number(best.capex))}`}
-        />
-      </div>
-
+      {/* Сравнение GPU-конфигураций (как на стенде + поиск, фильтр, пагинация, ползунки и стенд) */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg">Варианты по возрастанию TCO</h2>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => go('compare')} disabled={selected.length !== 2}>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-lg font-bold text-slate-900">Сравнение GPU-конфигураций</h2>
+            <span className="text-sm text-slate-500">
+              Подходит: {sorted.length} из {sorted.length + rejected.length}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-48">
+              <Icon
+                icon="solar:magnifer-linear"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                placeholder="Поиск GPU…"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
+                className="pl-9 h-8 text-xs rounded-lg focus-visible:ring-0 focus-visible:border-foreground"
+              />
+            </div>
+
+            <div className="inline-flex items-center bg-muted p-[3px] rounded-lg text-xs">
+              {[
+                ['all', 'Все'],
+                ['test', 'Тест'],
+                ['adjusted', 'С поправкой'],
+                ['estimate', 'Оценка'],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setSpeedFilter(id);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    speedFilter === id
+                      ? 'bg-background text-foreground font-semibold shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-lg text-xs"
+              onClick={() => go('compare')}
+              disabled={selected.length !== 2}
+            >
               <Icon icon="solar:chart-2-linear" />
-              Сравнить выбранные ({selected.length})
+              A/B ({selected.length}/2)
             </Button>
           </div>
         </div>
-        <div className="border border-border rounded-xl overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-b border-navy hover:bg-transparent">
-                <TableHead className="w-8 px-2.5" />
-                <TableHead className={head}>
-                  Конфигурация <Hint>{terms.tp}</Hint>
-                </TableHead>
-                <TableHead className={right}>Карт</TableHead>
-                <TableHead className={right}>Серверов</TableHead>
-                <TableHead className={right}>Стоек · кВт</TableHead>
-                <TableHead className={right}>
-                  TTFT <Hint>{terms.ttft}</Hint>
-                </TableHead>
-                <TableHead className={right}>
-                  TPOT <Hint>{terms.tpot}</Hint>
-                </TableHead>
-                <TableHead className={right}>RPS</TableHead>
-                <TableHead className={right}>CAPEX</TableHead>
-                <TableHead className={right}>TCO 5 лет</TableHead>
-                <TableHead className={head}>
-                  Скорость <Hint>{terms.speed}</Hint>
-                </TableHead>
-                <TableHead className="px-3" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map((c) => (
-                <Fragment key={c.id}>
-                  <TableRow className={open === c.id ? 'bg-muted/50' : ''}>
-                    <TableCell className="px-2.5">
+
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <table className="w-full min-w-[760px] border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <th scope="col" className="w-10 px-3 py-3.5" />
+                <th scope="col" className="px-4 py-3.5 text-left">
+                  GPU и платформа
+                </th>
+                <th scope="col" className="px-3 py-3.5 text-center">
+                  Количество карт
+                </th>
+                <th scope="col" className="px-3 py-3.5 text-center">
+                  Серверы
+                </th>
+                <th scope="col" className="px-3 py-3.5 text-center">
+                  CAPEX, ₽
+                </th>
+                <th scope="col" className="px-3 py-3.5 text-center">
+                  TCO, ₽
+                </th>
+                <th scope="col" className="px-3 py-3.5 text-center">
+                  Статус <Hint>{terms.speed}</Hint>
+                </th>
+                <th scope="col" className="px-4 py-3.5 text-right">
+                  Действия
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {pagedRows.map((c) => {
+                const isSelectedRow = activeVariant && c.id === activeVariant.id;
+                const existingJob = standRequests.find(
+                  (q) => q.target === c.testKey && ['queued', 'running', 'done'].includes(q.status)
+                );
+
+                return (
+                  <tr
+                    key={c.id}
+                    onClick={() => setActiveId(c.id)}
+                    className={`cursor-pointer transition-colors ${
+                      isSelectedRow ? 'bg-emerald-50/55' : 'bg-white hover:bg-slate-50/70'
+                    }`}
+                  >
+                    <td
+                      className="px-3 py-3.5 text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <input
                         type="checkbox"
                         aria-label={`Выбрать ${c.gpu} для сравнения`}
                         checked={selected.includes(c.id)}
-                        onChange={() => toggle(c.id)}
-                        className="size-4 accent-primary align-middle"
+                        onChange={() => toggleSelect(c.id)}
+                        className="size-4 accent-foreground align-middle cursor-pointer"
                       />
-                    </TableCell>
-                    <TableCell className="px-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setOpen(open === c.id ? null : c.id)}
-                        aria-expanded={open === c.id}
-                        disabled={!c.breakdown}
-                        className="flex items-start gap-1 text-left enabled:hover:text-primary"
-                      >
-                        <Icon
-                          icon="solar:alt-arrow-down-linear"
-                          className={`mt-0.5 transition-transform ${open === c.id ? '' : '-rotate-90'} ${c.breakdown ? '' : 'invisible'}`}
-                        />
-                        <span>
-                          <span className="block font-semibold">{c.gpu}</span>
-                          <span className="block text-xs text-muted-foreground">
+                    </td>
+                    <th scope="row" className="px-4 py-3.5 text-left font-normal">
+                      <div className="flex items-center gap-2.5">
+                        <GpuVendorLogo vendorOrName={c.gpu} size={28} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-900">{c.gpu}</span>
+                            {isSelectedRow && (
+                              <Badge className="rounded-md px-1.5 py-0 text-[10px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200/80 shadow-none">
+                                выбрана
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5">
                             {c.platform} · {onCards(c.tp)}
-                          </span>
-                        </span>
-                      </button>
-                    </TableCell>
-                    <TableCell className={cell}>{c.cards}</TableCell>
-                    <TableCell className={cell}>{c.servers}</TableCell>
-                    <TableCell className={cell}>
-                      {c.racks ?? '—'} · {num(c.power, 1)}
-                    </TableCell>
-                    <TableCell className={cell}>{c.ttft}</TableCell>
-                    <TableCell className={cell}>{c.tpot}</TableCell>
-                    <TableCell className={cell}>{num(c.rps, 1)}</TableCell>
-                    <TableCell className={cell}>{num(Number(c.capex), 1)}</TableCell>
-                    <TableCell className={`${cell} font-bold`}>{num(Number(c.tco), 1)}</TableCell>
-                    <TableCell className="px-2.5">
+                          </div>
+                        </div>
+                      </div>
+                    </th>
+                    <td className="px-3 py-3.5 text-center tabular-nums font-medium">
+                      {c.cards}
+                    </td>
+                    <td className="px-3 py-3.5 text-center tabular-nums">{c.servers}</td>
+                    <td className="px-3 py-3.5 text-center tabular-nums">
+                      {num(c.capex, 1)} млн
+                    </td>
+                    <td className="px-3 py-3.5 text-center tabular-nums font-semibold text-slate-900">
+                      {num(c.tco, 1)} млн
+                    </td>
+                    <td
+                      className="px-3 py-3.5 text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <Tooltip>
                         <TooltipTrigger className="cursor-help">
                           <SpeedBadge status={c.speed} />
                         </TooltipTrigger>
                         <TooltipContent>{c.speedNote}</TooltipContent>
                       </Tooltip>
-                    </TableCell>
-                    <TableCell className="px-2.5">
-                      <span className="flex items-center gap-1">
+                    </td>
+                    <td
+                      className="px-4 py-3.5 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="inline-grid grid-cols-[32px_32px] items-center justify-end gap-1.5">
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
-                              variant="ghost"
+                              variant="outline"
                               size="icon-sm"
-                              aria-label="Настроить вручную"
+                              aria-label={`Настроить ${c.gpu}`}
+                              className="size-8 rounded-lg hover:border-foreground"
                               onClick={() =>
-                                setTuning({ title: c.gpu, tune: c.tune, baseTco: c.tco })
+                                setTuning({
+                                  id: c.id,
+                                  title: c.gpu,
+                                  tune: c.tune,
+                                  baseTco: c.tco,
+                                })
                               }
                             >
                               <Icon icon="solar:tuning-2-linear" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent className="max-w-64">{terms.tune}</TooltipContent>
+                          <TooltipContent>Тонкая настройка конфигурации</TooltipContent>
                         </Tooltip>
-                        <TestAction
-                          c={c}
-                          q={sent[c.id]}
-                          onSend={() => send(c.id)}
-                          onWatch={() => watch(c.id)}
-                        />
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                  {c.breakdown && open === c.id && (
-                    <TableRow className="bg-muted/50 hover:bg-muted/50">
-                      <TableCell colSpan={12} className="px-4 pt-1 pb-4 whitespace-normal">
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                          {c.breakdown.map((x) => (
-                            <div key={x.label} className="bg-background rounded-lg p-3">
-                              <div className="text-xs text-muted-foreground inline-flex items-center gap-1">
-                                {x.label} <Hint>{x.formula}</Hint>
-                              </div>
-                              <div className="font-bold tabular">{x.value}</div>
-                              <div className="text-xs text-muted-foreground">{x.sub}</div>
-                              {x.src.length > 0 && (
-                                <div className="flex gap-1 mt-1.5">
-                                  {x.src.map((k) => (
-                                    <SourceTag key={k} kind={k} />
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                          <div className="col-span-full bg-background rounded-lg p-3">
-                            <div className="text-xs text-muted-foreground inline-flex items-center gap-1">
-                              TCO накопительно, млн руб.{' '}
-                              <Hint>
-                                CAPEX 95,7 + электричество 3,04 в год + гарантия 9,57 в год со 2-го
-                                года
-                              </Hint>
-                            </div>
-                            <div className="grid grid-cols-5 gap-2 mt-1 tabular">
-                              {c.years?.map((v, i) => (
-                                <div key={i}>
-                                  <span className="text-xs text-muted-foreground">
-                                    {i + 1}-й год{' '}
-                                  </span>
-                                  <b>{num(v, 1)}</b>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </Fragment>
-              ))}
-            </TableBody>
-          </Table>
+
+                        {existingJob ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <a
+                                href={
+                                  existingJob.status === 'done' && existingJob.link
+                                    ? `#/${existingJob.link}`
+                                    : '#/tests/requests'
+                                }
+                                aria-label={
+                                  existingJob.status === 'done'
+                                    ? 'Тест готов — открыть отчёт'
+                                    : 'Заявка на стенде — открыть очередь'
+                                }
+                                className={`size-8 rounded-lg border grid place-items-center transition-colors ${
+                                  existingJob.status === 'done'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:border-emerald-400'
+                                    : 'bg-sky-50 border-sky-200 text-sky-700 hover:border-sky-400'
+                                }`}
+                              >
+                                {existingJob.status === 'done' ? (
+                                  <Icon icon="solar:check-circle-bold" className="text-base" />
+                                ) : existingJob.status === 'running' ? (
+                                  <span className="size-3.5 rounded-full border-2 border-sky-600 border-t-transparent animate-spin" />
+                                ) : (
+                                  <Icon icon="solar:clock-circle-linear" className="text-base" />
+                                )}
+                              </a>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {existingJob.status === 'done'
+                                ? 'Тест готов — открыть отчёт'
+                                : existingJob.status === 'running'
+                                  ? 'Выполняется на стенде — открыть заявку'
+                                  : 'В очереди на стенд — открыть заявку'}
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : c.speed !== 'test' ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="size-8 rounded-lg text-slate-600 hover:text-foreground"
+                                aria-label="Запустить на стенде"
+                                onClick={() =>
+                                  enqueueStandJob({
+                                    target: c.testKey || `${calcParams.model} · ${c.gpu}`,
+                                  })
+                                }
+                              >
+                                <Icon icon="solar:test-tube-linear" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Проверить на стенде</TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <a
+                                href="#/tests"
+                                aria-label="Подтверждено бенчмарком"
+                                className="size-8 rounded-lg text-emerald-600 hover:bg-emerald-50 grid place-items-center transition-colors"
+                              >
+                                <Icon icon="solar:verified-check-linear" className="text-base" />
+                              </a>
+                            </TooltipTrigger>
+                            <TooltipContent>Подтверждено тестом — открыть каталог</TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-        <p className="text-xs text-muted-foreground">
-          CAPEX и TCO — млн руб.; TTFT и TPOT — p99, мс
-        </p>
-        {stalePrices.map((p) =>
-          snoozed ? (
-            <p key={p.name} className="text-xs text-muted-foreground">
-              Цена {p.name} подтверждена — следующая проверка 14.12.2026
-            </p>
-          ) : (
-            <p
-              key={p.name}
-              className="text-sm text-yellow-800 inline-flex flex-wrap items-center gap-x-3 gap-y-1"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Icon icon="solar:danger-triangle-linear" />
-                Цена {p.name} от {p.date} — старше 90 дней
-              </span>
-              <a href="#/catalog" className="text-link hover:underline">
-                Обновить в каталоге
-              </a>
-              <button
-                type="button"
-                className="text-link hover:underline"
-                onClick={() => setSnoozed(true)}
-              >
-                Цена актуальна — напомнить через 30 дней
-              </button>
-            </p>
-          )
-        )}
+
+        <PaginationBar
+          page={safePage}
+          pageSize={pageSize}
+          total={filtered.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          pageSizes={[6, 12, 24]}
+        />
       </section>
+
+      {/* Свёрнутый блок «Отсеяно» как на стенде ResultPage.jsx */}
+      <details className="group overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <summary className="flex cursor-pointer list-none items-center gap-3 p-5 font-bold text-slate-900">
+          <Icon
+            icon="solar:alt-arrow-right-linear"
+            className="transition-transform group-open:rotate-90"
+          />
+          Отсеяно: {rejected.length}
+        </summary>
+
+        <div className="divide-y divide-slate-200 border-t border-slate-200">
+          {rejected.length === 0 ? (
+            <p className="p-5 text-sm text-slate-500">Отсеянных вариантов нет.</p>
+          ) : (
+            rejected.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-3 p-5"
+              >
+                <div className="flex items-center gap-3">
+                  <GpuVendorLogo vendorOrName={r.name} size={28} />
+                  <div>
+                    <div className="font-semibold text-slate-900">{r.name}</div>
+                    <p className="mt-0.5 text-sm text-slate-600">{r.reason}</p>
+                  </div>
+                </div>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Настроить ${r.name}`}
+                      className="size-8 rounded-lg hover:border-foreground"
+                      onClick={() =>
+                        setTuning({
+                          id: r.id,
+                          title: r.name,
+                          tune: r.tune,
+                          baseTco: null,
+                        })
+                      }
+                    >
+                      <Icon icon="solar:tuning-2-linear" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Подобрать параметры вручную</TooltipContent>
+                </Tooltip>
+              </div>
+            ))
+          )}
+        </div>
+      </details>
 
       {tuning && (
         <Tuner
+          key={tuning.id || tuning.title}
           title={tuning.title}
           initial={tuning.tune}
           baseTco={tuning.baseTco}
@@ -435,41 +638,6 @@ export default function ResultScreen() {
           onTest={(cfg, res) => saveTuned(cfg, res, true)}
         />
       )}
-
-      <details className="group border border-border rounded-xl p-4">
-        <summary className="font-bold flex items-center gap-2 cursor-pointer list-none">
-          <Icon
-            icon="solar:alt-arrow-right-linear"
-            className="transition-transform group-open:rotate-90"
-          />
-          Отсеяно: {rejected.length}
-        </summary>
-        <ul className="space-y-2 mt-3">
-          {rejected.map((r) => (
-            <li key={r.id} className="flex items-start gap-2 text-sm">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="-mt-1 shrink-0"
-                    aria-label={`Настроить вручную: ${r.name}`}
-                    onClick={() => setTuning({ title: r.name, tune: r.tune })}
-                  >
-                    <Icon icon="solar:tuning-2-linear" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-64">{terms.tune}</TooltipContent>
-              </Tooltip>
-              <span>
-                <span className="font-semibold">{r.name}</span>
-                <span className="text-muted-foreground"> — {r.reason}. </span>
-                <span className="text-primary">Что поменять: {r.fix}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </details>
     </div>
   );
 }

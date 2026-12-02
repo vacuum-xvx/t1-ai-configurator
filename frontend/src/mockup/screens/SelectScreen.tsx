@@ -1,346 +1,975 @@
-import { useState, type ReactNode } from 'react';
+// Экран «Новый расчёт»:
+// - Крупный, просторный мастер выбора по шагам (ширина 860px, пагинация моделей вместо узкого скролла)
+// - Приоритет — чистый и понятный интерфейс: никаких длинных подстрочников на экране, все детали раскрываются при наведении на ?
+// - Переключатель на классическую форму со всеми полями («Все поля»)
+import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
-import { Field, FieldLabel } from '@/components/ui/field';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Choice, NumberField, Segmented } from '../components/Fields';
 import { Switch } from '../components/Switch';
 import { Hint } from '../components/Hint';
+import { ModelLogo } from '../components/ModelLogo';
+import { PaginationBar } from '../components/PaginationBar';
+import { useMockup } from '../store/MockupContext';
+import { parseIntClean, parseRuFloat, WEIGHT_BYTES } from '../engine';
 import { go } from '../useHashRoute';
 import { num } from '../format';
 import { terms } from '../data/terms';
-import {
-  defaults as d,
-  kvPrecisions,
-  manualFields,
-  models,
-  fits,
-  options,
-  gpuOptions,
-  platformOptions,
-  precisions,
-} from '../data/select';
+import { kvPrecisions, manualFields, precisions } from '../data/select';
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="p-5 border border-border rounded-xl bg-background">
-      <h2 className="text-base mb-4">{title}</h2>
-      {children}
-    </section>
-  );
-}
+const WORKLOAD_PRESETS = [
+  {
+    id: 'sharegpt',
+    name: 'Диалоговый чат · ShareGPT',
+    hint: 'Профиль ShareGPT (vLLM Benchmark Suite): многоходовый чат, ~512 входных и ~256 выходных токенов.',
+    spec: '10 RPS · 64 сессии · 512 / 256 ток.',
+    rps: 10,
+    sessions: 64,
+    tokensIn: 512,
+    tokensOut: 256,
+  },
+  {
+    id: 'presale-base',
+    name: 'Корпоративный ассистент',
+    hint: 'Базовый профиль стенда Т1 (vllm bench serve --random-input-len 2000 --random-output-len 500).',
+    spec: '10 RPS · 100 сессий · 2 000 / 500 ток.',
+    rps: 10,
+    sessions: 100,
+    tokensIn: 2000,
+    tokensOut: 500,
+  },
+  {
+    id: 'mlperf-rag',
+    name: 'Поиск по документам · MLPerf RAG',
+    hint: 'Профиль MLPerf Inference Q&A: подача нескольких фрагментов документации (4 096 ток.) и сжатый ответ (512 ток.).',
+    spec: '8 RPS · 64 сессии · 4 096 / 512 ток.',
+    rps: 8,
+    sessions: 64,
+    tokensIn: 4096,
+    tokensOut: 512,
+  },
+  {
+    id: 'livecodebench',
+    name: 'Кодинг и рассуждения · LiveCodeBench',
+    hint: 'Профиль LiveCodeBench и MLPerf DeepSeek-R1: умеренный запрос (1 024 ток.) и длинная генерация кода (2 048 ток.).',
+    spec: '5 RPS · 32 сессии · 1 024 / 2 048 ток.',
+    rps: 5,
+    sessions: 32,
+    tokensIn: 1024,
+    tokensOut: 2048,
+  },
+];
 
-function Toggle({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-}) {
+const SLA_PRESETS = [
+  {
+    id: 'goodput-chat',
+    name: 'Мгновенный отклик · vLLM Goodput',
+    hint: 'Интерактивный чат (vLLM Goodput): первый токен до 300 мс, генерация ~33 ток/с.',
+    spec: 'TTFT ≤ 300 мс · TPOT ≤ 30 мс',
+    ttft: 300,
+    tpot: 30,
+  },
+  {
+    id: 'mlperf-server',
+    name: 'Продуктовый стандарт · MLPerf Server',
+    hint: 'Серверный порог p99 MLPerf Inference для корпоративных ассистентов: TTFT ≤ 500 мс, TPOT ≤ 50 мс.',
+    spec: 'TTFT ≤ 500 мс · TPOT ≤ 50 мс',
+    ttft: 500,
+    tpot: 50,
+  },
+  {
+    id: 'mlperf-reasoning',
+    name: 'Аналитика и Reasoning · MLPerf v5',
+    hint: 'Порог MLPerf v5.0 для тяжёлых рассуждающих и пакетных задач: TTFT ≤ 2 000 мс, TPOT ≤ 80 мс.',
+    spec: 'TTFT ≤ 2 000 мс · TPOT ≤ 80 мс',
+    ttft: 2000,
+    tpot: 80,
+  },
+];
+
+const STEP_TITLES = [
+  { id: 1, title: 'Модель и точность' },
+  { id: 2, title: 'Профиль нагрузки' },
+  { id: 3, title: 'Требования SLA' },
+];
+
+function StepIndicator({ step, onStep }) {
   return (
-    <label className="flex items-center justify-between gap-3 h-10">
-      <span className="text-sm font-medium inline-flex items-center gap-1">
-        {label}
-        {hint && <Hint>{hint}</Hint>}
-      </span>
-      <Switch label={label} checked={checked} onChange={onChange} />
-    </label>
+    <div className="flex items-center w-full mb-6" role="tablist" aria-label="Этапы расчёта">
+      {STEP_TITLES.map((item, idx) => {
+        const active = step === item.id;
+        const passed = step > item.id;
+        return (
+          <div key={item.id} className="contents">
+            <button
+              type="button"
+              onClick={() => onStep(item.id)}
+              aria-current={active ? 'step' : undefined}
+              className="inline-flex items-center gap-2.5 group shrink-0 text-left"
+            >
+              <span
+                className={`size-9 rounded-xl text-sm font-bold tabular grid place-items-center transition-colors border ${
+                  active
+                    ? 'border-foreground bg-foreground text-background'
+                    : passed
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                      : 'border-border bg-background text-muted-foreground group-hover:border-foreground/50'
+                }`}
+              >
+                {passed ? <Icon icon="solar:check-read-linear" className="text-base" /> : item.id}
+              </span>
+              <span
+                className={`hidden sm:inline text-sm transition-colors ${
+                  active
+                    ? 'font-bold text-foreground'
+                    : passed
+                      ? 'font-medium text-foreground'
+                      : 'font-medium text-muted-foreground group-hover:text-foreground'
+                }`}
+              >
+                {item.title}
+              </span>
+            </button>
+            {idx < 2 && (
+              <div className="flex-1 h-px mx-4 bg-border">
+                <div
+                  className="h-full bg-foreground transition-all duration-200"
+                  style={{ width: step > item.id ? '100%' : '0%' }}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
 export default function SelectScreen() {
-  const [weights, setWeights] = useState(d.weights);
-  const [batch, setBatch] = useState(d.batch);
-  const [kv, setKv] = useState(d.kv);
-  const [reserve, setReserve] = useState(d.reserve);
-  const [model, setModel] = useState(d.model);
-  const [gpu, setGpu] = useState(d.gpu);
-  const [platform, setPlatform] = useState(d.platform);
-  const pickGpu = (g: string) => {
-    setGpu(g);
-    if (fits[g] && !fits[g]?.includes(platform)) setPlatform(options.platforms[0]);
-  };
-  const [tokens, setTokens] = useState({ tin: d.tokensIn, tout: d.tokensOut });
-  const manual = model === 'Ввести вручную';
-  const context = manual ? 128000 : (models.find((m) => m.name === model)?.context ?? 0);
-  const used = tokens.tin + tokens.tout;
-  const [v, setV] = useState({
-    ttft: d.ttft,
-    tpot: d.tpot,
-    sessions: d.sessions,
-    batch: d.batchValue,
-    rack: d.rackLimit,
+  const { catalogData, calcParams, runCalculation } = useMockup();
+
+  const [viewMode, setViewMode] = useState('wizard');
+  const [step, setStep] = useState(1);
+  const [modelQuery, setModelQuery] = useState('');
+  const [modelPage, setModelPage] = useState(1);
+  const modelPageSize = 6;
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+
+  const [model, setModel] = useState(calcParams.model);
+  const [weights, setWeights] = useState(calcParams.weights);
+  const [kv, setKv] = useState(calcParams.kv);
+  const [workloadPreset, setWorkloadPreset] = useState('presale-base');
+  const [slaPreset, setSlaPreset] = useState('mlperf-server');
+
+  const [rps, setRps] = useState(calcParams.rps);
+  const [sessions, setSessions] = useState(calcParams.sessions);
+  const [tokensIn, setTokensIn] = useState(calcParams.tokensIn);
+  const [tokensOut, setTokensOut] = useState(calcParams.tokensOut);
+  const [ttft, setTtft] = useState(calcParams.ttft);
+  const [tpot, setTpot] = useState(calcParams.tpot);
+
+  const [batch, setBatch] = useState(calcParams.batch);
+  const [batchValue, setBatchValue] = useState(calcParams.batchValue);
+  const [rpsMargin, setRpsMargin] = useState(calcParams.rpsMargin);
+  const [reserve, setReserve] = useState(calcParams.reserve);
+  const [rackLimit, setRackLimit] = useState(calcParams.rackLimit);
+  const [gpu, setGpu] = useState(calcParams.gpu);
+  const [platform, setPlatform] = useState(calcParams.platform);
+  const [manualSpec, setManualSpec] = useState({
     n: 70.6,
     nAct: 70.6,
+    layers: 80,
+    kvHeads: 8,
+    headDim: 128,
+    context: 128000,
   });
-  const track = (key: keyof typeof v) => (value: number) => setV((x) => ({ ...x, [key]: value }));
+
+  const isManualModel = model === 'Ввести вручную';
+  const selectedModelRow = catalogData.models.find((m) => m.name === model);
+  const maxContext = isManualModel
+    ? manualSpec.context
+    : parseIntClean(selectedModelRow?.context, 128000);
+  const modelParamsB = isManualModel
+    ? manualSpec.n
+    : parseRuFloat(selectedModelRow?.n, 70.6);
+
+  const usedTokens = Number(tokensIn || 0) + Number(tokensOut || 0);
+  const weightsGb = Math.round(modelParamsB * (WEIGHT_BYTES[weights] ?? 2) * 1.2);
+
   const issues = [
-    used > context && {
+    usedTokens > maxContext && {
       level: 'warn',
-      text: `Запрос + ответ (${num(used)}) больше контекста модели (${num(context)})`,
+      text: `Сумма запрос + ответ (${num(usedTokens)}) превышает контекст модели (${num(maxContext)} ток.)`,
     },
-    v.ttft < v.tpot && {
-      level: 'warn',
-      text: 'TTFT меньше TPOT. Проверьте заданные значения.',
+    (rackLimit < 6 || rackLimit > 25) && {
+      level: 'error',
+      text: 'Допустимый лимит стойки — от 6 до 25 кВт',
     },
-    batch === 'manual' &&
-      v.batch > v.sessions && {
-        level: 'warn',
-        text: `Батч ${v.batch} больше числа сессий ${v.sessions} — экземпляр не загрузится полностью`,
+    isManualModel &&
+      manualSpec.nAct > manualSpec.n && {
+        level: 'error',
+        text: 'Активных параметров не может быть больше общего числа параметров',
       },
-    (v.rack < 8 || v.rack > 20) && { level: 'error', text: 'Лимит стойки по ТЗ — от 8 до 20 кВт' },
-    manual && v.nAct > v.n && { level: 'error', text: 'Активных параметров больше, чем всего' },
-  ].filter((issue) => issue !== false);
+  ].filter(Boolean);
+
   const blocked = issues.some((i) => i.level === 'error');
 
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        go('result');
-      }}
-      className="max-w-[960px] flex flex-col gap-5"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-5">
-        <Card title="Модель">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4 items-end">
-            <Choice
-              id="model"
-              search
-              label="Модель из каталога"
-              options={[...models.map((m) => m.name), 'Ввести вручную']}
-              defaultValue={d.model}
-              onChange={setModel}
-            />
-            <Field>
-              <FieldLabel htmlFor="weights" className="gap-1">
-                Точность весов <Hint>{terms.weights}</Hint>
-              </FieldLabel>
-              <Select value={weights} onValueChange={setWeights}>
-                <SelectTrigger id="weights" className="w-full h-10 sm:w-[260px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {precisions.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      <span className="flex w-full justify-between gap-4">
-                        {p.label}
-                        {!manual && (
-                          <span className="text-muted-foreground tabular">{p.gb} ГБ</span>
-                        )}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-          {manual && (
-            <div className="grid grid-cols-3 gap-4 mt-4">
-              {manualFields.map(([id, label, suffix, example]) => (
-                <NumberField
-                  key={id}
-                  onChange={id === 'n' || id === 'nAct' ? track(id) : undefined}
-                  id={`m-${id}`}
-                  label={label}
-                  defaultValue={example}
-                  suffix={suffix}
-                />
-              ))}
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground mt-3 inline-flex items-center gap-1">
-            Тип нагрузки: инференс <Hint>{terms.workload}</Hint>
-          </p>
-        </Card>
+  // Все модели + пункт ручной архитектуры в едином аккуратном пагинированном списке
+  const allModelCards = [
+    ...catalogData.models.map((m) => ({ ...m, isCustom: false })),
+    {
+      name: 'Ввести вручную',
+      displayTitle: 'Своя архитектура',
+      isCustom: true,
+    },
+  ];
 
-        <Card title="Нормы задержки, p99">
-          <div className="grid grid-cols-2 gap-4">
-            <NumberField
-              id="ttft"
-              onChange={track('ttft')}
-              label="TTFT"
-              hint={terms.ttft}
-              defaultValue={d.ttft}
-              suffix="мс"
-            />
-            <NumberField
-              id="tpot"
-              onChange={track('tpot')}
-              label="TPOT"
-              hint={terms.tpot}
-              defaultValue={d.tpot}
-              suffix="мс"
-            />
-          </div>
-        </Card>
+  const filteredModels = allModelCards.filter((m) =>
+    (m.displayTitle || m.name).toLowerCase().includes(modelQuery.trim().toLowerCase())
+  );
+  const safeModelPage = Math.min(
+    modelPage,
+    Math.max(1, Math.ceil(filteredModels.length / modelPageSize))
+  );
+  const pagedModels = filteredModels.slice(
+    (safeModelPage - 1) * modelPageSize,
+    safeModelPage * modelPageSize
+  );
+
+  const submitCalculation = (e) => {
+    e?.preventDefault();
+    if (blocked) return;
+    runCalculation({
+      model,
+      weights,
+      kv,
+      rps,
+      sessions,
+      tokensIn,
+      tokensOut,
+      ttft,
+      tpot,
+      batch,
+      batchValue,
+      rpsMargin,
+      reserve,
+      rackLimit,
+      gpu,
+      platform,
+      manualN: manualSpec.n,
+      manualNAct: manualSpec.nAct,
+      manualLayers: manualSpec.layers,
+      manualKvHeads: manualSpec.kvHeads,
+      manualHeadDim: manualSpec.headDim,
+      manualContext: manualSpec.context,
+    });
+    go('result');
+  };
+
+  const selectedGpuRow =
+    gpu !== 'Любые из каталога'
+      ? catalogData.gpus.find((g) => g.name === gpu)
+      : null;
+  const selectedPlatformRow =
+    platform !== 'Любые из каталога'
+      ? catalogData.platforms.find((p) => p.name === platform)
+      : null;
+
+  const handleGpuChange = (nextGpu) => {
+    setGpu(nextGpu);
+    if (nextGpu !== 'Любые из каталога' && platform !== 'Любые из каталога') {
+      const gRow = catalogData.gpus.find((g) => g.name === nextGpu);
+      const pRow = catalogData.platforms.find((p) => p.name === platform);
+      if (gRow && pRow && gRow.form && pRow.form && gRow.form !== pRow.form) {
+        setPlatform('Любые из каталога');
+      }
+    }
+  };
+
+  const handlePlatformChange = (nextPlat) => {
+    setPlatform(nextPlat);
+    if (nextPlat !== 'Любые из каталога' && gpu !== 'Любые из каталога') {
+      const pRow = catalogData.platforms.find((p) => p.name === nextPlat);
+      const gRow = catalogData.gpus.find((g) => g.name === gpu);
+      if (gRow && pRow && gRow.form && pRow.form && gRow.form !== pRow.form) {
+        setGpu('Любые из каталога');
+      }
+    }
+  };
+
+  // Сначала доступные GPU (есть совместимая платформа, цена и хватает памяти на 8 картах), ниже — недоступные
+  const sortedGpuItems = catalogData.gpus
+    .map((g) => {
+      const hasAnyPlat = catalogData.platforms.some((p) => !p.form || p.form === g.form);
+      const formMismatch = Boolean(
+        selectedPlatformRow?.form && g.form && g.form !== selectedPlatformRow.form
+      );
+      const fitsMaxTp = Number(g.memory || 0) * 8 * 0.9 >= weightsGb;
+      const fullyReady = hasAnyPlat && Boolean(g.price) && fitsMaxTp && !formMismatch;
+      const rank = formMismatch ? 3 : !hasAnyPlat || !g.price ? 2 : !fitsMaxTp ? 1 : 0;
+      const note = formMismatch
+        ? `${g.form} (не под ${selectedPlatformRow.form})`
+        : !hasAnyPlat
+          ? `${g.memory} ГБ · нет платформы ${g.form}`
+          : !fitsMaxTp
+            ? `${g.memory} ГБ · мало VRAM для ${weights.toUpperCase()}`
+            : `${g.memory} ГБ · ${g.form}`;
+      return {
+        value: g.name,
+        note,
+        disabled: formMismatch || !hasAnyPlat,
+        rank,
+        fullyReady,
+      };
+    })
+    .sort((a, b) => a.rank - b.rank);
+
+  const gpuChoiceList = ['Любые из каталога', ...sortedGpuItems];
+
+  const platformChoiceList = [
+    'Любые из каталога',
+    ...catalogData.platforms
+      .map((p) => {
+        const incompatible = Boolean(
+          selectedGpuRow?.form && p.form && p.form !== selectedGpuRow.form
+        );
+        return {
+          value: p.name,
+          note: incompatible ? `${p.form} (не под ${selectedGpuRow.form})` : p.form || '',
+          disabled: incompatible,
+        };
+      })
+      .sort((a, b) => Number(a.disabled) - Number(b.disabled)),
+  ];
+
+  return (
+    <div className="mockup-fade-up max-w-[1060px] mx-auto">
+      <div className="flex items-center justify-end mb-4">
+        <div className="inline-flex items-center bg-muted p-[3px] rounded-lg text-xs">
+          <button
+            type="button"
+            onClick={() => setViewMode('wizard')}
+            className={`px-3 py-1 rounded-md font-medium transition-colors ${
+              viewMode === 'wizard'
+                ? 'bg-background text-foreground font-semibold shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            По шагам
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            className={`px-3 py-1 rounded-md font-medium transition-colors ${
+              viewMode === 'cards'
+                ? 'bg-background text-foreground font-semibold shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Все поля
+          </button>
+        </div>
       </div>
 
-      <Card title="Нагрузка">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <NumberField id="rps" label="Целевой RPS" defaultValue={d.rps} suffix="запр/с" />
-          <NumberField
-            id="sessions"
-            onChange={track('sessions')}
-            label="Сессий одновременно"
-            hint={terms.sessions}
-            defaultValue={d.sessions}
-          />
-          <NumberField
-            id="tin"
-            label="Запрос"
-            defaultValue={d.tokensIn}
-            suffix="ток."
-            onChange={(v) => setTokens((t) => ({ ...t, tin: v }))}
-          />
-          <NumberField
-            id="tout"
-            label="Ответ"
-            defaultValue={d.tokensOut}
-            suffix="ток."
-            onChange={(v) => setTokens((t) => ({ ...t, tout: v }))}
-          />
-        </div>
-        <p
-          className={`text-xs mt-3 tabular inline-flex items-center gap-1 ${used > context ? 'text-destructive-text font-semibold' : 'text-muted-foreground'}`}
-        >
-          Контекст {num(used)} из {num(context)} токенов
-          <Hint>{terms.context}</Hint>
-        </p>
-      </Card>
+      {viewMode === 'wizard' ? (
+        /* Просторный мастер выбора (860px) с чистой сеткой и тултипами по наведению */
+        <div className="max-w-[860px] mx-auto">
+          <StepIndicator step={step} onStep={setStep} />
 
-      <details className="group p-5 border border-border rounded-xl bg-background">
-        <summary className="flex flex-wrap items-center gap-x-3 gap-y-1 cursor-pointer list-none">
-          <Icon
-            icon="solar:alt-arrow-right-linear"
-            className="transition-transform group-open:rotate-90"
-          />
-          <span className="font-bold">Дополнительно</span>
-          <span className="text-sm text-muted-foreground group-open:hidden">
-            {[
-              batch === 'auto' ? 'батч авто' : 'батч вручную',
-              `запас ${d.rpsMargin} %`,
-              reserve && 'N+1',
-              kv !== '16' && `KV в ${kvPrecisions.find(([id]) => id === kv)?.[1]}`,
-              `стойка ${d.rackLimit} кВт`,
-              gpu === options.gpus[0] ? 'любые GPU' : gpu,
-              platform !== options.platforms[0] && platform,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </summary>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 mt-5">
-          <div className="flex flex-col gap-2">
-            <Segmented
-              label="Батч на экземпляр"
-              hint={terms.batch}
-              options={[
-                ['auto', 'Авто'],
-                ['manual', 'Вручную'],
-              ]}
-              value={batch}
-              onChange={setBatch}
-            />
-            {batch === 'manual' && (
-              <NumberField
-                id="batch"
-                label="Запросов одновременно"
-                defaultValue={d.batchValue}
-                onChange={track('batch')}
-              />
+          <div
+            key={step}
+            className="mockup-fade-up rounded-2xl border border-slate-200 bg-white p-7"
+          >
+            {step === 1 && (
+              <div className="flex flex-col gap-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="relative flex-1 min-w-[240px]">
+                    <Icon
+                      icon="solar:magnifer-linear"
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                      placeholder="Поиск модели (Llama, DeepSeek, Qwen, Mistral, Gemma…)"
+                      value={modelQuery}
+                      onChange={(e) => {
+                        setModelQuery(e.target.value);
+                        setModelPage(1);
+                      }}
+                      className="pl-10 h-10 text-sm rounded-xl focus-visible:ring-0 focus-visible:border-foreground"
+                    />
+                  </div>
+                </div>
+
+                {/* Чистая сетка моделей в 2 колонки с пагинацией — без мелких подстрочников, детали в ? */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {pagedModels.map((m) => {
+                    const active = model === m.name;
+                    const isMoe = !m.isCustom && m.n !== m.nAct;
+                    return (
+                      <div
+                        key={m.name}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setModel(m.name)}
+                        onKeyDown={(e) => e.key === 'Enter' && setModel(m.name)}
+                        className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 cursor-pointer bg-background transition-colors ${
+                          active
+                            ? 'border-foreground'
+                            : 'border-slate-200 hover:border-foreground/40'
+                        }`}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <ModelLogo name={m.name} size={34} />
+                          <span className="font-semibold text-sm text-slate-900 truncate">
+                            {m.displayTitle || m.name}
+                          </span>
+                        </span>
+
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          {!m.isCustom && (
+                            <span className="text-xs text-slate-500 tabular-nums">{m.n}B</span>
+                          )}
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <Hint>
+                              {m.isCustom
+                                ? 'Указать собственные параметры N, число слоёв и KV-голов'
+                                : `${isMoe ? `MoE: всего ${m.n}B, активных ${m.nAct}B` : `${m.n} млрд параметров`} · слоёв: ${m.layers} · KV-голов: ${m.kvHeads} · контекст: ${m.context} ток.`}
+                            </Hint>
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {filteredModels.length > modelPageSize && (
+                  <PaginationBar
+                    page={safeModelPage}
+                    pageSize={modelPageSize}
+                    total={filteredModels.length}
+                    onPageChange={setModelPage}
+                  />
+                )}
+
+                {isManualModel && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 pt-4 border-t border-slate-100">
+                    {manualFields.map(([id, label, suffix, example]) => (
+                      <NumberField
+                        key={id}
+                        id={`wiz-${id}`}
+                        label={label}
+                        defaultValue={manualSpec[id] ?? example}
+                        suffix={suffix}
+                        onChange={(val) => setManualSpec((s) => ({ ...s, [id]: val }))}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-slate-100">
+                  <div className="text-sm font-medium text-slate-700 mb-2.5 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5">
+                      Точность весов <Hint>{terms.weights}</Hint>
+                    </span>
+                    <span className="text-xs text-slate-500 tabular-nums">
+                      ≈ <b className="text-slate-900">{num(weightsGb)} ГБ</b> под веса
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {precisions.map((p) => {
+                      const gb = Math.round(modelParamsB * (WEIGHT_BYTES[p.id] ?? 2) * 1.2);
+                      const active = weights === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setWeights(p.id)}
+                          className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between bg-background transition-colors ${
+                            active
+                              ? 'border-foreground'
+                              : 'border-slate-200 hover:border-foreground/40'
+                          }`}
+                        >
+                          <span className="text-sm font-bold text-slate-900">
+                            {p.id.toUpperCase()}
+                          </span>
+                          <span className="text-xs tabular-nums text-slate-500">{gb} ГБ</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {step === 2 && (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2.5">
+                  {WORKLOAD_PRESETS.map((preset) => {
+                    const active = workloadPreset === preset.id;
+                    return (
+                      <div
+                        key={preset.id}
+                        onClick={() => {
+                          setWorkloadPreset(preset.id);
+                          setRps(preset.rps);
+                          setSessions(preset.sessions);
+                          setTokensIn(preset.tokensIn);
+                          setTokensOut(preset.tokensOut);
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => e.key === 'Enter' && setWorkloadPreset(preset.id)}
+                        className={`flex items-center justify-between gap-4 rounded-xl border px-5 py-4 cursor-pointer bg-background transition-colors ${
+                          active
+                            ? 'border-foreground'
+                            : 'border-slate-200 hover:border-foreground/40'
+                        }`}
+                      >
+                        <span className="text-base font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                          {preset.name}
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <Hint>{preset.hint}</Hint>
+                          </span>
+                        </span>
+                        <span className="text-sm text-slate-500 tabular-nums shrink-0">
+                          {preset.spec}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setWorkloadPreset('custom')}
+                    className={`flex items-center justify-between gap-4 rounded-xl border px-5 py-4 text-left bg-background transition-colors ${
+                      workloadPreset === 'custom'
+                        ? 'border-foreground'
+                        : 'border-slate-200 hover:border-foreground/40'
+                    }`}
+                  >
+                    <span className="text-base font-semibold text-slate-900">Своя нагрузка</span>
+                    <span className="text-sm text-slate-500 tabular-nums">
+                      {workloadPreset === 'custom'
+                        ? `${rps} RPS · ${sessions} сессий · ${num(tokensIn)} / ${num(tokensOut)} ток.`
+                        : 'ввести параметры'}
+                    </span>
+                  </button>
+                </div>
+
+                {workloadPreset === 'custom' && (
+                  <div className="mockup-fade-up pt-4 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                    <NumberField
+                      id="w-rps"
+                      label="Целевой RPS"
+                      value={rps}
+                      suffix="запр/с"
+                      onChange={setRps}
+                    />
+                    <NumberField
+                      id="w-sessions"
+                      label="Сессий"
+                      hint={terms.sessions}
+                      value={sessions}
+                      onChange={setSessions}
+                    />
+                    <NumberField
+                      id="w-tin"
+                      label="Запрос"
+                      hint={terms.context}
+                      value={tokensIn}
+                      suffix="ток."
+                      onChange={setTokensIn}
+                    />
+                    <NumberField
+                      id="w-tout"
+                      label="Ответ"
+                      value={tokensOut}
+                      suffix="ток."
+                      onChange={setTokensOut}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {step === 3 && (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2.5">
+                  {SLA_PRESETS.map((preset) => {
+                    const active = slaPreset === preset.id;
+                    return (
+                      <div
+                        key={preset.id}
+                        onClick={() => {
+                          setSlaPreset(preset.id);
+                          setTtft(preset.ttft);
+                          setTpot(preset.tpot);
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => e.key === 'Enter' && setSlaPreset(preset.id)}
+                        className={`flex items-center justify-between gap-4 rounded-xl border px-5 py-4 cursor-pointer bg-background transition-colors ${
+                          active
+                            ? 'border-foreground'
+                            : 'border-slate-200 hover:border-foreground/40'
+                        }`}
+                      >
+                        <span className="text-base font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                          {preset.name}
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <Hint>{preset.hint}</Hint>
+                          </span>
+                        </span>
+                        <span className="text-sm text-slate-500 tabular-nums shrink-0">
+                          {preset.spec}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setSlaPreset('custom')}
+                    className={`flex items-center justify-between gap-4 rounded-xl border px-5 py-4 text-left bg-background transition-colors ${
+                      slaPreset === 'custom'
+                        ? 'border-foreground'
+                        : 'border-slate-200 hover:border-foreground/40'
+                    }`}
+                  >
+                    <span className="text-base font-semibold text-slate-900">Свои требования</span>
+                    <span className="text-sm text-slate-500 tabular-nums">
+                      {slaPreset === 'custom'
+                        ? `TTFT ≤ ${ttft} мс · TPOT ≤ ${tpot} мс · ${rackLimit} кВт`
+                        : 'задать пороги p99'}
+                    </span>
+                  </button>
+                </div>
+
+                {slaPreset === 'custom' && (
+                  <div className="mockup-fade-up grid grid-cols-2 sm:grid-cols-3 gap-3.5 pt-4 border-t border-slate-100">
+                    <NumberField
+                      id="w-ttft"
+                      label="TTFT p99"
+                      hint={terms.ttft}
+                      value={ttft}
+                      suffix="мс"
+                      onChange={setTtft}
+                    />
+                    <NumberField
+                      id="w-tpot"
+                      label="TPOT p99"
+                      hint={terms.tpot}
+                      value={tpot}
+                      suffix="мс"
+                      onChange={setTpot}
+                    />
+                    <NumberField
+                      id="w-rack"
+                      label="Лимит стойки"
+                      value={rackLimit}
+                      suffix="кВт"
+                      onChange={setRackLimit}
+                    />
+                  </div>
+                )}
+
+                <details className="group rounded-xl border border-slate-200 px-5 py-3.5 bg-background">
+                  <summary className="cursor-pointer list-none flex items-center justify-between text-sm font-semibold text-slate-800">
+                    <span className="inline-flex items-center gap-2">
+                      <Icon
+                        icon="solar:alt-arrow-right-linear"
+                        className="transition-transform group-open:rotate-90"
+                      />
+                      Дополнительно
+                    </span>
+                    <span className="text-xs text-slate-500 font-normal tabular-nums">
+                      {gpu === 'Любые из каталога' ? 'любые GPU' : gpu} · {reserve ? 'N+1' : 'без N+1'}
+                    </span>
+                  </summary>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
+                    <Choice
+                      id="wiz-gpu"
+                      iconKind="gpu"
+                      label="GPU"
+                      options={gpuChoiceList}
+                      value={gpu}
+                      onChange={handleGpuChange}
+                    />
+                    <Choice
+                      id="wiz-plat"
+                      iconKind="platform"
+                      label="Серверная платформа"
+                      options={platformChoiceList}
+                      value={platform}
+                      onChange={handlePlatformChange}
+                    />
+                    <Segmented
+                      label="KV-кэш"
+                      hint={terms.kv}
+                      options={kvPrecisions}
+                      value={kv}
+                      onChange={setKv}
+                    />
+                    <NumberField
+                      id="wiz-margin"
+                      label="Запас по RPS"
+                      hint={terms.rpsMargin}
+                      value={rpsMargin}
+                      suffix="%"
+                      onChange={setRpsMargin}
+                    />
+                    <Segmented
+                      label="Батч на копию"
+                      hint={terms.batch}
+                      options={[
+                        ['auto', 'Авто'],
+                        ['manual', 'Вручную'],
+                      ]}
+                      value={batch}
+                      onChange={setBatch}
+                    />
+                    <div className="flex items-end pb-1">
+                      <label className="flex items-center justify-between w-full gap-2 text-sm font-medium">
+                        <span className="inline-flex items-center gap-1">
+                          Запасной экземпляр (N+1) <Hint>{terms.reserve}</Hint>
+                        </span>
+                        <Switch label="Резерв N+1" checked={reserve} onChange={setReserve} />
+                      </label>
+                    </div>
+                    {batch === 'manual' && (
+                      <NumberField
+                        id="wiz-batch"
+                        label="Сессий на копию"
+                        value={batchValue}
+                        onChange={setBatchValue}
+                      />
+                    )}
+                  </div>
+                </details>
+              </div>
             )}
           </div>
-          <NumberField
-            id="margin"
-            label="Запас по RPS"
-            hint={terms.rpsMargin}
-            defaultValue={d.rpsMargin}
-            suffix="%"
-          />
-          <NumberField
-            id="rack"
-            label="Лимит стойки"
-            defaultValue={d.rackLimit}
-            suffix="кВт"
-            onChange={track('rack')}
-          />
-          <Choice
-            id="gpu"
-            search
-            label="GPU"
-            options={gpuOptions(options.gpus, platform)}
-            value={gpu}
-            onChange={pickGpu}
-          />
-          <Choice
-            id="platform"
-            search
-            label="Серверная платформа"
-            options={platformOptions(options.platforms, gpu)}
-            value={platform}
-            onChange={setPlatform}
-          />
-          <Segmented
-            label="Точность KV-кэша"
-            hint={terms.kv}
-            options={kvPrecisions}
-            value={kv}
-            onChange={setKv}
-          />
-          <div className="flex flex-col justify-end">
-            <Toggle
-              label="Запасной экземпляр (N+1)"
-              hint={terms.reserve}
-              checked={reserve}
-              onChange={setReserve}
-            />
+
+          {issues.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-1.5 p-3.5 rounded-xl border border-rose-200 bg-rose-50/70">
+              {issues.map((i) => (
+                <li key={i.text} className="flex items-center gap-2 text-xs text-rose-700 font-medium">
+                  <Icon icon="solar:danger-circle-bold" className="shrink-0 text-sm" />
+                  {i.text}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="flex items-center justify-between mt-5">
+            {step > 1 ? (
+              <Button variant="ghost" className="h-11 px-4 rounded-xl" onClick={() => setStep(step - 1)}>
+                <Icon icon="solar:alt-arrow-left-linear" />
+                Назад
+              </Button>
+            ) : (
+              <span />
+            )}
+
+            {step < 3 ? (
+              <Button
+                onClick={() => setStep(step + 1)}
+                className="h-11 px-7 rounded-xl bg-foreground hover:bg-foreground/90 text-background font-semibold text-sm"
+              >
+                Далее
+              </Button>
+            ) : (
+              <Button
+                disabled={blocked}
+                onClick={submitCalculation}
+                className="h-11 px-8 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm"
+              >
+                Подобрать
+              </Button>
+            )}
           </div>
         </div>
-      </details>
+      ) : (
+        /* Классическая форма со всеми карточками */
+        <form onSubmit={submitCalculation} className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
+            <Card className="p-5 rounded-2xl border border-slate-200 bg-white shadow-none gap-4">
+              <h3 className="font-bold text-lg inline-flex items-center gap-1.5">
+                Модель <Hint>{terms.workload}</Hint>
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Choice
+                  id="card-model"
+                  label="Модель"
+                  options={[
+                    ...catalogData.models.map((m) => ({ value: m.name, note: `${m.n}B` })),
+                    { value: 'Ввести вручную' },
+                  ]}
+                  value={model}
+                  renderPrefix={(val) => <ModelLogo name={val} size={20} />}
+                  onChange={setModel}
+                />
+                <Choice
+                  id="card-weights"
+                  label="Точность весов"
+                  hint={terms.weights}
+                  options={precisions.map((p) => ({
+                    value: p.id.toUpperCase(),
+                    note: `${Math.round(modelParamsB * (WEIGHT_BYTES[p.id] ?? 2) * 1.2)} ГБ`,
+                  }))}
+                  value={weights.toUpperCase()}
+                  onChange={(v) => setWeights(v.toLowerCase())}
+                />
+              </div>
+            </Card>
 
-      {issues.length > 0 && (
-        <ul className="flex flex-col gap-1.5 p-4 rounded-xl bg-yellow-50 border border-yellow-300">
-          {issues.map((i) => (
-            <li
-              key={i.text}
-              className={`flex items-center gap-2 text-sm ${i.level === 'error' ? 'text-destructive-text font-semibold' : 'text-yellow-900'}`}
+            <Card className="p-5 rounded-2xl border border-slate-200 bg-white shadow-none gap-4">
+              <h3 className="font-bold text-lg">Нормы задержки, p99</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <NumberField
+                  id="card-ttft"
+                  label="TTFT"
+                  hint={terms.ttft}
+                  value={ttft}
+                  suffix="мс"
+                  onChange={setTtft}
+                />
+                <NumberField
+                  id="card-tpot"
+                  label="TPOT"
+                  hint={terms.tpot}
+                  value={tpot}
+                  suffix="мс"
+                  onChange={setTpot}
+                />
+              </div>
+            </Card>
+          </div>
+
+          <Card className="p-5 rounded-2xl border border-slate-200 bg-white shadow-none gap-4">
+            <h3 className="font-bold text-lg inline-flex items-center gap-1.5">
+              Нагрузка <Hint>{terms.context}</Hint>
+            </h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <NumberField
+                id="card-rps"
+                label="Целевой RPS"
+                value={rps}
+                suffix="запр/с"
+                onChange={setRps}
+              />
+              <NumberField
+                id="card-sessions"
+                label="Сессий"
+                hint={terms.sessions}
+                value={sessions}
+                onChange={setSessions}
+              />
+              <NumberField
+                id="card-tin"
+                label="Запрос"
+                value={tokensIn}
+                suffix="ток."
+                onChange={setTokensIn}
+              />
+              <NumberField
+                id="card-tout"
+                label="Ответ"
+                value={tokensOut}
+                suffix="ток."
+                onChange={setTokensOut}
+              />
+            </div>
+          </Card>
+
+          <Card className="p-5 rounded-2xl border border-slate-200 bg-white shadow-none gap-4">
+            <button
+              type="button"
+              onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
+              className="flex items-center gap-2 text-left font-bold text-lg"
             >
               <Icon
-                icon={
-                  i.level === 'error' ? 'solar:close-circle-linear' : 'solar:danger-triangle-linear'
-                }
-                className="shrink-0"
+                icon={isAdvancedOpen ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'}
+                className="text-base"
               />
-              {i.text}
-            </li>
-          ))}
-        </ul>
-      )}
+              Дополнительно
+            </button>
 
-      <div className="flex flex-wrap items-center gap-4">
-        <Button
-          type="submit"
-          size="lg"
-          disabled={blocked}
-          className="h-10 px-6 text-base font-bold"
-        >
-          Подобрать
-        </Button>
-        <span className="text-sm text-muted-foreground">
-          Настройки расчёта № {d.settingsVersion}
-        </span>
-      </div>
-    </form>
+            {isAdvancedOpen && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <Segmented
+                  label="Батч на экземпляр"
+                  hint={terms.batch}
+                  options={[
+                    ['auto', 'Авто'],
+                    ['manual', 'Вручную'],
+                  ]}
+                  value={batch}
+                  onChange={setBatch}
+                />
+                <NumberField
+                  id="card-margin"
+                  label="Запас по RPS"
+                  hint={terms.rpsMargin}
+                  value={rpsMargin}
+                  suffix="%"
+                  onChange={setRpsMargin}
+                />
+                <NumberField
+                  id="card-rack"
+                  label="Лимит стойки"
+                  value={rackLimit}
+                  suffix="кВт"
+                  onChange={setRackLimit}
+                />
+                <Choice
+                  id="card-gpu"
+                  iconKind="gpu"
+                  label="GPU"
+                  options={gpuChoiceList}
+                  value={gpu}
+                  onChange={handleGpuChange}
+                />
+                <Choice
+                  id="card-platform"
+                  iconKind="platform"
+                  label="Серверная платформа"
+                  options={platformChoiceList}
+                  value={platform}
+                  onChange={handlePlatformChange}
+                />
+                <Segmented
+                  label="KV-кэш"
+                  hint={terms.kv}
+                  options={kvPrecisions}
+                  value={kv}
+                  onChange={setKv}
+                />
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <span className="text-sm font-medium inline-flex items-center gap-1">
+                    Запасной экземпляр (N+1) <Hint>{terms.reserve}</Hint>
+                  </span>
+                  <Switch label="Запасной экземпляр (N+1)" checked={reserve} onChange={setReserve} />
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <div className="mt-1">
+            <Button
+              type="submit"
+              size="lg"
+              disabled={blocked}
+              className="rounded-xl px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
+            >
+              Подобрать
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
