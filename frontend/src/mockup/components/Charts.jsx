@@ -1,34 +1,30 @@
+// Графики inline SVG: с достаточным отступом по оси Y и снизу, чтобы подписи точек никогда не налезали на подписи лет.
 import { num } from '../format';
-
-interface LegendItem {
-  name: string;
-  color: string;
-}
-interface ChartSeries extends LegendItem {
-  values: number[];
-}
 
 const W = 640;
 
-function niceScale(lo: number, hi: number, ticks = 4) {
+function niceScale(lo, hi, ticks = 4, padBottom = false) {
   if (hi === lo) hi = lo + 1;
   const raw = (hi - lo) / ticks;
   const pow = 10 ** Math.floor(Math.log10(raw));
   const f = raw / pow;
   const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * pow;
-  const min = Math.floor(lo / step) * step;
+  let min = Math.floor(lo / step) * step;
+  if (padBottom && (lo - min) < step * 0.35) {
+    min = Math.max(0, min - step);
+  }
   const max = Math.ceil(hi / step) * step;
   const values = [];
   for (let v = min; v <= max + step / 2; v += step) values.push(v);
   return { min, max, values };
 }
 
-function Legend({ items }: { items: LegendItem[] }) {
+function Legend({ items }) {
   return (
-    <div className="flex flex-wrap gap-4 mt-2 text-sm text-muted-foreground">
+    <div className="flex flex-wrap gap-4 mt-2.5 text-xs text-muted-foreground">
       {items.map((item) => (
         <span key={item.name} className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-3 h-3 rounded-sm" style={{ background: item.color }} />
+          <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: item.color }} />
           {item.name}
         </span>
       ))}
@@ -40,31 +36,20 @@ export function LineChart({
   title,
   labels,
   series,
-  height = 220,
+  height = 240,
   tickEvery = 1,
   digits = 0,
   yMin,
   showValues = false,
-}: {
-  title: string;
-  labels: string[];
-  series: ChartSeries[];
-  height?: number;
-  tickEvery?: number;
-  digits?: number;
-  yMin?: number;
-  showValues?: boolean;
 }) {
-  const pad = { l: 44, r: 28, t: 18, b: 26 };
+  const pad = { l: 52, r: 34, t: 24, b: 42 };
   const all = series.flatMap((s) => s.values);
-  const scale = niceScale(yMin ?? Math.min(...all), Math.max(...all));
-  const inset = showValues ? 28 : 0;
-  const x = (i: number) =>
-    pad.l + inset + (i * (W - pad.l - pad.r - 2 * inset)) / (labels.length - 1);
-  const y = (v: number) =>
+  const scale = niceScale(yMin ?? Math.min(...all), Math.max(...all), 4, showValues);
+  const inset = showValues ? 32 : 0;
+  const x = (i) => pad.l + inset + (i * (W - pad.l - pad.r - 2 * inset)) / (labels.length - 1);
+  const y = (v) =>
     height - pad.b - ((v - scale.min) * (height - pad.t - pad.b)) / (scale.max - scale.min);
-  const isLowest = (s: ChartSeries, i: number) =>
-    series.every((o) => o === s || o.values[i] > s.values[i]);
+  const isLowest = (s, i) => series.every((o) => o === s || o.values[i] > s.values[i]);
 
   return (
     <figure className="min-w-0">
@@ -73,7 +58,7 @@ export function LineChart({
           <g key={v}>
             <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} className="stroke-border" />
             <text
-              x={pad.l - 8}
+              x={pad.l - 10}
               y={y(v)}
               textAnchor="end"
               dominantBaseline="middle"
@@ -89,7 +74,7 @@ export function LineChart({
               <text
                 key={label}
                 x={x(i)}
-                y={height - 6}
+                y={height - 8}
                 textAnchor="middle"
                 className="fill-muted-foreground text-[11px]"
               >
@@ -103,23 +88,26 @@ export function LineChart({
               points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')}
               fill="none"
               stroke={s.color}
-              strokeWidth="2.5"
+              strokeWidth="2.2"
               strokeLinejoin="round"
             />
             {showValues &&
-              s.values.map((v, i) => (
-                <g key={i}>
-                  <circle cx={x(i)} cy={y(v)} r="3.5" fill={s.color} />
-                  <text
-                    x={x(i)}
-                    y={isLowest(s, i) && series.length > 1 ? y(v) + 18 : y(v) - 9}
-                    textAnchor="middle"
-                    className="fill-foreground text-[11px] font-semibold tabular"
-                  >
-                    {num(v, digits)}
-                  </text>
-                </g>
-              ))}
+              s.values.map((v, i) => {
+                const below = isLowest(s, i) && series.length > 1 && y(v) + 16 < height - pad.b + 12;
+                return (
+                  <g key={i}>
+                    <circle cx={x(i)} cy={y(v)} r="3.5" fill={s.color} />
+                    <text
+                      x={x(i)}
+                      y={below ? y(v) + 15 : y(v) - 10}
+                      textAnchor="middle"
+                      className="fill-foreground text-[11px] font-semibold tabular"
+                    >
+                      {num(v, digits)}
+                    </text>
+                  </g>
+                );
+              })}
           </g>
         ))}
       </svg>
@@ -128,24 +116,12 @@ export function LineChart({
   );
 }
 
-export function StackedBarChart({
-  title,
-  rows,
-  parts,
-  digits = 1,
-  unit = '',
-}: {
-  title: string;
-  rows: Pick<ChartSeries, 'name' | 'values'>[];
-  parts: LegendItem[];
-  digits?: number;
-  unit?: string;
-}) {
-  const pad = { l: 150, r: 120 };
+export function StackedBarChart({ title, rows, parts, digits = 1, unit = '' }) {
+  const pad = { l: 170, r: 120 };
   const rowH = 46;
   const height = rows.length * rowH + 8;
   const max = Math.max(...rows.map((r) => r.values.reduce((a, b) => a + b, 0)));
-  const w = (v: number) => (v * (W - pad.l - pad.r)) / max;
+  const w = (v) => (v * (W - pad.l - pad.r)) / max;
 
   return (
     <figure className="min-w-0">
@@ -163,23 +139,28 @@ export function StackedBarChart({
                 dominantBaseline="middle"
                 className="fill-foreground text-[12px] font-semibold"
               >
-                {row.name}
+                {row.name.length > 22 ? `${row.name.slice(0, 21)}…` : row.name}
               </text>
               {row.values.map((v, i) => {
                 const x0 = left;
-                left += w(v);
+                const segW = w(v);
+                left += segW;
                 return (
                   <g key={parts[i].name}>
-                    <rect x={x0} y={top} width={w(v)} height="30" fill={parts[i].color} />
-                    <text
-                      x={x0 + w(v) / 2}
-                      y={top + 15}
-                      textAnchor="middle"
-                      dominantBaseline="middle"
-                      className={`text-[12px] font-semibold tabular ${i === 0 ? 'fill-primary-foreground' : 'fill-foreground'}`}
-                    >
-                      {num(v, digits)}
-                    </text>
+                    <rect x={x0} y={top} width={segW} height="30" rx="2" fill={parts[i].color} />
+                    {segW >= 36 && (
+                      <text
+                        x={x0 + segW / 2}
+                        y={top + 15}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        className={`text-[11px] font-semibold tabular ${
+                          i === 0 ? 'fill-primary-foreground' : 'fill-foreground'
+                        }`}
+                      >
+                        {num(v, digits)}
+                      </text>
+                    )}
                   </g>
                 );
               })}

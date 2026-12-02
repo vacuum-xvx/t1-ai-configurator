@@ -1,12 +1,19 @@
+// Каталог бенчмарк-тестов, очередь заявок стенда и детальные карточки прогонов.
 export const filters = {
-  models: ['Все модели', 'Llama 3.3 70B', 'Llama 3.1 70B', 'Llama 3.1 8B', 'Qwen3 30B-A3B (MoE)'],
-  gpus: ['Все GPU', 'H100 SXM', 'H200', 'MetaX C500'],
+  models: [
+    'Все модели',
+    'Llama 3.3 70B',
+    'Llama 3.1 70B',
+    'Llama 3.1 8B',
+    'Qwen3 30B-A3B (MoE)',
+    'DeepSeek-R1 Distill Qwen 32B',
+  ],
+  gpus: ['Все GPU', 'H200', 'H100 SXM', 'L40S', 'A100 SXM', 'MetaX C500', 'B200 SXM'],
   sources: ['Все источники', 'Открытый источник', 'Симулятор'],
-  runtimes: ['Все рантаймы', 'vLLM 0.11', 'llm-d-inference-sim 0.9.0'],
-  periods: ['За всё время', 'За месяц', 'За неделю'],
+  runtimes: ['Все рантаймы', 'vLLM 0.11', 'TensorRT-LLM 0.16', 'llm-d-inference-sim 1.2.0'],
 };
 
-export const catalog = [
+export const initialTestsCatalog = [
   {
     id: 1,
     model: 'Llama 3.3 70B',
@@ -16,12 +23,13 @@ export const catalog = [
     precision: 'BF16',
     tokens: '2000 → 500',
     s: 16,
-    ttft: 112,
-    tpot: 18,
+    ttft: 107,
+    tpot: 17,
     throughput: 880,
     rps: 1.8,
     source: 'open',
-    date: '10.2026',
+    date: '10.11.2026',
+    link: 'tests/1',
   },
   {
     id: 2,
@@ -37,7 +45,8 @@ export const catalog = [
     throughput: 690,
     rps: 1.3,
     source: 'open',
-    date: '09.2026',
+    date: '09.11.2026',
+    link: 'tests/2',
   },
   {
     id: 3,
@@ -53,7 +62,7 @@ export const catalog = [
     throughput: 3500,
     rps: 12.9,
     source: 'open',
-    date: '09.2026',
+    date: '08.11.2026',
   },
   {
     id: 4,
@@ -69,14 +78,46 @@ export const catalog = [
     throughput: 2900,
     rps: 5.6,
     source: 'open',
-    date: '10.2026',
+    date: '14.11.2026',
+  },
+  {
+    id: 5,
+    model: 'DeepSeek-R1 Distill Qwen 32B',
+    gpu: '2 карты L40S',
+    tp: 2,
+    runtime: 'vLLM 0.11',
+    precision: 'FP8',
+    tokens: '2000 → 500',
+    s: 16,
+    ttft: 168,
+    tpot: 21,
+    throughput: 760,
+    rps: 1.5,
+    source: 'open',
+    date: '18.11.2026',
+  },
+  {
+    id: 6,
+    model: 'Llama 3.3 70B',
+    gpu: '4 карты A100 SXM',
+    tp: 4,
+    runtime: 'vLLM 0.11',
+    precision: 'BF16',
+    tokens: '2000 → 500',
+    s: 16,
+    ttft: 245,
+    tpot: 29,
+    throughput: 550,
+    rps: 1.1,
+    source: 'open',
+    date: '05.11.2026',
   },
   {
     id: 27,
     model: 'Llama 3.3 70B',
     gpu: '4 карты MetaX C500',
     tp: 4,
-    runtime: 'llm-d-inference-sim 0.9.0',
+    runtime: 'llm-d-inference-sim 1.2.0',
     precision: 'BF16',
     tokens: '2000 → 500',
     s: 16,
@@ -90,44 +131,33 @@ export const catalog = [
   },
 ];
 
-export interface MockRequest {
-  id: number;
-  target: string;
-  load: string;
-  status: import('../components/Badges').RequestStatus;
-  created: string;
-  author: string;
-  action?: string;
-  link?: string;
-  note?: string;
-  watch?: boolean;
-}
-
-export const requests: MockRequest[] = [
+export const initialRequests = [
   {
     id: 14,
     target: 'Llama 3.3 70B · 4 карты MetaX C500',
-    load: '2000 → 500 ток. · 16 одновременно',
+    load: '2000 / 500 ток. · 16 одновременно',
     status: 'running',
-    created: '25.11 10:42',
-    author: 'Никита',
+    created: '02.12 14:12',
+    author: 'Никита Шутов',
+    watch: false,
   },
   {
     id: 13,
     target: 'Qwen3 30B-A3B · 1 карта H200',
-    load: '2000 → 500 ток. · 32 одновременно',
+    load: '2000 / 500 ток. · 32 одновременно',
     status: 'queued',
-    created: '25.11 10:44',
-    author: 'Лиза',
+    created: '02.12 14:15',
+    author: 'Алексей Смирнов',
     action: 'cancel',
+    watch: false,
   },
   {
     id: 12,
     target: 'Llama 3.3 70B · 4 карты MetaX C500',
     load: '2000 → 500 ток. · 16 одновременно',
     status: 'done',
-    created: '25.11 10:31',
-    author: 'Лиза',
+    created: '02.12 13:31',
+    author: 'Елизавета Бедина',
     action: 'open',
     link: 'tests/27',
   },
@@ -137,34 +167,94 @@ export const requests: MockRequest[] = [
     load: '1024 → 256 ток. · 32 одновременно',
     status: 'error',
     note: 'таймаут 15 мин',
-    created: '25.11 09:58',
-    author: 'Лиза',
+    created: '02.12 12:58',
+    author: 'Елизавета Бедина',
   },
 ];
 
-export const testCard = {
-  id: 27,
-  title: 'Llama 3.3 70B · 4 карты MetaX C500',
-  params: [
-    ['Рантайм', 'llm-d-inference-sim v0.9.0'],
-    ['Точность', 'BF16 / KV 16 бит'],
-    ['Запрос', '2000 ток.'],
-    ['Ответ', '500 ток.'],
-    ['Одновременно', '16 запросов'],
-    ['Запросов', '200'],
-    ['Прогрев', '16'],
-    ['Ошибок', '0'],
-    ['Throughput', '500 ток/с'],
-    ['RPS', '1,0'],
-  ],
-  simConfig: 'TTFT 350 мс, ITL 30 мс, ×1,1 под нагрузкой',
-  source: 'заявка № 12 со стенда',
-  percentiles: [
-    { metric: 'TTFT', p50: '352', p90: '371', p99: '380', unit: 'мс' },
-    { metric: 'TPOT', p50: '30', p90: '31', p99: '32', unit: 'мс' },
-    { metric: 'ITL', p50: '30', p90: '32', p99: '33', unit: 'мс' },
-    { metric: 'E2E', p50: '15,6', p90: '16,0', p99: '16,4', unit: 'с' },
-  ],
-  command:
-    'vllm bench serve --backend openai --base-url http://llm-d-sim:8000 --model meta-llama/Llama-3.3-70B-Instruct --dataset-name random --random-input-len 2000 --random-output-len 500 --max-concurrency 16 --num-prompts 200 --num-warmups 16 --percentile-metrics ttft,tpot,itl,e2el --metric-percentiles 50,90,99',
+export const testCardsById = {
+  27: {
+    id: 27,
+    title: 'Llama 3.3 70B · 4 карты MetaX C500',
+    sourceType: 'sim',
+    params: [
+      ['Рантайм', 'llm-d-inference-sim v1.2.0'],
+      ['Точность', 'BF16 / KV 16 бит'],
+      ['Запрос', '2 000 ток.'],
+      ['Ответ', '500 ток.'],
+      ['Одновременно', '16 запросов'],
+      ['Запросов', '200'],
+      ['Прогрев', '16'],
+      ['Ошибок', '0'],
+      ['Throughput', '500 ток/с'],
+      ['RPS', '1,0'],
+    ],
+    simConfig: 'TTFT 350 мс, ITL 30 мс, ×1,1 под нагрузкой',
+    source: 'заявка № 12 со стенда k3s',
+    percentiles: [
+      { metric: 'TTFT', p50: '352', p90: '371', p99: '380', unit: 'мс' },
+      { metric: 'TPOT', p50: '30', p90: '31', p99: '32', unit: 'мс' },
+      { metric: 'ITL', p50: '30', p90: '32', p99: '33', unit: 'мс' },
+      { metric: 'E2E', p50: '15,6', p90: '16,0', p99: '16,4', unit: 'с' },
+    ],
+    command:
+      'vllm bench serve --backend openai-chat --endpoint /v1/chat/completions --base-url http://sim-llama-70b.stand:8000 --model meta-llama/Llama-3.3-70B-Instruct --dataset-name random --random-input-len 2000 --random-output-len 500 --max-concurrency 16 --num-prompts 200 --num-warmups 16',
+  },
+  1: {
+    id: 1,
+    title: 'Llama 3.3 70B · 4 карты H100 SXM',
+    sourceType: 'open',
+    params: [
+      ['Рантайм', 'vLLM v0.11.0'],
+      ['Точность', 'BF16 / KV 16 бит'],
+      ['Запрос', '2 000 ток.'],
+      ['Ответ', '500 ток.'],
+      ['Одновременно', '16 запросов'],
+      ['Запросов', '320'],
+      ['Прогрев', '16'],
+      ['Ошибок', '0'],
+      ['Throughput', '880 ток/с'],
+      ['RPS', '1,8'],
+    ],
+    source: 'Эталонный прогон vLLM Benchmark Suite',
+    percentiles: [
+      { metric: 'TTFT', p50: '89', p90: '101', p99: '107', unit: 'мс' },
+      { metric: 'TPOT', p50: '15', p90: '16', p99: '17', unit: 'мс' },
+      { metric: 'ITL', p50: '15', p90: '16', p99: '17', unit: 'мс' },
+      { metric: 'E2E', p50: '7,8', p90: '8,3', p99: '8,6', unit: 'с' },
+    ],
+    command:
+      'vllm bench serve --backend openai-chat --model meta-llama/Llama-3.3-70B-Instruct --tensor-parallel-size 4 --dataset-name random --random-input-len 2000 --random-output-len 500 --max-concurrency 16',
+  },
+  2: {
+    id: 2,
+    title: 'Llama 3.1 70B · 2 карты H200',
+    sourceType: 'open',
+    params: [
+      ['Рантайм', 'vLLM v0.11.0'],
+      ['Точность', 'BF16 / KV 16 бит'],
+      ['Запрос', '2 048 ток.'],
+      ['Ответ', '512 ток.'],
+      ['Одновременно', '16 запросов'],
+      ['Запросов', '320'],
+      ['Прогрев', '16'],
+      ['Ошибок', '0'],
+      ['Throughput', '690 ток/с'],
+      ['RPS', '1,3'],
+    ],
+    source: 'NVIDIA HGX H200 Inference Reference',
+    percentiles: [
+      { metric: 'TTFT', p50: '176', p90: '194', p99: '205', unit: 'мс' },
+      { metric: 'TPOT', p50: '20', p90: '22', p99: '23', unit: 'мс' },
+      { metric: 'ITL', p50: '20', p90: '22', p99: '23', unit: 'мс' },
+      { metric: 'E2E', p50: '10,4', p90: '11,2', p99: '11,8', unit: 'с' },
+    ],
+    command:
+      'vllm bench serve --backend openai-chat --model meta-llama/Llama-3.1-70B-Instruct --tensor-parallel-size 2 --dataset-name random --random-input-len 2048 --random-output-len 512 --max-concurrency 16',
+  },
 };
+
+// Совместимость со старыми импортами при необходимости
+export const catalog = initialTestsCatalog;
+export const requests = initialRequests;
+export const testCard = testCardsById[27];
