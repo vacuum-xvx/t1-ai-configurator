@@ -299,20 +299,30 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   const maxCtx = isManualModel ? Number(manualMaxContext) : (selectedModel?.maxContextTokens ?? 0);
 
   const onSubmit = async (data: CalculationForm) => {
-    if (data.model === MANUAL_MODEL) return;
+    const manual = !ownEquipment && data.model === MANUAL_MODEL;
 
     const model = models.find((item) => String(item.id) === data.model);
 
-    if (!model) {
+    if (!manual && !model) {
       form.setError('model', { message: 'Выберите модель' }, { shouldFocus: true });
       return;
     }
 
+    const modelInput: NonNullable<CalculationInput['model']> = model
+      ? { modelId: model.id, maxContextTokens: model.maxContextTokens }
+      : Object.fromEntries(
+          Object.entries(data.manualModel)
+            .filter(([, value]) => value !== '')
+            .map(([name, value]) => [name, Number(value)])
+        );
     const inputTokens = Number(data.request);
     const outputTokens = Number(data.response);
     const totalSessions = Number(data.sessions);
 
-    if (model.maxContextTokens != null && inputTokens + outputTokens > model.maxContextTokens) {
+    if (
+      modelInput.maxContextTokens != null &&
+      inputTokens + outputTokens > modelInput.maxContextTokens
+    ) {
       form.setError(
         'response',
         {
@@ -324,7 +334,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     }
 
     const availablePrecisions =
-      model.precisions
+      model?.precisions
         ?.toUpperCase()
         .split(/[;,/\s]+/)
         .filter((p) => ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)) || [];
@@ -335,7 +345,11 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         ? 'FP16'
         : availablePrecisions[0];
     const weightsPrecision =
-      data.weight_precision === '16' ? catalogPrecision : data.weight_precision.toUpperCase();
+      data.weight_precision === '16'
+        ? manual
+          ? 'FP16'
+          : catalogPrecision
+        : data.weight_precision.toUpperCase();
     if (!weightsPrecision) {
       form.setError('weight_precision', {
         message: 'У модели нет поддерживаемых форматов весов. Выберите точность.',
@@ -370,7 +384,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     const payload: CalculationInput = {
       scenario: ownEquipment ? 'OWN_EQUIPMENT' : 'NEW_SELECTION',
 
-      model: { modelId: model.id, maxContextTokens: model.maxContextTokens },
+      model: modelInput,
 
       weightsPrecision,
       kvPrecision,
@@ -409,7 +423,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     const resultInput = {
       formData: data,
       calculationInput: payload,
-      modelName: model.name,
+      modelName: model?.name ?? 'Модель (ручной ввод)',
     };
     setIsLoading(true);
     try {
@@ -420,7 +434,14 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       console.error(error);
       const apiFieldErrors = Object.entries(error.fieldErrors ?? {});
       const fieldErrors = apiFieldErrors.filter(([field, message]) => {
-        const inputName = field.startsWith('model.') ? 'model' : inlineFields[field];
+        const manualField = manual
+          ? manualModelFields.find(({ name }) => field === 'model.' + name || field === name)
+          : undefined;
+        const inputName = manualField
+          ? (`manualModel.${manualField.name}` as const)
+          : field.startsWith('model.')
+            ? 'model'
+            : inlineFields[field];
         const name =
           inputName === 'batch_size' && data.batch_mode !== 'manual' ? 'sessions' : inputName;
 
@@ -1009,18 +1030,12 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
             Не удалось загрузить часть данных каталога.
           </p>
         )}
-        {isManualModel && (
-          <p id="manual-model-status" role="status" className="text-sm text-muted-foreground">
-            Сейчас сервер выполняет подбор только для моделей из каталога.
-          </p>
-        )}
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button
             type="submit"
             size="lg"
             className="px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
-            disabled={settingsLoading || isLoading || missingPlatforms || isManualModel}
-            aria-describedby={isManualModel ? 'manual-model-status' : undefined}
+            disabled={settingsLoading || isLoading || missingPlatforms}
           >
             {isLoading ? 'Считаем…' : ownEquipment ? 'Проверить оборудование' : 'Подобрать'}
           </Button>
