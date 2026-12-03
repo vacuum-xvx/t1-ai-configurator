@@ -13,9 +13,14 @@ export function formatNumber(value: unknown, digits = 0) {
       });
 }
 
-export function formatMoney(value: unknown) {
+function formatMillions(value: unknown) {
   const number = exactNumber(value);
-  return number == null ? '—' : formatNumber(number / 1_000_000, 2) + ' млн ₽';
+  return number == null ? null : formatNumber(number / 1_000_000, 2);
+}
+
+export function formatMoney(value: unknown) {
+  const millions = formatMillions(value);
+  return millions == null ? '—' : millions + ' млн ₽';
 }
 
 const speedStatuses = {
@@ -155,7 +160,7 @@ export function displayCandidateValue(row: CandidateRow, column: CandidateColumn
   if (column.field === 'totalCards' && value == null && row.gpuCount != null) {
     return formatNumber(row.gpuCount) + ' на копию';
   }
-  if (column.money) return formatMoney(value);
+  if (column.money) return formatMillions(value) ?? '—';
   if (column.digits != null) return formatNumber(value, column.digits);
   return value ?? '—';
 }

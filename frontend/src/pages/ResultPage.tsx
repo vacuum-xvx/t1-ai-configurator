@@ -416,7 +416,7 @@ function ResultContent({ data }: { data: ResultState }) {
             tabIndex={0}
           >
             <table aria-label="Кандидаты по возрастанию TCO" className="w-full text-xs">
-              <thead className="bg-muted/60 text-xs text-muted-foreground">
+              <thead className="whitespace-nowrap bg-muted/60 text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="p-2">
                     <Checkbox
@@ -442,8 +442,7 @@ function ResultContent({ data }: { data: ResultState }) {
                       scope="col"
                       className={
                         'px-1 py-3 font-medium ' +
-                        (column.digits != null || column.money ? 'text-right' : 'text-left') +
-                        (column.money || column.field === 'achievedRps' ? ' whitespace-nowrap' : '')
+                        (column.digits != null || column.money ? 'text-right' : 'text-left')
                       }
                     >
                       {column.field === 'achievedRps' ? (
@@ -458,7 +457,7 @@ function ResultContent({ data }: { data: ResultState }) {
                           </span>
                         </>
                       ) : (
-                        column.label
+                        column.label + (column.money ? ', млн ₽' : '')
                       )}
                     </th>
                   ))}

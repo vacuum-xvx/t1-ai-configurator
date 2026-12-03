@@ -1,5 +1,14 @@
 import type { CalculationInput, CalculationResponse } from './api-types';
 
+export type ManualModelField =
+  | 'paramsMrd'
+  | 'activeParamsMrd'
+  | 'layersCount'
+  | 'attentionHeads'
+  | 'kvHeads'
+  | 'headSize'
+  | 'maxContextTokens';
+
 export interface CalculationForm {
   model: string;
   weight_precision: string;
@@ -23,6 +32,7 @@ export interface CalculationForm {
   existing_racks: string;
   kv_precision: string;
   n_plus_one: boolean;
+  manualModel: Record<ManualModelField, string>;
 }
 
 export interface ResultInput {
