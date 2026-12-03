@@ -83,27 +83,67 @@ public record CalculationRequestDto(
         OWN_EQUIPMENT
     }
 
+    @Schema(description = "Характеристики модели")
     public record ModelInput(
-
+            @Positive
+            @Schema(description = "ID модели из каталога. Не передаётся при ручном вводе", example = "11", nullable = true)
             Long modelId,
 
+            @Schema(description = "Название модели при ручном вводе", example = "My Custom LLM")
             String modelName,
 
+            @DecimalMin("0.1")
+            @Schema(description = "Количество параметров модели, млрд", example = "70")
             BigDecimal paramsMrd,
 
+            @DecimalMin("0.000001")
+            @Schema(description = "Активные параметры модели, млрд. Если не заданы, равны полному числу параметров", example = "70")
+            BigDecimal activeParamsMrd,
+
+            @Positive
+            @Schema(description = "Количество слоёв", example = "80")
             Integer layersCount,
 
+            @Positive
+            @Schema(description = "Количество голов внимания", example = "64")
             Integer attentionHeads,
 
+            @Positive
+            @Schema(description = "Количество KV-голов", example = "8")
             Integer kvHeads,
 
+            @Positive
+            @Schema(description = "Размер головы", example = "128")
             Integer headSize,
 
             @NotNull
             @Positive
+            @Schema(description = "Максимальный контекст модели в токенах", example = "131072")
             Integer maxContextTokens
-
-    ) {}
+    ) {
+        public ModelInput(
+                Long modelId,
+                String modelName,
+                BigDecimal paramsMrd,
+                Integer layersCount,
+                Integer attentionHeads,
+                Integer kvHeads,
+                Integer headSize,
+                Integer maxContextTokens
+        ) {
+            this(
+                    modelId,
+                    modelName,
+                    paramsMrd,
+                    null,
+                    layersCount,
+                    attentionHeads,
+                    kvHeads,
+                    headSize,
+                    maxContextTokens
+            );
+        }
+    }
 
     public record LoadInput(
 
