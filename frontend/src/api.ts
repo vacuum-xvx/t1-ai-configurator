@@ -19,6 +19,20 @@ import type {
   StandJobInput,
 } from './api-types';
 
+export type AuthRole = 'USER' | 'ADMIN';
+
+export interface AuthUser {
+  id: number;
+  name: string;
+  email: string;
+  role: AuthRole;
+}
+
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
+
 type Id = string | number;
 type ItemType = CatalogType | 'tests';
 type ItemPayload<T extends ItemType> = T extends 'tests' ? BenchmarkTestPayload : CatalogPayload;
@@ -80,6 +94,14 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 }
 
 export const api = {
+  login: (credentials: LoginCredentials) =>
+    request<AuthUser>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    }),
+  getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+
   endPointType: (type: CatalogType | 'tests'): string => {
     if (type === 'model') {
       return 'models';
