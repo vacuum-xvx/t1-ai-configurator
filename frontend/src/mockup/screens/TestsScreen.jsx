@@ -52,7 +52,8 @@ const STAND_MEASURED_STEPS = [
   {
     key: 'bench',
     title: 'Нагрузочный прогон на стенде',
-    detail: 'Измеренная длительность прогона metrics.durationS (включая прогрев и замер перцентилей TTFT / TPOT / ITL).',
+    detail:
+      'Измеренная длительность прогона metrics.durationS (включая прогрев и замер перцентилей TTFT / TPOT / ITL).',
     doneSec: '34,8 с',
   },
   {
@@ -164,10 +165,7 @@ function StandJobProgressDialog({ job, onClose }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="sm:max-w-[680px] gap-5"
-      >
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="sm:max-w-[680px] gap-5">
         <DialogHeader className="gap-1.5 pr-8">
           <div className="flex items-center gap-3">
             <ModelLogo name={job.target} size={36} />
@@ -306,9 +304,7 @@ export default function TestsScreen({ param }) {
     ? filters.gpus.find((g) => g === testsGpuPreFilter || testsGpuPreFilter.includes(g)) || null
     : null;
 
-  const [activeTab, setActiveTab] = useState(() =>
-    param === 'requests' ? 'requests' : 'catalog'
-  );
+  const [activeTab, setActiveTab] = useState(() => (param === 'requests' ? 'requests' : 'catalog'));
   const [query, setQuery] = useState(() =>
     testsGpuPreFilter && !initialMatchedGpu ? testsGpuPreFilter : ''
   );
@@ -425,9 +421,7 @@ export default function TestsScreen({ param }) {
           <TabsList>
             <TabsTrigger value="catalog">
               Каталог тестов
-              <span className="ml-1 text-xs text-muted-foreground tabular">
-                {testsList.length}
-              </span>
+              <span className="ml-1 text-xs text-muted-foreground tabular">{testsList.length}</span>
             </TabsTrigger>
             <TabsTrigger value="requests">
               Заявки на стенд
@@ -582,7 +576,9 @@ export default function TestsScreen({ param }) {
                     <TableCell className="px-3.5 py-3 text-right tabular font-semibold">
                       {t.tpot} мс
                     </TableCell>
-                    <TableCell className="px-3.5 py-3 text-right tabular">{num(t.rps, 1)}</TableCell>
+                    <TableCell className="px-3.5 py-3 text-right tabular">
+                      {num(t.rps, 1)}
+                    </TableCell>
                     <TableCell className="px-3.5 py-3">
                       <SourceBadge source={t.source} />
                     </TableCell>
@@ -788,7 +784,12 @@ export default function TestsScreen({ param }) {
             <form id="add-bench-form" onSubmit={handleAddTest} className="grid grid-cols-2 gap-3">
               <Field className="col-span-2">
                 <FieldLabel htmlFor="b-model">Модель</FieldLabel>
-                <Input id="b-model" name="model" defaultValue="DeepSeek-R1 Distill Qwen 32B" required />
+                <Input
+                  id="b-model"
+                  name="model"
+                  defaultValue="DeepSeek-R1 Distill Qwen 32B"
+                  required
+                />
               </Field>
               <Field>
                 <FieldLabel htmlFor="b-gpu">Конфигурация GPU</FieldLabel>

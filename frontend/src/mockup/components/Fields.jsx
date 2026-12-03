@@ -39,8 +39,7 @@ function DefaultOptionIcon({ kind, value }) {
   if (kind === 'model') {
     return <ModelLogo name={value} size={20} />;
   }
-  const iconName =
-    kind === 'build' ? 'solar:database-linear' : 'solar:layers-minimalistic-linear';
+  const iconName = kind === 'build' ? 'solar:database-linear' : 'solar:layers-minimalistic-linear';
 
   return (
     <span className="size-5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80 inline-grid place-items-center shrink-0">
@@ -163,10 +162,7 @@ function ComboboxInput({
   useEffect(() => {
     if (!open) return;
     const onOutside = (e) => {
-      if (
-        !boxRef.current?.contains(e.target) &&
-        !menuRef.current?.contains(e.target)
-      ) {
+      if (!boxRef.current?.contains(e.target) && !menuRef.current?.contains(e.target)) {
         setOpen(false);
         setQuery('');
       }

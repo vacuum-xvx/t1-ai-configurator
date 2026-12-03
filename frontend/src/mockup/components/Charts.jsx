@@ -10,7 +10,7 @@ function niceScale(lo, hi, ticks = 4, padBottom = false) {
   const f = raw / pow;
   const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * pow;
   let min = Math.floor(lo / step) * step;
-  if (padBottom && (lo - min) < step * 0.35) {
+  if (padBottom && lo - min < step * 0.35) {
     min = Math.max(0, min - step);
   }
   const max = Math.ceil(hi / step) * step;
@@ -24,7 +24,10 @@ function Legend({ items }) {
     <div className="flex flex-wrap gap-4 mt-2.5 text-xs text-muted-foreground">
       {items.map((item) => (
         <span key={item.name} className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: item.color }} />
+          <span
+            className="inline-block w-2.5 h-2.5 rounded-full"
+            style={{ background: item.color }}
+          />
           {item.name}
         </span>
       ))}
@@ -93,7 +96,8 @@ export function LineChart({
             />
             {showValues &&
               s.values.map((v, i) => {
-                const below = isLowest(s, i) && series.length > 1 && y(v) + 16 < height - pad.b + 12;
+                const below =
+                  isLowest(s, i) && series.length > 1 && y(v) + 16 < height - pad.b + 12;
                 return (
                   <g key={i}>
                     <circle cx={x(i)} cy={y(v)} r="3.5" fill={s.color} />

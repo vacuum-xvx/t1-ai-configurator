@@ -32,7 +32,7 @@ export const PRECISION_SPEED = {
 };
 
 export const KV_FACTOR = {
-  '16': 1,
+  16: 1,
   '16 бит': 1,
   fp8: 0.5,
   FP8: 0.5,
@@ -56,7 +56,14 @@ export function parseIntClean(val, fallback = 0) {
 }
 
 // Сколько видеопамяти (ГБ) нужно под веса + базовый KV-кэш (16 сессий × 2500 токенов)
-export function calcModelVramNeed(modelRow, precision = 'BF16', kvPrecision = '16', batch = 16, tokens = 2500, tp = 2) {
+export function calcModelVramNeed(
+  modelRow,
+  precision = 'BF16',
+  kvPrecision = '16',
+  batch = 16,
+  tokens = 2500,
+  tp = 2
+) {
   const n = parseRuFloat(modelRow.n, 70.6);
   const layers = Number(modelRow.layers || 80);
   const kvHeads = Number(modelRow.kvHeads || 8);
@@ -93,12 +100,24 @@ export function evaluateGpuForModel(gpuRow, modelRow) {
       return { fits: false, reason: 'модель только FP8/INT4' };
     }
     for (const tp of TP_STEPS) {
-      const { totalGb, weightsGb, kvGb } = calcModelVramNeed(modelRow, prec, prec === 'FP8' ? 'FP8' : '16', 16, 2500, tp);
+      const { totalGb, weightsGb, kvGb } = calcModelVramNeed(
+        modelRow,
+        prec,
+        prec === 'FP8' ? 'FP8' : '16',
+        16,
+        2500,
+        tp
+      );
       const availGb = tp * mem * 0.9;
       if (totalGb <= availGb) {
         // Оценка RPS одного экземпляра обратно пропорциональна активным параметрам
         const paramScale = 70.6 / Math.max(3, nAct);
-        const rps = 1.31 * speedFactor * PRECISION_SPEED[prec] * Math.pow(tp / 2, 0.8) * Math.pow(paramScale, 0.72);
+        const rps =
+          1.31 *
+          speedFactor *
+          PRECISION_SPEED[prec] *
+          Math.pow(tp / 2, 0.8) *
+          Math.pow(paramScale, 0.72);
         return {
           fits: true,
           tp,
@@ -115,7 +134,11 @@ export function evaluateGpuForModel(gpuRow, modelRow) {
 
   const bf16 = findMinTp('BF16');
   const fp8 = findMinTp('FP8');
-  const best = bf16.fits ? { ...bf16, precision: 'BF16' } : fp8.fits ? { ...fp8, precision: 'FP8' } : null;
+  const best = bf16.fits
+    ? { ...bf16, precision: 'BF16' }
+    : fp8.fits
+      ? { ...fp8, precision: 'FP8' }
+      : null;
 
   return {
     model: modelRow.name,
@@ -133,10 +156,7 @@ export function summarizeGpuCapabilities(gpuRow, models = []) {
   // Выбираем до 3 показательных моделей (лёгкую, среднюю, тяжёлую)
   const highlights = runnable.slice(0, 3).map((r) => ({
     model: r.model,
-    shortName: r.model
-      .replace(' Instruct', '')
-      .replace(' (MoE)', '')
-      .replace('Distill Qwen ', ''),
+    shortName: r.model.replace(' Instruct', '').replace(' (MoE)', '').replace('Distill Qwen ', ''),
     tp: r.best.tp,
     precision: r.best.precision,
   }));
@@ -150,9 +170,17 @@ export function summarizeGpuCapabilities(gpuRow, models = []) {
 }
 
 // Найти совместимую платформу для GPU из каталога платформ
-export function findPlatformForGpu(gpuRow, platforms = [], preferredPlatform = 'Любые из каталога') {
+export function findPlatformForGpu(
+  gpuRow,
+  platforms = [],
+  preferredPlatform = 'Любые из каталога'
+) {
   const candidates = platforms.filter((p) => {
-    if (preferredPlatform && preferredPlatform !== 'Любые из каталога' && p.name !== preferredPlatform) {
+    if (
+      preferredPlatform &&
+      preferredPlatform !== 'Любые из каталога' &&
+      p.name !== preferredPlatform
+    ) {
       return false;
     }
     return p.form && gpuRow.form && p.form === gpuRow.form;
@@ -239,7 +267,15 @@ export function computeVariant({
   const tokenScale = 2500 / Math.max(400, totalTokens);
   const boost = speedFactor * (PRECISION_SPEED[wNorm] ?? 1);
 
-  const rpsOne = 1.31 * boost * Math.pow(chosenTp / 2, 0.8) * Math.pow(paramScale, 0.72) * Math.pow(tokenScale, 0.35) * (batch / 16) * 0.92 + 0.1 * boost;
+  const rpsOne =
+    1.31 *
+      boost *
+      Math.pow(chosenTp / 2, 0.8) *
+      Math.pow(paramScale, 0.72) *
+      Math.pow(tokenScale, 0.35) *
+      (batch / 16) *
+      0.92 +
+    0.1 * boost;
   // Калибровка под эталон Llama 3.3 70B + H200 TP=2 -> 1.31 RPS, TPOT 24 мс, TTFT 214 мс
   const calibratedRpsOne =
     Math.abs(nAct - 70.6) < 1 && totalTokens === 2500 && batch === 16
@@ -255,7 +291,10 @@ export function computeVariant({
   const effectiveWork = Math.max(1, reserve ? instances - 1 : instances);
   const holds = Math.round(effectiveWork * calibratedRpsOne * 10) / 10;
 
-  const tpot = Math.max(6, Math.round(24 / (boost * Math.sqrt(chosenTp / 2) * Math.pow(paramScale, 0.55))));
+  const tpot = Math.max(
+    6,
+    Math.round(24 / (boost * Math.sqrt(chosenTp / 2) * Math.pow(paramScale, 0.55)))
+  );
   const ttft = Math.max(28, Math.round(tpot * 8.9 * (tokensIn / 2000)));
 
   const copiesPerServer = Math.max(1, Math.floor(slots / chosenTp));

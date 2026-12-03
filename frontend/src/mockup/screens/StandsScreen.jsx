@@ -474,7 +474,10 @@ docker run -d --name stand-agent --network host \\
 
   const k3sRegistrySecrets = uniqueWizardRegistries
     .map(
-      (r, idx) => `kubectl -n stand create secret docker-registry registry${uniqueWizardRegistries.length > 1 ? `-${idx + 1}` : ''} \\
+      (
+        r,
+        idx
+      ) => `kubectl -n stand create secret docker-registry registry${uniqueWizardRegistries.length > 1 ? `-${idx + 1}` : ''} \\
   --docker-server="${r.domain}" \\
   --docker-username="${r.user}" \\
   --docker-password="<REGISTRY_PASSWORD>"`
@@ -514,8 +517,17 @@ ${k3sRegistrySecrets}`;
     setCustomModelInput('');
   }
 
-  function attachExternalRegistryImage(formState, setFormState, setSelection, closeForm, archFallback) {
-    const cleanDom = formState.domain.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  function attachExternalRegistryImage(
+    formState,
+    setFormState,
+    setSelection,
+    closeForm,
+    archFallback
+  ) {
+    const cleanDom = formState.domain
+      .trim()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/+$/, '');
     const cleanImg = formState.imageName.trim();
     if (!cleanDom || !cleanImg) return null;
     const reg = addRegistry({
@@ -763,120 +775,120 @@ ${k3sRegistrySecrets}`;
                   ? s.engines
                   : [{ fullImage: s.engineImage, short: s.engineShort }];
               return (
-              <div
-                key={s.id}
-                className="rounded-2xl border border-border bg-background p-4 sm:p-5 flex flex-col gap-3 transition-colors hover:border-slate-300"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <EngineLogo name={s.engineShort} arch={s.hardware} size={36} />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-bold text-[15px] text-foreground">{s.name}</h3>
-                        <StandStatusBadge status={s.status} acceptingJobs={s.acceptingJobs} />
-                        <span className="text-xs font-mono text-muted-foreground">{s.host}</span>
+                <div
+                  key={s.id}
+                  className="rounded-2xl border border-border bg-background p-4 sm:p-5 flex flex-col gap-3 transition-colors hover:border-slate-300"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <EngineLogo name={s.engineShort} arch={s.hardware} size={36} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-[15px] text-foreground">{s.name}</h3>
+                          <StandStatusBadge status={s.status} acceptingJobs={s.acceptingJobs} />
+                          <span className="text-xs font-mono text-muted-foreground">{s.host}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span>{s.hardware}</span>
+                          <span>·</span>
+                          <span className="tabular">
+                            Опрос: {s.lastPoll}
+                            {s.latencyMs ? ` (${s.latencyMs} мс)` : ''}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <span>{s.hardware}</span>
-                        <span>·</span>
-                        <span className="tabular">
-                          Опрос: {s.lastPoll}
-                          {s.latencyMs ? ` (${s.latencyMs} мс)` : ''}
-                        </span>
-                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 w-[104px] text-xs rounded-lg gap-1.5"
+                        onClick={() => toggleStandJobs(s.id)}
+                      >
+                        <Icon
+                          icon={
+                            s.status === 'active' && s.acceptingJobs
+                              ? 'solar:pause-circle-linear'
+                              : 'solar:play-circle-linear'
+                          }
+                          className="text-sm"
+                        />
+                        {s.status === 'active' && s.acceptingJobs ? 'Пауза' : 'Включить'}
+                      </Button>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs rounded-lg gap-1.5"
+                        onClick={() => {
+                          setEngineDialogStandId(s.id);
+                          setSelectedStandImages(standEngines.map((e) => e.fullImage));
+                          setModalImgQuery('');
+                          setModalImgPage(1);
+                          setShowModalCustomReg(false);
+                        }}
+                      >
+                        <Icon icon="solar:box-minimalistic-linear" className="text-sm" />
+                        Образы ({standEngines.length})
+                      </Button>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs rounded-lg gap-1.5"
+                        onClick={() => setLogsStandId(s.id)}
+                      >
+                        <Icon icon="solar:code-square-linear" className="text-sm" />
+                        Логи
+                      </Button>
+
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          title="Удалить стенд"
+                          className="text-muted-foreground hover:text-rose-700"
+                          onClick={() => setConfirmDeleteStand(s)}
+                        >
+                          <Icon icon="solar:trash-bin-trash-linear" />
+                        </Button>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 w-[104px] text-xs rounded-lg gap-1.5"
-                      onClick={() => toggleStandJobs(s.id)}
-                    >
-                      <Icon
-                        icon={
-                          s.status === 'active' && s.acceptingJobs
-                            ? 'solar:pause-circle-linear'
-                            : 'solar:play-circle-linear'
-                        }
-                        className="text-sm"
-                      />
-                      {s.status === 'active' && s.acceptingJobs ? 'Пауза' : 'Включить'}
-                    </Button>
+                  {/* Образы тестирования и модели стенда — чистая единая полоса */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2.5 border-t border-border/60">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">Образы:</span>
+                      {standEngines.map((eng) => (
+                        <span
+                          key={eng.fullImage}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-800 text-[11px] font-mono font-medium"
+                        >
+                          <EngineLogo name={eng.short} arch={s.hardware} size={14} />
+                          {eng.short}
+                        </span>
+                      ))}
+                    </div>
 
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-xs rounded-lg gap-1.5"
-                      onClick={() => {
-                        setEngineDialogStandId(s.id);
-                        setSelectedStandImages(standEngines.map((e) => e.fullImage));
-                        setModalImgQuery('');
-                        setModalImgPage(1);
-                        setShowModalCustomReg(false);
-                      }}
-                    >
-                      <Icon icon="solar:box-minimalistic-linear" className="text-sm" />
-                      Образы ({standEngines.length})
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">Модели:</span>
+                      {(s.models || []).map((m) => (
+                        <span
+                          key={m}
+                          className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium"
+                        >
+                          {m}
+                        </span>
+                      ))}
+                    </div>
 
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-xs rounded-lg gap-1.5"
-                      onClick={() => setLogsStandId(s.id)}
-                    >
-                      <Icon icon="solar:code-square-linear" className="text-sm" />
-                      Логи
-                    </Button>
-
-                    {canDelete && (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Удалить стенд"
-                        className="text-muted-foreground hover:text-rose-700"
-                        onClick={() => setConfirmDeleteStand(s)}
-                      >
-                        <Icon icon="solar:trash-bin-trash-linear" />
-                      </Button>
-                    )}
+                    <span className="ml-auto text-[11px] text-muted-foreground tabular">
+                      Прогонов: {s.jobsDone}
+                    </span>
                   </div>
                 </div>
-
-                {/* Образы тестирования и модели стенда — чистая единая полоса */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2.5 border-t border-border/60">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-muted-foreground">Образы:</span>
-                    {standEngines.map((eng) => (
-                      <span
-                        key={eng.fullImage}
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-800 text-[11px] font-mono font-medium"
-                      >
-                        <EngineLogo name={eng.short} arch={s.hardware} size={14} />
-                        {eng.short}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-muted-foreground">Модели:</span>
-                    {(s.models || []).map((m) => (
-                      <span
-                        key={m}
-                        className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium"
-                      >
-                        {m}
-                      </span>
-                    ))}
-                  </div>
-
-                  <span className="ml-auto text-[11px] text-muted-foreground tabular">
-                    Прогонов: {s.jobsDone}
-                  </span>
-                </div>
-              </div>
               );
             })
           )}
@@ -1019,10 +1031,7 @@ ${k3sRegistrySecrets}`;
                     renderPrefix={(val) => {
                       const found = gpuChoiceOptions.find((o) => o.value === val);
                       return (
-                        <GpuVendorLogo
-                          vendorOrName={`${found?.vendor || ''} ${val}`}
-                          size={20}
-                        />
+                        <GpuVendorLogo vendorOrName={`${found?.vendor || ''} ${val}`} size={20} />
                       );
                     }}
                     onChange={(v) => setStandForm((f) => ({ ...f, gpuName: v }))}
@@ -1449,7 +1458,13 @@ ${k3sRegistrySecrets}`;
                       }}
                       className="h-9 text-xs rounded-lg focus-visible:ring-0 focus-visible:border-foreground"
                     />
-                    <Button type="button" variant="outline" size="sm" className="h-9" onClick={addCustomModel}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9"
+                      onClick={addCustomModel}
+                    >
                       Добавить
                     </Button>
                   </div>
@@ -1624,7 +1639,11 @@ ${k3sRegistrySecrets}`;
                     </div>
 
                     <div className="flex justify-between gap-2 mt-4">
-                      <Button variant="outline" onClick={() => setWizardStep(2)} className="rounded-xl">
+                      <Button
+                        variant="outline"
+                        onClick={() => setWizardStep(2)}
+                        className="rounded-xl"
+                      >
                         Назад
                       </Button>
                       <Button
@@ -1634,8 +1653,8 @@ ${k3sRegistrySecrets}`;
                           setTab('pool');
                         }}
                       >
-                        <Icon icon="solar:check-circle-linear" className="text-lg" />
-                        Я запустил — активировать стенд
+                        <Icon icon="solar:check-circle-linear" className="text-lg" />Я запустил —
+                        активировать стенд
                       </Button>
                     </div>
                   </>
@@ -1690,9 +1709,12 @@ ${k3sRegistrySecrets}`;
                     </div>
                     <div className="min-w-0">
                       <div className="font-semibold text-sm truncate">{r.name}</div>
-                      <div className="font-mono text-xs text-muted-foreground truncate">{r.domain}</div>
+                      <div className="font-mono text-xs text-muted-foreground truncate">
+                        {r.domain}
+                      </div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">
-                        Пользователь: <span className="font-mono text-foreground">{r.username}</span>
+                        Пользователь:{' '}
+                        <span className="font-mono text-foreground">{r.username}</span>
                       </div>
                     </div>
                   </div>
@@ -1765,7 +1787,9 @@ ${k3sRegistrySecrets}`;
                       </div>
                       <ImageKindBadge kind={img.kind} />
                     </div>
-                    <div className="text-xs text-muted-foreground leading-relaxed">{img.summary}</div>
+                    <div className="text-xs text-muted-foreground leading-relaxed">
+                      {img.summary}
+                    </div>
                   </div>
 
                   <div className="pt-2 border-t border-border/60 flex items-center justify-between text-[11px] text-muted-foreground">
@@ -1924,8 +1948,8 @@ ${k3sRegistrySecrets}`;
                 <div className="flex flex-col gap-3 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>
-                      Стенд: <b className="text-foreground">{engineDialogStand.name}</b> · комбинируйте
-                      образы из нашего Registry и внешних Registry
+                      Стенд: <b className="text-foreground">{engineDialogStand.name}</b> ·
+                      комбинируйте образы из нашего Registry и внешних Registry
                     </span>
                     <Button
                       type="button"
@@ -2022,7 +2046,9 @@ ${k3sRegistrySecrets}`;
                         <Button
                           type="button"
                           size="sm"
-                          disabled={!modalCustomReg.domain.trim() || !modalCustomReg.imageName.trim()}
+                          disabled={
+                            !modalCustomReg.domain.trim() || !modalCustomReg.imageName.trim()
+                          }
                           className="h-8 text-xs rounded-lg bg-foreground text-background hover:bg-foreground/90"
                           onClick={() =>
                             attachExternalRegistryImage(
@@ -2168,7 +2194,10 @@ ${k3sRegistrySecrets}`;
           </DialogHeader>
           <div className="flex flex-col gap-2.5 max-h-96 overflow-y-auto">
             {AGENT_DIAGNOSTICS.map((d) => (
-              <div key={d.symptom} className="rounded-xl bg-slate-50 border border-border p-3 text-xs">
+              <div
+                key={d.symptom}
+                className="rounded-xl bg-slate-50 border border-border p-3 text-xs"
+              >
                 <div className="font-mono font-semibold text-rose-700">{d.symptom}</div>
                 <div className="text-muted-foreground mt-1">{d.cause}</div>
                 <div className="text-foreground font-medium mt-1">→ {d.fix}</div>
@@ -2237,7 +2266,10 @@ ${k3sRegistrySecrets}`;
               <Button type="button" variant="outline" onClick={() => setAddRegOpen(false)}>
                 Отмена
               </Button>
-              <Button type="submit" className="bg-foreground text-background hover:bg-foreground/90">
+              <Button
+                type="submit"
+                className="bg-foreground text-background hover:bg-foreground/90"
+              >
                 Подключить
               </Button>
             </DialogFooter>
@@ -2333,7 +2365,10 @@ ${k3sRegistrySecrets}`;
               <Button type="button" variant="outline" onClick={() => setAddImgOpen(false)}>
                 Отмена
               </Button>
-              <Button type="submit" className="bg-foreground text-background hover:bg-foreground/90">
+              <Button
+                type="submit"
+                className="bg-foreground text-background hover:bg-foreground/90"
+              >
                 Добавить
               </Button>
             </DialogFooter>

@@ -42,13 +42,7 @@ const ALL = 'Все';
 const head = 'text-xs font-semibold text-muted-foreground py-3 px-3';
 
 const ENUM_FIELD_OPTIONS = {
-  precisions: [
-    'BF16, FP8, INT4',
-    'BF16, FP8',
-    'BF16, FP8, INT8',
-    'FP8, INT4',
-    'BF16',
-  ],
+  precisions: ['BF16, FP8, INT4', 'BF16, FP8', 'BF16, FP8, INT8', 'FP8, INT4', 'BF16'],
   fp8: ['да', 'нет'],
   nvlink: ['да', 'нет'],
   form: ['SXM', 'PCIe', 'OAM', 'MetaX'],
@@ -82,12 +76,7 @@ function StaleDataDialog({ record, onClose, onConfirm }) {
   const age = daysOld(record.source);
 
   const handleApply = () => {
-    const days =
-      choice === '7'
-        ? 7
-        : choice === '15'
-          ? 15
-          : Math.max(1, Number(customDays) || 30);
+    const days = choice === '7' ? 7 : choice === '15' ? 15 : Math.max(1, Number(customDays) || 30);
     onConfirm(record.name, days);
     onClose();
   };
@@ -99,7 +88,9 @@ function StaleDataDialog({ record, onClose, onConfirm }) {
         className="sm:max-w-[500px] rounded-2xl p-6 gap-4"
       >
         <DialogHeader className="gap-1">
-          <DialogTitle className="text-lg font-bold">Продлить актуальность · {record.name}</DialogTitle>
+          <DialogTitle className="text-lg font-bold">
+            Продлить актуальность · {record.name}
+          </DialogTitle>
           <p className="text-xs text-muted-foreground">
             Источник «{record.source}» ({age} дн. назад, порог проверки — 90 дн.)
           </p>
@@ -158,17 +149,12 @@ function StaleDataDialog({ record, onClose, onConfirm }) {
 
 function RecordDialog({ schema, row, catalogData, canDelete, onClose, onSave, onDelete }) {
   const [confirm, setConfirm] = useState(false);
-  const editableCols = schema.columns.filter(
-    ([key]) => key !== 'capabilities' && key !== 'tested'
-  );
+  const editableCols = schema.columns.filter(([key]) => key !== 'capabilities' && key !== 'tested');
   const requiredSet = new Set(schema.required || ['name']);
 
   const [formState, setFormState] = useState(() =>
     Object.fromEntries(
-      editableCols.map(([key]) => [
-        key,
-        row?.[key] ?? ENUM_FIELD_OPTIONS[key]?.[0] ?? '',
-      ])
+      editableCols.map(([key]) => [key, row?.[key] ?? ENUM_FIELD_OPTIONS[key]?.[0] ?? ''])
     )
   );
 
@@ -438,7 +424,12 @@ export default function CatalogScreen() {
 
             {canImport ? (
               <>
-                <Button variant="outline" size="sm" className="h-9 rounded-lg" onClick={() => setApiOpen(true)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-lg"
+                  onClick={() => setApiOpen(true)}
+                >
                   <Icon icon="solar:refresh-linear" />
                   Импорт по API
                 </Button>
@@ -465,7 +456,11 @@ export default function CatalogScreen() {
             )}
 
             {canCreate && (
-              <Button size="sm" className="h-9 rounded-lg" onClick={() => setEditing({ row: null })}>
+              <Button
+                size="sm"
+                className="h-9 rounded-lg"
+                onClick={() => setEditing({ row: null })}
+              >
                 <Icon icon="solar:add-circle-linear" />
                 Добавить
               </Button>
@@ -520,7 +515,10 @@ export default function CatalogScreen() {
               <TableHeader>
                 <TableRow className="bg-slate-50 hover:bg-slate-50 border-b border-border">
                   {schema.columns.map(([key, title, kind]) => (
-                    <TableHead key={key} className={`${head} ${kind === 'num' ? 'text-right' : ''}`}>
+                    <TableHead
+                      key={key}
+                      className={`${head} ${kind === 'num' ? 'text-right' : ''}`}
+                    >
                       {title}
                     </TableHead>
                   ))}
@@ -544,8 +542,7 @@ export default function CatalogScreen() {
                 {pagedRows.map((r) => {
                   const gpuSummary =
                     active === 'gpus' ? summarizeGpuCapabilities(r, catalogData.models) : null;
-                  const isStalePrice =
-                    daysOld(r.source) > 90 && !snoozedPrices.includes(r.name);
+                  const isStalePrice = daysOld(r.source) > 90 && !snoozedPrices.includes(r.name);
 
                   return (
                     <TableRow key={r.name} className="hover:bg-slate-50/60">
@@ -565,7 +562,10 @@ export default function CatalogScreen() {
                           return (
                             <TableCell key={key} className="px-3 py-3">
                               <div className="flex items-center gap-2.5">
-                                <GpuVendorLogo vendorOrName={`${r.vendor || ''} ${r.name}`} size={28} />
+                                <GpuVendorLogo
+                                  vendorOrName={`${r.vendor || ''} ${r.name}`}
+                                  size={28}
+                                />
                                 <span className="font-semibold">{r.name}</span>
                               </div>
                             </TableCell>
@@ -634,13 +634,16 @@ export default function CatalogScreen() {
                                     onClick={() => setStaleRecord(r)}
                                     className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100/70 transition-colors cursor-pointer"
                                   >
-                                    <Icon icon="solar:history-linear" className="text-xs shrink-0" />
+                                    <Icon
+                                      icon="solar:history-linear"
+                                      className="text-xs shrink-0"
+                                    />
                                     <span>&gt; 90 дн.</span>
                                   </button>
                                 )}
                               </div>
                             ) : (
-                              r[key] ?? <span className="text-muted-foreground">—</span>
+                              (r[key] ?? <span className="text-muted-foreground">—</span>)
                             )}
                           </TableCell>
                         );

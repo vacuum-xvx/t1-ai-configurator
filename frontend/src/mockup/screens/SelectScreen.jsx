@@ -191,9 +191,7 @@ export default function SelectScreen() {
   const maxContext = isManualModel
     ? manualSpec.context
     : parseIntClean(selectedModelRow?.context, 128000);
-  const modelParamsB = isManualModel
-    ? manualSpec.n
-    : parseRuFloat(selectedModelRow?.n, 70.6);
+  const modelParamsB = isManualModel ? manualSpec.n : parseRuFloat(selectedModelRow?.n, 70.6);
 
   const usedTokens = Number(tokensIn || 0) + Number(tokensOut || 0);
   const weightsGb = Math.round(modelParamsB * (WEIGHT_BYTES[weights] ?? 2) * 1.2);
@@ -269,9 +267,7 @@ export default function SelectScreen() {
   };
 
   const selectedGpuRow =
-    gpu !== 'Любые из каталога'
-      ? catalogData.gpus.find((g) => g.name === gpu)
-      : null;
+    gpu !== 'Любые из каталога' ? catalogData.gpus.find((g) => g.name === gpu) : null;
   const selectedPlatformRow =
     platform !== 'Любые из каталога'
       ? catalogData.platforms.find((p) => p.name === platform)
@@ -686,7 +682,8 @@ export default function SelectScreen() {
                       Дополнительно
                     </span>
                     <span className="text-xs text-slate-500 font-normal tabular-nums">
-                      {gpu === 'Любые из каталога' ? 'любые GPU' : gpu} · {reserve ? 'N+1' : 'без N+1'}
+                      {gpu === 'Любые из каталога' ? 'любые GPU' : gpu} ·{' '}
+                      {reserve ? 'N+1' : 'без N+1'}
                     </span>
                   </summary>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
@@ -756,7 +753,10 @@ export default function SelectScreen() {
           {issues.length > 0 && (
             <ul className="mt-3 flex flex-col gap-1.5 p-3.5 rounded-xl border border-rose-200 bg-rose-50/70">
               {issues.map((i) => (
-                <li key={i.text} className="flex items-center gap-2 text-xs text-rose-700 font-medium">
+                <li
+                  key={i.text}
+                  className="flex items-center gap-2 text-xs text-rose-700 font-medium"
+                >
                   <Icon icon="solar:danger-circle-bold" className="shrink-0 text-sm" />
                   {i.text}
                 </li>
@@ -766,7 +766,11 @@ export default function SelectScreen() {
 
           <div className="flex items-center justify-between mt-5">
             {step > 1 ? (
-              <Button variant="ghost" className="h-11 px-4 rounded-xl" onClick={() => setStep(step - 1)}>
+              <Button
+                variant="ghost"
+                className="h-11 px-4 rounded-xl"
+                onClick={() => setStep(step - 1)}
+              >
                 <Icon icon="solar:alt-arrow-left-linear" />
                 Назад
               </Button>
@@ -892,7 +896,9 @@ export default function SelectScreen() {
               className="flex items-center gap-2 text-left font-bold text-lg"
             >
               <Icon
-                icon={isAdvancedOpen ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'}
+                icon={
+                  isAdvancedOpen ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'
+                }
                 className="text-base"
               />
               Дополнительно
@@ -952,7 +958,11 @@ export default function SelectScreen() {
                   <span className="text-sm font-medium inline-flex items-center gap-1">
                     Запасной экземпляр (N+1) <Hint>{terms.reserve}</Hint>
                   </span>
-                  <Switch label="Запасной экземпляр (N+1)" checked={reserve} onChange={setReserve} />
+                  <Switch
+                    label="Запасной экземпляр (N+1)"
+                    checked={reserve}
+                    onChange={setReserve}
+                  />
                 </div>
               </div>
             )}

@@ -38,11 +38,7 @@ export function SourceBadge({ source }: { source: string }) {
       </span>
     );
   }
-  return (
-    <Badge className={`${pillBase} bg-sky-50 text-sky-700 border-sky-200/80`}>
-      бенчмарк
-    </Badge>
-  );
+  return <Badge className={`${pillBase} bg-sky-50 text-sky-700 border-sky-200/80`}>бенчмарк</Badge>;
 }
 
 const source = {

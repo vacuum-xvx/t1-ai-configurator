@@ -88,10 +88,7 @@ export default function ResultScreen() {
 
   const filtered = sorted.filter((c) => {
     const q = query.trim().toLowerCase();
-    const matchText =
-      !q ||
-      c.gpu.toLowerCase().includes(q) ||
-      c.platform.toLowerCase().includes(q);
+    const matchText = !q || c.gpu.toLowerCase().includes(q) || c.platform.toLowerCase().includes(q);
     const matchSpeed = speedFilter === 'all' || c.speed === speedFilter;
     return matchText && matchSpeed;
   });
@@ -199,7 +196,8 @@ export default function ResultScreen() {
               <Icon icon="solar:check-circle-bold" className="shrink-0 text-2xl text-emerald-600" />
               <div className="text-lg">
                 <span className="font-bold">Помещается.</span> Выбранный вариант —{' '}
-                {activeVariant.servers} сервер(ов), {cards(activeVariant.cards)} {activeVariant.gpu}.
+                {activeVariant.servers} сервер(ов), {cards(activeVariant.cards)} {activeVariant.gpu}
+                .
               </div>
             </div>
             <Tooltip>
@@ -407,10 +405,7 @@ export default function ResultScreen() {
                       isSelectedRow ? 'bg-emerald-50/55' : 'bg-white hover:bg-slate-50/70'
                     }`}
                   >
-                    <td
-                      className="px-3 py-3.5 text-center"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <td className="px-3 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         aria-label={`Выбрать ${c.gpu} для сравнения`}
@@ -437,20 +432,13 @@ export default function ResultScreen() {
                         </div>
                       </div>
                     </th>
-                    <td className="px-3 py-3.5 text-center tabular-nums font-medium">
-                      {c.cards}
-                    </td>
+                    <td className="px-3 py-3.5 text-center tabular-nums font-medium">{c.cards}</td>
                     <td className="px-3 py-3.5 text-center tabular-nums">{c.servers}</td>
-                    <td className="px-3 py-3.5 text-center tabular-nums">
-                      {num(c.capex, 1)} млн
-                    </td>
+                    <td className="px-3 py-3.5 text-center tabular-nums">{num(c.capex, 1)} млн</td>
                     <td className="px-3 py-3.5 text-center tabular-nums font-semibold text-slate-900">
                       {num(c.tco, 1)} млн
                     </td>
-                    <td
-                      className="px-3 py-3.5 text-center"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <td className="px-3 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <Tooltip>
                         <TooltipTrigger className="cursor-help">
                           <SpeedBadge status={c.speed} />
@@ -589,10 +577,7 @@ export default function ResultScreen() {
             <p className="p-5 text-sm text-slate-500">Отсеянных вариантов нет.</p>
           ) : (
             rejected.map((r) => (
-              <div
-                key={r.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-5"
-              >
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-5">
                 <div className="flex items-center gap-3">
                   <GpuVendorLogo vendorOrName={r.name} size={28} />
                   <div>

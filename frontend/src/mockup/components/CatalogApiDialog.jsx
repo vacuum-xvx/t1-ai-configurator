@@ -289,9 +289,7 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
                   <li key={item.uid}>
                     <label
                       className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 cursor-pointer bg-background transition-colors ${
-                        checked
-                          ? 'border-foreground'
-                          : 'border-border hover:border-foreground/40'
+                        checked ? 'border-foreground' : 'border-border hover:border-foreground/40'
                       }`}
                     >
                       <input

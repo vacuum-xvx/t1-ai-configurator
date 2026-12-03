@@ -62,8 +62,14 @@ export async function fetchHuggingFaceModels(searchQuery = 'Qwen2.5') {
         payload: {
           name: shortTitle,
           hfId: m.id,
-          n: totalParamsB.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-          nAct: activeParamsB.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+          n: totalParamsB.toLocaleString('ru-RU', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          }),
+          nAct: activeParamsB.toLocaleString('ru-RU', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          }),
           layers,
           kvHeads,
           headDim,
@@ -112,11 +118,7 @@ export async function fetchHardwareCatalog(searchQuery = '') {
       const tdp = Number(g.maxPowerW?.value) || 400;
 
       const rawForm = String(g.formFactor?.value || 'PCIe');
-      const form = rawForm.includes('SXM')
-        ? 'SXM'
-        : rawForm.includes('OAM')
-          ? 'OAM'
-          : 'PCIe';
+      const form = rawForm.includes('SXM') ? 'SXM' : rawForm.includes('OAM') ? 'OAM' : 'PCIe';
 
       const speedFactor = Math.max(0.35, Math.round((bwGbs / 4800) * 100) / 100);
 
@@ -144,9 +146,7 @@ export async function fetchHardwareCatalog(searchQuery = '') {
   const q = searchQuery.trim().toLowerCase();
   if (!q) return mappedGpus;
   return mappedGpus.filter(
-    (item) =>
-      item.payload.name.toLowerCase().includes(q) ||
-      item.summary.toLowerCase().includes(q)
+    (item) => item.payload.name.toLowerCase().includes(q) || item.summary.toLowerCase().includes(q)
   );
 }
 
@@ -167,7 +167,9 @@ export async function fetchOpenRouterModels(searchQuery = '') {
         (m) =>
           m.name.toLowerCase().includes(q) ||
           m.id.toLowerCase().includes(q) ||
-          String(m.hugging_face_id || '').toLowerCase().includes(q)
+          String(m.hugging_face_id || '')
+            .toLowerCase()
+            .includes(q)
       )
     : allModels;
 
@@ -189,8 +191,14 @@ export async function fetchOpenRouterModels(searchQuery = '') {
       payload: {
         name: m.name.replace(/^[^:]+:\s*/, ''),
         hfId,
-        n: totalParamsB.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-        nAct: activeParamsB.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+        n: totalParamsB.toLocaleString('ru-RU', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }),
+        nAct: activeParamsB.toLocaleString('ru-RU', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }),
         layers,
         kvHeads: 8,
         headDim: 128,

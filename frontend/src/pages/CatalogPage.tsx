@@ -147,11 +147,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     nameColumn,
     ['Разработчик', (item) => item.developer],
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
-    [
-      'N_акт (млрд)',
-      (item) => formatNumber(item.activeParamsMrd),
-      'Веса активации.',
-    ],
+    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd), 'Веса активации.'],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
     [
       'HF ID',

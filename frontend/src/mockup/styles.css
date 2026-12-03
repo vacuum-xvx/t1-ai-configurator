@@ -25,7 +25,10 @@
   font-weight: 500;
   color: #64748b;
   border: 1px solid transparent;
-  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease;
 }
 
 [data-slot='tabs-trigger']:hover {
@@ -42,7 +45,8 @@
 
 /* Настоящая академическая вёрстка формул в стиле LaTeX / KaTeX */
 .latex-formula {
-  font-family: 'Cambria Math', 'Latin Modern Math', 'STIX Two Math', 'Times New Roman', Georgia, serif;
+  font-family:
+    'Cambria Math', 'Latin Modern Math', 'STIX Two Math', 'Times New Roman', Georgia, serif;
   font-size: 1.15rem;
   line-height: 1.5;
   color: #0f172a;
@@ -186,7 +190,9 @@ input[type='range'].mockup-range::-webkit-slider-thumb {
   background: #0071ff;
   border: 2.5px solid #ffffff;
   box-shadow: 0 1px 4px rgba(3, 24, 43, 0.22);
-  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease;
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 140ms ease;
 }
 
 input[type='range'].mockup-range::-webkit-slider-thumb:hover {
@@ -201,7 +207,9 @@ input[type='range'].mockup-range::-moz-range-thumb {
   background: #0071ff;
   border: 2.5px solid #ffffff;
   box-shadow: 0 1px 4px rgba(3, 24, 43, 0.22);
-  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease;
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 140ms ease;
 }
 
 input[type='range'].mockup-range::-moz-range-thumb:hover {
@@ -211,8 +219,11 @@ input[type='range'].mockup-range::-moz-range-thumb:hover {
 
 /* Приятный современный моноширинный шрифт для команд и кода без грубого системного курьера */
 .pleasant-code {
-  font-family: 'Geist Mono', 'JetBrains Mono', 'SFMono-Regular', 'Fira Code', ui-monospace, monospace;
-  font-feature-settings: 'liga' 0, 'calt' 0;
+  font-family:
+    'Geist Mono', 'JetBrains Mono', 'SFMono-Regular', 'Fira Code', ui-monospace, monospace;
+  font-feature-settings:
+    'liga' 0,
+    'calt' 0;
 }
 
 /* Аккуратное нейтральное выделение пунктов Select вместо яркой голубой заливки */

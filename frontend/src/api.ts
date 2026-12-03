@@ -27,7 +27,9 @@ type ItemResponse<T extends ItemType> = T extends 'tests' ? BenchmarkTest : Cata
 class ApiError extends Error {
   constructor(
     message: string,
-    readonly fieldErrors?: Record<string, string>
+    readonly fieldErrors?: Record<string, string>,
+    readonly status?: number,
+    readonly code?: string
   ) {
     super(message);
   }
@@ -40,6 +42,7 @@ export function getApiError(error: unknown) {
 }
 
 interface ErrorResponse {
+  code?: string;
   message?: string;
   error?: string;
   fieldErrors?: Record<string, string>;
@@ -48,16 +51,15 @@ interface ErrorResponse {
 const BASE_URL = '/api';
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-    ...options,
-  });
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const response = await fetch(BASE_URL + endpoint, { ...options, headers });
 
   if (!response.ok) {
     let fieldErrors;
+    let code;
     let errorMessage = `Ошибка сервера: ${response.status}`;
     try {
       const text = await response.text();
@@ -65,11 +67,12 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
         const errorData: ErrorResponse = JSON.parse(text);
         errorMessage = errorData.message || errorData.error || errorMessage;
         fieldErrors = errorData.fieldErrors;
+        code = errorData.code;
       }
     } catch {
       console.error('Не удалось прочитать тело ошибки');
     }
-    throw new ApiError(errorMessage, fieldErrors);
+    throw new ApiError(errorMessage, fieldErrors, response.status, code);
   }
 
   const text = await response.text();
@@ -122,29 +125,13 @@ export const api = {
     request<CalculationRerun>(`/calculations/${id}/rerun`, {
       method: 'POST',
     }),
-  importCsv: async (type: string, file: File): Promise<ImportReport> => {
+  importCsv: (type: string, file: File) => {
     const formData = new FormData();
     formData.append('file', file);
-
-    const response = await fetch(`${BASE_URL}/import/${type}`, {
+    return request<ImportReport>('/import/' + encodeURIComponent(type), {
       method: 'POST',
       body: formData,
     });
-
-    if (!response.ok) {
-      let errorMessage = `Ошибка сервера: ${response.status}`;
-      try {
-        const text = await response.text();
-        if (text) {
-          const errorData: ErrorResponse = JSON.parse(text);
-          errorMessage = errorData.message || errorData.error || errorMessage;
-        }
-      } catch {
-        console.error('Не удалось прочитать тело ошибки импорта');
-      }
-      throw new Error(errorMessage);
-    }
-    return response.json();
   },
 
   createItem: <T extends ItemType>(type: T, data: ItemPayload<T>) => {

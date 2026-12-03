@@ -21,11 +21,7 @@ import { Hint } from '../components/Hint';
 import { Panel } from '../components/Panel';
 import { Switch } from '../components/Switch';
 import { useMockup } from '../store/MockupContext';
-import {
-  groups,
-  versionDiffs,
-  versions as initialVersions,
-} from '../data/settings';
+import { groups, versionDiffs, versions as initialVersions } from '../data/settings';
 
 const head = 'text-xs font-semibold text-muted-foreground py-3 px-4';
 const items = groups.flatMap((g) => g.items);
@@ -228,29 +224,168 @@ const FORMULA_LEGEND_GROUPS = [
   {
     title: 'Модель и видеопамять',
     items: [
-      { sym: <><i>N</i></>, desc: 'общее число параметров модели (млрд)' },
-      { sym: <><i>N</i><sub>act</sub></>, desc: 'активные параметры на 1 токен (для MoE меньше полного N)' },
-      { sym: <><i>L</i></>, desc: 'число трансформерных слоёв модели' },
-      { sym: <><i>H</i><sub>kv</sub></>, desc: 'число KV-голов внимания (GQA / MHA)' },
-      { sym: <><i>d</i></>, desc: 'размерность одной головы внимания' },
-      { sym: <><i>b</i><sub>w</sub>, <i>b</i><sub>kv</sub></>, desc: 'байт на элемент весов и KV-кэша (BF16 = 2, FP8/INT8 = 1, INT4 = 0,5)' },
-      { sym: <><i>r</i><sub>w</sub></>, desc: 'запас памяти на активации и рантайм (1,2)' },
-      { sym: <><i>M</i><sub>w</sub>, <i>M</i><sub>kv</sub></>, desc: 'объём памяти под веса и полный KV-кэш копии (ГБ)' },
-      { sym: <><i>m</i><sub>kv</sub></>, desc: 'объём KV-кэша на 1 токен контекста (байт)' },
+      {
+        sym: (
+          <>
+            <i>N</i>
+          </>
+        ),
+        desc: 'общее число параметров модели (млрд)',
+      },
+      {
+        sym: (
+          <>
+            <i>N</i>
+            <sub>act</sub>
+          </>
+        ),
+        desc: 'активные параметры на 1 токен (для MoE меньше полного N)',
+      },
+      {
+        sym: (
+          <>
+            <i>L</i>
+          </>
+        ),
+        desc: 'число трансформерных слоёв модели',
+      },
+      {
+        sym: (
+          <>
+            <i>H</i>
+            <sub>kv</sub>
+          </>
+        ),
+        desc: 'число KV-голов внимания (GQA / MHA)',
+      },
+      {
+        sym: (
+          <>
+            <i>d</i>
+          </>
+        ),
+        desc: 'размерность одной головы внимания',
+      },
+      {
+        sym: (
+          <>
+            <i>b</i>
+            <sub>w</sub>, <i>b</i>
+            <sub>kv</sub>
+          </>
+        ),
+        desc: 'байт на элемент весов и KV-кэша (BF16 = 2, FP8/INT8 = 1, INT4 = 0,5)',
+      },
+      {
+        sym: (
+          <>
+            <i>r</i>
+            <sub>w</sub>
+          </>
+        ),
+        desc: 'запас памяти на активации и рантайм (1,2)',
+      },
+      {
+        sym: (
+          <>
+            <i>M</i>
+            <sub>w</sub>, <i>M</i>
+            <sub>kv</sub>
+          </>
+        ),
+        desc: 'объём памяти под веса и полный KV-кэш копии (ГБ)',
+      },
+      {
+        sym: (
+          <>
+            <i>m</i>
+            <sub>kv</sub>
+          </>
+        ),
+        desc: 'объём KV-кэша на 1 токен контекста (байт)',
+      },
     ],
   },
   {
     title: 'Ускорители, скорость и TCO',
     items: [
       { sym: <>TP</>, desc: 'число карт на 1 экземпляр модели (Tensor Parallelism)' },
-      { sym: <><i>V</i>, <i>u</i><sub>gpu</sub></>, desc: 'память одной карты (ГБ) и доля vLLM (gpu_memory_utilization = 0,92)' },
-      { sym: <><i>S</i></>, desc: 'число одновременных сессий на экземпляр модели' },
-      { sym: <><i>T</i><sub>in</sub>, <i>T</i><sub>out</sub></>, desc: 'длина входного запроса и генерируемого ответа (токенов)' },
-      { sym: <><i>B</i>, <i>F</i></>, desc: 'пропускная способность памяти (ТБ/с) и пиковые TFLOPS карты' },
-      { sym: <><i>k</i><sub>ttft</sub>, <i>k</i><sub>tpot</sub></>, desc: 'поправочные коэффициенты рантайма (калибруются по тестам)' },
-      { sym: <><i>n</i>, <i>P</i><sub>gpu</sub>, <i>P</i><sub>cpu</sub>, <i>P</i><sub>0</sub></>, desc: 'число карт в узле, TDP карты, CPU (270 Вт) и базовой платформы' },
-      { sym: <><i>P</i><sub>srv</sub>, <i>P</i><sub>rack</sub>, <i>P</i><sub>cl</sub></>, desc: 'мощность сервера, лимит стойки и суммарная мощность кластера (кВт)' },
-      { sym: <><i>Y</i>, PUE, <i>c</i><sub>e</sub>, <i>g</i></>, desc: 'горизонт расчёта (лет), PUE ЦОД, тариф кВт·ч и доля сервисной гарантии' },
+      {
+        sym: (
+          <>
+            <i>V</i>, <i>u</i>
+            <sub>gpu</sub>
+          </>
+        ),
+        desc: 'память одной карты (ГБ) и доля vLLM (gpu_memory_utilization = 0,92)',
+      },
+      {
+        sym: (
+          <>
+            <i>S</i>
+          </>
+        ),
+        desc: 'число одновременных сессий на экземпляр модели',
+      },
+      {
+        sym: (
+          <>
+            <i>T</i>
+            <sub>in</sub>, <i>T</i>
+            <sub>out</sub>
+          </>
+        ),
+        desc: 'длина входного запроса и генерируемого ответа (токенов)',
+      },
+      {
+        sym: (
+          <>
+            <i>B</i>, <i>F</i>
+          </>
+        ),
+        desc: 'пропускная способность памяти (ТБ/с) и пиковые TFLOPS карты',
+      },
+      {
+        sym: (
+          <>
+            <i>k</i>
+            <sub>ttft</sub>, <i>k</i>
+            <sub>tpot</sub>
+          </>
+        ),
+        desc: 'поправочные коэффициенты рантайма (калибруются по тестам)',
+      },
+      {
+        sym: (
+          <>
+            <i>n</i>, <i>P</i>
+            <sub>gpu</sub>, <i>P</i>
+            <sub>cpu</sub>, <i>P</i>
+            <sub>0</sub>
+          </>
+        ),
+        desc: 'число карт в узле, TDP карты, CPU (270 Вт) и базовой платформы',
+      },
+      {
+        sym: (
+          <>
+            <i>P</i>
+            <sub>srv</sub>, <i>P</i>
+            <sub>rack</sub>, <i>P</i>
+            <sub>cl</sub>
+          </>
+        ),
+        desc: 'мощность сервера, лимит стойки и суммарная мощность кластера (кВт)',
+      },
+      {
+        sym: (
+          <>
+            <i>Y</i>, PUE, <i>c</i>
+            <sub>e</sub>, <i>g</i>
+          </>
+        ),
+        desc: 'горизонт расчёта (лет), PUE ЦОД, тариф кВт·ч и доля сервисной гарантии',
+      },
     ],
   },
 ];
@@ -684,9 +819,7 @@ export default function SettingsScreen() {
 
             {/* Расшифровка всех букв и обозначений под формулами */}
             <div className="mt-6 pt-5 border-t border-slate-200">
-              <h3 className="text-sm font-bold text-slate-900 mb-3.5">
-                Обозначения переменных
-              </h3>
+              <h3 className="text-sm font-bold text-slate-900 mb-3.5">Обозначения переменных</h3>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {FORMULA_LEGEND_GROUPS.map((grp) => (
                   <div key={grp.title} className="flex flex-col gap-2">

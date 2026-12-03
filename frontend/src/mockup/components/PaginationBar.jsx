@@ -30,8 +30,11 @@ export function PaginationBar({
     <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-sm text-muted-foreground">
       <div className="flex flex-wrap items-center gap-3">
         <span className="tabular">
-          Показано <b className="text-foreground">{from}–{to}</b> из{' '}
-          <b className="text-foreground">{total}</b>
+          Показано{' '}
+          <b className="text-foreground">
+            {from}–{to}
+          </b>{' '}
+          из <b className="text-foreground">{total}</b>
         </span>
         {onPageSizeChange && (
           <label className="inline-flex items-center gap-1.5 text-xs">

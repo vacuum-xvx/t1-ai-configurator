@@ -66,7 +66,8 @@ export const initialEngineImages = [
     kind: 'gpu',
     arch: 'NVIDIA H200 / H100 / B200',
     size: '5,8 ГБ',
-    summary: 'Высокопроизводительный рантайм SGLang с RadixAttention для MoE-моделей (Qwen3, DeepSeek)',
+    summary:
+      'Высокопроизводительный рантайм SGLang с RadixAttention для MoE-моделей (Qwen3, DeepSeek)',
   },
   {
     id: 'eng-metax',
@@ -74,7 +75,8 @@ export const initialEngineImages = [
     tag: 'v0.9.4-maca2.26',
     registryId: 'reg-t1',
     registryDomain: 'it-camp.innoca.local:5050/ai-configurator-t1',
-    fullImage: 'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-metax-maca:v0.9.4-maca2.26',
+    fullImage:
+      'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-metax-maca:v0.9.4-maca2.26',
     digest: 'sha256:1e90d44a88bc320f62d10a44fe89120c',
     kind: 'gpu',
     arch: 'MetaX C500 64 ГБ (MACA SDK)',
@@ -92,7 +94,8 @@ export const initialEngineImages = [
     kind: 'gpu',
     arch: 'Huawei Ascend 910B 64 ГБ',
     size: '8,2 ГБ',
-    summary: 'Сервер инференса Huawei MindIE со стеком CANN 8.0 и совместимым эндпоинтом /v1/chat/completions',
+    summary:
+      'Сервер инференса Huawei MindIE со стеком CANN 8.0 и совместимым эндпоинтом /v1/chat/completions',
   },
   {
     id: 'eng-vllm-cpu',
@@ -105,7 +108,8 @@ export const initialEngineImages = [
     kind: 'agent',
     arch: 'x86_64 · встроен в stand-agent',
     size: '1,7 ГБ',
-    summary: 'Базовый образ агента стенда: Python 3.12 + клиент нагрузочного тестирования vllm bench serve',
+    summary:
+      'Базовый образ агента стенда: Python 3.12 + клиент нагрузочного тестирования vllm bench serve',
   },
 ];
 
@@ -128,7 +132,8 @@ export const initialStands = [
     engineShort: 'llm-d-inference-sim:v1.2.0',
     engines: [
       {
-        fullImage: 'it-camp.innoca.local:5050/ai-configurator-t1/engines/llm-d-inference-sim:v1.2.0',
+        fullImage:
+          'it-camp.innoca.local:5050/ai-configurator-t1/engines/llm-d-inference-sim:v1.2.0',
         short: 'llm-d-inference-sim:v1.2.0',
       },
     ],
@@ -162,15 +167,18 @@ export const initialStands = [
     status: 'active',
     acceptingJobs: true,
     agentVersion: 'stand-agent:9f3c2ab',
-    engineImage: 'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-openai:v0.11.2-cuda12.4',
+    engineImage:
+      'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-openai:v0.11.2-cuda12.4',
     engineShort: 'vllm-openai:v0.11.2-cuda12.4',
     engines: [
       {
-        fullImage: 'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-openai:v0.11.2-cuda12.4',
+        fullImage:
+          'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-openai:v0.11.2-cuda12.4',
         short: 'vllm-openai:v0.11.2-cuda12.4',
       },
       {
-        fullImage: 'it-camp.innoca.local:5050/ai-configurator-t1/engines/sglang-runtime:v0.4.3-cu124',
+        fullImage:
+          'it-camp.innoca.local:5050/ai-configurator-t1/engines/sglang-runtime:v0.4.3-cu124',
         short: 'sglang-runtime:v0.4.3-cu124',
       },
     ],
@@ -204,11 +212,13 @@ export const initialStands = [
     status: 'offline',
     acceptingJobs: false,
     agentVersion: 'stand-agent:8a110cd',
-    engineImage: 'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-metax-maca:v0.9.4-maca2.26',
+    engineImage:
+      'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-metax-maca:v0.9.4-maca2.26',
     engineShort: 'vllm-metax-maca:v0.9.4-maca2.26',
     engines: [
       {
-        fullImage: 'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-metax-maca:v0.9.4-maca2.26',
+        fullImage:
+          'it-camp.innoca.local:5050/ai-configurator-t1/engines/vllm-metax-maca:v0.9.4-maca2.26',
         short: 'vllm-metax-maca:v0.9.4-maca2.26',
       },
     ],

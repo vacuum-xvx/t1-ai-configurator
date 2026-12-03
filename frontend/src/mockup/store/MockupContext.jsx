@@ -4,7 +4,15 @@
 // - Каталог (модели, GPU, платформы, сборки — обновляется при ручной правке и при синхронизации с API)
 // - Активный расчёт, результаты, пользовательские варианты из ползунков и выбор для сравнения A/B
 // - Очередь заявок на стенд и журнал тестов
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 import { hasPermission, initialUsers, ROLES } from '../data/permissions';
 import { initialCatalog } from '../data/catalog';
@@ -126,7 +134,9 @@ export function MockupProvider({ children }) {
       const updated = { ...found, lastLogin: dateTimeNow() };
       setUsers((list) => list.map((u) => (u.id === found.id ? updated : u)));
       setCurrentUser(updated);
-      toast.success(`Вход выполнен: ${found.role === ROLES.ADMIN ? 'Admin' : 'User'}`, { duration: 4000 });
+      toast.success(`Вход выполнен: ${found.role === ROLES.ADMIN ? 'Admin' : 'User'}`, {
+        duration: 4000,
+      });
       return { ok: true, user: updated };
     },
     [users]
@@ -152,13 +162,10 @@ export function MockupProvider({ children }) {
   const [snoozedPrices, setSnoozedPrices] = useState([]);
   const [testsGpuPreFilter, setTestsGpuPreFilter] = useState(null);
 
-  const snoozePrice = useCallback(
-    (name, days = 7) => {
-      setSnoozedPrices((prev) => (prev.includes(name) ? prev : [...prev, name]));
-      toast.success(`${name}: продлено на ${days} дн.`, { duration: 5000 });
-    },
-    []
-  );
+  const snoozePrice = useCallback((name, days = 7) => {
+    setSnoozedPrices((prev) => (prev.includes(name) ? prev : [...prev, name]));
+    toast.success(`${name}: продлено на ${days} дн.`, { duration: 5000 });
+  }, []);
 
   // --- Параметры расчёта и результаты ---
   const [calcParams, setCalcParams] = useState({
@@ -206,17 +213,16 @@ export function MockupProvider({ children }) {
         p.gpu === 'Любые из каталога' &&
         p.platform === 'Любые из каталога';
 
-      const modelRow =
-        catalogData.models.find((m) => m.name === p.model) || {
-          name: p.model,
-          n: String(p.manualN || '70,6'),
-          nAct: String(p.manualNAct || p.manualN || '70,6'),
-          layers: p.manualLayers || 80,
-          kvHeads: p.manualKvHeads || 8,
-          headDim: p.manualHeadDim || 128,
-          context: String(p.manualContext || '128 000'),
-          precisions: 'BF16, FP8, INT8, INT4',
-        };
+      const modelRow = catalogData.models.find((m) => m.name === p.model) || {
+        name: p.model,
+        n: String(p.manualN || '70,6'),
+        nAct: String(p.manualNAct || p.manualN || '70,6'),
+        layers: p.manualLayers || 80,
+        kvHeads: p.manualKvHeads || 8,
+        headDim: p.manualHeadDim || 128,
+        context: String(p.manualContext || '128 000'),
+        precisions: 'BF16, FP8, INT8, INT4',
+      };
 
       const wUpper = p.weights.toUpperCase();
       const kvLabel = p.kv === '16' ? '16 бит' : p.kv.toUpperCase();
@@ -432,8 +438,7 @@ export function MockupProvider({ children }) {
       setStandRequests(updated);
 
       if (finishedJob) {
-        const execStand =
-          activePool.find((s) => s.name === finishedJob.standName) || workerStand;
+        const execStand = activePool.find((s) => s.name === finishedJob.standName) || workerStand;
         const [mPart, gPart] = finishedJob.target.split(' · ');
         const newId = finishedJob.newTestId;
         const isSimStand = execStand.engineShort?.includes('sim');
@@ -524,8 +529,7 @@ export function MockupProvider({ children }) {
     async ({ target, load = '2000 / 500 ток. · 16 сессий', watch = false, standId = null }) => {
       if (watch) await allowNotify();
       const activePool = stands.filter((s) => s.status === 'active' && s.acceptingJobs);
-      const chosenStand =
-        stands.find((s) => s.id === standId) || activePool[0] || null;
+      const chosenStand = stands.find((s) => s.id === standId) || activePool[0] || null;
       const maxId = standRequests.reduce((m, r) => Math.max(m, r.id), 14);
       const nextId = maxId + 1;
       const job = {
@@ -554,10 +558,11 @@ export function MockupProvider({ children }) {
   // --- Управление стендами, образами движков и Docker Registry ---
   const addRegistry = useCallback(
     ({ name, domain, username, note = '' }) => {
-      const cleanDomain = domain.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      const existing = registries.find(
-        (r) => r.domain.toLowerCase() === cleanDomain.toLowerCase()
-      );
+      const cleanDomain = domain
+        .trim()
+        .replace(/^https?:\/\//, '')
+        .replace(/\/+$/, '');
+      const existing = registries.find((r) => r.domain.toLowerCase() === cleanDomain.toLowerCase());
       if (existing) return existing;
       const entry = {
         id: `reg-${Date.now().toString(36)}`,
@@ -577,7 +582,15 @@ export function MockupProvider({ children }) {
   );
 
   const addEngineImage = useCallback(
-    ({ name, tag = 'latest', registryId, registryDomain, kind = 'gpu', arch = 'Linux x86_64', summary = '' }) => {
+    ({
+      name,
+      tag = 'latest',
+      registryId,
+      registryDomain,
+      kind = 'gpu',
+      arch = 'Linux x86_64',
+      summary = '',
+    }) => {
       const cleanName = name.trim().replace(/^\/+/, '');
       const cleanTag = tag.trim() || 'latest';
       const fullImage = cleanName.includes(':')
@@ -775,9 +788,7 @@ export function MockupProvider({ children }) {
   const updateStandEngine = useCallback(
     (standId, { engineImage, engineShort, engines, registryDomain, registryUser }) => {
       const resolvedEngines =
-        engines?.length > 0
-          ? engines
-          : [{ fullImage: engineImage, short: engineShort }];
+        engines?.length > 0 ? engines : [{ fullImage: engineImage, short: engineShort }];
       const primary = resolvedEngines[0];
       const summaryShorts = resolvedEngines.map((e) => e.short).join(', ');
       const nowStamp = new Date().toLocaleTimeString('ru-RU', {

@@ -30,9 +30,13 @@ export const menu = [
   },
 ];
 
-export type MockupRoute = 'select' | 'result' | 'own' | 'compare' | 'catalog' | 'tests' | 'stands' | 'settings' | 'users';
+export type MockupRoute =
+  'select' | 'result' | 'own' | 'compare' | 'catalog' | 'tests' | 'stands' | 'settings' | 'users';
 
-export const pages: Record<MockupRoute | 'login', { section: string; title: string; parent?: MockupRoute }> = {
+export const pages: Record<
+  MockupRoute | 'login',
+  { section: string; title: string; parent?: MockupRoute }
+> = {
   login: { section: 'Авторизация', title: 'Вход' },
   select: { section: 'Расчёты', title: 'Новый расчёт' },
   result: { section: 'Расчёты', title: 'Результат подбора', parent: 'select' },
