@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Outlet, NavLink, useLocation, useMatch, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import { pages } from '@/pages';
@@ -17,6 +17,8 @@ export function Layout({ user }: { user: AuthUser }) {
     .join('')
     .toUpperCase();
   const { pathname, search } = useLocation();
+  const isAdmin = user.role === 'ADMIN';
+  const settings = useMatch('/settings');
   const comparison = useMatch('/calculations/:calculationId/compare');
   const page = comparison
     ? { section: 'Расчёты', title: 'Сравнение конфигураций' }
@@ -128,20 +130,24 @@ export function Layout({ user }: { user: AuthUser }) {
             <Icon icon="solar:stopwatch-linear" className="text-[18px] shrink-0" />{' '}
             <span className="hidden lg:block">Тесты скорости</span>
           </NavLink>
-          <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">
-            АДМИНИСТРИРОВАНИЕ
-          </div>
-          <NavLink
-            to="/settings"
-            end
-            className={({ isActive }) =>
-              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-            }
-          >
-            {' '}
-            <Icon icon="solar:tuning-2-linear" className="text-[18px] shrink-0" />{' '}
-            <span className="hidden lg:block">Настройки</span>
-          </NavLink>
+          {isAdmin && (
+            <>
+              <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">
+                АДМИНИСТРИРОВАНИЕ
+              </div>
+              <NavLink
+                to="/settings"
+                end
+                className={({ isActive }) =>
+                  `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
+                }
+              >
+                {' '}
+                <Icon icon="solar:tuning-2-linear" className="text-[18px] shrink-0" />{' '}
+                <span className="hidden lg:block">Настройки</span>
+              </NavLink>
+            </>
+          )}
         </div>
         <div className="mt-auto flex min-w-0 items-center gap-2.5 rounded-[10px] border border-border bg-background p-2.5 text-[13px] shadow-xs md:flex-col md:px-0 lg:flex-row lg:px-2.5">
           <div
@@ -155,7 +161,7 @@ export function Layout({ user }: { user: AuthUser }) {
               {name}
             </div>
             <small className="block text-muted-foreground">
-              роль: {user.role === 'ADMIN' ? 'админ' : 'пользователь'}
+              роль: {isAdmin ? 'админ' : 'пользователь'}
             </small>
           </div>
           <Button
@@ -180,7 +186,7 @@ export function Layout({ user }: { user: AuthUser }) {
             <b className="text-foreground">{page.title}</b>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-3">
-            {page.title === 'Каталог' && (
+            {isAdmin && page.title === 'Каталог' && (
               <>
                 <Button variant="outline" onClick={() => openCatalogAction('import')}>
                   <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
@@ -196,7 +202,21 @@ export function Layout({ user }: { user: AuthUser }) {
         </header>
 
         <main className="flex-1 flex flex-col">
-          <Outlet />
+          {settings && !isAdmin ? (
+            <section className="space-y-3 p-6" aria-labelledby="settings-access-title">
+              <h1 id="settings-access-title" className="text-xl font-bold">
+                Нет доступа
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Настройки доступны только администратору.
+              </p>
+              <Button asChild>
+                <Link to="/">К расчётам</Link>
+              </Button>
+            </section>
+          ) : (
+            <Outlet context={user} />
+          )}
         </main>
       </div>
     </div>
