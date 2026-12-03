@@ -51,8 +51,15 @@ export function resultRows(response: CalculationResponse) {
   return candidates
     .map((candidate, index) => {
       const isSelected = sameCandidate(candidate, selected);
-      const details = candidate.result ?? (isSelected ? response.result : candidate) ?? candidate;
-      const { memory, performance, placement, cost, yearlyCosts } = details;
+      const selectedResult = isSelected ? response.result : null;
+      const memory = candidate.result?.memory ?? candidate.memory ?? selectedResult?.memory;
+      const performance =
+        candidate.result?.performance ?? candidate.performance ?? selectedResult?.performance;
+      const placement =
+        candidate.result?.placement ?? candidate.placement ?? selectedResult?.placement;
+      const cost = candidate.result?.cost ?? candidate.cost ?? selectedResult?.cost;
+      const yearlyCosts =
+        candidate.result?.yearlyCosts ?? candidate.yearlyCosts ?? selectedResult?.yearlyCosts;
       const level =
         performance?.speedLevel ??
         performance?.speedStatus ??
@@ -135,8 +142,8 @@ export function candidateColumns(horizon?: number | null): CandidateColumn[] {
     { field: 'servers', label: 'Серверов', digits: 0 },
     { field: 'racks', label: 'Стоек', digits: 0 },
     { field: 'totalPowerKw', label: 'Мощность, кВт', digits: 1 },
-    { field: 'ttftMs', label: 'TTFT p99, мс', digits: 0 },
-    { field: 'tpotMs', label: 'TPOT p99, мс', digits: 0 },
+    { field: 'ttftMs', label: 'TTFT p99, мс', digits: 2 },
+    { field: 'tpotMs', label: 'TPOT p99, мс', digits: 3 },
     { field: 'achievedRps', label: 'Достигнутый RPS', digits: 1 },
     { field: 'capexRub', label: 'CAPEX', money: true },
     { field: 'totalTcoRub', label: tco, money: true },
@@ -170,6 +177,25 @@ interface CalculationCsvMetadata {
   settingsVersionNumber?: number | null;
 }
 
+export function csvNumber(value: unknown, digits = 0) {
+  const number = exactNumber(value);
+  return number == null ? 'нет данных' : Number(number.toFixed(digits));
+}
+
+const csvDateFormat = new Intl.DateTimeFormat('ru-RU', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+function csvDate(value?: string | null) {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? csvDateFormat.format(date) : 'нет данных';
+}
+
 function csvCell(value: CsvCell) {
   if (value == null) return '';
   if (typeof value === 'number')
@@ -185,7 +211,7 @@ export function downloadCalculationCsv(
 ) {
   const header = metadata
     ? [
-        ['Дата расчёта', metadata.createdAt ?? 'нет данных'],
+        ['Дата расчёта', csvDate(metadata.createdAt)],
         ['Версия настроек', metadata.settingsVersionNumber ?? 'нет данных'],
         [],
       ]
@@ -208,7 +234,7 @@ export function exportCandidates(
   const headings = columns.map(({ label, money }) => (money ? label + ', ₽' : label));
   const records = rows.map((row) => [
     ...columns.map(({ field, digits, money }) =>
-      digits != null || money ? exactNumber(row[field]) : row[field]
+      digits != null || money ? csvNumber(row[field], money ? 2 : digits) : row[field]
     ),
     row.speed.ttft === row.speed.tpot
       ? row.speed.ttft.text

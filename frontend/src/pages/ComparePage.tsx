@@ -4,9 +4,10 @@ import { Copy, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { api, getApiError } from '@/api';
-import type { CalculationResponse } from '@/api-types';
+import type { CalculationResponse, SettingsVersion } from '@/api-types';
 import {
   candidateColumns,
+  csvNumber,
   downloadCalculationCsv,
   formatMoney,
   formatNumber,
@@ -93,14 +94,13 @@ function comparisonRecords(a: CandidateRow, b: CandidateRow, tcoLabel: string) {
       const left = metric.read(a);
       const right = metric.read(b);
       const { delta, percent } = differenceValues(left, right);
+      const digits = metric.money ? 2 : metric.digits;
       return [
         metricLabel(metric, tcoLabel) + (metric.money ? ', ₽' : ''),
-        left ?? 'нет данных',
-        right ?? 'нет данных',
-        delta == null
-          ? 'нет данных'
-          : Number(delta.toFixed(metric.money ? 2 : (metric.digits ?? 0))),
-        percent == null ? 'нет данных' : Number(percent.toFixed(1)),
+        csvNumber(left, digits),
+        csvNumber(right, digits),
+        csvNumber(delta, digits),
+        csvNumber(percent, 1),
       ];
     }),
   ];
@@ -214,26 +214,59 @@ function costBreakdown(candidate: CandidateRow) {
   return [capexRub / rublesPerMillion, (totalTcoRub - capexRub) / rublesPerMillion];
 }
 
+function estimatedCumulativeCosts(
+  candidate: CandidateRow,
+  horizon?: number | null,
+  warrantyRate?: number
+) {
+  const costs = costBreakdown(candidate);
+  if (
+    !costs ||
+    horizon == null ||
+    !Number.isInteger(horizon) ||
+    horizon < 1 ||
+    warrantyRate == null
+  ) {
+    return null;
+  }
+
+  const [capex, totalOpex] = costs;
+  const annualWarranty = capex * warrantyRate;
+  const annualOpex = (totalOpex - annualWarranty * (horizon - 1)) / horizon;
+  if (annualOpex < 0) return null;
+
+  return [
+    0,
+    ...Array.from({ length: horizon }, (_, index) =>
+      index + 1 === horizon
+        ? capex + totalOpex
+        : capex + annualOpex * (index + 1) + annualWarranty * index
+    ),
+  ];
+}
+
 function ComparisonCharts({
   a,
   b,
   horizon,
+  warrantyRate,
 }: {
   a: CandidateRow;
   b: CandidateRow;
   horizon?: number | null;
+  warrantyRate?: number;
 }) {
   const variants = [
     { name: 'A', candidate: a, color: 'var(--chart-1)' },
     { name: 'B', candidate: b, color: 'var(--foreground)' },
   ];
-  const annualCosts = variants.map(({ name, candidate, color }) => ({
-    name,
-    color,
-    values: cumulativeCosts(candidate, horizon),
-  }));
-  const series = annualCosts.flatMap(({ name, color, values }) =>
-    values ? [{ name, color, values }] : []
+  const annualCosts = variants.map(({ name, candidate, color }) => {
+    const saved = cumulativeCosts(candidate, horizon);
+    const estimated = saved ? null : estimatedCumulativeCosts(candidate, horizon, warrantyRate);
+    return { name, values: saved ?? estimated, color, estimated: estimated != null };
+  });
+  const series = annualCosts.flatMap(({ name, values, color, estimated }) =>
+    values ? [{ name: estimated ? name + ' · оценка' : name, color, values }] : []
   );
   const yearCount = Math.max(0, ...series.map(({ values }) => values.length - 1));
   const labels = [
@@ -304,7 +337,8 @@ async function copyComparisonLink() {
   }
 }
 
-type LoadState = { response: CalculationResponse } | { error: string } | null;
+type LoadState =
+  { response: CalculationResponse; settings: SettingsVersion | null } | { error: string } | null;
 
 function SavedComparison({
   calculationId,
@@ -317,15 +351,21 @@ function SavedComparison({
 }) {
   const [state, setState] = useState<LoadState>(null);
 
-  const [exporting, setExporting] = useState(false);
-
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     api.getCalculation(calculationId, signal).then(
-      (response) => {
+      async (response) => {
         if (signal.aborted) return;
-        setState(response ? { response } : { error: 'Сохранённый расчёт не найден.' });
+        if (!response) {
+          setState({ error: 'Сохранённый расчёт не найден.' });
+          return;
+        }
+        const settings =
+          response.settingsVersionId == null
+            ? null
+            : await api.getSettingsVersion(response.settingsVersionId).catch(() => null);
+        if (!signal.aborted) setState({ response, settings });
       },
       (cause: unknown) => {
         if (!signal.aborted) {
@@ -344,7 +384,7 @@ function SavedComparison({
       </p>
     );
 
-  const { response } = state;
+  const { response, settings } = state;
   const candidates = resultRows(response);
   const a = candidates.find(({ key }) => String(key) === aKey);
   const b = candidates.find(({ key }) => String(key) === bKey);
@@ -355,24 +395,30 @@ function SavedComparison({
   const tcoLabel =
     candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
 
-  async function exportComparison(a: CandidateRow, b: CandidateRow) {
-    setExporting(true);
-    try {
-      let settingsVersionNumber = response.settingsVersionNumber;
-      if (settingsVersionNumber == null && response.settingsVersionId != null) {
-        const version = await api.getSettingsVersion(response.settingsVersionId).catch(() => null);
-        settingsVersionNumber = version?.versionNumber;
+  const rawWarrantyRate =
+    settings &&
+    (settings.settings.find(({ settingKey }) => settingKey === 'warranty_rate')?.value ??
+      settings.settings.find(({ settingKey }) => settingKey === 'warranty_percent')?.value ??
+      0.1);
+  const warrantyRate =
+    rawWarrantyRate != null && Number.isFinite(rawWarrantyRate) && rawWarrantyRate >= 0
+      ? rawWarrantyRate > 1
+        ? rawWarrantyRate / 100
+        : rawWarrantyRate
+      : undefined;
+  const hasMissingMetrics = metrics.some(
+    (metric) => metric.read(a) == null || metric.read(b) == null
+  );
+
+  function exportComparison(a: CandidateRow, b: CandidateRow) {
+    downloadCalculationCsv(
+      'comparison-' + calculationId + '.csv',
+      comparisonRecords(a, b, tcoLabel),
+      {
+        createdAt: response.createdAt,
+        settingsVersionNumber: response.settingsVersionNumber ?? settings?.versionNumber,
       }
-      downloadCalculationCsv(
-        'comparison-' + calculationId + '.csv',
-        comparisonRecords(a, b, tcoLabel),
-        { createdAt: response.createdAt, settingsVersionNumber }
-      );
-    } catch {
-      toast.error('Не удалось выгрузить сравнение.');
-    } finally {
-      setExporting(false);
-    }
+    );
   }
 
   return (
@@ -381,17 +427,17 @@ function SavedComparison({
         <Button type="button" variant="outline" onClick={copyComparisonLink}>
           <Copy aria-hidden="true" /> Скопировать ссылку
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={exporting}
-          onClick={() => exportComparison(a, b)}
-        >
-          <Download aria-hidden="true" /> {exporting ? 'Готовим CSV…' : 'Экспорт CSV'}
+        <Button type="button" variant="outline" onClick={() => exportComparison(a, b)}>
+          <Download aria-hidden="true" /> Экспорт CSV
         </Button>
       </div>
       <ComparisonTable a={a} b={b} tcoLabel={tcoLabel} />
-      <ComparisonCharts a={a} b={b} horizon={horizon} />
+      {hasMissingMetrics && (
+        <p className="text-sm text-muted-foreground">
+          Часть показателей отсутствует в сохранённом расчёте.
+        </p>
+      )}
+      <ComparisonCharts a={a} b={b} horizon={horizon} warrantyRate={warrantyRate} />
     </>
   );
 }
