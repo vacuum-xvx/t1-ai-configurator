@@ -1,4 +1,4 @@
-import { Outlet, NavLink, useLocation, useNavigate } from 'react-router';
+import { Outlet, NavLink, useLocation, useMatch, useNavigate } from 'react-router';
 import { pages } from '@/pages';
 import { Icon } from '@iconify/react';
 import { Button } from './button';
@@ -6,7 +6,10 @@ import { Button } from './button';
 export function Layout() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const page = pages[pathname] ?? (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']);
+  const comparison = useMatch('/calculations/:calculationId/compare');
+  const page = comparison
+    ? { section: 'Расчёты', title: 'Сравнение конфигураций' }
+    : (pages[pathname] ?? (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
   const openCatalogAction = (action: string) => {
     const params = new URLSearchParams(search);
     params.delete('add');

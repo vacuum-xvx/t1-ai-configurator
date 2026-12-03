@@ -189,6 +189,7 @@ function ResultContent({ data }: { data: ResultState }) {
   const horizon = best?.cost?.horizonYears ?? response.result?.cost?.horizonYears;
   const columns = candidateColumns(horizon);
   const checkedRows = rows.filter((row) => checked.includes(row.key));
+  const showExportHint = rows.length > 0 && checkedRows.length === 0;
   const modelName =
     data.modelName ?? best?.modelName ?? calculationInput?.model?.modelName ?? 'Результат подбора';
   const workload = workloadLabel(formData, calculationInput, response.result);
@@ -367,6 +368,11 @@ function ResultContent({ data }: { data: ResultState }) {
               {rows.length} по возрастанию TCO
               {checkedRows.length > 0 && ' · выбрано ' + checkedRows.length}
             </p>
+            {showExportHint && (
+              <p id="candidate-export-hint" className="text-xs text-muted-foreground">
+                Отметьте кандидатов, чтобы скачать CSV.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -389,6 +395,7 @@ function ResultContent({ data }: { data: ResultState }) {
               variant="outline"
               type="button"
               disabled={!checkedRows.length || versionLoading}
+              aria-describedby={showExportHint ? 'candidate-export-hint' : undefined}
               onClick={() =>
                 exportCandidates(checkedRows, columns, calculationId, {
                   createdAt: response.createdAt,
