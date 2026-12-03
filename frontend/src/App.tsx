@@ -8,7 +8,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router';
-import { api, getApiError, type LoginCredentials } from '@/api';
+import { api, getApiError, type AuthUser, type LoginCredentials } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Layout } from './components/ui/Layout';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -36,12 +36,13 @@ function LoginRoute() {
   return <LoginPage onLogin={login} />;
 }
 
-type SessionStatus = 'loading' | 'guest' | 'authenticated' | 'error';
+type Session =
+  { status: 'loading' | 'guest' | 'error' } | { status: 'authenticated'; user: AuthUser };
 
 function AuthenticatedLayout() {
   const { pathname, search, hash } = useLocation();
   const from = pathname + search + hash;
-  const [status, setStatus] = useState<SessionStatus>('loading');
+  const [session, setSession] = useState<Session>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -49,23 +50,27 @@ function AuthenticatedLayout() {
     const { signal } = controller;
     api.getCurrentUser(signal).then(
       (user) => {
-        if (!signal.aborted) setStatus(user ? 'authenticated' : 'guest');
+        if (!signal.aborted) {
+          setSession(user ? { status: 'authenticated', user } : { status: 'guest' });
+        }
       },
       (cause) => {
-        if (!signal.aborted) setStatus(getApiError(cause).status === 401 ? 'guest' : 'error');
+        if (!signal.aborted) {
+          setSession({ status: getApiError(cause).status === 401 ? 'guest' : 'error' });
+        }
       }
     );
     return () => controller.abort();
   }, [attempt]);
 
-  if (status === 'guest') {
+  if (session.status === 'guest') {
     return <Navigate to="/login" replace state={{ from }} />;
   }
-  if (status === 'authenticated') return <Layout />;
+  if (session.status === 'authenticated') return <Layout user={session.user} />;
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-6 text-center">
-      {status === 'loading' ? (
+      {session.status === 'loading' ? (
         <p role="status">Проверяем сессию…</p>
       ) : (
         <>
@@ -75,7 +80,7 @@ function AuthenticatedLayout() {
               type="button"
               variant="outline"
               onClick={() => {
-                setStatus('loading');
+                setSession({ status: 'loading' });
                 setAttempt((previous) => previous + 1);
               }}
             >
