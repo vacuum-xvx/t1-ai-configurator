@@ -56,7 +56,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
     setError,
     formState: { errors, isSubmitting },
   } = useForm<CreateUserInput>({
-    defaultValues: { username: '', email: '', password: '' },
+    defaultValues: { username: '', email: '', password: '', department: '' },
     mode: 'onTouched',
   });
 
@@ -72,9 +72,10 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
   }
 
   async function submit(credentials: CreateUserInput) {
+    const department = credentials.department?.trim() || undefined;
     let account: UserAccount;
     try {
-      account = await api.createUser(credentials);
+      account = await api.createUser({ ...credentials, department });
     } catch (cause) {
       const error = getApiError(cause);
       if (error.status === 409) {
@@ -90,15 +91,18 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
       const usernameError = error.fieldErrors?.username;
       const emailError = error.fieldErrors?.email;
       const passwordError = error.fieldErrors?.password;
+      const departmentError = error.fieldErrors?.department;
       if (usernameError) setError('username', { message: usernameError });
       if (emailError) setError('email', { message: emailError });
       if (passwordError) setError('password', { message: passwordError });
-      if (!usernameError && !emailError && !passwordError) {
+      if (departmentError) setError('department', { message: departmentError });
+      if (!usernameError && !emailError && !passwordError && !departmentError) {
         setError('root', { message: error.message || 'Не удалось создать пользователя.' });
       }
       return;
     }
 
+    const departmentNotStored = !!department && !account.department?.trim();
     let roleError: string | null = null;
     if (role !== account.role) {
       try {
@@ -113,8 +117,13 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
     onCreated(account);
     if (roleError != null) {
       toast.error('Пользователь создан. Не удалось подтвердить роль Admin.', {
-        description: roleError || undefined,
+        description:
+          [roleError, departmentNotStored ? 'Сервер не подтвердил сохранение отдела.' : null]
+            .filter(Boolean)
+            .join(' ') || undefined,
       });
+    } else if (departmentNotStored) {
+      toast.warning('Пользователь создан. Сервер не подтвердил сохранение отдела.');
     } else {
       toast.success('Пользователь создан');
     }
@@ -135,7 +144,8 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
         <DialogHeader>
           <DialogTitle>Новый пользователь</DialogTitle>
           <DialogDescription className="sr-only">
-            Укажите логин, email, пароль и роль новой учётной записи.
+            Укажите имя, email, пароль и роль новой учётной записи. Отдел можно заполнить при
+            необходимости.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -156,8 +166,14 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
               disabled={isSubmitting}
               {...register('username', {
                 required: 'Введите имя и фамилию.',
-                minLength: { value: 3, message: 'Имя и фамилия должны содержать не менее 3 символов.' },
-                maxLength: { value: 100, message: 'Имя и фамилия должны содержать не более 100 символов.' },
+                minLength: {
+                  value: 3,
+                  message: 'Имя и фамилия должны содержать не менее 3 символов.',
+                },
+                maxLength: {
+                  value: 100,
+                  message: 'Имя и фамилия должны содержать не более 100 символов.',
+                },
                 pattern: {
                   value: /^[A-Za-z0-9._-]+$/,
                   message: 'Используйте латинские буквы, цифры, точку, дефис или подчёркивание.',
@@ -185,6 +201,19 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
               })}
             />
             <FieldError id="create-user-email-error">{errors.email?.message}</FieldError>
+          </Field>
+          <Field data-invalid={!!errors.department} className="gap-2">
+            <FieldLabel htmlFor="create-user-department">Отдел</FieldLabel>
+            <Input
+              id="create-user-department"
+              placeholder="Пресейл ИИ-решений"
+              className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
+              aria-invalid={!!errors.department}
+              aria-describedby={errors.department ? 'create-user-department-error' : undefined}
+              disabled={isSubmitting}
+              {...register('department')}
+            />
+            <FieldError id="create-user-department-error">{errors.department?.message}</FieldError>
           </Field>
           <Field data-invalid={!!errors.password} className="gap-2">
             <FieldLabel htmlFor="create-user-password">Пароль</FieldLabel>

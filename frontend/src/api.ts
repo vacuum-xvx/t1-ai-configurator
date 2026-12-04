@@ -32,6 +32,7 @@ export interface UserAccount extends AuthUser {
   id: number;
   enabled: boolean;
   createdAt: string;
+  department?: string | null;
 }
 
 export interface LoginCredentials {
@@ -41,6 +42,7 @@ export interface LoginCredentials {
 
 export interface CreateUserInput extends LoginCredentials {
   email: string;
+  department?: string;
 }
 
 type Id = string | number;
