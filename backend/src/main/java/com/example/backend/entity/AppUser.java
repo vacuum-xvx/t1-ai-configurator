@@ -35,6 +35,9 @@ public class AppUser {
 
     @Column(length = 255)
     private String email;
+    
+    @Column(length = 150)
+    private String department;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

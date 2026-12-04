@@ -6,5 +6,6 @@ public record AuthResponseDto(
         String username,
         String role,
         String email,
+        String department,
         Instant lastLoginAt
 ) {}

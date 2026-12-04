@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.backend.dto.user.ChangeUserRoleRequest;
 import com.example.backend.dto.user.CreateUserRequest;
+import com.example.backend.dto.user.UpdateUserDepartmentRequest;
 import com.example.backend.dto.user.UpdateUserEmailRequest;
 import com.example.backend.dto.user.UserResponseDto;
 import com.example.backend.service.UserManagementService;
@@ -56,6 +57,12 @@ public class UserController {
     @PatchMapping("/{id}/email")
     public ResponseEntity<UserResponseDto> updateEmail(@PathVariable Long id, @Valid @RequestBody UpdateUserEmailRequest request) {
         return ResponseEntity.ok(userService.updateEmail(id, request));
+    }
+
+    @Operation(summary = "Изменение отдела пользователя", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken") })
+    @PatchMapping("/{id}/department")
+    public ResponseEntity<UserResponseDto> updateDepartment(@PathVariable Long id, @Valid @RequestBody UpdateUserDepartmentRequest request) {
+        return ResponseEntity.ok(userService.updateDepartment(id, request));
     }
 
     @Operation(summary = "Блокировка пользователя", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken")})
