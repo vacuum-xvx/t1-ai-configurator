@@ -161,6 +161,13 @@ export const api = {
   getUsers: (signal?: AbortSignal) => request<UserAccount[]>('/users', { signal }),
   createUser: (credentials: LoginCredentials) =>
     request<UserAccount>('/users', { method: 'POST', body: JSON.stringify(credentials) }),
+  changeUserRole: (id: number, role: AuthRole) =>
+    request<UserAccount>('/users/' + id + '/role', {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+  setUserEnabled: (id: number, enabled: boolean) =>
+    request<UserAccount>('/users/' + id + (enabled ? '/unblock' : '/block'), { method: 'POST' }),
   logout: async () => {
     await request<void>('/auth/logout', { method: 'POST' });
     sessionVersion += 1;
