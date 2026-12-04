@@ -26,12 +26,14 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/tests")
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(name = "Benchmark тесты", description = "Каталог результатов тестирования моделей")
 public class BenchmarkTestController {

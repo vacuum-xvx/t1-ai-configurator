@@ -21,12 +21,14 @@ import com.example.backend.entity.Gpu;
 import com.example.backend.service.GpuService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/gpus")
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(name = "GPU", description = "Управление справочником видеокарт")
 public class GpuController {

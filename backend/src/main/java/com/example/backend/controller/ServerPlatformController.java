@@ -21,12 +21,14 @@ import com.example.backend.entity.ServerPlatform;
 import com.example.backend.service.ServerPlatformService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/platforms")
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(
         name = "Серверные платформы",

@@ -9,6 +9,7 @@ import com.example.backend.serializer.StrictIntegerDeserializer;
 import com.example.backend.serializer.StrictLocalDateDeserializer;
 import com.example.backend.serializer.StrictLongDeserializer;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -83,4 +84,8 @@ public class GpuConfigurationRequestDto {
     private String quantizationMethod;
 
     private List<@Positive(message = "ID теста должен быть больше 0") Long> testIds;
+
+    @Valid
+    @Size(max = 100, message = "Нельзя добавить более 100 тестов за один запрос")
+    private List<ConfigurationBenchmarkTestDto> tests;
 }

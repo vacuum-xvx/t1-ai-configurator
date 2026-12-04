@@ -25,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.AiModelRequestDto;
 import com.example.backend.dto.BenchmarkTestRequestDto;
+import com.example.backend.dto.ConfigurationBenchmarkTestDto;
 import com.example.backend.dto.GpuConfigurationRequestDto;
 import com.example.backend.dto.GpuRequestDto;
 import com.example.backend.dto.ImportReportDto;
@@ -159,11 +160,35 @@ public class CsvImportService {
                 "тесты_id", "testIds",
                 "источник", "source",
                 "дата", "дата_проверки", "sourceDate",
-                "метод_квантования", "quantization_method", "quantizationMethod"
+                "метод_квантования", "quantization_method", "quantizationMethod",
+                "количество_gpu",
+                "среда_выполнения",
+                "версия_среды_выполнения",
+                "входные_токены",
+                "выходные_токены",
+                "конкурентность",
+                "частота_запросов_запр_с",
+                "количество_запросов",
+                "количество_прогревочных_запросов",
+                "ttft_p50_мс",
+                "ttft_p90_мс",
+                "ttft_p99_мс",
+                "tpot_p50_мс",
+                "tpot_p90_мс",
+                "tpot_p99_мс",
+                "itl_p99_мс",
+                "e2e_p99_мс",
+                "пропускная_способность_генерации_ток_с",
+                "пропускная_способность_запросов_запр_с",
+                "пиковая_vram_гб",
+                "тип_источника",
+                "ссылка_на_источник",
+                "дата_замера",
+                "комментарий"
         ));
 
         return report;
-        }
+    }
 
     public ImportReportDto importPlatforms(MultipartFile file) {
         ImportReportDto report = new ImportReportDto();
@@ -215,6 +240,7 @@ public class CsvImportService {
                 "id_gpu",
                 "id_платформы",
                 "количество_gpu",
+                "карт_в_сервере",
                 "tp",
                 "среда_выполнения",
                 "версия_среды_выполнения",
@@ -423,115 +449,31 @@ public class CsvImportService {
         //         record, headers, "id_платформы", "platformId"
         // )));
 
-        dto.setGpuCount(parseInteger(
-                value(record, headers, "количество_gpu", "gpuCount"),
-                "Количество GPU"
-        ));
+        dto.setGpuCount(parseInteger(value(record, headers, "количество_gpu", "карт_в_сервере", "gpuCount"), "Количество GPU"));
+        dto.setTp(parseInteger(value(record, headers, "tp"), "TP"));
+        dto.setRuntime(value(record, headers, "среда_выполнения", "runtime"));
+        dto.setRuntimeVersion(value(record, headers, "версия_среды_выполнения", "runtimeVersion"));
+        dto.setWeightsPrecision(value(record, headers, "точность_весов", "weightsPrecision"));
+        dto.setKvPrecision(value(record, headers, "точность_kv", "kvPrecision"));
+        dto.setInputTokens(parseInteger(value(record, headers, "входные_токены", "inputTokens"), "Входные токены"));
+        dto.setOutputTokens(parseInteger(value(record, headers, "выходные_токены", "outputTokens"), "Выходные токены"));
+        dto.setConcurrency(parseInteger(value(record, headers, "конкурентность", "concurrency"), "Конкурентность"));
+        dto.setRequestRate(parseDouble(value(record, headers, "частота_запросов_запр_с", "requestRate")));
+        dto.setNumRequests(parseInteger(value(record, headers, "количество_запросов", "numRequests"), "Количество запросов"));
+        dto.setNumWarmups(parseInteger(value(record, headers,"количество_прогревочных_запросов", "numWarmups"), "Количество прогревочных запросов"));
+        dto.setTtftP50Ms(parseDouble(value(record, headers, "ttft_p50_мс", "ttftP50Ms")));
+        dto.setTtftP90Ms(parseDouble(value(record, headers, "ttft_p90_мс", "ttftP90Ms")));
+        dto.setTtftP99Ms(parseDouble(value(record, headers, "ttft_p99_мс", "ttftP99Ms")));
+        dto.setTpotP50Ms(parseDouble(value(record, headers, "tpot_p50_мс", "tpotP50Ms")));
+        dto.setTpotP90Ms(parseDouble(value(record, headers, "tpot_p90_мс", "tpotP90Ms")));
+        dto.setTpotP99Ms(parseDouble(value(record, headers, "tpot_p99_мс", "tpotP99Ms")));
+        dto.setItlP99Ms(parseDouble(value(record, headers, "itl_p99_мс", "itlP99Ms")));
+        dto.setE2eP99Ms(parseDouble(value(record, headers, "e2e_p99_мс", "e2eP99Ms")));
+        dto.setOutputThroughput(parseDouble(value(record, headers, "пропускная_способность_генерации_ток_с", "outputThroughput")));
+        dto.setRequestThroughput(parseDouble(value(record, headers,"пропускная_способность_запросов_запр_с","requestThroughput")));
+        dto.setPeakVramGb(parseDouble(value(record, headers, "пиковая_vram_гб", "peakVramGb")));
 
-        dto.setTp(parseInteger(
-                value(record, headers, "tp"),
-                "TP"
-        ));
-
-        dto.setRuntime(value(
-                record, headers, "среда_выполнения", "runtime"
-        ));
-
-        dto.setRuntimeVersion(value(
-                record, headers, "версия_среды_выполнения", "runtimeVersion"
-        ));
-
-        dto.setWeightsPrecision(value(
-                record, headers, "точность_весов", "weightsPrecision"
-        ));
-
-        dto.setKvPrecision(value(
-                record, headers, "точность_kv", "kvPrecision"
-        ));
-
-        dto.setInputTokens(parseInteger(
-                value(record, headers, "входные_токены", "inputTokens"),
-                "Входные токены"
-        ));
-
-        dto.setOutputTokens(parseInteger(
-                value(record, headers, "выходные_токены", "outputTokens"),
-                "Выходные токены"
-        ));
-
-        dto.setConcurrency(parseInteger(
-                value(record, headers, "конкурентность", "concurrency"),
-                "Конкурентность"
-        ));
-
-        dto.setRequestRate(parseDouble(value(
-                record, headers,
-                "частота_запросов_запр_с",
-                "requestRate"
-        )));
-
-        dto.setNumRequests(parseInteger(
-                value(record, headers, "количество_запросов", "numRequests"),
-                "Количество запросов"
-        ));
-
-        dto.setNumWarmups(parseInteger(
-                value(record, headers,
-                        "количество_прогревочных_запросов", "numWarmups"),
-                "Количество прогревочных запросов"
-        ));
-
-        dto.setTtftP50Ms(parseDouble(value(
-                record, headers, "ttft_p50_мс", "ttftP50Ms"
-        )));
-
-        dto.setTtftP90Ms(parseDouble(value(
-                record, headers, "ttft_p90_мс", "ttftP90Ms"
-        )));
-
-        dto.setTtftP99Ms(parseDouble(value(
-                record, headers, "ttft_p99_мс", "ttftP99Ms"
-        )));
-
-        dto.setTpotP50Ms(parseDouble(value(
-                record, headers, "tpot_p50_мс", "tpotP50Ms"
-        )));
-
-        dto.setTpotP90Ms(parseDouble(value(
-                record, headers, "tpot_p90_мс", "tpotP90Ms"
-        )));
-
-        dto.setTpotP99Ms(parseDouble(value(
-                record, headers, "tpot_p99_мс", "tpotP99Ms"
-        )));
-
-        dto.setItlP99Ms(parseDouble(value(
-                record, headers, "itl_p99_мс", "itlP99Ms"
-        )));
-
-        dto.setE2eP99Ms(parseDouble(value(
-                record, headers, "e2e_p99_мс", "e2eP99Ms"
-        )));
-
-        dto.setOutputThroughput(parseDouble(value(
-                record, headers,
-                "пропускная_способность_генерации_ток_с",
-                "outputThroughput"
-        )));
-
-        dto.setRequestThroughput(parseDouble(value(
-                record, headers,
-                "пропускная_способность_запросов_запр_с",
-                "requestThroughput"
-        )));
-
-        dto.setPeakVramGb(parseDouble(value(
-                record, headers, "пиковая_vram_гб", "peakVramGb"
-        )));
-
-        String sourceType = value(
-                record, headers, "тип_источника", "sourceType"
-        );
+        String sourceType = value(record, headers, "тип_источника", "sourceType");
 
         if (!sourceType.isBlank()) {
             try {
@@ -772,7 +714,7 @@ public class CsvImportService {
         return dto;
     }
 
-        private GpuConfigurationRequestDto mapConfiguration(CSVRecord record, List<String> headers) {
+    private GpuConfigurationRequestDto mapConfiguration(CSVRecord record, List<String> headers) {
         GpuConfigurationRequestDto dto = new GpuConfigurationRequestDto();
 
         dto.setName(value(record, headers,
@@ -865,17 +807,107 @@ public class CsvImportService {
         ));
 
         if (hasHeader(headers, "тесты_id", "testIds")) {
-                dto.setTestIds(parseLongList(value(record, headers,
-                        "тесты_id", "testIds")));
+            dto.setTestIds(parseLongList(value(record, headers, "тесты_id", "testIds")));
+        }
+
+        if (hasConfigurationTestData(record, headers)) {
+            if (dto.getConfigurationType() != ConfigurationType.BUILD) {
+                throw new IllegalArgumentException("Встроенные тесты можно добавлять только для конфигурации BUILD");
+            }
+
+            ConfigurationBenchmarkTestDto test = mapConfigurationTest(record, headers);
+
+            if (dto.getCardsPerServer() != null && dto.getCardsPerServer() > 0
+                    && dto.getServers() != null && dto.getServers() > 0) {
+                try {
+                    test.setGpuCount(Math.multiplyExact(dto.getCardsPerServer(), dto.getServers()));
+                } catch (ArithmeticException exception) {
+                    throw new IllegalArgumentException("Общее количество GPU слишком велико");
+                }
+            }
+
+            dto.setTests(List.of(test));
         }
 
         dto.setSource(collectSources(record, headers));
-
-        dto.setSourceDate(parseDate(value(record, headers,
-                "дата", "дата_проверки", "sourceDate")));
+        dto.setSourceDate(parseDate(value(record, headers, "дата", "дата_проверки", "sourceDate")));
 
         return dto;
+    }
+
+    private boolean hasConfigurationTestData(CSVRecord record, List<String> headers) {
+        return !value(record, headers, "среда_выполнения").isBlank()
+                || !value(record, headers, "версия_среды_выполнения").isBlank()
+                || !value(record, headers, "входные_токены").isBlank()
+                || !value(record, headers, "выходные_токены").isBlank()
+                || !value(record, headers, "конкурентность").isBlank()
+                || !value(record, headers, "частота_запросов_запр_с").isBlank()
+                || !value(record, headers, "количество_запросов").isBlank()
+                || !value(record, headers, "количество_прогревочных_запросов").isBlank()
+                || !value(record, headers, "ttft_p50_мс").isBlank()
+                || !value(record, headers, "ttft_p90_мс").isBlank()
+                || !value(record, headers, "ttft_p99_мс").isBlank()
+                || !value(record, headers, "tpot_p50_мс").isBlank()
+                || !value(record, headers, "tpot_p90_мс").isBlank()
+                || !value(record, headers, "tpot_p99_мс").isBlank()
+                || !value(record, headers, "itl_p99_мс").isBlank()
+                || !value(record, headers, "e2e_p99_мс").isBlank()
+                || !value(record, headers, "пропускная_способность_генерации_ток_с").isBlank()
+                || !value(record, headers, "пропускная_способность_запросов_запр_с").isBlank()
+                || !value(record, headers, "пиковая_vram_гб").isBlank()
+                || !value(record, headers, "тип_источника").isBlank()
+                || !value(record, headers, "ссылка_на_источник").isBlank()
+                || !value(record, headers, "дата_замера").isBlank()
+                || !value(record, headers, "комментарий").isBlank();
+    }
+
+    private ConfigurationBenchmarkTestDto mapConfigurationTest(CSVRecord record, List<String> headers) {
+        ConfigurationBenchmarkTestDto dto = new ConfigurationBenchmarkTestDto();
+        dto.setRuntime(value(record, headers, "среда_выполнения"));
+        dto.setRuntimeVersion(value(record, headers, "версия_среды_выполнения"));
+        dto.setInputTokens(parseInteger(value(record, headers, "входные_токены"), "Входные токены"));
+        dto.setOutputTokens(parseInteger(value(record, headers, "выходные_токены"), "Выходные токены"));
+        dto.setConcurrency(parseInteger(value(record, headers, "конкурентность"), "Конкурентность"));
+        dto.setRequestRate(parseDouble(value(record, headers, "частота_запросов_запр_с")));
+        dto.setNumRequests(parseInteger(value(record, headers, "количество_запросов"), "Количество запросов"));
+        dto.setNumWarmups(parseInteger(value(record, headers, "количество_прогревочных_запросов"), "Количество прогревочных запросов"));
+        dto.setTtftP50Ms(parseDouble(value(record, headers, "ttft_p50_мс")));
+        dto.setTtftP90Ms(parseDouble(value(record, headers, "ttft_p90_мс")));
+        dto.setTtftP99Ms(parseDouble(value(record, headers, "ttft_p99_мс")));
+        dto.setTpotP50Ms(parseDouble(value(record, headers, "tpot_p50_мс")));
+        dto.setTpotP90Ms(parseDouble(value(record, headers, "tpot_p90_мс")));
+        dto.setTpotP99Ms(parseDouble(value(record, headers, "tpot_p99_мс")));
+        dto.setItlP99Ms(parseDouble(value(record, headers, "itl_p99_мс")));
+        dto.setE2eP99Ms(parseDouble(value(record, headers, "e2e_p99_мс")));
+        dto.setOutputThroughput(parseDouble(value(record, headers, "пропускная_способность_генерации_ток_с")));
+        dto.setRequestThroughput(parseDouble(value(record, headers, "пропускная_способность_запросов_запр_с")));
+        dto.setPeakVramGb(parseDouble(value(record, headers, "пиковая_vram_гб")));
+
+        String sourceType = value(record, headers, "тип_источника");
+        if (!sourceType.isBlank()) {
+            try {
+                dto.setSourceType(TestSourceType.valueOf(sourceType.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("Неизвестный тип источника теста: " + sourceType);
+            }
         }
+
+        dto.setSourceUrl(value(record, headers, "ссылка_на_источник"));
+
+        String measuredAt = value(record, headers, "дата_замера");
+        if (!measuredAt.isBlank()) {
+            try {
+                dto.setMeasuredAt(measuredAt.matches("\\d{4}-\\d{2}-\\d{2}")
+                        ? LocalDate.parse(measuredAt).atTime(12, 0).atOffset(ZoneOffset.UTC)
+                        : OffsetDateTime.parse(measuredAt));
+            } catch (DateTimeParseException exception) {
+                throw new IllegalArgumentException("Некорректная дата замера");
+            }
+        }
+
+        dto.setComment(value(record, headers, "комментарий"));
+        return dto;
+    }
 
     private void validate(Object dto) {
         Set<ConstraintViolation<Object>> violations = validator.validate(dto);
