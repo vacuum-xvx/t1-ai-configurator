@@ -50,6 +50,10 @@ springdoc:
     tags-sorter: alpha
     display-request-duration: true
     doc-expansion: list
+    csrf:
+      enabled: true
+      cookie-name: XSRF-TOKEN
+      header-name: X-XSRF-TOKEN
   api-docs:
     path: /v3/api-docs
 

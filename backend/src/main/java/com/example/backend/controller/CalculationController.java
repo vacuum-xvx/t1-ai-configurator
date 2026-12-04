@@ -26,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/calculations")
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(name = "Расчёты", description = "Создание и повторный запуск расчётов конфигураций AI")
 public class CalculationController {

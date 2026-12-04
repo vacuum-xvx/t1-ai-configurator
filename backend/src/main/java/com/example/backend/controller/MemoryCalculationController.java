@@ -10,11 +10,13 @@ import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.service.CalculationExecutionService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(name = "Расчёты", description = "Расчёт конфигурации GPU")
 public class MemoryCalculationController {

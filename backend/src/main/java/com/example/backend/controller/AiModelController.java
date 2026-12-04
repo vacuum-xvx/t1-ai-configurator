@@ -21,12 +21,14 @@ import com.example.backend.entity.AiModel;
 import com.example.backend.service.AiModelService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/models")
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(name = "Модели", description = "Управление справочником моделей ИИ")
 public class AiModelController {

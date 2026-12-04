@@ -31,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/settings")
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(name = "Настройки", description = "Версионирование коэффициентов и статей затрат")
 public class SettingController {

@@ -13,11 +13,13 @@ import com.example.backend.dto.ImportReportDto;
 import com.example.backend.service.csvservice.CsvImportService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/import")
+@SecurityRequirement(name = "sessionCookie")
 @RequiredArgsConstructor
 @Tag(name = "Импорт CSV", description = "Импорт каталогов из CSV-файлов")
 public class ImportController {
@@ -49,7 +51,8 @@ public class ImportController {
             - activeParamsMrd — количество активных параметров в миллиардах;
             - источник — ссылка на источник характеристик;
             - дата_проверки — дата проверки данных.
-            """
+            """,
+        security = @SecurityRequirement(name = "sessionCookie")
     )
     public ResponseEntity<ImportReportDto> importModels(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(
@@ -87,7 +90,8 @@ public class ImportController {
                     запись обновляется.
 
                     Строки с ошибками пропускаются и попадают в отчёт импорта.
-                    """
+                    """,
+            security = @SecurityRequirement(name = "sessionCookie")
     )
     public ResponseEntity<ImportReportDto> importGpus(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(
@@ -124,7 +128,8 @@ public class ImportController {
             содержащий значения TTFT p99 и TPOT p99.
 
             Для PRESET эти требования не применяются.
-            """
+            """,
+        security = @SecurityRequirement(name = "sessionCookie")
     )
     public ResponseEntity<ImportReportDto> importConfigurations(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(
@@ -153,7 +158,8 @@ public class ImportController {
             - источник — ссылка на источник характеристик;
             - дата_проверки — дата проверки характеристик;
             - comment — комментарий.
-            """
+            """,
+        security = @SecurityRequirement(name = "sessionCookie")
     )
     public ResponseEntity<ImportReportDto> importPlatforms(@RequestParam(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.ok(csvImportService.importPlatforms(file));
@@ -217,7 +223,8 @@ public class ImportController {
 
             Данные каждой строки проверяются перед сохранением.
             Строки с ошибками пропускаются и попадают в отчёт импорта.
-            """
+            """,
+        security = @SecurityRequirement(name = "sessionCookie")
     )
     public ResponseEntity<ImportReportDto> importTests(@RequestParam("file") MultipartFile file) {
         return ResponseEntity.ok(csvImportService.importTests(file));
