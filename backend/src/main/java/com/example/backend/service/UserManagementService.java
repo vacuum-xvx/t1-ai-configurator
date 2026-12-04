@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.user.CreateUserRequest;
+import com.example.backend.dto.user.UpdateUserEmailRequest;
 import com.example.backend.dto.user.UserResponseDto;
 import com.example.backend.entity.AppUser;
 import com.example.backend.repository.AppUserRepository;
@@ -37,17 +38,34 @@ public class UserManagementService {
     public UserResponseDto create(CreateUserRequest request) {
 
         String username = request.username().trim();
+        String email = request.email().trim();
 
         if (userRepository.existsByUsernameIgnoreCase(username)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь с таким логином уже существует");
         }
 
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь с такой почтой уже существует");
+        }
+
         AppUser user = new AppUser();
 
         user.setUsername(username);
+        user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(UserRole.USER);
         user.setEnabled(true);
+        return toDto(userRepository.save(user));
+    }
+
+    public UserResponseDto updateEmail(Long id, UpdateUserEmailRequest request) {
+        AppUser user = findUser(id);
+        String email = request.email().trim();
+
+        if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь с такой почтой уже существует");
+        }
+        user.setEmail(email);
         return toDto(userRepository.save(user));
     }
 
@@ -62,9 +80,7 @@ public class UserManagementService {
         if (user.getRole() == UserRole.ADMIN
                 && user.getRole() != newRole
                 && Boolean.TRUE.equals(user.getEnabled())
-                && userRepository.countByRoleAndEnabledTrue(
-                        UserRole.ADMIN
-                ) <= 1) {
+                && userRepository.countByRoleAndEnabledTrue(UserRole.ADMIN) <= 1) {
 
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя изменить роль последнего активного администратора");
         }
@@ -86,19 +102,14 @@ public class UserManagementService {
         }
 
         ensureNotLastActiveAdmin(user);
-
         user.setEnabled(false);
         invalidateSessions(user.getUsername());
-
         return toDto(userRepository.save(user));
     }
 
     public UserResponseDto unblock(Long id) {
-
         AppUser user = findUser(id);
-
         user.setEnabled(true);
-
         return toDto(userRepository.save(user));
     }
 
@@ -141,9 +152,11 @@ public class UserManagementService {
         return new UserResponseDto(
                 user.getId(),
                 user.getUsername(),
+                user.getEmail(),
                 user.getRole(),
                 user.getEnabled(),
-                user.getCreatedAt()
+                user.getCreatedAt(),
+                user.getLastLoginAt()
         );
     }
 

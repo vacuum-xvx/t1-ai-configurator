@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.backend.dto.user.ChangeUserRoleRequest;
 import com.example.backend.dto.user.CreateUserRequest;
+import com.example.backend.dto.user.UpdateUserEmailRequest;
 import com.example.backend.dto.user.UserResponseDto;
 import com.example.backend.service.UserManagementService;
 
@@ -33,6 +34,7 @@ public class UserController {
 
     private final UserManagementService userService;
 
+    @Operation(summary = "Получение списка пользователей", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken") })
     @GetMapping
     public ResponseEntity<List<UserResponseDto>> getAll() {
         return ResponseEntity.ok(userService.getAll());
@@ -44,21 +46,31 @@ public class UserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.create(request));
     }
 
+    @Operation(summary = "Изменение роли пользователя", security = {@SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken")})
     @PatchMapping("/{id}/role")
     public ResponseEntity<UserResponseDto> changeRole(@PathVariable Long id, @Valid @RequestBody ChangeUserRoleRequest request, Authentication authentication) {
         return ResponseEntity.ok(userService.changeRole(id, request.role(), authentication.getName()));
     }
 
+    @Operation(summary = "Изменение электронной почты пользователя", description = "Изменение почты существующей учётной записи", security = {@SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken")})
+    @PatchMapping("/{id}/email")
+    public ResponseEntity<UserResponseDto> updateEmail(@PathVariable Long id, @Valid @RequestBody UpdateUserEmailRequest request) {
+        return ResponseEntity.ok(userService.updateEmail(id, request));
+    }
+
+    @Operation(summary = "Блокировка пользователя", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken")})
     @PostMapping("/{id}/block")
     public ResponseEntity<UserResponseDto> block(@PathVariable Long id, Authentication authentication) {
         return ResponseEntity.ok(userService.block(id, authentication.getName()));
     }
-
+    
+    @Operation(summary = "Разблокировка пользователя", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken") })
     @PostMapping("/{id}/unblock")
     public ResponseEntity<UserResponseDto> unblock(@PathVariable Long id) {
         return ResponseEntity.ok(userService.unblock(id));
     }
 
+    @Operation(summary = "Удаление пользователя", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken") })
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
         userService.delete(id, authentication.getName());

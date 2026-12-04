@@ -1,5 +1,6 @@
 package com.example.backend.entity;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import com.example.backend.security.UserRole;
@@ -32,6 +33,9 @@ public class AppUser {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
+    @Column(length = 255)
+    private String email;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserRole role;
@@ -41,6 +45,9 @@ public class AppUser {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
 
     @PrePersist
     protected void onCreate() {
