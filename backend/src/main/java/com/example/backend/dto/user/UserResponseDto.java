@@ -9,6 +9,7 @@ public record UserResponseDto(
         Long id,
         String username,
         String email,
+        String department,
         UserRole role,
         Boolean enabled,
         LocalDateTime createdAt,

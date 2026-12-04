@@ -17,6 +17,9 @@ public record CreateUserRequest(
         @Size(max = 255)
         String email,
 
+        @NotBlank
+        @Size(max = 150)
+        String department,
 
         @NotBlank
         @Size(min = 12, max = 128)

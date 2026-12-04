@@ -101,6 +101,7 @@ public class AuthController {
                 user.getUsername(),
                 user.getRole().name(),
                 user.getEmail(),
+                user.getDepartment(),
                 user.getLastLoginAt()
         );
     }
