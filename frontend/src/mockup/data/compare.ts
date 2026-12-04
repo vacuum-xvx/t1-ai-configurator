@@ -4,7 +4,7 @@ export const variants = {
 };
 
 export const conclusion =
-  'Вариант A дешевле на 40,7 млн руб. за 5 лет (−21,4 %) и держит ту же нагрузку на 10 картах меньше';
+  'Вариант A дешевле на 40,7 млн ₽ за 5 лет (−21,4 %) и держит ту же нагрузку на 10 картах меньше';
 
 export const rows = [
   { label: 'Требуемая видеопамять', a: 182.5, b: 182.5, unit: 'ГБ', digits: 1, best: null },
@@ -17,8 +17,8 @@ export const rows = [
   { label: 'Серверов', a: 3, b: 4, unit: '', digits: 0, best: 'min' },
   { label: 'Стоек', a: 3, b: 4, unit: '', digits: 0, best: 'min' },
   { label: 'Мощность', a: 23.4, b: 31.2, unit: 'кВт', digits: 1, best: 'min' },
-  { label: 'CAPEX', a: 95.7, b: 121.2, unit: 'млн руб.', digits: 1, best: 'min' },
-  { label: 'TCO за 5 лет', a: 149.2, b: 189.9, unit: 'млн руб.', digits: 1, best: 'min' },
+  { label: 'CAPEX', a: 95.7, b: 121.2, unit: 'млн ₽', digits: 1, best: 'min' },
+  { label: 'TCO за 5 лет', a: 149.2, b: 189.9, unit: 'млн ₽', digits: 1, best: 'min' },
 ];
 
 export const tcoByYear = {

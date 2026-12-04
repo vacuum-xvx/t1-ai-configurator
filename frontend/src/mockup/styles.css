@@ -112,8 +112,11 @@
 }
 
 /* Идеальное выравнивание модальных окон, крестика закрытия и футера (исправляет захардкоженные -mx-4 -mb-4 в shadcn dialog) */
-[data-slot='dialog-content'] {
+/* .dialog-flush — окна со своей раскладкой (поиск Ctrl+K, КП, сравнение): без общего отступа */
+[data-slot='dialog-content']:not(.dialog-flush) {
   padding: 1.5rem !important;
+}
+[data-slot='dialog-content'] {
   border-radius: 1rem !important;
 }
 
@@ -220,4 +223,61 @@ input[type='range'].mockup-range::-moz-range-thumb:hover {
 [data-slot='select-item'][data-highlighted] {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
+}
+
+/* ---------- КП (OfferDialog): превью и печать в PDF ---------- */
+.offer-doc .offer-h2 {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.offer-doc .offer-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.offer-doc .offer-table td,
+.offer-doc .offer-table th {
+  padding: 5px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+.offer-doc .offer-table td:first-child {
+  color: #64748b;
+  width: 32%;
+}
+.offer-doc .offer-table-grid td,
+.offer-doc .offer-table-grid th {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.offer-doc .offer-table-grid td:first-child {
+  color: inherit;
+  width: auto;
+}
+.offer-doc .offer-table-grid th {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  background: #f8fafc;
+}
+
+@media screen {
+  .offer-print {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body > *:not(.offer-print) {
+    display: none !important;
+  }
+  .offer-print {
+    display: block;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

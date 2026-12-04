@@ -63,8 +63,15 @@ function Value({ row, side }) {
 }
 
 export default function CompareScreen() {
-  const { resultCandidates, compareSelection, setCompareSelection, calcParams, pushNotification } =
-    useMockup();
+  const {
+    resultCandidates,
+    compareSelection,
+    setCompareSelection,
+    calcParams,
+    catalogData,
+    runCalculation,
+    pushNotification,
+  } = useMockup();
   const [copied, setCopied] = useState(false);
 
   const a =
@@ -131,12 +138,31 @@ export default function CompareScreen() {
               A: {a.cards}× {a.gpu} vs B: {b.cards}× {b.gpu}
             </h1>
             <div className="text-sm text-muted-foreground mt-0.5">
-              {calcParams.model} · {calcParams.rps} RPS · горизонт 5 лет
+              {calcParams.rps} RPS · горизонт 5 лет
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Смена модели: пересчитывает варианты с теми же нагрузкой и SLA */}
+          <div className="w-[260px]">
+            <Choice
+              id="cmp-model"
+              options={catalogData.models.map((m) => ({ value: m.name, note: `${m.n}B` }))}
+              value={calcParams.model}
+              renderPrefix={(val) => <ModelLogo name={val} size={18} />}
+              onChange={(val) => {
+                if (!val || val === calcParams.model) return;
+                runCalculation({ model: val });
+                pushNotification({
+                  title: 'Варианты пересчитаны',
+                  body: `${val} · ${calcParams.rps} RPS`,
+                  kind: 'info',
+                });
+              }}
+            />
+          </div>
+          <span className="h-6 w-px bg-slate-200 mx-1 hidden sm:block" />
           {/* Чистый выбор пары вариантов с SVG логотипами GPU и поиском */}
           <div className="w-[272px]">
             <Choice
@@ -241,7 +267,7 @@ export default function CompareScreen() {
         </Panel>
 
         <div className="grid grid-cols-1 gap-5 min-w-0 content-start">
-          <Panel title="TCO накопительно по годам, млн руб.">
+          <Panel title="TCO накопительно по годам, млн ₽">
             <LineChart
               title="TCO накопительно по годам"
               labels={['1-й год', '2-й год', '3-й год', '4-й год', '5-й год']}
@@ -253,11 +279,11 @@ export default function CompareScreen() {
               ]}
             />
           </Panel>
-          <Panel title="Структура CAPEX и OPEX за 5 лет, млн руб.">
+          <Panel title="Структура CAPEX и OPEX за 5 лет, млн ₽">
             <StackedBarChart
               title="CAPEX и эксплуатация за 5 лет"
               rows={costSplit}
-              unit="млн руб."
+              unit="млн ₽"
               parts={[
                 { name: 'CAPEX (оборудование)', color: 'var(--primary)' },
                 { name: 'Эксплуатация за 5 лет', color: 'var(--brand-sky)' },

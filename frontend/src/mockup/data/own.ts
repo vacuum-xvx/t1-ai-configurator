@@ -41,7 +41,7 @@ export const metrics = [
   { label: 'Экземпляров', value: '4', hint: 'модель на 4 картах' },
   { label: 'TTFT / TPOT, p99', value: '118 / 17 мс', hint: 'нормы 500 / 50' },
   { label: 'Питание', value: '7,8 кВт', hint: 'на сервер, лимит 8' },
-  { label: 'Эксплуатация', value: '17,2 млн руб.', hint: 'за 5 лет' },
+  { label: 'Эксплуатация', value: '17,2 млн ₽', hint: 'за 5 лет' },
 ];
 
 export const remedies = [

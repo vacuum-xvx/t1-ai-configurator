@@ -29,6 +29,7 @@ import { Choice } from '../components/Fields';
 import { Hint } from '../components/Hint';
 import { ModelLogo } from '../components/ModelLogo';
 import { GpuVendorLogo } from '../components/VendorLogo';
+import { FavoriteStar } from '../components/FavoriteStar';
 import { PaginationBar } from '../components/PaginationBar';
 import { CatalogApiDialog } from '../components/CatalogApiDialog';
 import { GpuCapabilitiesSheet } from '../components/GpuCapabilitiesSheet';
@@ -42,31 +43,89 @@ const ALL = 'Все';
 const head = 'text-xs font-semibold text-muted-foreground py-3 px-3';
 
 const ENUM_FIELD_OPTIONS = {
-  precisions: [
-    'BF16, FP8, INT4',
-    'BF16, FP8',
-    'BF16, FP8, INT8',
-    'FP8, INT4',
-    'BF16',
-  ],
+  precisions: ['BF16, FP8, INT4', 'BF16, FP8', 'BF16, FP8, INT8', 'FP8, INT4', 'BF16'],
   fp8: ['да', 'нет'],
   nvlink: ['да', 'нет'],
   form: ['SXM', 'PCIe', 'OAM', 'MetaX'],
   type: ['сборка', 'пресет'],
 };
 
+// Подписи «все» для фильтров: сразу видно, по какому полю фильтр
+const ALL_LABELS = {
+  form: 'Любой форм-фактор',
+  fp8: 'FP8: любая поддержка',
+  nvlink: 'NVLink: не важно',
+  type: 'Сборки и пресеты',
+  gpu: 'Любой GPU',
+  precisions: 'Любая точность',
+};
+
+// Иконка у пункта фильтра: логотип вендора для GPU, форм-фактор, да / нет, тип записи
+const FORM_ICONS = {
+  SXM: 'solar:cpu-bolt-linear',
+  PCIe: 'solar:sd-card-linear',
+  OAM: 'solar:cpu-bolt-linear',
+};
+
+function FilterIcon({ field, label, allLabel }) {
+  const box = 'size-5 inline-grid place-items-center shrink-0';
+  if (!label || label === allLabel) {
+    return (
+      <span className={box}>
+        <Icon icon="solar:filter-linear" className="text-base text-slate-400" />
+      </span>
+    );
+  }
+  if (field === 'gpu' || (field === 'form' && /metax|mx/i.test(label))) {
+    return <GpuVendorLogo vendorOrName={label} size={20} />;
+  }
+  if (/: да$/.test(label) || label === 'да') {
+    return (
+      <span className={box}>
+        <Icon icon="solar:check-circle-linear" className="text-base text-emerald-600" />
+      </span>
+    );
+  }
+  if (/: (нет|нет данных)$/.test(label) || label === 'нет') {
+    return (
+      <span className={box}>
+        <Icon icon="solar:close-circle-linear" className="text-base text-slate-400" />
+      </span>
+    );
+  }
+  const icon =
+    field === 'form'
+      ? FORM_ICONS[label] || 'solar:cpu-linear'
+      : field === 'type'
+        ? label === 'пресет'
+          ? 'solar:bookmark-linear'
+          : 'solar:server-square-linear'
+        : field === 'precisions'
+          ? 'solar:hashtag-square-linear'
+          : 'solar:widget-linear';
+  return (
+    <span className={box}>
+      <Icon icon={icon} className="text-base text-sky-600" />
+    </span>
+  );
+}
+
 function ColumnFilter({ title, rows, field, value, onChange }) {
   const values = [
     ...new Set(rows.flatMap((r) => String(r[field] ?? 'нет данных').split(', '))),
   ].sort();
+  const allLabel = ALL_LABELS[field] || `${title}: все`;
+  // Голые «да» / «нет» без названия поля непонятны — добавляем его
+  const fmt = (v) => (['да', 'нет', 'нет данных'].includes(v) ? `${title}: ${v}` : v);
   return (
-    <div className="w-48">
+    <div className="w-60">
       <Choice
         id={`col-f-${field}`}
-        options={[ALL, ...values]}
-        value={value}
-        placeholder={`${title}: все`}
-        onChange={onChange}
+        options={[allLabel, ...values.map(fmt)]}
+        value={value === ALL ? allLabel : fmt(value)}
+        placeholder={allLabel}
+        renderPrefix={(v) => <FilterIcon field={field} label={v} allLabel={allLabel} />}
+        onChange={(v) => onChange(v === allLabel ? ALL : (values.find((x) => fmt(x) === v) ?? ALL))}
       />
     </div>
   );
@@ -82,12 +141,7 @@ function StaleDataDialog({ record, onClose, onConfirm }) {
   const age = daysOld(record.source);
 
   const handleApply = () => {
-    const days =
-      choice === '7'
-        ? 7
-        : choice === '15'
-          ? 15
-          : Math.max(1, Number(customDays) || 30);
+    const days = choice === '7' ? 7 : choice === '15' ? 15 : Math.max(1, Number(customDays) || 30);
     onConfirm(record.name, days);
     onClose();
   };
@@ -99,7 +153,9 @@ function StaleDataDialog({ record, onClose, onConfirm }) {
         className="sm:max-w-[500px] rounded-2xl p-6 gap-4"
       >
         <DialogHeader className="gap-1">
-          <DialogTitle className="text-lg font-bold">Продлить актуальность · {record.name}</DialogTitle>
+          <DialogTitle className="text-lg font-bold">
+            Продлить актуальность · {record.name}
+          </DialogTitle>
           <p className="text-xs text-muted-foreground">
             Источник «{record.source}» ({age} дн. назад, порог проверки — 90 дн.)
           </p>
@@ -158,17 +214,12 @@ function StaleDataDialog({ record, onClose, onConfirm }) {
 
 function RecordDialog({ schema, row, catalogData, canDelete, onClose, onSave, onDelete }) {
   const [confirm, setConfirm] = useState(false);
-  const editableCols = schema.columns.filter(
-    ([key]) => key !== 'capabilities' && key !== 'tested'
-  );
+  const editableCols = schema.columns.filter(([key]) => key !== 'capabilities' && key !== 'tested');
   const requiredSet = new Set(schema.required || ['name']);
 
   const [formState, setFormState] = useState(() =>
     Object.fromEntries(
-      editableCols.map(([key]) => [
-        key,
-        row?.[key] ?? ENUM_FIELD_OPTIONS[key]?.[0] ?? '',
-      ])
+      editableCols.map(([key]) => [key, row?.[key] ?? ENUM_FIELD_OPTIONS[key]?.[0] ?? ''])
     )
   );
 
@@ -291,7 +342,20 @@ function RecordDialog({ schema, row, catalogData, canDelete, onClose, onSave, on
   );
 }
 
-export default function CatalogScreen() {
+// Ссылка #/catalog/<вкладка>~<поиск> открывает вкладку с подставленным поиском (из быстрого поиска, профиля)
+function parseParam(param) {
+  const [tab, q = ''] = String(param || '').split('~');
+  const tabs = ['models', 'gpus', 'platforms', 'builds'];
+  let text;
+  try {
+    text = decodeURIComponent(q);
+  } catch {
+    text = q;
+  }
+  return { tab: tabs.includes(tab) ? tab : 'gpus', query: text };
+}
+
+export default function CatalogScreen({ param }) {
   const {
     catalogData,
     setCatalogData,
@@ -300,10 +364,11 @@ export default function CatalogScreen() {
     snoozePrice,
     setTestsGpuPreFilter,
     pushNotification,
+    logAction,
   } = useMockup();
 
-  const [active, setActive] = useState('gpus');
-  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(() => parseParam(param).tab);
+  const [query, setQuery] = useState(() => parseParam(param).query);
   const [pickedFilters, setPickedFilters] = useState({});
   const [onlyTestedGpus, setOnlyTestedGpus] = useState(false);
   const [page, setPage] = useState(1);
@@ -356,6 +421,11 @@ export default function CatalogScreen() {
         ? prev[active].map((r) => (r === editing.row ? { ...r, ...data } : r))
         : [{ ...data, tested: active === 'gpus' ? 'none' : undefined }, ...prev[active]],
     }));
+    logAction(
+      'Каталог',
+      editing.row ? 'Изменил запись' : 'Добавил запись',
+      `${schema.title} · ${data.name}`
+    );
     pushNotification({
       title: editing.row ? 'Запись обновлена' : 'Добавлена запись',
       body: `${data.name} (${schema.title})`,
@@ -370,6 +440,7 @@ export default function CatalogScreen() {
       ...prev,
       [active]: prev[active].filter((r) => r !== editing.row),
     }));
+    logAction('Каталог', 'Удалил запись', `${schema.title} · ${targetName}`);
     pushNotification({
       title: 'Запись удалена',
       body: targetName,
@@ -438,7 +509,12 @@ export default function CatalogScreen() {
 
             {canImport ? (
               <>
-                <Button variant="outline" size="sm" className="h-9 rounded-lg" onClick={() => setApiOpen(true)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-lg"
+                  onClick={() => setApiOpen(true)}
+                >
                   <Icon icon="solar:refresh-linear" />
                   Импорт по API
                 </Button>
@@ -465,7 +541,11 @@ export default function CatalogScreen() {
             )}
 
             {canCreate && (
-              <Button size="sm" className="h-9 rounded-lg" onClick={() => setEditing({ row: null })}>
+              <Button
+                size="sm"
+                className="h-9 rounded-lg"
+                onClick={() => setEditing({ row: null })}
+              >
                 <Icon icon="solar:add-circle-linear" />
                 Добавить
               </Button>
@@ -493,24 +573,27 @@ export default function CatalogScreen() {
           })}
 
           {active === 'gpus' && (
-            <button
-              type="button"
-              onClick={() => {
-                setOnlyTestedGpus((v) => !v);
-                setPage(1);
-              }}
-              className={`h-10 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                onlyTestedGpus
-                  ? 'border-foreground bg-background text-foreground font-semibold'
-                  : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-foreground/40'
-              }`}
-            >
-              <Icon
-                icon="solar:check-circle-bold"
-                className={`text-sm ${onlyTestedGpus ? 'text-emerald-600' : 'text-slate-400'}`}
-              />
-              Только с тестами
-            </button>
+            <span className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyTestedGpus((v) => !v);
+                  setPage(1);
+                }}
+                className={`h-10 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  onlyTestedGpus
+                    ? 'border-foreground bg-background text-foreground font-semibold'
+                    : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-foreground/40'
+                }`}
+              >
+                <Icon
+                  icon="solar:check-circle-bold"
+                  className={`text-sm ${onlyTestedGpus ? 'text-emerald-600' : 'text-slate-400'}`}
+                />
+                Только проверенные тестом
+              </button>
+              <Hint>GPU, для которых в «Тестах скорости» есть хотя бы один замер.</Hint>
+            </span>
           )}
         </div>
 
@@ -520,7 +603,10 @@ export default function CatalogScreen() {
               <TableHeader>
                 <TableRow className="bg-slate-50 hover:bg-slate-50 border-b border-border">
                   {schema.columns.map(([key, title, kind]) => (
-                    <TableHead key={key} className={`${head} ${kind === 'num' ? 'text-right' : ''}`}>
+                    <TableHead
+                      key={key}
+                      className={`${head} ${kind === 'num' ? 'text-right' : ''}`}
+                    >
                       {title}
                     </TableHead>
                   ))}
@@ -544,29 +630,25 @@ export default function CatalogScreen() {
                 {pagedRows.map((r) => {
                   const gpuSummary =
                     active === 'gpus' ? summarizeGpuCapabilities(r, catalogData.models) : null;
-                  const isStalePrice =
-                    daysOld(r.source) > 90 && !snoozedPrices.includes(r.name);
+                  const isStalePrice = daysOld(r.source) > 90 && !snoozedPrices.includes(r.name);
 
                   return (
                     <TableRow key={r.name} className="hover:bg-slate-50/60">
                       {schema.columns.map(([key, , kind]) => {
-                        if (key === 'name' && active === 'models') {
+                        // Название: звёздочка «в избранное», логотип и имя — одинаково на всех вкладках
+                        if (key === 'name') {
                           return (
                             <TableCell key={key} className="px-3 py-3">
-                              <div className="flex items-center gap-2.5">
-                                <ModelLogo name={r.name} size={28} />
-                                <span className="font-semibold">{r.name}</span>
-                              </div>
-                            </TableCell>
-                          );
-                        }
-
-                        if (key === 'name' && active === 'gpus') {
-                          return (
-                            <TableCell key={key} className="px-3 py-3">
-                              <div className="flex items-center gap-2.5">
-                                <GpuVendorLogo vendorOrName={`${r.vendor || ''} ${r.name}`} size={28} />
-                                <span className="font-semibold">{r.name}</span>
+                              <div className="flex items-center gap-1.5">
+                                <FavoriteStar kind={active} id={r.name} label={r.name} />
+                                {active === 'models' && <ModelLogo name={r.name} size={28} />}
+                                {active === 'gpus' && (
+                                  <GpuVendorLogo
+                                    vendorOrName={`${r.vendor || ''} ${r.name}`}
+                                    size={28}
+                                  />
+                                )}
+                                <span className="font-semibold ml-1">{r.name}</span>
                               </div>
                             </TableCell>
                           );
@@ -634,13 +716,16 @@ export default function CatalogScreen() {
                                     onClick={() => setStaleRecord(r)}
                                     className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 hover:bg-rose-100/70 transition-colors cursor-pointer"
                                   >
-                                    <Icon icon="solar:history-linear" className="text-xs shrink-0" />
+                                    <Icon
+                                      icon="solar:history-linear"
+                                      className="text-xs shrink-0"
+                                    />
                                     <span>&gt; 90 дн.</span>
                                   </button>
                                 )}
                               </div>
                             ) : (
-                              r[key] ?? <span className="text-muted-foreground">—</span>
+                              (r[key] ?? <span className="text-muted-foreground">—</span>)
                             )}
                           </TableCell>
                         );
@@ -648,16 +733,6 @@ export default function CatalogScreen() {
 
                       <TableCell className="px-3 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          {active === 'gpus' && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 px-3 text-xs rounded-lg hover:border-foreground"
-                              onClick={() => setInspectingGpu(r)}
-                            >
-                              Модели
-                            </Button>
-                          )}
                           {canEdit && (
                             <Button
                               variant="ghost"

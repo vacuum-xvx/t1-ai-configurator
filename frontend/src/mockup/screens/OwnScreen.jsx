@@ -56,11 +56,9 @@ export default function OwnScreen() {
     mode === 'catalog' ? Number(selectedBuild?.cardsPerServer || 8) : cardsPerServer;
   const totalAvailableCards = activeServers * activeCardsPerServer;
 
-  const gpuRow =
-    catalogData.gpus.find((g) => g.name === activeGpuName) || catalogData.gpus[0];
+  const gpuRow = catalogData.gpus.find((g) => g.name === activeGpuName) || catalogData.gpus[0];
   const platformRow = findPlatformForGpu(gpuRow, catalogData.platforms);
-  const modelRow =
-    catalogData.models.find((m) => m.name === modelName) || catalogData.models[0];
+  const modelRow = catalogData.models.find((m) => m.name === modelName) || catalogData.models[0];
 
   const baseEval = computeVariant({
     gpuRow,
@@ -118,7 +116,8 @@ export default function OwnScreen() {
   const fp8Sessions = fp8Copies * 24;
   const fp8Holds =
     gpuRow.fp8 !== 'нет' && fp8Copies > 0
-      ? Math.round(fp8Copies * ((fp8Eval.holds || 0) / Math.max(1, fp8Eval.instances || 1)) * 10) / 10
+      ? Math.round(fp8Copies * ((fp8Eval.holds || 0) / Math.max(1, fp8Eval.instances || 1)) * 10) /
+        10
       : 0;
   const fp8Solves = gpuRow.fp8 !== 'нет' && fp8Holds >= needRps && fp8Sessions >= sessions;
 
@@ -138,7 +137,9 @@ export default function OwnScreen() {
   const int8Sessions = int8Copies * 24;
   const int8Holds =
     int8Copies > 0
-      ? Math.round(int8Copies * ((int8Eval.holds || 0) / Math.max(1, int8Eval.instances || 1)) * 10) / 10
+      ? Math.round(
+          int8Copies * ((int8Eval.holds || 0) / Math.max(1, int8Eval.instances || 1)) * 10
+        ) / 10
       : 0;
   const int8Solves = int8Holds >= needRps && int8Sessions >= sessions;
 
@@ -158,7 +159,9 @@ export default function OwnScreen() {
   const kvFp8Sessions = kvFp8Copies * 32;
   const kvFp8Holds =
     kvFp8Copies > 0
-      ? Math.round(kvFp8Copies * ((kvFp8Eval.holds || 0) / Math.max(1, kvFp8Eval.instances || 1)) * 10) / 10
+      ? Math.round(
+          kvFp8Copies * ((kvFp8Eval.holds || 0) / Math.max(1, kvFp8Eval.instances || 1)) * 10
+        ) / 10
       : 0;
   const kvFp8Solves = kvFp8Holds >= needRps && kvFp8Sessions >= sessions;
 
@@ -257,8 +260,12 @@ export default function OwnScreen() {
             name: `Перевести в FP8 и добавить ${fp8ExtraServers} серв. (${fp8ExtraServers * activeCardsPerServer}× ${gpuRow.name})`,
             sub: `квантование + минимальная докупка`,
             hint: 'Переход на FP8 сокращает число недостающих серверов и экономит бюджет закупки.',
-            rps: Math.round(Math.max(needRps + 1.4, (fp8Eval.holds || needRps)) * 10) / 10,
-            sessions: Math.max(sessions + 24, ((activeServers + fp8ExtraServers) * activeCardsPerServer * 24) / Math.max(1, fp8Eval.tp || 1)),
+            rps: Math.round(Math.max(needRps + 1.4, fp8Eval.holds || needRps) * 10) / 10,
+            sessions: Math.max(
+              sessions + 24,
+              ((activeServers + fp8ExtraServers) * activeCardsPerServer * 24) /
+                Math.max(1, fp8Eval.tp || 1)
+            ),
             capex: Math.round(fp8ExtraServers * singleServerCost * 10) / 10,
             apply: () => {
               setWeights('FP8');
@@ -275,8 +282,20 @@ export default function OwnScreen() {
           id: 'buy',
           name: `Добавить ${extraServersNeeded} серв. (${extraServersNeeded * activeCardsPerServer}× ${gpuRow.name})`,
           sub: `расширение кластера в ${weights}`,
-          rps: Math.round(Math.max(needRps + 1.6, hasRps * ((activeServers + extraServersNeeded) / Math.max(1, activeServers))) * 10) / 10,
-          sessions: Math.max(sessions + 28, Math.floor(((activeServers + extraServersNeeded) * activeCardsPerServer) / Math.max(1, baseEval.tp || 1)) * 16),
+          rps:
+            Math.round(
+              Math.max(
+                needRps + 1.6,
+                hasRps * ((activeServers + extraServersNeeded) / Math.max(1, activeServers))
+              ) * 10
+            ) / 10,
+          sessions: Math.max(
+            sessions + 28,
+            Math.floor(
+              ((activeServers + extraServersNeeded) * activeCardsPerServer) /
+                Math.max(1, baseEval.tp || 1)
+            ) * 16
+          ),
           capex: Math.round(extraServersNeeded * singleServerCost * 10) / 10,
           apply: () => switchToManualWithServers(activeServers + extraServersNeeded),
         },
@@ -332,9 +351,7 @@ export default function OwnScreen() {
                   const rank = hasPlat && probe.fits ? 0 : hasPlat ? 1 : 2;
                   return {
                     value: g.name,
-                    note: !hasPlat
-                      ? `${g.memory} ГБ · нет платформы`
-                      : `${g.memory} ГБ`,
+                    note: !hasPlat ? `${g.memory} ГБ · нет платформы` : `${g.memory} ГБ`,
                     rank,
                   };
                 })
@@ -349,12 +366,7 @@ export default function OwnScreen() {
               value={cardsPerServer}
               onChange={setCardsPerServer}
             />
-            <NumberField
-              id="own-servers"
-              label="Серверов"
-              value={servers}
-              onChange={setServers}
-            />
+            <NumberField id="own-servers" label="Серверов" value={servers} onChange={setServers} />
           </div>
         )}
 
@@ -383,7 +395,13 @@ export default function OwnScreen() {
         />
 
         <div className="grid grid-cols-2 gap-3">
-          <NumberField id="own-rps" label="Целевой RPS" value={rps} suffix="запр/с" onChange={setRps} />
+          <NumberField
+            id="own-rps"
+            label="Целевой RPS"
+            value={rps}
+            suffix="запр/с"
+            onChange={setRps}
+          />
           <NumberField
             id="own-sessions"
             label="Сессий"
@@ -474,9 +492,7 @@ export default function OwnScreen() {
         >
           <Icon
             icon={holdsAll ? 'solar:check-circle-bold' : 'solar:danger-circle-bold'}
-            className={`text-xl shrink-0 mt-0.5 ${
-              holdsAll ? 'text-emerald-600' : 'text-rose-600'
-            }`}
+            className={`text-xl shrink-0 mt-0.5 ${holdsAll ? 'text-emerald-600' : 'text-rose-600'}`}
           />
           <div className="flex-1 min-w-0">
             <div className="text-base font-bold">
@@ -513,11 +529,7 @@ export default function OwnScreen() {
           />
           <MetricCard
             label="TTFT / TPOT, p99"
-            value={
-              singleCopyEval.ttft
-                ? `${singleCopyEval.ttft} / ${singleCopyEval.tpot} мс`
-                : '—'
-            }
+            value={singleCopyEval.ttft ? `${singleCopyEval.ttft} / ${singleCopyEval.tpot} мс` : '—'}
             hint={`Норма: ≤ ${ttft} / ${tpot} мс`}
           />
           <MetricCard
@@ -566,7 +578,7 @@ export default function OwnScreen() {
                       {r.capex ? (
                         <span className="font-semibold text-slate-900">{rub(r.capex)}</span>
                       ) : (
-                        <span className="text-emerald-700 font-medium">0 ₽</span>
+                        <span className="text-emerald-700 font-medium">без вложений</span>
                       )}
                     </td>
                     <td className="px-5 py-3 text-right">

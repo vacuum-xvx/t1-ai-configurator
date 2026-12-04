@@ -8,7 +8,7 @@ import amdSvg from '../assets/lobe-icons/amd-color.svg';
 function resolveVendor(text = '') {
   const s = text.toLowerCase();
   if (s.includes('своя') || s.includes('custom')) return 'custom';
-  if (s.includes('metax') || s.includes('maca') || s.includes('c500')) return 'metax';
+  if (s.includes('metax') || s.includes('maca') || s.includes('c500') || s.includes('c550')) return 'metax';
   if (s.includes('huawei') || s.includes('ascend') || s.includes('mindie') || s.includes('cann')) return 'huawei';
   if (s.includes('amd') || s.includes('mi300') || s.includes('rocm')) return 'amd';
   if (s.includes('vllm')) return 'vllm';

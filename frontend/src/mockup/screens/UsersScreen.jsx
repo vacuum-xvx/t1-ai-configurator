@@ -31,7 +31,7 @@ import { permissionMatrixGroups, ROLES } from '../data/permissions';
 const head = 'text-xs font-semibold text-muted-foreground py-3 px-3';
 
 export default function UsersScreen() {
-  const { users, setUsers, currentUser, can, pushNotification } = useMockup();
+  const { users, setUsers, currentUser, can, pushNotification, logAction } = useMockup();
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [page, setPage] = useState(1);
@@ -66,6 +66,7 @@ export default function UsersScreen() {
   const changeRole = (user, nextRole) => {
     if (user.role === nextRole) return;
     setUsers((list) => list.map((u) => (u.id === user.id ? { ...u, role: nextRole } : u)));
+    logAction('Пользователи', `Назначил роль ${nextRole}`, user.name);
     pushNotification({
       title: `Роль изменена: ${user.name}`,
       body: nextRole === ROLES.ADMIN ? 'Назначена роль Admin' : 'Назначена роль User',
@@ -76,6 +77,7 @@ export default function UsersScreen() {
   const toggleBlock = (user) => {
     const nextStatus = user.status === 'blocked' ? 'active' : 'blocked';
     setUsers((list) => list.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u)));
+    logAction('Пользователи', nextStatus === 'blocked' ? 'Заблокировал' : 'Разблокировал', user.name, user.email);
     pushNotification({
       title: nextStatus === 'blocked' ? 'Пользователь заблокирован' : 'Доступ открыт',
       body: `${user.name} (${user.email})`,
@@ -85,6 +87,7 @@ export default function UsersScreen() {
 
   const deleteUser = (user) => {
     setUsers((list) => list.filter((u) => u.id !== user.id));
+    logAction('Пользователи', 'Удалил пользователя', user.name, user.email);
     setConfirmDelete(null);
     pushNotification({
       title: 'Пользователь удалён',
@@ -116,6 +119,7 @@ export default function UsersScreen() {
       ...prev,
     ]);
     setAdding(false);
+    logAction('Пользователи', 'Добавил пользователя', name, `${email} · ${newRole}`);
     setNewRole(ROLES.USER);
     pushNotification({
       title: 'Пользователь добавлен',

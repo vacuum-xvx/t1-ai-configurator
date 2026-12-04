@@ -15,7 +15,7 @@ function formatter(min: number, max: number) {
 
 export const num = (value: number, digits = 0) => formatter(digits, digits).format(value);
 
-export const rub = (value: number) => `${formatter(1, 2).format(value)} млн руб.`;
+export const rub = (value: number) => `${formatter(1, 2).format(value)} млн ₽`;
 
 export const kw = (value: number) => `${num(value, 1)} кВт`;
 
