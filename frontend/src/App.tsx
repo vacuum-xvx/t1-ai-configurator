@@ -8,7 +8,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router';
-import { api, getApiError, type AuthUser, type LoginCredentials } from '@/api';
+import { api, getApiError, onSessionExpired, type AuthUser, type LoginCredentials } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Layout } from './components/ui/Layout';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -44,6 +44,12 @@ function AuthenticatedLayout() {
   const from = pathname + search + hash;
   const [session, setSession] = useState<Session>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    return onSessionExpired(() => {
+      setSession((current) => (current.status === 'authenticated' ? { status: 'guest' } : current));
+    });
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
