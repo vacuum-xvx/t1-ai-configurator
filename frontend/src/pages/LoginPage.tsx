@@ -1,33 +1,29 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { getApiError } from '@/api';
+import { getApiError, type LoginCredentials } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-type LoginCredentials = { email: string; password: string };
-type LoginRole = 'USER' | 'ADMIN';
-
 interface LoginPageProps {
   onLogin: (credentials: LoginCredentials) => Promise<void>;
-  onMockLogin?: (role: LoginRole) => Promise<void>;
 }
 
-export default function LoginPage({ onLogin, onMockLogin }: LoginPageProps) {
+export default function LoginPage({ onLogin }: LoginPageProps) {
   const requestPending = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
-  async function logIn(action: () => Promise<void>) {
+  async function logIn(credentials: LoginCredentials) {
     if (requestPending.current) return;
     requestPending.current = true;
     setPending(true);
     setError('');
     try {
-      await action();
+      await onLogin(credentials);
     } catch (cause) {
       const failure = getApiError(cause);
       setError(
         failure.status === 401
-          ? 'Неверный email или пароль.'
+          ? 'Неверный логин или пароль.'
           : failure.message || 'Не удалось войти. Попробуйте ещё раз.'
       );
     } finally {
@@ -39,9 +35,9 @@ export default function LoginPage({ onLogin, onMockLogin }: LoginPageProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const email = String(form.get('email') ?? '').trim();
+    const username = String(form.get('username') ?? '').trim();
     const password = String(form.get('password') ?? '');
-    void logIn(() => onLogin({ email, password }));
+    void logIn({ username, password });
   }
 
   return (
@@ -64,15 +60,15 @@ export default function LoginPage({ onLogin, onMockLogin }: LoginPageProps) {
 
         <form className="flex flex-col gap-4" aria-busy={pending} onSubmit={submit}>
           <div>
-            <label htmlFor="login-email" className="sr-only">
-              Email
+            <label htmlFor="login-username" className="sr-only">
+              Логин
             </label>
             <Input
-              id="login-email"
-              name="email"
-              type="email"
+              id="login-username"
+              name="username"
+              type="text"
               autoComplete="username"
-              placeholder="Email"
+              placeholder="Логин"
               required
               disabled={pending}
               onChange={() => setError('')}
@@ -114,32 +110,6 @@ export default function LoginPage({ onLogin, onMockLogin }: LoginPageProps) {
           </Button>
         </form>
       </section>
-
-      {import.meta.env.DEV && onMockLogin && (
-        <div
-          aria-label="Тестовый вход"
-          className="mt-3.5 grid w-full max-w-[460px] grid-cols-2 gap-3"
-        >
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => void logIn(() => onMockLogin('USER'))}
-            className="h-12 rounded-xl text-base font-semibold"
-          >
-            User
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => void logIn(() => onMockLogin('ADMIN'))}
-            className="h-12 rounded-xl text-base font-semibold"
-          >
-            Admin
-          </Button>
-        </div>
-      )}
     </main>
   );
 }

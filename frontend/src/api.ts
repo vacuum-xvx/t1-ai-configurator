@@ -22,14 +22,12 @@ import type {
 export type AuthRole = 'USER' | 'ADMIN';
 
 export interface AuthUser {
-  id: number;
-  name: string;
-  email: string;
+  username: string;
   role: AuthRole;
 }
 
 export interface LoginCredentials {
-  email: string;
+  username: string;
   password: string;
 }
 
@@ -63,13 +61,39 @@ interface ErrorResponse {
 }
 
 const BASE_URL = '/api';
+const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
+
+interface CsrfToken {
+  headerName: string;
+  token: string;
+}
+
+let pendingCsrfToken: Promise<CsrfToken> | undefined;
+
+function getCsrfToken(): Promise<CsrfToken> {
+  if (!pendingCsrfToken) {
+    pendingCsrfToken = request<CsrfToken>('/auth/csrf', { cache: 'no-store' }).finally(() => {
+      pendingCsrfToken = undefined;
+    });
+  }
+  return pendingCsrfToken;
+}
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(BASE_URL + endpoint, { ...options, headers });
+  const method = (options.method ?? 'GET').toUpperCase();
+  if (!safeMethods.has(method)) {
+    const { headerName, token } = await getCsrfToken();
+    headers.set(headerName, token);
+  }
+  const response = await fetch(BASE_URL + endpoint, {
+    ...options,
+    credentials: 'same-origin',
+    headers,
+  });
 
   if (!response.ok) {
     let fieldErrors;

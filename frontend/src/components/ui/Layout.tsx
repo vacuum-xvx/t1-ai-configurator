@@ -10,7 +10,7 @@ export function Layout({ user }: { user: AuthUser }) {
   const navigate = useNavigate();
   const pendingLogout = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const name = user.name.trim() || user.email;
+  const name = user.username;
   const initials = name
     .split(/\s+/, 2)
     .map((part) => part[0])

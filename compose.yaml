@@ -19,6 +19,8 @@ services:
       DB_URL: "jdbc:postgresql://db:5432/configurator"
       DB_USERNAME: configurator
       DB_PASSWORD: ${DB_PASSWORD}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
     ports:
       - "8080:8080"
       - "8081:8081"
