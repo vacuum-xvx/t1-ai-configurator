@@ -115,8 +115,7 @@ public class GlobalExceptionHandler {
 
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
-                "Некорректный JSON или неверный формат данных. "
-                        + "Проверьте структуру и типы полей.",
+                "Некорректный JSON или неверный формат данных. Проверьте структуру и типы полей.",
                 Map.of(),
                 request
         );

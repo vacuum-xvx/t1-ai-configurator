@@ -1,5 +1,7 @@
 package com.example.backend.controller;
 
+import java.time.Instant;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -23,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.backend.dto.auth.AuthLoginRequest;
 import com.example.backend.dto.auth.AuthResponseDto;
 import com.example.backend.dto.auth.CsrfResponseDto;
+import com.example.backend.entity.AppUser;
+import com.example.backend.repository.AppUserRepository;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -41,6 +45,7 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
+    private final AppUserRepository userRepository;
 
     @GetMapping("/csrf")
     public ResponseEntity<CsrfResponseDto> csrf(CsrfToken csrfToken) {
@@ -58,6 +63,10 @@ public class AuthController {
         } catch (AuthenticationException exception) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Неверный логин или пароль");
         }
+
+        AppUser user = findUser(authentication.getName());
+        user.setLastLoginAt(Instant.now());
+        userRepository.save(user);
 
         servletRequest.getSession(true);
         sessionAuthenticationStrategy.onAuthentication(authentication, servletRequest, servletResponse);
@@ -82,17 +91,17 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    private AppUser findUser(String username) {
+        return userRepository.findByUsernameIgnoreCase(username).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
+    }
+
     private AuthResponseDto toResponse(Authentication authentication) {
-
-        String role = authentication.getAuthorities()
-                .stream()
-                .map(authority -> authority.getAuthority())
-                .filter(value -> value.equals("ROLE_USER")
-                        || value.equals("ROLE_ADMIN"))
-                .map(value -> value.substring(5))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("У пользователя не назначена роль"));
-
-        return new AuthResponseDto(authentication.getName(), role);
+        AppUser user = findUser(authentication.getName());
+        return new AuthResponseDto(
+                user.getUsername(),
+                user.getRole().name(),
+                user.getEmail(),
+                user.getLastLoginAt()
+        );
     }
 }
