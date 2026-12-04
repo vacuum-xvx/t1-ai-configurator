@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import { pages } from '@/pages';
 import { Icon } from '@iconify/react';
+import { Users } from 'lucide-react';
 import { Button } from './button';
 
 export function Layout({ user }: { user: AuthUser }) {
@@ -19,10 +20,14 @@ export function Layout({ user }: { user: AuthUser }) {
   const { pathname, search } = useLocation();
   const isAdmin = user.role === 'ADMIN';
   const settings = useMatch('/settings');
+  const users = useMatch('/users');
+  const adminPage = users ? pages['/users'] : settings ? pages['/settings'] : null;
   const comparison = useMatch('/calculations/:calculationId/compare');
   const page = comparison
     ? { section: 'Расчёты', title: 'Сравнение конфигураций' }
-    : (pages[pathname] ?? (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
+    : (adminPage ??
+      pages[pathname] ??
+      (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
   const openCatalogAction = (action: string) => {
     const params = new URLSearchParams(search);
     params.delete('add');
@@ -146,6 +151,20 @@ export function Layout({ user }: { user: AuthUser }) {
                 <Icon icon="solar:tuning-2-linear" className="text-[18px] shrink-0" />{' '}
                 <span className="hidden lg:block">Настройки</span>
               </NavLink>
+              <NavLink
+                to="/users"
+                end
+                aria-label="Пользователи"
+                className={({ isActive }) =>
+                  'flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ' +
+                  (isActive
+                    ? 'bg-background text-primary shadow-sm'
+                    : 'hover:bg-card text-foreground')
+                }
+              >
+                <Users aria-hidden="true" className="size-[18px] shrink-0" />
+                <span className="hidden lg:block">Пользователи</span>
+              </NavLink>
             </>
           )}
         </div>
@@ -202,13 +221,13 @@ export function Layout({ user }: { user: AuthUser }) {
         </header>
 
         <main className="flex-1 flex flex-col">
-          {settings && !isAdmin ? (
-            <section className="space-y-3 p-6" aria-labelledby="settings-access-title">
-              <h1 id="settings-access-title" className="text-xl font-bold">
+          {adminPage && !isAdmin ? (
+            <section className="space-y-3 p-6" aria-labelledby="admin-access-title">
+              <h1 id="admin-access-title" className="text-xl font-bold">
                 Нет доступа
               </h1>
               <p className="text-sm text-muted-foreground">
-                Настройки доступны только администратору.
+                Раздел «{adminPage.title}» доступен только администратору.
               </p>
               <Button asChild>
                 <Link to="/">К расчётам</Link>

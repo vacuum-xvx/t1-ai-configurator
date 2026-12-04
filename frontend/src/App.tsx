@@ -20,6 +20,7 @@ import StubPage from './pages/StubPage';
 import ResultPage from './pages/ResultPage';
 import LoginPage from './pages/LoginPage';
 import SettingsPage from './pages/SettingPage';
+import UsersPage from './pages/UsersPage';
 import { Toaster } from './components/ui/sonner';
 
 function LoginRoute() {
@@ -120,6 +121,7 @@ function App() {
             <Route path="catalog" element={<CatalogPage />} />
             <Route path="tests/:testId?" element={<TestsPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="users" element={<UsersPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

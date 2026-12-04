@@ -26,6 +26,12 @@ export interface AuthUser {
   role: AuthRole;
 }
 
+export interface UserAccount extends AuthUser {
+  id: number;
+  enabled: boolean;
+  createdAt: string;
+}
+
 export interface LoginCredentials {
   username: string;
   password: string;
@@ -152,6 +158,7 @@ export const api = {
     return user;
   },
   getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
+  getUsers: (signal?: AbortSignal) => request<UserAccount[]>('/users', { signal }),
   logout: async () => {
     await request<void>('/auth/logout', { method: 'POST' });
     sessionVersion += 1;
