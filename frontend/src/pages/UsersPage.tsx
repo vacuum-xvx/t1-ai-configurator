@@ -3,7 +3,14 @@ import { Icon } from '@iconify/react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useOutletContext } from 'react-router';
-import { api, getApiError, type AuthUser, type CreateUserInput, type UserAccount } from '@/api';
+import {
+  api,
+  getApiError,
+  type AuthRole,
+  type AuthUser,
+  type CreateUserInput,
+  type UserAccount,
+} from '@/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,8 +23,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel, FieldTitle } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { PaginationBar } from '@/mockup/components/PaginationBar';
 import {
   Table,
@@ -40,6 +48,7 @@ function formatLastLogin(value?: string | null) {
 
 function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => void }) {
   const [open, setOpen] = useState(false);
+  const [role, setRole] = useState<AuthRole>('USER');
   const {
     register,
     handleSubmit,
@@ -51,18 +60,21 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
     mode: 'onTouched',
   });
 
+  function resetForm() {
+    reset();
+    setRole('USER');
+  }
+
   function changeOpen(nextOpen: boolean) {
     if (isSubmitting) return;
-    if (!nextOpen) reset();
+    if (!nextOpen) resetForm();
     setOpen(nextOpen);
   }
 
   async function submit(credentials: CreateUserInput) {
+    let account: UserAccount;
     try {
-      const account = await api.createUser(credentials);
-      reset();
-      setOpen(false);
-      onCreated(account);
+      account = await api.createUser(credentials);
     } catch (cause) {
       const error = getApiError(cause);
       if (error.status === 409) {
@@ -84,6 +96,27 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
       if (!usernameError && !emailError && !passwordError) {
         setError('root', { message: error.message || 'Не удалось создать пользователя.' });
       }
+      return;
+    }
+
+    let roleError: string | null = null;
+    if (role !== account.role) {
+      try {
+        account = await api.changeUserRole(account.id, role);
+      } catch (cause) {
+        roleError = getApiError(cause).message;
+      }
+    }
+
+    resetForm();
+    setOpen(false);
+    onCreated(account);
+    if (roleError != null) {
+      toast.error('Пользователь создан. Не удалось подтвердить роль Admin.', {
+        description: roleError || undefined,
+      });
+    } else {
+      toast.success('Пользователь создан');
     }
   }
 
@@ -94,24 +127,37 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
           <Icon icon="solar:add-circle-linear" aria-hidden="true" /> Добавить
         </Button>
       </DialogTrigger>
-      <DialogContent className="rounded-2xl sm:max-w-[540px]" showCloseButton={!isSubmitting}>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl p-6 sm:max-w-[540px] [&>[data-slot=dialog-close]]:top-[1.15rem] [&>[data-slot=dialog-close]]:right-[1.15rem]"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        showCloseButton={!isSubmitting}
+      >
         <DialogHeader>
           <DialogTitle>Новый пользователь</DialogTitle>
-          <DialogDescription>Новая учётная запись получит роль USER.</DialogDescription>
+          <DialogDescription className="sr-only">
+            Укажите логин, email, пароль и роль новой учётной записи.
+          </DialogDescription>
         </DialogHeader>
-        <form className="grid gap-4" noValidate onSubmit={handleSubmit(submit)}>
-          <Field data-invalid={!!errors.username}>
-            <FieldLabel htmlFor="create-user-username">Логин</FieldLabel>
+        <form
+          id="create-user-form"
+          className="flex flex-col gap-3.5"
+          noValidate
+          onSubmit={handleSubmit(submit)}
+        >
+          <Field data-invalid={!!errors.username} className="gap-2">
+            <FieldLabel htmlFor="create-user-username">Имя и фамилия</FieldLabel>
             <Input
               id="create-user-username"
+              placeholder="Иван Петров"
+              className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
               autoComplete="off"
               aria-invalid={!!errors.username}
               aria-describedby={errors.username ? 'create-user-username-error' : undefined}
               disabled={isSubmitting}
               {...register('username', {
-                required: 'Введите логин.',
-                minLength: { value: 3, message: 'Логин должен содержать не менее 3 символов.' },
-                maxLength: { value: 100, message: 'Логин должен содержать не более 100 символов.' },
+                required: 'Введите имя и фамилию.',
+                minLength: { value: 3, message: 'Имя и фамилия должны содержать не менее 3 символов.' },
+                maxLength: { value: 100, message: 'Имя и фамилия должны содержать не более 100 символов.' },
                 pattern: {
                   value: /^[A-Za-z0-9._-]+$/,
                   message: 'Используйте латинские буквы, цифры, точку, дефис или подчёркивание.',
@@ -120,10 +166,12 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
             />
             <FieldError id="create-user-username-error">{errors.username?.message}</FieldError>
           </Field>
-          <Field data-invalid={!!errors.email}>
+          <Field data-invalid={!!errors.email} className="gap-2">
             <FieldLabel htmlFor="create-user-email">Email</FieldLabel>
             <Input
               id="create-user-email"
+              placeholder="i.petrov@t1-configurator.ru"
+              className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
               type="email"
               autoComplete="email"
               aria-invalid={!!errors.email}
@@ -138,10 +186,12 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
             />
             <FieldError id="create-user-email-error">{errors.email?.message}</FieldError>
           </Field>
-          <Field data-invalid={!!errors.password}>
+          <Field data-invalid={!!errors.password} className="gap-2">
             <FieldLabel htmlFor="create-user-password">Пароль</FieldLabel>
             <Input
               id="create-user-password"
+              placeholder="От 12 до 128 символов"
+              className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
               type="password"
               autoComplete="new-password"
               aria-invalid={!!errors.password}
@@ -160,23 +210,73 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
                   value.trim().length > 0 || 'Пароль не может состоять из пробелов.',
               })}
             />
-            <FieldDescription id="create-user-password-hint">
+            <FieldDescription id="create-user-password-hint" className="sr-only">
               От 12 до 128 символов.
             </FieldDescription>
             <FieldError id="create-user-password-error">{errors.password?.message}</FieldError>
           </Field>
+          <Field className="gap-2">
+            <FieldTitle id="create-user-role-label" className="gap-1">
+              Роль
+              <Tooltip>
+                <TooltipTrigger
+                  type="button"
+                  aria-label="Что означают роли"
+                  className="inline-flex cursor-help text-muted-foreground hover:text-foreground"
+                >
+                  <Icon
+                    icon="solar:question-circle-linear"
+                    className="text-[15px]"
+                    aria-hidden="true"
+                  />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-64">
+                  User может выполнять расчёты и запускать тесты. Admin также управляет каталогом,
+                  настройками и пользователями.
+                </TooltipContent>
+              </Tooltip>
+            </FieldTitle>
+            <div
+              role="group"
+              aria-labelledby="create-user-role-label"
+              className="grid grid-cols-2 gap-2"
+            >
+              {(['USER', 'ADMIN'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={isSubmitting}
+                  aria-pressed={role === option}
+                  onClick={() => setRole(option)}
+                  className={
+                    'h-10 rounded-lg border text-sm font-semibold transition-colors disabled:opacity-60 ' +
+                    (role === option
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-border bg-background text-foreground hover:border-foreground/40')
+                  }
+                >
+                  {option === 'USER' ? 'User' : 'Admin'}
+                </button>
+              ))}
+            </div>
+          </Field>
           <FieldError>{errors.root?.message}</FieldError>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" disabled={isSubmitting}>
-                Отмена
-              </Button>
-            </DialogClose>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Создаём…' : 'Создать'}
-            </Button>
-          </DialogFooter>
         </form>
+        <DialogFooter className="-mx-6 -mb-6 mt-1 rounded-b-2xl px-6">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className="rounded-lg" disabled={isSubmitting}>
+              Отмена
+            </Button>
+          </DialogClose>
+          <Button
+            type="submit"
+            form="create-user-form"
+            className="rounded-lg"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Добавляем…' : 'Добавить'}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -298,7 +398,6 @@ export default function UsersPage() {
     setList((current) =>
       current && 'users' in current ? { users: [user, ...current.users] } : current
     );
-    toast.success('Пользователь создан');
   }
 
   async function updateUser(
