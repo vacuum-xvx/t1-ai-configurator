@@ -1,133 +1,202 @@
-// Реальные открытые REST/JSON API под задачи ИИ-конфигуратора (без фейкового обновления прайсов):
-// 1. Hugging Face Hub API (`https://huggingface.co/api/models` + `/{repo}/raw/main/config.json`) —
-//    живые параметры модели N, число слоёв L, KV-головы H_kv, размер головы d и max_position_embeddings.
-// 2. Datacenter GPU Specs API (`https://raw.githubusercontent.com/DarkStark9000/gpu-specs/v0.1.0/data/gpus.json`) —
-//    живой открытый реестр паспортных ТТХ ускорителей ЦОД (ГБ VRAM, пропускная способность ТБ/с, dense BF16/FP8 TFLOPS, TDP, форм-фактор).
-//    Рублёвые цены КП задаются в каталоге вручную или импортом CSV.
-// 3. OpenRouter Models API (`https://openrouter.ai/api/v1/models`) —
-//    живой реестр актуальных продуктовых ИИ-моделей с длиной контекста и связкой `hugging_face_id`.
-
+// Открытые API для пополнения каталога. Каждый источник пополняет свой раздел:
+//   GPU            ← gpu-specs (github.com/DarkStark9000/gpu-specs): паспорта ускорителей, у каждого значения —
+//                    ссылка на документ производителя и цитата. Где в даташите пусто — «TBD», показываем «нет данных».
+//   Модели         ← Hugging Face Hub (/api/models + config.json): слои, KV-головы, размер головы, контекст.
+//                    OpenRouter — только список популярных моделей; архитектуру всё равно берём из config.json на HF.
+//   Тесты скорости ← MLCommons, официальные результаты MLPerf Inference v5.1 (summary_results.json):
+//                    токены/с системы при порогах TTFT/TPOT p99 из правил MLPerf.
+//   Свой источник  ← любой JSON по ссылке (массив объектов с полями каталога).
+// Значения, которых нет в источнике, НЕ подставляем: оставляем null и помечаем позицию как неполную.
 export const API_ENDPOINTS = {
   huggingface: 'https://huggingface.co/api/models',
   gpuSpecs: 'https://raw.githubusercontent.com/DarkStark9000/gpu-specs/v0.1.0/data/gpus.json',
   openrouter: 'https://openrouter.ai/api/v1/models',
+  mlperf:
+    'https://raw.githubusercontent.com/mlcommons/inference_results_v5.1/main/summary_results.json',
 };
 
-// 1. Живой запрос к Hugging Face Hub API + чтение config.json
+const numOrNull = (v) => {
+  const n = Number(v);
+  return v == null || v === '' || Number.isNaN(n) ? null : n;
+};
+const ru = (n, d = 0) =>
+  n == null ? 'нет данных' : n.toLocaleString('ru-RU', { maximumFractionDigits: d });
+
+// Чтение config.json с HF (общий для Hugging Face и OpenRouter). Закрытые репозитории (Llama, Gemma) отдают 401.
+async function readHfConfig(repoId) {
+  try {
+    const r = await fetch(`https://huggingface.co/${repoId}/raw/main/config.json`);
+    if (r.status === 401 || r.status === 403) return { gated: true };
+    if (!r.ok) return {};
+    return await r.json();
+  } catch {
+    return {};
+  }
+}
+
+function modelFromConfig({ repoId, name, cfg, totalParamsB, contextFallback, sourceLabel }) {
+  const t = cfg.text_config || cfg;
+  const layers = numOrNull(t.num_hidden_layers);
+  const attnHeads = numOrNull(t.num_attention_heads);
+  const kvHeads = numOrNull(t.num_key_value_heads) ?? attnHeads;
+  const hidden = numOrNull(t.hidden_size);
+  const headDim =
+    numOrNull(t.head_dim) ?? (hidden && attnHeads ? Math.round(hidden / attnHeads) : null);
+  const ctx = numOrNull(t.max_position_embeddings) ?? numOrNull(contextFallback);
+  const sizeMatch = /(\d+(?:\.\d+)?)\s*[bB]\b/.exec(repoId);
+  const total = totalParamsB ?? (sizeMatch ? Number(sizeMatch[1]) : null);
+  // Активные параметры MoE пишутся как «-A3B» / «-A22B»; «llama3» сюда не попадает
+  const activeMatch = /-A(\d+(?:\.\d+)?)B\b/i.exec(repoId);
+  const active = activeMatch ? Number(activeMatch[1]) : total;
+  const missing = [
+    total == null && 'параметры',
+    layers == null && 'слои',
+    kvHeads == null && 'KV-головы',
+    headDim == null && 'размер головы',
+    ctx == null && 'контекст',
+  ].filter(Boolean);
+  const fmtB = (v) =>
+    v == null
+      ? null
+      : v.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return {
+    uid: `hf-${repoId}`,
+    category: 'models',
+    categoryLabel: 'Модель',
+    action: 'new',
+    missing,
+    gated: Boolean(cfg.gated),
+    origin: `https://huggingface.co/${repoId}`,
+    summary: [
+      total != null
+        ? `${ru(total, 1)}B${active !== total && active != null ? ` (акт. ${ru(active, 1)}B)` : ''}`
+        : 'размер: нет данных',
+      `слоёв ${ru(layers)}`,
+      `KV ${ru(kvHeads)}`,
+      `контекст ${ru(ctx)}`,
+    ].join(' · '),
+    payload: {
+      name,
+      hfId: repoId,
+      n: fmtB(total),
+      nAct: fmtB(active),
+      layers,
+      kvHeads,
+      headDim,
+      context: ctx != null ? ctx.toLocaleString('ru-RU') : null,
+      precisions: String(t.torch_dtype || '')
+        .toLowerCase()
+        .includes('fp8')
+        ? 'FP8, BF16'
+        : 'BF16, FP8, INT4',
+      source: `${sourceLabel} · ${new Date().toLocaleDateString('ru-RU')}`,
+    },
+  };
+}
+
+// Модели ← Hugging Face Hub
 export async function fetchHuggingFaceModels(searchQuery = 'Qwen2.5') {
   const q = searchQuery.trim() || 'Qwen2.5';
-  const listUrl = `${API_ENDPOINTS.huggingface}?search=${encodeURIComponent(q)}&filter=text-generation&sort=downloads&direction=-1&limit=12`;
-
+  const listUrl = `${API_ENDPOINTS.huggingface}?search=${encodeURIComponent(q)}&filter=text-generation&sort=downloads&direction=-1&limit=10`;
   const listResp = await fetch(listUrl);
   if (!listResp.ok) throw new Error(`HTTP ${listResp.status}`);
-  const models = await listResp.json();
-
-  const enriched = await Promise.all(
-    models.slice(0, 10).map(async (m) => {
-      let cfg = {};
-      try {
-        const cfgResp = await fetch(`https://huggingface.co/${m.id}/raw/main/config.json`);
-        if (cfgResp.ok) cfg = await cfgResp.json();
-      } catch {
-        // Gated репо — берём метаданные карточки
-      }
-
-      const textCfg = cfg.text_config || cfg;
-      const layers = textCfg.num_hidden_layers || 64;
-      const kvHeads = textCfg.num_key_value_heads || textCfg.num_attention_heads || 8;
-      const hidden = textCfg.hidden_size || 4096;
-      const attnHeads = textCfg.num_attention_heads || 32;
-      const headDim = textCfg.head_dim || Math.round(hidden / attnHeads) || 128;
-      const ctx = textCfg.max_position_embeddings || 32768;
-
-      const sizeMatch = /(\d+(?:\.\d+)?)\s*[bB]\b/.exec(m.id);
-      const totalParamsB = m.safetensors?.total
-        ? Math.round((m.safetensors.total / 1e9) * 10) / 10
-        : sizeMatch
-          ? Number(sizeMatch[1])
-          : 14.0;
-      const activeMatch = /[aA](\d+(?:\.\d+)?)[bB]?/.exec(m.id);
-      const activeParamsB = activeMatch ? Number(activeMatch[1]) : totalParamsB;
-
-      const shortTitle = m.id.split('/')[1] || m.id;
-      const dtype = String(textCfg.torch_dtype || 'bfloat16').toLowerCase();
-      const precisions = dtype.includes('fp8') ? 'FP8, BF16' : 'BF16, FP8, INT4';
-
-      return {
-        uid: `hf-${m.id}`,
-        category: 'models',
-        categoryLabel: 'Модель',
-        action: 'new',
-        summary: `${totalParamsB.toLocaleString('ru-RU')}B · слоёв ${layers} · KV ${kvHeads} · контекст ${ctx.toLocaleString('ru-RU')}`,
-        payload: {
-          name: shortTitle,
-          hfId: m.id,
-          n: totalParamsB.toLocaleString('ru-RU', {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1,
-          }),
-          nAct: activeParamsB.toLocaleString('ru-RU', {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1,
-          }),
-          layers,
-          kvHeads,
-          headDim,
-          context: ctx.toLocaleString('ru-RU'),
-          precisions,
-          source: `huggingface.co · ${new Date().toLocaleDateString('ru-RU')}`,
-        },
-      };
+  // GGUF (llama.cpp) и MLX (Apple) vLLM на стенде не обслуживает — такие репозитории не показываем
+  const models = (await listResp.json()).filter((m) => !/gguf|mlx/i.test(m.id));
+  return Promise.all(
+    models.map(async (m) => {
+      const cfg = await readHfConfig(m.id);
+      return modelFromConfig({
+        repoId: m.id,
+        name: m.id.split('/')[1] || m.id,
+        cfg,
+        totalParamsB: m.safetensors?.total
+          ? Math.round((m.safetensors.total / 1e9) * 10) / 10
+          : null,
+        sourceLabel: 'huggingface.co',
+      });
     })
   );
-
-  return enriched;
 }
 
 // 2. Живой запрос к Datacenter GPU Specs API (GitHub JSON) + платформы и сборки Т1
 let cachedGpuSpecsJson = null;
 
-export async function fetchHardwareCatalog(searchQuery = '') {
+// Импорт каталога — серверные и рабочие станции от 24 ГБ (по умолчанию).
+// Мастер стенда — ещё и настольные GeForce (RTX 4090/5090 на тестах) без порога памяти; ноутбучные — никогда.
+export async function fetchHardwareCatalog(
+  searchQuery = '',
+  { segments = ['datacenter', 'workstation'], minMemoryGb = 24 } = {}
+) {
   if (!cachedGpuSpecsJson) {
     const resp = await fetch(API_ENDPOINTS.gpuSpecs);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     cachedGpuSpecsJson = await resp.json();
   }
 
-  const datacenterGpus = (cachedGpuSpecsJson.gpus || []).filter(
-    (g) => g.segment === 'datacenter' || g.segment === 'workstation'
+  const datacenterGpus = (cachedGpuSpecsJson.gpus || []).filter((g) =>
+    segments.includes(g.segment)
   );
 
   const mappedGpus = datacenterGpus
-    .filter((g) => Number(g.memory?.capacity?.value) >= 24)
+    .filter(
+      (g) =>
+        numOrNull(g.memory?.capacity?.value) == null ||
+        Number(g.memory.capacity.value) >= minMemoryGb
+    )
     .map((g) => {
       const rawName = g.name?.value || g.id;
       const cleanName = rawName
         .replace(/^NVIDIA\s+/i, '')
+        .replace(/^GeForce\s+/i, '')
         .replace(/^AMD\s+Instinct\s+/i, '')
         .replace(/\s+Tensor Core GPU$/i, '')
         .replace(/Blackwell GPU \(HGX B200 \/ DGX B200\)/i, 'B200 SXM')
         .replace(/Blackwell Ultra GPU \(HGX B300 \/ DGX B300\)/i, 'B300 SXM');
 
-      const memGb = Number(g.memory?.capacity?.value || 80);
-      const bwGbs = Number(g.memory?.bandwidth?.value || 2000);
-      const bwTbs = Math.round((bwGbs / 1000) * 100) / 100;
-      const bf16Tflops = g.compute?.bf16Tensor?.value || g.compute?.fp16Tensor?.value || null;
-      const fp8Val = g.compute?.fp8Tensor?.value;
+      // «TBD» в источнике = в даташите нет значения → null, ничего не придумываем
+      const memGb = numOrNull(g.memory?.capacity?.value);
+      const bwGbs = numOrNull(g.memory?.bandwidth?.value);
+      const bwTbs = bwGbs != null ? Math.round((bwGbs / 1000) * 100) / 100 : null;
+      const bf16Tflops =
+        numOrNull(g.compute?.bf16Tensor?.value) ?? numOrNull(g.compute?.fp16Tensor?.value);
+      const fp8Val = numOrNull(g.compute?.fp8Tensor?.value);
       const hasFp8 = fp8Val != null && fp8Val > 0;
-      const tdp = Number(g.maxPowerW?.value) || 400;
+      const tdp = numOrNull(g.maxPowerW?.value);
+      const memType =
+        g.memory?.type?.value && g.memory.type.value !== 'TBD' ? g.memory.type.value : '';
+      const missing = [
+        memGb == null && 'память',
+        bwGbs == null && 'пропускная способность',
+        bf16Tflops == null && 'TFLOPS',
+        tdp == null && 'TDP',
+      ].filter(Boolean);
+      const evidence = [
+        g.memory?.capacity?.quote && `Память: «${g.memory.capacity.quote}»`,
+        g.memory?.bandwidth?.quote && `ПСП: «${g.memory.bandwidth.quote}»`,
+        g.compute?.bf16Tensor?.quote &&
+          `BF16: «${g.compute.bf16Tensor.quote}»${g.compute.bf16Tensor.derivedFromSparse ? ' (÷2 от значения со sparsity)' : ''}`,
+      ].filter(Boolean);
 
       const rawForm = String(g.formFactor?.value || 'PCIe');
       const form = rawForm.includes('SXM') ? 'SXM' : rawForm.includes('OAM') ? 'OAM' : 'PCIe';
 
-      const speedFactor = Math.max(0.35, Math.round((bwGbs / 4800) * 100) / 100);
+      const speedFactor =
+        bwGbs != null ? Math.max(0.35, Math.round((bwGbs / 4800) * 100) / 100) : null;
 
       return {
         uid: `gpu-api-${g.id}`,
         category: 'gpus',
         categoryLabel: 'GPU',
         action: 'new',
-        summary: `${memGb} ГБ ${g.memory?.type?.value || ''} · ${bwTbs.toLocaleString('ru-RU')} ТБ/с${bf16Tflops ? ` · ${Math.round(bf16Tflops)} TFLOPS` : ''} · ${form} · ${tdp} Вт`,
+        missing,
+        evidence,
+        summary: [
+          memGb != null ? `${memGb} ГБ${memType ? ` ${memType}` : ''}` : 'память: нет данных',
+          bwTbs != null ? `${bwTbs.toLocaleString('ru-RU')} ТБ/с` : 'ПСП: нет данных',
+          bf16Tflops != null ? `${Math.round(bf16Tflops)} TFLOPS BF16` : 'TFLOPS: нет данных',
+          form,
+          tdp != null ? `${tdp} Вт` : 'TDP: нет данных',
+        ].join(' · '),
         payload: {
           name: cleanName,
           vendor: g.vendor || 'NVIDIA',
@@ -173,38 +242,131 @@ export async function fetchOpenRouterModels(searchQuery = '') {
       )
     : allModels;
 
-  return filtered.slice(0, 24).map((m) => {
-    const hfId = m.hugging_face_id;
-    const sizeMatch = /(\d+(?:\.\d+)?)\s*[bB]\b/.exec(`${m.name} ${hfId}`);
-    const totalParamsB = sizeMatch ? Number(sizeMatch[1]) : 32.0;
-    const activeMatch = /[aA](\d+(?:\.\d+)?)[bB]?/.exec(`${m.name} ${hfId}`);
-    const activeParamsB = activeMatch ? Number(activeMatch[1]) : totalParamsB;
-    const ctx = Number(m.context_length || 131072);
-    const layers = totalParamsB >= 70 ? 80 : totalParamsB >= 30 ? 64 : 36;
-
-    return {
-      uid: `or-${m.id}`,
-      category: 'models',
-      categoryLabel: 'Модель',
-      action: 'new',
-      summary: `${totalParamsB.toLocaleString('ru-RU')}B · контекст ${ctx.toLocaleString('ru-RU')} ток. · HF: ${hfId}`,
-      payload: {
+  // OpenRouter не знает архитектуру модели — читаем config.json с Hugging Face по hugging_face_id
+  return Promise.all(
+    filtered.slice(0, 10).map(async (m) => {
+      const cfg = await readHfConfig(m.hugging_face_id);
+      const item = modelFromConfig({
+        repoId: m.hugging_face_id,
         name: m.name.replace(/^[^:]+:\s*/, ''),
-        hfId,
-        n: totalParamsB.toLocaleString('ru-RU', {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }),
-        nAct: activeParamsB.toLocaleString('ru-RU', {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }),
-        layers,
-        kvHeads: 8,
-        headDim: 128,
-        context: ctx.toLocaleString('ru-RU'),
-        precisions: 'BF16, FP8, INT4',
-        source: `openrouter.ai · ${new Date().toLocaleDateString('ru-RU')}`,
+        cfg,
+        totalParamsB: null,
+        contextFallback: m.context_length,
+        sourceLabel: 'openrouter.ai + huggingface.co',
+      });
+      return { ...item, uid: `or-${m.id}` };
+    })
+  );
+}
+
+// Тесты скорости ← MLPerf Inference v5.1 (официальные результаты MLCommons)
+// Пороги p99 из правил MLPerf (inference_rules.adoc, п. 4.1.1, loadgen/mlperf.conf)
+const MLPERF_LIMITS = {
+  'llama2-70b-99': { name: 'Llama 2 70B', Server: [2000, 200], Interactive: [450, 40] },
+  'llama3.1-8b': { name: 'Llama 3.1 8B', Server: [2000, 100], Interactive: [500, 30] },
+  'llama3.1-405b': { name: 'Llama 3.1 405B', Server: [6000, 175], Interactive: [4500, 80] },
+  'deepseek-r1': { name: 'DeepSeek-R1', Server: [2000, 80], Interactive: [1500, 15] },
+  'mixtral-8x7b': { name: 'Mixtral 8x7B', Server: [2000, 200] },
+};
+let cachedMlperf = null;
+
+function shortAccelerator(acc = '') {
+  return acc
+    .replace(/^NVIDIA\s+/i, '')
+    .replace(/^AMD\s+Instinct\s+/i, '')
+    .replace(/\s+Tensor Core GPU/i, '')
+    .replace(/-?(\d+)\s*GB.*$/i, ' $1 ГБ')
+    .trim();
+}
+
+export async function fetchMlperfResults(searchQuery = '') {
+  if (!cachedMlperf) {
+    const r = await fetch(API_ENDPOINTS.mlperf);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    cachedMlperf = await r.json();
+  }
+  const q = searchQuery.trim().toLowerCase();
+  return cachedMlperf
+    .filter(
+      (x) =>
+        x.Suite === 'datacenter' &&
+        x.Category === 'closed' &&
+        x.Availability === 'available' &&
+        MLPERF_LIMITS[x.Model] &&
+        MLPERF_LIMITS[x.Model][x.Scenario] &&
+        x.Performance_Units === 'Tokens/s'
+    )
+    .filter(
+      (x) =>
+        !q || `${x.Model} ${x.Accelerator} ${x.Submitter} ${x.System}`.toLowerCase().includes(q)
+    )
+    .map((x) => {
+      const lim = MLPERF_LIMITS[x.Model];
+      const [ttft, tpot] = lim[x.Scenario];
+      const cards = (Number(x['a#']) || 0) * (Number(x.Nodes) || 1);
+      const gpu = `${cards} ${cards === 1 ? 'карта' : cards < 5 ? 'карты' : 'карт'} ${shortAccelerator(x.Accelerator)}`;
+      const tps = Math.round(x.Performance_Result);
+      return {
+        uid: `mlperf-${x.ID}-${x.Model}-${x.Scenario}`,
+        category: 'tests',
+        categoryLabel: 'Тест',
+        action: 'new',
+        missing: [],
+        origin: x.Details,
+        evidence: [`${x.Submitter} · ${x.System}`, `ПО: ${x.Software}`],
+        summary: `${tps.toLocaleString('ru-RU')} ток/с на систему · TTFT ≤ ${ttft} мс, TPOT ≤ ${tpot} мс (p99) · ${String(x.weight_data_types || '').toUpperCase()} · ${x.System}`,
+        payload: {
+          name: `${lim.name} · ${x.Scenario} · ${gpu} · ${x.Submitter}`,
+          model: lim.name,
+          gpu,
+          tp: cards,
+          runtime: String(x.Software || '')
+            .split(',')[0]
+            .slice(0, 32),
+          precision: String(x.weight_data_types || '').toUpperCase() || 'нет данных',
+          tokens: 'датасет MLPerf',
+          s: '—',
+          ttft: `≤ ${ttft}`,
+          tpot: `≤ ${tpot}`,
+          throughput: tps,
+          rps: null,
+          source: 'open',
+          date: 'MLPerf v5.1',
+          origin: x.Details,
+        },
+      };
+    });
+}
+
+// Свой источник ← любой JSON: массив объектов или { data | items | results: [...] }
+export async function fetchCustomJson(url, category) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const json = await r.json();
+  const list = Array.isArray(json)
+    ? json
+    : json.data || json.items || json.results || json.gpus || json.models || [];
+  if (!Array.isArray(list)) throw new Error('В ответе нет массива объектов');
+  const required = category === 'gpus' ? ['name', 'memory'] : ['name', 'layers', 'kvHeads'];
+  return list.slice(0, 200).map((row, i) => {
+    const name = row.name || row.id || row.title || `запись ${i + 1}`;
+    const missing = required.filter((f) => row[f] == null || row[f] === '');
+    return {
+      uid: `custom-${i}-${name}`,
+      category,
+      categoryLabel: category === 'gpus' ? 'GPU' : 'Модель',
+      action: 'new',
+      missing,
+      origin: url,
+      summary: Object.entries(row)
+        .filter(([k, v]) => k !== 'name' && (typeof v === 'number' || typeof v === 'string'))
+        .slice(0, 5)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(' · '),
+      payload: {
+        ...row,
+        name: String(name),
+        source: `${new URL(url).host} · ${new Date().toLocaleDateString('ru-RU')}`,
       },
     };
   });

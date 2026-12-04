@@ -6,6 +6,7 @@ import { menu, pages } from '../routes';
 import { useMockup } from '../store/MockupContext';
 import { ROLES } from '../data/permissions';
 import { NotificationCenter } from './NotificationCenter';
+import { CommandPalette } from './CommandPalette';
 
 const link =
   'flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors';
@@ -136,17 +137,23 @@ export function MockupLayout({ active, children }) {
           </div>
 
           <div className="flex gap-2.5 items-center p-2.5 rounded-[10px] bg-background shadow-xs border border-border text-[13px] justify-center lg:justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <a
+              href="#/profile"
+              title="Профиль: история тестов, избранное, уведомления"
+              className={`flex items-center gap-2.5 min-w-0 rounded-md -m-1 p-1 hover:bg-card ${
+                active === 'profile' ? 'text-primary' : ''
+              }`}
+            >
               <div className="w-8 h-8 rounded-full bg-card text-primary grid place-items-center font-bold text-[12px] shrink-0">
                 {initials(currentUser?.name)}
               </div>
               <div className="hidden lg:block min-w-0">
                 <div className="font-medium truncate">{currentUser?.name}</div>
                 <small className="text-muted-foreground block truncate">
-                  роль: {isAdmin ? 'админ' : 'пользователь'}
+                  {isAdmin ? 'админ' : 'пользователь'} · профиль
                 </small>
               </div>
-            </div>
+            </a>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -169,6 +176,7 @@ export function MockupLayout({ active, children }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <CommandPalette />
             <NotificationCenter />
           </div>
         </header>

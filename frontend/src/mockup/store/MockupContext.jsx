@@ -18,6 +18,8 @@ import { hasPermission, initialUsers, ROLES } from '../data/permissions';
 import { initialCatalog } from '../data/catalog';
 import { candidates as defaultCandidates, rejected as defaultRejected } from '../data/result';
 import { initialRequests, initialTestsCatalog, testCardsById } from '../data/tests';
+import { initialAuditLog, initialServiceSettings, initialSubscriptions } from '../data/service';
+import { rankStands } from '../screens/stands/routing';
 import { initialEngineImages, initialRegistries, initialStands } from '../data/stands';
 import { costs as initialCosts, initialFormulas } from '../data/settings';
 import { computeVariant, findPlatformForGpu } from '../engine';
@@ -35,6 +37,9 @@ function dateTimeNow() {
   return `${now.toLocaleDateString('ru-RU')} ${timeNow()}`;
 }
 
+// Что можно отмечать звёздочкой: записи каталога (по имени) и тесты скорости (по id)
+const EMPTY_FAVORITES = { models: [], gpus: [], platforms: [], builds: [], tests: [] };
+
 export function MockupProvider({ children }) {
   // --- Пользователи и сессия ---
   const [users, setUsers] = useState(initialUsers);
@@ -42,6 +47,31 @@ export function MockupProvider({ children }) {
   // Пользователь попросил «добавить вход (роли админ и юзер)» — покажем стильный экран входа при первом открытии,
   // а также кнопку смены роли / выхода в сайдбаре.
   const [currentUser, setCurrentUser] = useState(null);
+  const currentUserRef = useRef(null);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  // --- Сервис: журнал действий, настройки очереди / импорта / оповещений, подписки ---
+  const [auditLog, setAuditLog] = useState(initialAuditLog);
+  const [serviceSettings, setServiceSettings] = useState(initialServiceSettings);
+  const [subscriptions, setSubscriptions] = useState(initialSubscriptions);
+
+  // Запись в журнал: кто (текущий пользователь), где, что сделал и с чем
+  const logAction = useCallback((area, action, target = '', details = '') => {
+    setAuditLog((prev) => [
+      {
+        id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        at: dateTimeNow(),
+        user: currentUserRef.current?.name || 'Система',
+        area,
+        action,
+        target,
+        details,
+      },
+      ...prev,
+    ]);
+  }, []);
 
   const can = useCallback(
     (permission) => hasPermission(currentUser?.role, permission),
@@ -166,6 +196,69 @@ export function MockupProvider({ children }) {
     setSnoozedPrices((prev) => (prev.includes(name) ? prev : [...prev, name]));
     toast.success(`${name}: продлено на ${days} дн.`, { duration: 5000 });
   }, []);
+
+  // --- Профиль: избранное, история расчётов, уведомления (по id пользователя) ---
+  const [favoritesByUser, setFavoritesByUser] = useState({
+    1: {
+      models: ['Llama 3.3 70B Instruct', 'Qwen3 30B-A3B (MoE)'],
+      gpus: ['H200', 'H100 SXM', 'L40S'],
+      platforms: [],
+      builds: ['Типовой: HGX, 8 карт H200'],
+      tests: [1, 4],
+    },
+    2: { models: [], gpus: [], platforms: [], builds: [], tests: [3] },
+  });
+  const [calcHistory, setCalcHistory] = useState([
+    {
+      id: 'c3',
+      userId: 1,
+      at: '02.12.2026 14:20',
+      params: {
+        model: 'Llama 3.3 70B Instruct',
+        rps: 10,
+        sessions: 100,
+        tokensIn: 2000,
+        tokensOut: 500,
+        ttft: 500,
+        tpot: 50,
+      },
+      best: 'H200 141 ГБ',
+      tco: 149.2,
+    },
+    {
+      id: 'c2',
+      userId: 1,
+      at: '01.12.2026 17:05',
+      params: {
+        model: 'Qwen3 30B-A3B (MoE)',
+        rps: 20,
+        sessions: 64,
+        tokensIn: 512,
+        tokensOut: 256,
+        ttft: 450,
+        tpot: 40,
+      },
+      best: 'L40S 48 ГБ',
+      tco: 38.6,
+    },
+    {
+      id: 'c1',
+      userId: 2,
+      at: '30.11.2026 11:40',
+      params: {
+        model: 'DeepSeek-R1 Distill Qwen 32B',
+        rps: 5,
+        sessions: 32,
+        tokensIn: 1024,
+        tokensOut: 2048,
+        ttft: 2000,
+        tpot: 80,
+      },
+      best: 'H100 80 ГБ SXM',
+      tco: 61.4,
+    },
+  ]);
+  const [notifyPrefsByUser, setNotifyPrefsByUser] = useState({});
 
   // --- Параметры расчёта и результаты ---
   const [calcParams, setCalcParams] = useState({
@@ -363,6 +456,19 @@ export function MockupProvider({ children }) {
       }
 
       nextCandidates.sort((a, b) => a.tco - b.tco);
+      if (!nextParams?.silent) {
+        setCalcHistory((prev) => [
+          {
+            id: `c-${Date.now()}`,
+            userId: currentUserRef.current?.id,
+            at: p.calculatedAt,
+            params: p,
+            best: nextCandidates[0]?.gpu || null,
+            tco: nextCandidates[0]?.tco ?? null,
+          },
+          ...prev,
+        ]);
+      }
       setResultCandidates(nextCandidates);
       setResultRejected(nextRejected);
       if (nextCandidates.length >= 2) {
@@ -527,9 +633,36 @@ export function MockupProvider({ children }) {
 
   const enqueueStandJob = useCallback(
     async ({ target, load = '2000 / 500 ток. · 16 сессий', watch = false, standId = null }) => {
+      // Квоты очереди (раздел «Сервис → Очередь и квоты»)
+      const q = serviceSettings.queue;
+      const me = currentUser?.name;
+      const isAdmin = currentUser?.role === ROLES.ADMIN;
+      if (!(isAdmin && q.adminBypass)) {
+        const mineActive = standRequests.filter(
+          (r) => r.author === me && (r.status === 'queued' || r.status === 'running')
+        ).length;
+        const mineToday = standRequests.filter(
+          (r) => r.author === me && String(r.created).startsWith('02.12')
+        ).length;
+        const reason =
+          mineActive >= q.maxActivePerUser
+            ? `У вас уже ${mineActive} заявки в работе — лимит ${q.maxActivePerUser}. Дождитесь завершения или отмените одну.`
+            : mineToday >= q.maxPerDay
+              ? `Лимит ${q.maxPerDay} заявок в сутки исчерпан. Новые можно создать завтра.`
+              : null;
+        if (reason) {
+          toast.error('Заявка не создана', { description: reason, duration: 6000 });
+          return null;
+        }
+      }
       if (watch) await allowNotify();
-      const activePool = stands.filter((s) => s.status === 'active' && s.acceptingJobs);
-      const chosenStand = stands.find((s) => s.id === standId) || activePool[0] || null;
+      // Кандидаты: стенды, которые реально смогут прогнать тест (доступ, GPU, карты, модель, на связи).
+      // Из них — наименее загруженный; реальный GPU предпочтительнее симулятора.
+      const ranked = rankStands(stands, { target }, currentUser?.id, standRequests).filter(
+        (x) => x.ok
+      );
+      const chosenStand =
+        (standId && ranked.find((x) => x.stand.id === standId)?.stand) || ranked[0]?.stand || null;
       const maxId = standRequests.reduce((m, r) => Math.max(m, r.id), 14);
       const nextId = maxId + 1;
       const job = {
@@ -539,20 +672,25 @@ export function MockupProvider({ children }) {
         status: 'queued',
         created: `02.12 ${timeNow()}`,
         author: currentUser?.name || 'Инженер',
-        standName: chosenStand ? chosenStand.name : 'Ожидание активного стенда',
+        standName: chosenStand ? chosenStand.name : 'Нет подходящего стенда',
+        authorId: currentUser?.id,
+        candidates: ranked.map((x) => x.stand.id),
         action: 'cancel',
         watch,
       };
       setStandRequests((prev) => [job, ...prev]);
+      logAction('Очередь', 'Создал заявку на тест', `№ ${nextId} · ${target}`, load);
       pushNotification({
         title: `Заявка № ${nextId} в очереди`,
-        body: chosenStand ? `${target} → ${chosenStand.name}` : target,
+        body: chosenStand
+          ? `${target} → ${chosenStand.name}${ranked.length > 1 ? ` (подходит ${ranked.length})` : ''}`
+          : `${target}: нет стенда с нужными GPU и моделью — заявка подождёт`,
         kind: 'info',
         href: 'tests/requests',
       });
       return job;
     },
-    [stands, standRequests, currentUser, pushNotification]
+    [stands, standRequests, currentUser, pushNotification, serviceSettings, logAction]
   );
 
   // --- Управление стендами, образами движков и Docker Registry ---
@@ -629,13 +767,26 @@ export function MockupProvider({ children }) {
         second: '2-digit',
       });
       const id = payload.id || `stand-${Date.now().toString(36)}`;
+      const agentId = payload.agentId || `agent-${id}`;
       const tokenTail = Math.random().toString(16).slice(2, 6);
-      const isAwaiting = payload.mode === 'manual' || Boolean(payload.awaitingAgent);
+      const isAwaiting =
+        payload.mode === 'manual' ? !payload.verified : Boolean(payload.awaitingAgent);
       const stand = {
         id,
+        agentId,
+        scope: payload.scope || 'shared',
+        ownerId: payload.ownerId ?? currentUserRef.current?.id,
+        capability: payload.capability || {
+          gpu: payload.gpuShort || 'GPU',
+          gpuCount: 1,
+          vramGb: 0,
+        },
         name: payload.name,
         subtitle: payload.subtitle || 'Подключённый узел нагрузочного тестирования',
         host: payload.host,
+        sshPort: payload.sshPort || '22',
+        sshUser: payload.sshUser || 'root',
+        containerName: payload.containerName || 'llm-engine',
         mode: payload.mode || 'ssh',
         modeLabel:
           payload.mode === 'ssh'
@@ -645,14 +796,15 @@ export function MockupProvider({ children }) {
               : 'Ручная установка · Агент',
         env: payload.env || 'dev',
         apiUrl:
-          payload.env === 'prod'
+          payload.apiUrl ||
+          (payload.env === 'prod'
             ? 'https://it-camp-5.innoca.local/api'
-            : 'https://dev.it-camp-5/api',
+            : 'https://dev.it-camp-5/api'),
         hardware: payload.hardware || 'Выделенный сервер Linux x86_64',
         gpuShort: payload.gpuShort || 'GPU Узел',
         status: isAwaiting ? 'connecting' : 'active',
         acceptingJobs: !isAwaiting,
-        agentVersion: 'stand-agent:9f3c2ab',
+        agentVersion: payload.includeAgent === false ? 'без агента (SSH)' : 'stand-agent:9f3c2ab',
         engineImage: payload.engineImage,
         engineShort: payload.engineShort,
         engines:
@@ -662,7 +814,7 @@ export function MockupProvider({ children }) {
         registryDomain: payload.registryDomain,
         registryUser: payload.registryUser || 'deploy-token-t1',
         models: payload.models?.length ? payload.models : ['Llama 3.3 70B Instruct'],
-        latencyMs: isAwaiting ? null : 11 + Math.floor(Math.random() * 14),
+        latencyMs: isAwaiting ? null : (payload.latencyMs ?? 11 + Math.floor(Math.random() * 14)),
         lastPoll: isAwaiting ? 'ожидание опроса…' : 'только что',
         jobsDone: 0,
         jobsFailed: 0,
@@ -672,15 +824,23 @@ export function MockupProvider({ children }) {
           payload.logs ||
           (isAwaiting
             ? [
-                `${nowStamp} токен выдан (${payload.tokenPreview || 'stnd_t1_••••'}) — ожидаем первый запрос GET /api/stand/jobs/next от агента…`,
+                `${nowStamp} стенд ${id} создан · привязка AGENT_ID=${agentId}, токен ${payload.tokenPreview || 'stnd_t1_••••'} — ожидаем первый запрос GET /api/stand/jobs/next…`,
               ]
             : [
-                `${nowStamp} авторизация в Registry ${payload.registryDomain} (${payload.registryUser || 'token'}) → Login Succeeded`,
-                `${nowStamp} образ движка ${payload.engineImage} развёрнут и слушает :8000/v1/models`,
-                `${nowStamp} агент запущен (stand-agent:9f3c2ab) → GET /api/stand/jobs/next → 204 No Content (стенд активен к заявкам)`,
+                `${nowStamp} привязка STAND_ID=${id} ↔ AGENT_ID=${agentId} подтверждена`,
+                `${nowStamp} образ движка ${payload.engineImage} развёрнут (${payload.containerName || 'llm-engine'})`,
+                payload.includeAgent === false
+                  ? `${nowStamp} режим внешнего стенда без stand-agent — бенчмарки выполняются через SSH`
+                  : `${nowStamp} агент ${agentId} запущен → GET /api/stand/jobs/next → 204 No Content (стенд активен к заявкам)`,
               ]),
       };
 
+      logAction(
+        'Стенды',
+        isAwaiting ? 'Добавил стенд (ждёт агента)' : 'Подключил стенд',
+        stand.name,
+        `${stand.modeLabel} · агент ${agentId}`
+      );
       setStands((prev) => {
         const exists = prev.some((s) => s.id === id);
         return exists ? prev.map((s) => (s.id === id ? stand : s)) : [stand, ...prev];
@@ -712,7 +872,7 @@ export function MockupProvider({ children }) {
                     lastPoll: 'только что',
                     logs: [
                       ...(s.logs || []),
-                      `${pollStamp} первый опрос GET /api/stand/jobs/next → 204 No Content (агент подключился, стенд активен к заявкам)`,
+                      `${pollStamp} первый опрос от ${agentId} (STAND_ID=${id}) GET /api/stand/jobs/next → 204 No Content (стенд активен к заявкам)`,
                     ],
                   }
                 : s
@@ -735,11 +895,16 @@ export function MockupProvider({ children }) {
       }
       return stand;
     },
-    [pushNotification]
+    [pushNotification, logAction]
   );
 
   const toggleStandJobs = useCallback(
     (standId) => {
+      const cur = stands.find((x) => x.id === standId);
+      if (cur) {
+        const resume = cur.status === 'offline' || !cur.acceptingJobs;
+        logAction('Стенды', resume ? 'Включил приём заявок' : 'Поставил стенд на паузу', cur.name);
+      }
       const nowStamp = new Date().toLocaleTimeString('ru-RU', {
         hour: '2-digit',
         minute: '2-digit',
@@ -782,7 +947,7 @@ export function MockupProvider({ children }) {
         })
       );
     },
-    [pushNotification]
+    [pushNotification, stands, logAction]
   );
 
   const updateStandEngine = useCallback(
@@ -819,6 +984,12 @@ export function MockupProvider({ children }) {
             : s
         )
       );
+      logAction(
+        'Стенды',
+        'Сменил образы стенда',
+        stands.find((x) => x.id === standId)?.name || standId,
+        summaryShorts
+      );
       pushNotification({
         title:
           resolvedEngines.length > 1
@@ -828,7 +999,7 @@ export function MockupProvider({ children }) {
         kind: 'success',
       });
     },
-    [pushNotification]
+    [pushNotification, stands, logAction]
   );
 
   const removeStand = useCallback(
@@ -836,6 +1007,7 @@ export function MockupProvider({ children }) {
       const target = stands.find((s) => s.id === standId);
       setStands((prev) => prev.filter((s) => s.id !== standId));
       if (target) {
+        logAction('Стенды', 'Удалил стенд', target.name, target.host);
         pushNotification({
           title: 'Стенд отключён и удалён',
           body: `${target.name} (${target.host})`,
@@ -843,12 +1015,157 @@ export function MockupProvider({ children }) {
         });
       }
     },
-    [stands, pushNotification]
+    [stands, pushNotification, logAction]
   );
 
   // --- Настройки: статьи TCO и формулы ---
   const [tcoCosts, setTcoCosts] = useState(initialCosts);
   const [formulas, setFormulas] = useState(initialFormulas);
+
+  // Подписки: «сообщить, когда появится тест для модели и GPU»
+  const addSubscription = useCallback(
+    ({ model, gpu }) => {
+      const uidNow = currentUserRef.current?.id;
+      const norm = (v) => String(v || '').toLowerCase();
+      const match = testsList.find(
+        (t) =>
+          norm(t.model).includes(norm(model)) &&
+          (gpu === 'Любой GPU' || norm(t.gpu).includes(norm(gpu)))
+      );
+      setSubscriptions((prev) => [
+        {
+          id: `s-${Date.now()}`,
+          userId: uidNow,
+          model,
+          gpu,
+          createdAt: new Date().toLocaleDateString('ru-RU'),
+          matchedTestId: match ? match.id : null,
+        },
+        ...prev,
+      ]);
+      toast.success(match ? 'Такой тест уже есть — подписка отмечена' : 'Подписка оформлена', {
+        description: match
+          ? `Тест № ${match.id}`
+          : `${model} · ${gpu}: сообщим, когда тест появится`,
+        duration: 4000,
+      });
+    },
+    [testsList]
+  );
+  const removeSubscription = useCallback((id) => {
+    setSubscriptions((prev) => prev.filter((x) => x.id !== id));
+  }, []);
+
+  // Когда в каталоге тестов появляется подходящий тест (импорт MLPerf, прогон на стенде) — уведомляем подписчика
+  useEffect(() => {
+    const norm = (v) => String(v || '').toLowerCase();
+    const pending = subscriptions.filter((sub) => !sub.matchedTestId);
+    if (!pending.length) return;
+    const hits = [];
+    for (const sub of pending) {
+      const t = testsList.find(
+        (x) =>
+          norm(x.model).includes(norm(sub.model)) &&
+          (sub.gpu === 'Любой GPU' || norm(x.gpu).includes(norm(sub.gpu)))
+      );
+      if (t) hits.push([sub, t]);
+    }
+    if (!hits.length) return;
+    const timer = setTimeout(() => {
+      setSubscriptions((prev) =>
+        prev.map((x) => {
+          const h = hits.find(([sub]) => sub.id === x.id);
+          return h ? { ...x, matchedTestId: h[1].id } : x;
+        })
+      );
+      for (const [sub, t] of hits) {
+        if (sub.userId === currentUserRef.current?.id) {
+          pushNotification({
+            title: `Появился тест: ${sub.model} · ${sub.gpu}`,
+            body: `№ ${t.id} · ${t.gpu} · ${t.source === 'open' ? 'открытый источник' : 'стенд'}`,
+            kind: 'success',
+            href: t.link || 'tests',
+          });
+        }
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [testsList, subscriptions, pushNotification]);
+
+  // Расчёты: заметка, клиент, публичная ссылка
+  const updateCalc = useCallback((id, patch) => {
+    setCalcHistory((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  }, []);
+
+  // Настройки сервиса (очередь, оповещения) с записью в журнал
+  const updateServiceSection = useCallback(
+    (section, patch, label) => {
+      setServiceSettings((prev) => ({ ...prev, [section]: { ...prev[section], ...patch } }));
+      if (label) logAction('Сервис', label);
+    },
+    [logAction]
+  );
+  const updateImportSource = useCallback(
+    (id, patch, label) => {
+      setServiceSettings((prev) => ({
+        ...prev,
+        imports: prev.imports.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+      }));
+      if (label) logAction('Импорт', label, id);
+    },
+    [logAction]
+  );
+
+  const uid = currentUser?.id;
+  const mySubscriptions = useMemo(
+    () => subscriptions.filter((x) => x.userId === uid),
+    [subscriptions, uid]
+  );
+  const favorites = useMemo(
+    () => ({ ...EMPTY_FAVORITES, ...favoritesByUser[uid] }),
+    [favoritesByUser, uid]
+  );
+  const toggleFavorite = useCallback(
+    (kind, id) => {
+      if (!uid) return;
+      setFavoritesByUser((prev) => {
+        const mine = prev[uid] || EMPTY_FAVORITES;
+        const list = mine[kind] || [];
+        const on = list.includes(id);
+        toast(on ? 'Убрано из избранного' : 'Добавлено в избранное', { duration: 2500 });
+        return {
+          ...prev,
+          [uid]: { ...mine, [kind]: on ? list.filter((x) => x !== id) : [...list, id] },
+        };
+      });
+    },
+    [uid]
+  );
+  const notifyPrefs = useMemo(
+    () =>
+      notifyPrefsByUser[uid] || {
+        testDone: true,
+        testFailed: true,
+        standOffline: false,
+        staleData: true,
+        weeklyDigest: false,
+      },
+    [notifyPrefsByUser, uid]
+  );
+  const setNotifyPref = useCallback(
+    (key, val) => {
+      if (!uid) return;
+      setNotifyPrefsByUser((prev) => ({
+        ...prev,
+        [uid]: { ...(prev[uid] || notifyPrefs), [key]: val },
+      }));
+    },
+    [uid, notifyPrefs]
+  );
+  const myCalcHistory = useMemo(
+    () => calcHistory.filter((c) => c.userId === uid),
+    [calcHistory, uid]
+  );
 
   const value = useMemo(
     () => ({
@@ -890,6 +1207,23 @@ export function MockupProvider({ children }) {
       enqueueStandJob,
       testsGpuPreFilter,
       setTestsGpuPreFilter,
+      // Service & profile extras
+      auditLog,
+      logAction,
+      serviceSettings,
+      updateServiceSection,
+      updateImportSource,
+      mySubscriptions,
+      addSubscription,
+      removeSubscription,
+      updateCalc,
+      calcHistory,
+      // Profile
+      favorites,
+      toggleFavorite,
+      myCalcHistory,
+      notifyPrefs,
+      setNotifyPref,
       // Stands, Registries & Engine Images
       stands,
       registries,
@@ -941,6 +1275,21 @@ export function MockupProvider({ children }) {
       removeStand,
       tcoCosts,
       formulas,
+      favorites,
+      toggleFavorite,
+      myCalcHistory,
+      notifyPrefs,
+      setNotifyPref,
+      auditLog,
+      logAction,
+      serviceSettings,
+      updateServiceSection,
+      updateImportSource,
+      mySubscriptions,
+      addSubscription,
+      removeSubscription,
+      updateCalc,
+      calcHistory,
     ]
   );
 

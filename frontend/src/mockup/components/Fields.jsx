@@ -104,6 +104,7 @@ function ComboboxInput({
   renderPrefix,
   iconKind,
   pageSize = 4,
+  EmptyState,
 }) {
   const [open, setOpen] = useState(false);
   const [own, setOwn] = useState(defaultValue ?? items[0]?.value ?? '');
@@ -189,6 +190,8 @@ function ComboboxInput({
     inputRef.current?.blur();
   };
 
+  const selectValue = (v) => pick({ value: v });
+
   const renderIcon = (val) => {
     if (renderPrefix) return renderPrefix(val);
     if (iconKind) return <DefaultOptionIcon kind={iconKind} value={val} />;
@@ -235,14 +238,20 @@ function ComboboxInput({
           zIndex: 9999,
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="mockup-fade-up rounded-xl border border-border bg-popover p-1.5 shadow-xl pointer-events-auto"
+        className="mockup-fade-up rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg pointer-events-auto"
       >
         <ul role="listbox" className="flex flex-col gap-0.5">
-          {shown.length === 0 && (
-            <li className="px-3 py-4 text-center text-xs text-muted-foreground">
-              Ничего не найдено
-            </li>
-          )}
+          {shown.length === 0 &&
+            (EmptyState ? (
+              <li>
+                {/* Свой блок для пустого результата, например поиск по внешнему API */}
+                <EmptyState key={query.trim()} query={query.trim()} select={selectValue} />
+              </li>
+            ) : (
+              <li className="px-3 py-4 text-center text-xs text-muted-foreground">
+                Ничего не найдено
+              </li>
+            ))}
           {shown.map((o, i) => {
             const isSelected = o.value === selectedValue;
             return (
@@ -259,9 +268,11 @@ function ComboboxInput({
                 className={`flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${
                   o.disabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
                 } ${
-                  i === active && !o.disabled
-                    ? 'bg-slate-100/90 text-foreground'
-                    : 'text-foreground'
+                  isSelected
+                    ? 'bg-sky-50/90 text-slate-900'
+                    : i === active && !o.disabled
+                      ? 'bg-slate-100/80 text-foreground'
+                      : 'text-foreground'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
@@ -275,7 +286,7 @@ function ComboboxInput({
                     <span className="text-xs text-muted-foreground tabular">{o.note}</span>
                   )}
                   {isSelected && (
-                    <Icon icon="solar:check-read-linear" className="text-emerald-600 text-sm" />
+                    <Icon icon="solar:check-read-linear" className="text-sky-600 text-sm" />
                   )}
                 </span>
               </li>
@@ -339,7 +350,7 @@ function ComboboxInput({
         }`}
       >
         {open ? (
-          <Icon icon="solar:magnifer-linear" className="text-muted-foreground text-sm shrink-0" />
+          <Icon icon="solar:magnifier-linear" className="text-muted-foreground text-sm shrink-0" />
         ) : (
           current && renderIcon(current.value)
         )}
@@ -420,6 +431,7 @@ export function Choice({
   renderPrefix,
   iconKind,
   pageSize = 4,
+  EmptyState,
   className = '',
 }) {
   const normalized = options.map((o) => (typeof o === 'string' ? { value: o } : o));
@@ -441,6 +453,7 @@ export function Choice({
         iconKind={iconKind}
         pageSize={pageSize}
         onChange={onChange}
+        EmptyState={EmptyState}
       />
     </Field>
   );

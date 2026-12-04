@@ -21,6 +21,12 @@ export const menu = [
       { id: 'stands', title: 'Стенды', icon: 'solar:server-path-linear' },
       { id: 'settings', title: 'Настройки', icon: 'solar:tuning-2-linear' },
       {
+        id: 'service',
+        title: 'Сервис',
+        icon: 'solar:shield-check-linear',
+        permission: 'service.manage',
+      },
+      {
         id: 'users',
         title: 'Пользователи',
         icon: 'solar:users-group-rounded-linear',
@@ -30,13 +36,9 @@ export const menu = [
   },
 ];
 
-export type MockupRoute =
-  'select' | 'result' | 'own' | 'compare' | 'catalog' | 'tests' | 'stands' | 'settings' | 'users';
+export type MockupRoute = 'select' | 'result' | 'own' | 'compare' | 'catalog' | 'tests' | 'stands' | 'settings' | 'users' | 'profile' | 'service';
 
-export const pages: Record<
-  MockupRoute | 'login',
-  { section: string; title: string; parent?: MockupRoute }
-> = {
+export const pages: Record<MockupRoute | 'login', { section: string; title: string; parent?: MockupRoute }> = {
   login: { section: 'Авторизация', title: 'Вход' },
   select: { section: 'Расчёты', title: 'Новый расчёт' },
   result: { section: 'Расчёты', title: 'Результат подбора', parent: 'select' },
@@ -47,4 +49,6 @@ export const pages: Record<
   stands: { section: 'Администрирование', title: 'Стенды' },
   settings: { section: 'Администрирование', title: 'Настройки' },
   users: { section: 'Администрирование', title: 'Пользователи' },
+  profile: { section: 'Аккаунт', title: 'Профиль' },
+  service: { section: 'Администрирование', title: 'Сервис' },
 };

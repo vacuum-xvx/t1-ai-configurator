@@ -2,21 +2,28 @@ import type { ReactNode } from 'react';
 
 export function Panel({
   title,
+  sub,
   actions,
   className = '',
   children,
 }: {
   title?: ReactNode;
+  sub?: ReactNode;
   actions?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className={`p-5 border border-border rounded-xl bg-background min-w-0 ${className}`}>
-      {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          {title && <h2 className="text-lg">{title}</h2>}
-          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    <section className={`p-5 border border-slate-200/90 rounded-2xl bg-white min-w-0 ${className}`}>
+      {(title || sub || actions) && (
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          {(title || sub) && (
+            <div className="min-w-0">
+              {title && <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
+              {sub && <p className="text-xs text-slate-500 mt-0.5">{sub}</p>}
+            </div>
+          )}
+          {actions && <div className="flex flex-wrap gap-2 shrink-0">{actions}</div>}
         </div>
       )}
       {children}

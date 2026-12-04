@@ -578,7 +578,7 @@ export default function OwnScreen() {
                       {r.capex ? (
                         <span className="font-semibold text-slate-900">{rub(r.capex)}</span>
                       ) : (
-                        <span className="text-emerald-700 font-medium">0 ₽</span>
+                        <span className="text-emerald-700 font-medium">без вложений</span>
                       )}
                     </td>
                     <td className="px-5 py-3 text-right">

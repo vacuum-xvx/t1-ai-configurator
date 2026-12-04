@@ -15,6 +15,10 @@ import { ModelLogo } from '../components/ModelLogo';
 import { GpuVendorLogo } from '../components/VendorLogo';
 import { PaginationBar } from '../components/PaginationBar';
 import { Tuner } from '../components/Tuner';
+import { OfferDialog } from '../components/OfferDialog';
+import { ShareCalc } from '../components/ShareCalc';
+import { AltCostCard, GrowthCard } from '../components/ResultInsights';
+import { plural } from './stands/utils';
 import { useMockup } from '../store/MockupContext';
 import { go } from '../useHashRoute';
 import { cards, num, onCards } from '../format';
@@ -25,6 +29,50 @@ const SPEED_STATUS_TEXT = {
   adjusted: 'С поправкой по тестам',
   estimate: 'Оценка по формуле',
 };
+
+// Чем сортировать столбцы таблицы вариантов. Статус: подтверждено тестом → с поправкой → оценка
+const SPEED_RANK = { test: 0, adjusted: 1, estimate: 2 };
+const SORT_VALUE = {
+  gpu: (c) => c.gpu,
+  cards: (c) => c.cards,
+  servers: (c) => c.servers,
+  capex: (c) => c.capex,
+  tco: (c) => c.tco,
+  speed: (c) => SPEED_RANK[c.speed] ?? 3,
+};
+
+function SortTh({ id, sort, onSort, align = 'center', hint, className = 'px-3', children }) {
+  const active = sort.key === id;
+  return (
+    <th
+      scope="col"
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      className={`${className} py-3.5 ${align === 'left' ? 'text-left' : 'text-center'}`}
+    >
+      <span className="inline-flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onSort(id)}
+          className={`inline-flex items-center gap-1 rounded hover:text-slate-900 ${active ? 'text-slate-900' : ''}`}
+          title="Сортировать"
+        >
+          {children}
+          <Icon
+            icon={
+              active
+                ? sort.dir === 'asc'
+                  ? 'solar:alt-arrow-up-linear'
+                  : 'solar:alt-arrow-down-linear'
+                : 'solar:sort-vertical-linear'
+            }
+            className={`text-sm ${active ? 'text-sky-700' : 'text-slate-300'}`}
+          />
+        </button>
+        {hint && <Hint>{hint}</Hint>}
+      </span>
+    </th>
+  );
+}
 
 function MetricCard({ label, value, hint }) {
   return (
@@ -73,11 +121,13 @@ export default function ResultScreen() {
     standRequests,
     enqueueStandJob,
     pushNotification,
+    myCalcHistory,
   } = useMockup();
 
   const sorted = [...rows].sort((a, b) => a.tco - b.tco);
   const [activeId, setActiveId] = useState(sorted[0]?.id ?? null);
   const [tuning, setTuning] = useState(null);
+  const [offerOpen, setOfferOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [speedFilter, setSpeedFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -93,8 +143,25 @@ export default function ResultScreen() {
     return matchText && matchSpeed;
   });
 
-  const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
-  const pagedRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  // Сортировка таблицы по клику на заголовок; пустые значения (нет цены) — всегда в конце
+  const [sort, setSort] = useState({ key: 'tco', dir: 'asc' });
+  const sortValue = SORT_VALUE[sort.key];
+  const tableRows = [...filtered].sort((a, b) => {
+    const x = sortValue(a);
+    const y = sortValue(b);
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+    const cmp = typeof x === 'string' ? x.localeCompare(y, 'ru') : x - y;
+    return sort.dir === 'asc' ? cmp : -cmp;
+  });
+  const toggleSort = (key) => {
+    setSort((s) =>
+      s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
+    );
+    setPage(1);
+  };
+
+  const safePage = Math.min(page, Math.max(1, Math.ceil(tableRows.length / pageSize)));
+  const pagedRows = tableRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const toggleSelect = (id) => {
     setSelected((prev) => {
@@ -167,6 +234,16 @@ export default function ResultScreen() {
 
         <div className="flex items-center gap-2 shrink-0">
           <Button
+            size="sm"
+            className="rounded-lg"
+            disabled={!activeVariant}
+            onClick={() => setOfferOpen(true)}
+          >
+            <Icon icon="solar:document-text-linear" />
+            КП в PDF
+          </Button>
+          <ShareCalc calc={myCalcHistory[0]} />
+          <Button
             variant="outline"
             size="sm"
             className="rounded-lg"
@@ -180,6 +257,16 @@ export default function ResultScreen() {
           >
             <Icon icon="solar:download-linear" />
             CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-lg"
+            title="Расчёт сохранён в профиле — к нему можно вернуться"
+            onClick={() => go('profile/calcs')}
+          >
+            <Icon icon="solar:history-linear" />
+            Мои расчёты
           </Button>
           <Button variant="outline" size="sm" className="rounded-lg" onClick={() => go('select')}>
             <Icon icon="solar:refresh-linear" />
@@ -196,8 +283,9 @@ export default function ResultScreen() {
               <Icon icon="solar:check-circle-bold" className="shrink-0 text-2xl text-emerald-600" />
               <div className="text-lg">
                 <span className="font-bold">Помещается.</span> Выбранный вариант —{' '}
-                {activeVariant.servers} сервер(ов), {cards(activeVariant.cards)} {activeVariant.gpu}
-                .
+                {activeVariant.servers}{' '}
+                {plural(activeVariant.servers, 'сервер', 'сервера', 'серверов')},{' '}
+                {cards(activeVariant.cards)} {activeVariant.gpu}.
               </div>
             </div>
             <Tooltip>
@@ -290,6 +378,11 @@ export default function ResultScreen() {
               </div>
             </Card>
           )}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <GrowthCard variant={activeVariant} targetRps={Number(calcParams.rps)} />
+            <AltCostCard key={activeVariant.id} variant={activeVariant} params={calcParams} />
+          </div>
         </>
       ) : (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-900 font-medium">
@@ -367,24 +460,24 @@ export default function ResultScreen() {
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <th scope="col" className="w-10 px-3 py-3.5" />
-                <th scope="col" className="px-4 py-3.5 text-left">
+                <SortTh id="gpu" sort={sort} onSort={toggleSort} align="left" className="px-4">
                   GPU и платформа
-                </th>
-                <th scope="col" className="px-3 py-3.5 text-center">
+                </SortTh>
+                <SortTh id="cards" sort={sort} onSort={toggleSort}>
                   Количество карт
-                </th>
-                <th scope="col" className="px-3 py-3.5 text-center">
+                </SortTh>
+                <SortTh id="servers" sort={sort} onSort={toggleSort}>
                   Серверы
-                </th>
-                <th scope="col" className="px-3 py-3.5 text-center">
+                </SortTh>
+                <SortTh id="capex" sort={sort} onSort={toggleSort}>
                   CAPEX, ₽
-                </th>
-                <th scope="col" className="px-3 py-3.5 text-center">
+                </SortTh>
+                <SortTh id="tco" sort={sort} onSort={toggleSort}>
                   TCO, ₽
-                </th>
-                <th scope="col" className="px-3 py-3.5 text-center">
-                  Статус <Hint>{terms.speed}</Hint>
-                </th>
+                </SortTh>
+                <SortTh id="speed" sort={sort} onSort={toggleSort} hint={terms.speed}>
+                  Статус
+                </SortTh>
                 <th scope="col" className="px-4 py-3.5 text-right">
                   Действия
                 </th>
@@ -621,6 +714,14 @@ export default function ResultScreen() {
           onClose={() => setTuning(null)}
           onSave={(cfg, res) => saveTuned(cfg, res, false)}
           onTest={(cfg, res) => saveTuned(cfg, res, true)}
+        />
+      )}
+      {offerOpen && (
+        <OfferDialog
+          open
+          onClose={() => setOfferOpen(false)}
+          variants={sorted}
+          activeId={activeVariant?.id}
         />
       )}
     </div>

@@ -2,7 +2,6 @@
 // чистыми закруглениями и без информационного шума.
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -26,7 +25,49 @@ import { cards, num } from '../format';
 const head = 'text-xs font-semibold text-muted-foreground py-2.5 px-3';
 
 export function GpuCapabilitiesSheet({ gpu, onClose }) {
-  const { catalogData, runCalculation } = useMockup();
+  const { catalogData, runCalculation, setTestsGpuPreFilter } = useMockup();
+
+  // Метка «протестирована / стенд»: каждый номер ведёт в карточку теста, стрелка — ко всем тестам этой карты
+  const openTest = (id) => {
+    onClose();
+    go(`tests/${id}`);
+  };
+  const openAllTests = () => {
+    setTestsGpuPreFilter(gpu.name);
+    onClose();
+    go('tests');
+  };
+  const testedChip = (tone, label) => (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md pl-2 pr-1 py-0.5 text-[11px] font-medium border ${
+        tone === 'green'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+          : 'bg-sky-50 text-sky-700 border-sky-200/80'
+      }`}
+    >
+      {label} ·
+      {(gpu.testIds || []).map((id) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => openTest(id)}
+          title={`Открыть тест № ${id}`}
+          className="px-1 rounded hover:bg-white underline underline-offset-2 decoration-dotted"
+        >
+          № {id}
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={openAllTests}
+        title="Все тесты этой карты"
+        aria-label="Все тесты этой карты"
+        className="size-5 rounded grid place-items-center hover:bg-white"
+      >
+        <Icon icon="solar:arrow-right-linear" className="text-xs" />
+      </button>
+    </span>
+  );
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
@@ -70,16 +111,8 @@ export function GpuCapabilitiesSheet({ gpu, onClose }) {
                 токенов и доле памяти vLLM 90%.
               </Hint>
             </DialogTitle>
-            {gpu.tested === 'verified' && (
-              <Badge className="rounded-md px-2 py-0.5 text-[11px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200/80 shadow-none">
-                протестирована · {gpu.testIds?.map((id) => `№ ${id}`).join(', ')}
-              </Badge>
-            )}
-            {gpu.tested === 'sim' && (
-              <Badge className="rounded-md px-2 py-0.5 text-[11px] font-medium border bg-sky-50 text-sky-700 border-sky-200/80 shadow-none">
-                стенд · {gpu.testIds?.map((id) => `№ ${id}`).join(', ')}
-              </Badge>
-            )}
+            {gpu.tested === 'verified' && testedChip('green', 'протестирована')}
+            {gpu.tested === 'sim' && testedChip('sky', 'стенд')}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

@@ -33,6 +33,9 @@ export const PERMISSIONS = {
   'settings.addTcoItem': [ROLES.USER, ROLES.ADMIN],
   'settings.editFormulas': [ROLES.ADMIN],
 
+  // Сервис: очередь и квоты, автоимпорт, оповещения, журнал действий
+  'service.manage': [ROLES.ADMIN],
+
   // Пользователи
   'users.view': [ROLES.ADMIN],
   'users.create': [ROLES.ADMIN],

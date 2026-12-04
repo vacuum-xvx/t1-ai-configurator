@@ -423,6 +423,7 @@ export default function SettingsScreen() {
     tcoCosts: costs,
     setTcoCosts: setCosts,
     pushNotification,
+    logAction,
   } = useMockup();
 
   const canEditCoef = can('settings.editCoefficients');
@@ -472,6 +473,7 @@ export default function SettingsScreen() {
       ...Object.fromEntries(edited.map((c) => [c.id, `${sources[c.id]} · ${today}`])),
     }));
     setSources({});
+    logAction('Настройки', 'Сохранил версию коэффициентов', `Коэффициенты и TCO · № ${id}`, v.comment);
     pushNotification({
       title: `Сохранена версия № ${id}`,
       body: v.comment,
