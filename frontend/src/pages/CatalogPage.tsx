@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowUpRight } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { api, getApiError } from '@/api';
+import { api, getApiError, type AuthUser } from '@/api';
 import type { CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
@@ -147,11 +147,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     nameColumn,
     ['Разработчик', (item) => item.developer],
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
-    [
-      'N_акт (млрд)',
-      (item) => formatNumber(item.activeParamsMrd),
-      'Веса активации.',
-    ],
+    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd), 'Веса активации.'],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
     [
       'HF ID',
@@ -247,6 +243,7 @@ function CatalogFilter({
 }
 
 export default function CatalogPage() {
+  const canEditCatalog = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const [records, setRecords] = useState<Partial<Record<CatalogType, CatalogRow[]>>>({});
   const [failedTypes, setFailedTypes] = useState<CatalogType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -318,6 +315,8 @@ export default function CatalogPage() {
   };
 
   const saveItem = async (type: CatalogType, payload: CatalogPayload) => {
+    if (!canEditCatalog) throw new Error('Изменение каталога доступно только администратору.');
+
     if (editingItem) {
       await api.updateItem(type, editingItem.id, payload);
       toast.success('Запись обновлена');
@@ -330,7 +329,7 @@ export default function CatalogPage() {
   };
 
   const deleteItem = async () => {
-    if (!itemToDelete) return;
+    if (!canEditCatalog || !itemToDelete) return;
     setDeleting(true);
     try {
       await api.deleteItem(itemToDelete.type, itemToDelete.id);
@@ -497,16 +496,18 @@ export default function CatalogPage() {
                       )}
                     </TableHead>
                   ))}
-                  <TableHead scope="col" className="w-18">
-                    <span className="sr-only">Действия</span>
-                  </TableHead>
+                  {canEditCatalog && (
+                    <TableHead scope="col" className="w-18">
+                      <span className="sr-only">Действия</span>
+                    </TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.length === 0 && (
                   <TableRow>
                     <TableCell
-                      colSpan={columns.length + 1}
+                      colSpan={columns.length + (canEditCatalog ? 1 : 0)}
                       className="py-8 text-center text-muted-foreground"
                     >
                       {loading
@@ -524,27 +525,29 @@ export default function CatalogPage() {
                         {render(item)}
                       </TableCell>
                     ))}
-                    <TableCell className="px-1.5 py-3">
-                      <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={'Редактировать ' + item.name}
-                          onClick={() => setEditingItem(item)}
-                        >
-                          <Icon icon="solar:pen-linear" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="hover:text-destructive"
-                          aria-label={'Удалить ' + item.name}
-                          onClick={() => setItemToDelete(item)}
-                        >
-                          <Icon icon="solar:trash-bin-trash-linear" />
-                        </Button>
-                      </div>
-                    </TableCell>
+                    {canEditCatalog && (
+                      <TableCell className="px-1.5 py-3">
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={'Редактировать ' + item.name}
+                            onClick={() => setEditingItem(item)}
+                          >
+                            <Icon icon="solar:pen-linear" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="hover:text-destructive"
+                            aria-label={'Удалить ' + item.name}
+                            onClick={() => setItemToDelete(item)}
+                          >
+                            <Icon icon="solar:trash-bin-trash-linear" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -553,7 +556,7 @@ export default function CatalogPage() {
         </TabsContent>
       </Tabs>
 
-      {(editingItem || searchParams.get('add') === 'true') && (
+      {canEditCatalog && (editingItem || searchParams.get('add') === 'true') && (
         <CatalogEntryDialog
           key={editingItem ? editingItem.type + '-' + editingItem.id : 'new'}
           types={types}
@@ -565,7 +568,7 @@ export default function CatalogPage() {
         />
       )}
 
-      {searchParams.get('import') === 'true' && (
+      {canEditCatalog && searchParams.get('import') === 'true' && (
         <CatalogImportDialog
           types={types}
           initialType={activeTab}
@@ -574,30 +577,32 @@ export default function CatalogPage() {
         />
       )}
 
-      <AlertDialog
-        open={!!itemToDelete}
-        onOpenChange={(open) => !open && !deleting && setItemToDelete(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Удалить запись?</AlertDialogTitle>
-            <AlertDialogDescription>{itemToDelete?.name}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Отмена</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={deleting}
-              onClick={(event) => {
-                event.preventDefault();
-                deleteItem();
-              }}
-              className="bg-destructive text-white hover:bg-destructive/90"
-            >
-              Удалить
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canEditCatalog && (
+        <AlertDialog
+          open={!!itemToDelete}
+          onOpenChange={(open) => !open && !deleting && setItemToDelete(null)}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Удалить запись?</AlertDialogTitle>
+              <AlertDialogDescription>{itemToDelete?.name}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Отмена</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={deleting}
+                onClick={(event) => {
+                  event.preventDefault();
+                  deleteItem();
+                }}
+                className="bg-destructive text-white hover:bg-destructive/90"
+              >
+                Удалить
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   );
 }

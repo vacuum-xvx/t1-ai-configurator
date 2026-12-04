@@ -57,7 +57,11 @@ export const permissionMatrixGroups = [
     group: 'Справочники',
     rows: [
       { action: 'Просмотр каталога моделей, платформ, GPU, конфигураций', user: true, admin: true },
-      { action: 'Добавление в каталог модели, платформы, GPU, конфигурации (и API)', user: false, admin: true },
+      {
+        action: 'Добавление в каталог модели, платформы, GPU, конфигурации (и API)',
+        user: false,
+        admin: true,
+      },
       { action: 'Редактирование модели, платформы, GPU, конфигурации', user: false, admin: true },
       { action: 'Удаление модели, платформы, GPU, тестов, конфигурации', user: false, admin: true },
       { action: 'Импорт каталогов из CSV', user: false, admin: true },
@@ -70,14 +74,22 @@ export const permissionMatrixGroups = [
       { action: 'Просмотр результатов тестов', user: true, admin: true },
       { action: 'Запуск теста на своём оборудовании и стенде', user: true, admin: true },
       { action: 'Просмотр сравнений тестов и конфигураций', user: true, admin: true },
-      { action: 'Просмотр уровня достоверности (подтверждено / с поправкой / оценка)', user: true, admin: true },
+      {
+        action: 'Просмотр уровня достоверности (подтверждено / с поправкой / оценка)',
+        user: true,
+        admin: true,
+      },
     ],
   },
   {
     group: 'Стенды и агенты',
     rows: [
       { action: 'Просмотр подключённых стендов и образов движков', user: true, admin: true },
-      { action: 'Подключение стенда по SSH / токену и добавление Registry', user: true, admin: true },
+      {
+        action: 'Подключение стенда по SSH / токену и добавление Registry',
+        user: true,
+        admin: true,
+      },
       { action: 'Удаление корпоративных стендов из пула', user: false, admin: true },
     ],
   },

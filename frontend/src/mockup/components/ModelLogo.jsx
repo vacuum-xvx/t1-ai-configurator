@@ -44,7 +44,8 @@ function resolveIcon(name = '') {
   if (s.includes('gemini') || s.includes('google')) return { src: googleSvg, alt: 'Google' };
   if (s.includes('nvidia') || s.includes('nemotron')) return { src: nvidiaSvg, alt: 'NVIDIA' };
   if (s.includes('вручную') || s.includes('своя')) return { custom: true, alt: 'Вручную' };
-  if (s.includes('t-pro') || s.includes('t-lite') || s.includes('т1')) return { t1: true, alt: 'Т1' };
+  if (s.includes('t-pro') || s.includes('t-lite') || s.includes('т1'))
+    return { t1: true, alt: 'Т1' };
   return { src: hfSvg, alt: 'LLM' };
 }
 
@@ -67,7 +68,12 @@ export function ModelLogo({ name = '', size = 24, className = '' }) {
         />
       )}
       {info.t1 && (
-        <svg viewBox="0 0 182.35 130" style={{ width: innerPx }} className="h-auto" aria-hidden="true">
+        <svg
+          viewBox="0 0 182.35 130"
+          style={{ width: innerPx }}
+          className="h-auto"
+          aria-hidden="true"
+        >
           <path
             fill="#1DAFF7"
             d="M78.05 51.89H129.78V78.24H78.05V130H51.73V78.24H0V51.89H51.73V0.13H78.05V51.89ZM156.03 0H182.35V130H156.03V0Z"
@@ -75,7 +81,11 @@ export function ModelLogo({ name = '', size = 24, className = '' }) {
         </svg>
       )}
       {info.custom && (
-        <Icon icon="solar:tuning-2-linear" className="text-muted-foreground" style={{ fontSize: innerPx }} />
+        <Icon
+          icon="solar:tuning-2-linear"
+          className="text-muted-foreground"
+          style={{ fontSize: innerPx }}
+        />
       )}
     </span>
   );

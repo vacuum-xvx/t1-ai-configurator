@@ -341,14 +341,20 @@ export default function UsersScreen() {
                       <TableCell className="px-3 py-2 text-sm">{r.action}</TableCell>
                       <TableCell className="px-3 py-2 text-center">
                         {r.user ? (
-                          <Icon icon="solar:check-circle-bold" className="inline text-emerald-600 text-base" />
+                          <Icon
+                            icon="solar:check-circle-bold"
+                            className="inline text-emerald-600 text-base"
+                          />
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-center">
                         {r.admin ? (
-                          <Icon icon="solar:check-circle-bold" className="inline text-emerald-600 text-base" />
+                          <Icon
+                            icon="solar:check-circle-bold"
+                            className="inline text-emerald-600 text-base"
+                          />
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
@@ -372,7 +378,11 @@ export default function UsersScreen() {
             <DialogHeader>
               <DialogTitle>Новый пользователь</DialogTitle>
             </DialogHeader>
-            <form id="create-user-form" onSubmit={handleCreateUser} className="flex flex-col gap-3.5">
+            <form
+              id="create-user-form"
+              onSubmit={handleCreateUser}
+              className="flex flex-col gap-3.5"
+            >
               <Field>
                 <FieldLabel htmlFor="u-name">Имя и фамилия</FieldLabel>
                 <Input
@@ -462,7 +472,11 @@ export default function UsersScreen() {
               Учётная запись <b>{confirmDelete.name}</b> ({confirmDelete.email}) будет удалена.
             </p>
             <DialogFooter>
-              <Button variant="outline" className="rounded-lg" onClick={() => setConfirmDelete(null)}>
+              <Button
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setConfirmDelete(null)}
+              >
                 Отмена
               </Button>
               <Button

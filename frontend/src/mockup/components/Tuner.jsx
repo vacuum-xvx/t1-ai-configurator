@@ -82,9 +82,8 @@ export function Tuner({ title, initial, baseTco, onClose, onSave, onTest }) {
   const { catalogData, calcParams } = useMockup();
 
   const firstGpu =
-    catalogData.gpus.find(
-      (g) => g.name === initial?.gpu || g.name.startsWith(initial?.gpu || '')
-    )?.name || catalogData.gpus[0].name;
+    catalogData.gpus.find((g) => g.name === initial?.gpu || g.name.startsWith(initial?.gpu || ''))
+      ?.name || catalogData.gpus[0].name;
 
   const [cfg, setCfg] = useState({
     gpu: firstGpu,

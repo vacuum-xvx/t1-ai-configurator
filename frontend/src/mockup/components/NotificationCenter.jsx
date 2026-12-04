@@ -113,8 +113,8 @@ export function NotificationCenter() {
           {totalPages > 1 && (
             <div className="px-4 py-2.5 border-t border-border bg-slate-50/50 flex items-center justify-between text-xs text-muted-foreground tabular">
               <span>
-                {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, notifications.length)}{' '}
-                из {notifications.length}
+                {(safePage - 1) * pageSize + 1}–
+                {Math.min(safePage * pageSize, notifications.length)} из {notifications.length}
               </span>
               <div className="inline-flex items-center gap-1">
                 <button

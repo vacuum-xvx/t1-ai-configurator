@@ -5,8 +5,18 @@ export const groups = [
   {
     title: 'Память',
     items: [
-      { id: 'vram', name: 'Доля видеопамяти под модель (u_gpu)', value: '0,9', source: 'по умолчанию vLLM' },
-      { id: 'act', name: 'Запас на активации и рантайм (r_w)', value: '1,2', source: 'методика Т1 v2' },
+      {
+        id: 'vram',
+        name: 'Доля видеопамяти под модель (u_gpu)',
+        value: '0,9',
+        source: 'по умолчанию vLLM',
+      },
+      {
+        id: 'act',
+        name: 'Запас на активации и рантайм (r_w)',
+        value: '1,2',
+        source: 'методика Т1 v2',
+      },
     ],
   },
   {
@@ -55,10 +65,34 @@ export const groups = [
 ];
 
 export const costs = [
-  { id: 'power', name: 'Электричество и охлаждение', how: 'мощность × PUE × тариф', value: null, on: true },
-  { id: 'warranty', name: 'Расширенная гарантия', how: '% CAPEX в год со 2-го года', value: null, on: true },
-  { id: 'rackRent', name: 'Аренда стойко-места (Colocation)', how: 'руб. за стойку в месяц', value: '85 000', on: false },
-  { id: 'licenses', name: 'Лицензии ПО оркестрации ИИ', how: 'руб. за сервер в год', value: '240 000', on: false },
+  {
+    id: 'power',
+    name: 'Электричество и охлаждение',
+    how: 'мощность × PUE × тариф',
+    value: null,
+    on: true,
+  },
+  {
+    id: 'warranty',
+    name: 'Расширенная гарантия',
+    how: '% CAPEX в год со 2-го года',
+    value: null,
+    on: true,
+  },
+  {
+    id: 'rackRent',
+    name: 'Аренда стойко-места (Colocation)',
+    how: 'руб. за стойку в месяц',
+    value: '85 000',
+    on: false,
+  },
+  {
+    id: 'licenses',
+    name: 'Лицензии ПО оркестрации ИИ',
+    how: 'руб. за сервер в год',
+    value: '240 000',
+    on: false,
+  },
 ];
 
 export const initialFormulas = [
@@ -95,7 +129,8 @@ export const initialFormulas = [
   {
     id: 'tco',
     name: 'Совокупная стоимость владения (TCO)',
-    expression: 'TCO = CAPEX + Y × (P_cl × PUE × 8760 × Тариф) + (Y − 1) × k_гар × CAPEX + Σ Доп_статьи',
+    expression:
+      'TCO = CAPEX + Y × (P_cl × PUE × 8760 × Тариф) + (Y − 1) × k_гар × CAPEX + Σ Доп_статьи',
     note: 'Горизонт Y лет, сервисная гарантия начисляется со 2-го года',
   },
 ];
@@ -106,7 +141,17 @@ export const versionDiffs = {
 };
 
 export const versions = [
-  { id: 3, date: '13.11.2026', author: 'Елизавета Бедина', comment: 'PUE по отчёту Uptime Institute 2024' },
-  { id: 2, date: '12.11.2026', author: 'Елизавета Бедина', comment: 'Актуализирован тариф Мосэнергосбыта' },
+  {
+    id: 3,
+    date: '13.11.2026',
+    author: 'Елизавета Бедина',
+    comment: 'PUE по отчёту Uptime Institute 2024',
+  },
+  {
+    id: 2,
+    date: '12.11.2026',
+    author: 'Елизавета Бедина',
+    comment: 'Актуализирован тариф Мосэнергосбыта',
+  },
   { id: 1, date: '11.11.2026', author: 'Елизавета Бедина', comment: 'Базовая методика Т1 v2' },
 ];

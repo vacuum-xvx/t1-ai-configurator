@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { api } from '@/api';
+import { api, type AuthUser } from '@/api';
 import type { BenchmarkTest } from '@/api-types';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import StandJobsList from '@/components/tests/StandJobsList';
@@ -143,6 +143,7 @@ function matchesFilters(test: BenchmarkTest, filters: typeof emptyFilters, query
 }
 
 function TestsCatalog({ testId }: { testId?: string }) {
+  const canEditTests = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const navigate = useNavigate();
   const [list, setList] = useState<{ items?: BenchmarkTest[]; error?: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -191,16 +192,18 @@ function TestsCatalog({ testId }: { testId?: string }) {
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">Каталог тестов</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
-            <Icon icon="solar:upload-linear" />
-            Импорт CSV
-          </Button>
-          <Button onClick={() => setEditor({ test: null })}>
-            <Icon icon="solar:add-circle-linear" />
-            Добавить тест
-          </Button>
-        </div>
+        {canEditTests && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Icon icon="solar:upload-linear" />
+              Импорт CSV
+            </Button>
+            <Button onClick={() => setEditor({ test: null })}>
+              <Icon icon="solar:add-circle-linear" />
+              Добавить тест
+            </Button>
+          </div>
+        )}
       </div>
 
       <section
@@ -374,18 +377,18 @@ function TestsCatalog({ testId }: { testId?: string }) {
         </Table>
       </div>
 
-      {testId && !editor && (
+      {testId && !(canEditTests && editor) && (
         <TestDetailsDialog
           key={testId}
           id={testId}
           onClose={() => navigate('/tests')}
-          onEdit={(test) => setEditor({ test })}
+          onEdit={canEditTests ? (test) => setEditor({ test }) : undefined}
         />
       )}
-      {editor && (
+      {canEditTests && editor && (
         <TestEntryDialog test={editor.test} onClose={() => setEditor(null)} onSaved={onSaved} />
       )}
-      {importOpen && (
+      {canEditTests && importOpen && (
         <CatalogImportDialog
           types={importTypes}
           initialType="tests"

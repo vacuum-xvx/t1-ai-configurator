@@ -19,6 +19,32 @@ import type {
   StandJobInput,
 } from './api-types';
 
+export type AuthRole = 'USER' | 'ADMIN';
+
+export interface AuthUser {
+  username: string;
+  role: AuthRole;
+  email?: string | null;
+  lastLoginAt?: string | null;
+}
+
+export interface UserAccount extends AuthUser {
+  id: number;
+  enabled: boolean;
+  createdAt: string;
+  department?: string | null;
+}
+
+export interface LoginCredentials {
+  username: string;
+  password: string;
+}
+
+export interface CreateUserInput extends LoginCredentials {
+  email: string;
+  department: string;
+}
+
 type Id = string | number;
 type ItemType = CatalogType | 'tests';
 type ItemPayload<T extends ItemType> = T extends 'tests' ? BenchmarkTestPayload : CatalogPayload;
@@ -27,7 +53,9 @@ type ItemResponse<T extends ItemType> = T extends 'tests' ? BenchmarkTest : Cata
 class ApiError extends Error {
   constructor(
     message: string,
-    readonly fieldErrors?: Record<string, string>
+    readonly fieldErrors?: Record<string, string>,
+    readonly status?: number,
+    readonly code?: string
   ) {
     super(message);
   }
@@ -40,36 +68,88 @@ export function getApiError(error: unknown) {
 }
 
 interface ErrorResponse {
+  code?: string;
   message?: string;
   error?: string;
   fieldErrors?: Record<string, string>;
 }
 
 const BASE_URL = '/api';
+const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
+const authEndpoints = new Set(['/auth/login', '/auth/me', '/auth/logout']);
+const sessionEvents = new EventTarget();
+let sessionVersion = 0;
+
+export function onSessionExpired(listener: () => void) {
+  sessionEvents.addEventListener('expired', listener);
+  return () => sessionEvents.removeEventListener('expired', listener);
+}
+
+interface CsrfToken {
+  headerName: string;
+  token: string;
+}
+
+let pendingCsrfToken: Promise<CsrfToken> | undefined;
+
+function getCsrfToken(): Promise<CsrfToken> {
+  if (!pendingCsrfToken) {
+    pendingCsrfToken = request<CsrfToken>('/auth/csrf', { cache: 'no-store' }).finally(() => {
+      pendingCsrfToken = undefined;
+    });
+  }
+  return pendingCsrfToken;
+}
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
+  const requestSessionVersion = sessionVersion;
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const method = (options.method ?? 'GET').toUpperCase();
+  if (!safeMethods.has(method)) {
+    const { headerName, token } = await getCsrfToken();
+    headers.set(headerName, token);
+  }
+  const response = await fetch(BASE_URL + endpoint, {
     ...options,
+    credentials: 'same-origin',
+    headers,
   });
 
   if (!response.ok) {
+    if (
+      response.status === 401 &&
+      !authEndpoints.has(endpoint) &&
+      !options.signal?.aborted &&
+      requestSessionVersion === sessionVersion
+    ) {
+      sessionVersion += 1;
+      sessionEvents.dispatchEvent(new Event('expired'));
+    }
+
     let fieldErrors;
-    let errorMessage = `Ошибка сервера: ${response.status}`;
+    let code;
+    const forbidden = response.status === 403;
+    let errorMessage = forbidden
+      ? 'Сервер отклонил операцию. Проверьте права доступа.'
+      : 'Ошибка сервера: ' + response.status;
     try {
       const text = await response.text();
       if (text) {
         const errorData: ErrorResponse = JSON.parse(text);
-        errorMessage = errorData.message || errorData.error || errorMessage;
+        const message = errorData.message || errorData.error;
+        if (message && !(forbidden && /^(forbidden|access denied)$/i.test(message.trim()))) {
+          errorMessage = message;
+        }
         fieldErrors = errorData.fieldErrors;
+        code = errorData.code;
       }
     } catch {
       console.error('Не удалось прочитать тело ошибки');
     }
-    throw new ApiError(errorMessage, fieldErrors);
+    throw new ApiError(errorMessage, fieldErrors, response.status, code);
   }
 
   const text = await response.text();
@@ -77,6 +157,30 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 }
 
 export const api = {
+  login: async (credentials: LoginCredentials) => {
+    const user = await request<AuthUser>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    });
+    sessionVersion += 1;
+    return user;
+  },
+  getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
+  getUsers: (signal?: AbortSignal) => request<UserAccount[]>('/users', { signal }),
+  createUser: (input: CreateUserInput) =>
+    request<UserAccount>('/users', { method: 'POST', body: JSON.stringify(input) }),
+  changeUserRole: (id: number, role: AuthRole) =>
+    request<UserAccount>('/users/' + id + '/role', {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+  setUserEnabled: (id: number, enabled: boolean) =>
+    request<UserAccount>('/users/' + id + (enabled ? '/unblock' : '/block'), { method: 'POST' }),
+  logout: async () => {
+    await request<void>('/auth/logout', { method: 'POST' });
+    sessionVersion += 1;
+  },
+
   endPointType: (type: CatalogType | 'tests'): string => {
     if (type === 'model') {
       return 'models';
@@ -122,29 +226,13 @@ export const api = {
     request<CalculationRerun>(`/calculations/${id}/rerun`, {
       method: 'POST',
     }),
-  importCsv: async (type: string, file: File): Promise<ImportReport> => {
+  importCsv: (type: string, file: File) => {
     const formData = new FormData();
     formData.append('file', file);
-
-    const response = await fetch(`${BASE_URL}/import/${type}`, {
+    return request<ImportReport>('/import/' + encodeURIComponent(type), {
       method: 'POST',
       body: formData,
     });
-
-    if (!response.ok) {
-      let errorMessage = `Ошибка сервера: ${response.status}`;
-      try {
-        const text = await response.text();
-        if (text) {
-          const errorData: ErrorResponse = JSON.parse(text);
-          errorMessage = errorData.message || errorData.error || errorMessage;
-        }
-      } catch {
-        console.error('Не удалось прочитать тело ошибки импорта');
-      }
-      throw new Error(errorMessage);
-    }
-    return response.json();
   },
 
   createItem: <T extends ItemType>(type: T, data: ItemPayload<T>) => {

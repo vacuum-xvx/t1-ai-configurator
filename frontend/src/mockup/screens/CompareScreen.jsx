@@ -74,8 +74,7 @@ export default function CompareScreen() {
   } = useMockup();
   const [copied, setCopied] = useState(false);
 
-  const a =
-    resultCandidates.find((c) => c.id === compareSelection[0]) || resultCandidates[0];
+  const a = resultCandidates.find((c) => c.id === compareSelection[0]) || resultCandidates[0];
   const b =
     resultCandidates.find((c) => c.id === compareSelection[1]) ||
     resultCandidates[1] ||
@@ -91,7 +90,10 @@ export default function CompareScreen() {
   }
 
   const deltaTco = Math.round((b.tco - a.tco) * 10) / 10;
-  const cheaper = a.tco <= b.tco ? { win: 'A', item: a, other: b, save: deltaTco } : { win: 'B', item: b, other: a, save: -deltaTco };
+  const cheaper =
+    a.tco <= b.tco
+      ? { win: 'A', item: a, other: b, save: deltaTco }
+      : { win: 'B', item: b, other: a, save: -deltaTco };
   const savePct = cheaper.other.tco
     ? Math.round((cheaper.save / cheaper.other.tco) * 1000) / 10
     : 0;
