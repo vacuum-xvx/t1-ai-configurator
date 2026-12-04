@@ -14,6 +14,9 @@ import OwnScreen from './screens/OwnScreen';
 import StandsScreen from './screens/StandsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import UsersScreen from './screens/UsersScreen';
+import ProfileScreen from './screens/ProfileScreen';
+import ServiceScreen from './screens/ServiceScreen';
+import SharedCalcScreen from './screens/SharedCalcScreen';
 
 const screens = {
   select: SelectScreen,
@@ -25,6 +28,8 @@ const screens = {
   stands: StandsScreen,
   settings: SettingsScreen,
   users: UsersScreen,
+  profile: ProfileScreen,
+  service: ServiceScreen,
 };
 
 function MockupRouter() {
@@ -35,6 +40,11 @@ function MockupRouter() {
     window.scrollTo(0, 0);
   }, [name, param, currentUser]);
 
+  // Публичная ссылка на расчёт открывается без входа (только просмотр)
+  if (name === 'shared') {
+    return <SharedCalcScreen param={param} />;
+  }
+
   if (!currentUser || name === 'login') {
     return <LoginScreen />;
   }
@@ -44,7 +54,8 @@ function MockupRouter() {
 
   return (
     <MockupLayout active={active}>
-      <Screen param={param} />
+      {/* key: новая ссылка с параметром (#/service/imports) открывает нужную вкладку, даже если экран уже открыт */}
+      <Screen key={`${active}/${param ?? ''}`} param={param} />
     </MockupLayout>
   );
 }

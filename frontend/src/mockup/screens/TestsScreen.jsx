@@ -29,6 +29,8 @@ import { Panel } from '../components/Panel';
 import { Bell } from '../components/Bell';
 import { RequestBadge, SourceBadge } from '../components/Badges';
 import { Hint } from '../components/Hint';
+import { FavoriteStar } from '../components/FavoriteStar';
+import { rankStands } from './stands/routing';
 import { ModelLogo } from '../components/ModelLogo';
 import { GpuVendorLogo } from '../components/VendorLogo';
 import { PaginationBar } from '../components/PaginationBar';
@@ -289,6 +291,46 @@ function TestDetailView({ test }) {
   );
 }
 
+// Какие стенды могут выполнить заявку и какой её заберёт (правила — в stands/routing.js)
+function RequestCandidates({ request, stands, users, requests }) {
+  const authorId = request.authorId ?? users.find((u) => u.name === request.author)?.id;
+  const ranked = rankStands(stands, request, authorId, requests);
+  const ok = ranked.filter((x) => x.ok);
+  const rejected = ranked.filter((x) => !x.ok);
+  const done = ['done', 'error', 'cancelled'].includes(request.status);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-slate-600 inline-flex items-center gap-1">
+        {done ? 'Могли выполнить' : 'Могут выполнить'}
+        <Hint>
+          Заявку видят только агенты, у которых есть доступ к автору, нужный GPU, достаточно карт и модель. Из них
+          заявку заберёт наименее загруженный; реальный GPU важнее симулятора.
+        </Hint>
+      </span>
+      {ok.length === 0 && <span className="text-rose-700 font-medium">нет подходящего стенда — заявка ждёт</span>}
+      {ok.map((x, i) => (
+        <span
+          key={x.stand.id}
+          title={x.reason}
+          className={`inline-flex items-center gap-1 h-6 px-2 rounded-md font-medium ${
+            i === 0 && !done ? 'bg-emerald-50 text-emerald-800' : 'bg-white border border-slate-200 text-slate-700'
+          }`}
+        >
+          {x.stand.name.split(' · ')[0]}
+          <span className="text-slate-400 font-normal">· {x.simulated ? 'симулятор' : `в работе ${x.load}`}</span>
+          {i === 0 && !done && <span>· заберёт</span>}
+        </span>
+      ))}
+      {rejected.length > 0 && (
+        <span className="text-slate-400 inline-flex items-center gap-1">
+          не подходят: {rejected.length}
+          <Hint>{rejected.map((x) => `${x.stand.name.split(' · ')[0]} — ${x.reason}`).join('; ')}</Hint>
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function TestsScreen({ param }) {
   const {
     testsList,
@@ -300,6 +342,8 @@ export default function TestsScreen({ param }) {
     setTestsGpuPreFilter,
     can,
     pushNotification,
+    stands,
+    users,
   } = useMockup();
 
   const initialMatchedGpu = testsGpuPreFilter
@@ -556,7 +600,8 @@ export default function TestsScreen({ param }) {
                     className={t.link ? 'cursor-pointer hover:bg-slate-50/70' : ''}
                   >
                     <TableCell className="px-3.5 py-3">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <FavoriteStar kind="tests" id={t.id} label={`${t.model} · ${t.gpu}`} />
                         <ModelLogo name={t.model} size={26} />
                         <span
                           className={`font-semibold ${
@@ -582,7 +627,7 @@ export default function TestsScreen({ param }) {
                     <TableCell className="px-3.5 py-3 text-right tabular font-semibold">
                       {t.tpot} мс
                     </TableCell>
-                    <TableCell className="px-3.5 py-3 text-right tabular">{num(t.rps, 1)}</TableCell>
+                    <TableCell className="px-3.5 py-3 text-right tabular">{t.rps == null ? <span className="text-muted-foreground">—</span> : num(t.rps, 1)}</TableCell>
                     <TableCell className="px-3.5 py-3">
                       <SourceBadge source={t.source} />
                     </TableCell>
@@ -754,6 +799,7 @@ export default function TestsScreen({ param }) {
                                   </span>
                                 )}
                               </div>
+                              <RequestCandidates request={r} stands={stands} users={users} requests={standRequests} />
                               <StandStepsList job={r} compact />
                             </div>
                           </TableCell>

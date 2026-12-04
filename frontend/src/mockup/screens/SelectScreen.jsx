@@ -2,7 +2,7 @@
 // - Крупный, просторный мастер выбора по шагам (ширина 860px, пагинация моделей вместо узкого скролла)
 // - Приоритет — чистый и понятный интерфейс: никаких длинных подстрочников на экране, все детали раскрываются при наведении на ?
 // - Переключатель на классическую форму со всеми полями («Все поля»)
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -19,21 +19,24 @@ import { num } from '../format';
 import { terms } from '../data/terms';
 import { kvPrecisions, manualFields, precisions } from '../data/select';
 
+// Пресеты нагрузки и SLA. У каждого — источник:
+//   standard — порог из открытого стандарта (MLPerf Inference, loadgen/mlperf.conf, p99);
+//   stand    — профиль, который реально гоняет стенд Т1;
+//   team     — оценка команды, проверять на стенде.
+// Сверено 04.12.2026: github.com/mlcommons/inference/blob/master/loadgen/mlperf.conf,
+// github.com/mlcommons/inference_policies (inference_rules.adoc, п. 4.1.1), docs.vllm.ai (vllm bench serve).
+const SOURCE_CHIP = {
+  standard: { label: 'MLPerf', cls: 'bg-sky-50 text-sky-800' },
+  stand: { label: 'стенд Т1', cls: 'bg-emerald-50 text-emerald-800' },
+  team: { label: 'оценка', cls: 'bg-slate-100 text-slate-600' },
+};
+
 const WORKLOAD_PRESETS = [
-  {
-    id: 'sharegpt',
-    name: 'Диалоговый чат · ShareGPT',
-    hint: 'Профиль ShareGPT (vLLM Benchmark Suite): многоходовый чат, ~512 входных и ~256 выходных токенов.',
-    spec: '10 RPS · 64 сессии · 512 / 256 ток.',
-    rps: 10,
-    sessions: 64,
-    tokensIn: 512,
-    tokensOut: 256,
-  },
   {
     id: 'presale-base',
     name: 'Корпоративный ассистент',
-    hint: 'Базовый профиль стенда Т1 (vllm bench serve --random-input-len 2000 --random-output-len 500).',
+    source: 'team',
+    hint: 'Типовой запрос к корпоративному ассистенту: длинный вопрос с контекстом, ответ до 500 токенов. Длины — оценка команды, их же берём для примера в контракте стенда (docs/stand-api.md). Проверить — заявкой на тест.',
     spec: '10 RPS · 100 сессий · 2 000 / 500 ток.',
     rps: 10,
     sessions: 100,
@@ -41,9 +44,21 @@ const WORKLOAD_PRESETS = [
     tokensOut: 500,
   },
   {
-    id: 'mlperf-rag',
-    name: 'Поиск по документам · MLPerf RAG',
-    hint: 'Профиль MLPerf Inference Q&A: подача нескольких фрагментов документации (4 096 ток.) и сжатый ответ (512 ток.).',
+    id: 'chat',
+    name: 'Диалоговый чат',
+    source: 'team',
+    hint: 'Короткие реплики в чате. Длины — оценка команды. Чтобы проверить на реальных диалогах, на стенде запустите vllm bench serve --dataset-name sharegpt: длины возьмутся из датасета ShareGPT.',
+    spec: '10 RPS · 64 сессии · 512 / 256 ток.',
+    rps: 10,
+    sessions: 64,
+    tokensIn: 512,
+    tokensOut: 256,
+  },
+  {
+    id: 'rag',
+    name: 'Поиск по документам (RAG)',
+    source: 'team',
+    hint: 'Оценка команды: 8 найденных фрагментов по ~512 ток. в запросе и короткий ответ. В MLPerf есть RAG-тест (E2E-RAG на FRAMES), но только в режиме Offline и без порогов задержки — для расчёта нагрузки он не подходит.',
     spec: '8 RPS · 64 сессии · 4 096 / 512 ток.',
     rps: 8,
     sessions: 64,
@@ -51,9 +66,10 @@ const WORKLOAD_PRESETS = [
     tokensOut: 512,
   },
   {
-    id: 'livecodebench',
-    name: 'Кодинг и рассуждения · LiveCodeBench',
-    hint: 'Профиль LiveCodeBench и MLPerf DeepSeek-R1: умеренный запрос (1 024 ток.) и длинная генерация кода (2 048 ток.).',
+    id: 'reasoning',
+    name: 'Код и рассуждения',
+    source: 'team',
+    hint: 'Оценка команды: короткая задача и длинный ответ. У рассуждающих моделей (DeepSeek-R1, Qwen3 с thinking) ответ бывает в разы длиннее 2 048 ток. — замерьте на стенде своей моделью.',
     spec: '5 RPS · 32 сессии · 1 024 / 2 048 ток.',
     rps: 5,
     sessions: 32,
@@ -64,30 +80,48 @@ const WORKLOAD_PRESETS = [
 
 const SLA_PRESETS = [
   {
-    id: 'goodput-chat',
-    name: 'Мгновенный отклик · vLLM Goodput',
-    hint: 'Интерактивный чат (vLLM Goodput): первый токен до 300 мс, генерация ~33 ток/с.',
-    spec: 'TTFT ≤ 300 мс · TPOT ≤ 30 мс',
-    ttft: 300,
-    tpot: 30,
+    id: 'mlperf-interactive',
+    name: 'Живой чат',
+    source: 'standard',
+    hint: 'MLPerf Inference, Llama 2 70B Interactive, p99: TTFT ≤ 450 мс, TPOT ≤ 40 мс. На стенде: vllm bench serve --goodput ttft:450 tpot:40.',
+    spec: 'TTFT ≤ 450 мс · TPOT ≤ 40 мс',
+    ttft: 450,
+    tpot: 40,
   },
   {
-    id: 'mlperf-server',
-    name: 'Продуктовый стандарт · MLPerf Server',
-    hint: 'Серверный порог p99 MLPerf Inference для корпоративных ассистентов: TTFT ≤ 500 мс, TPOT ≤ 50 мс.',
+    id: 'corp',
+    name: 'Корпоративный ассистент',
+    source: 'team',
+    hint: 'Порог команды для пресейла: чуть мягче MLPerf Interactive (450 / 40). Ответ печатается быстрее, чем читает человек (~20 ток/с).',
     spec: 'TTFT ≤ 500 мс · TPOT ≤ 50 мс',
     ttft: 500,
     tpot: 50,
   },
   {
+    id: 'mlperf-server',
+    name: 'Сервис без спешки',
+    source: 'standard',
+    hint: 'MLPerf Inference, Llama 2 70B Server, p99: TTFT ≤ 2 000 мс, TPOT ≤ 200 мс. Подходит для фоновых задач: письма, отчёты, разметка.',
+    spec: 'TTFT ≤ 2 000 мс · TPOT ≤ 200 мс',
+    ttft: 2000,
+    tpot: 200,
+  },
+  {
     id: 'mlperf-reasoning',
-    name: 'Аналитика и Reasoning · MLPerf v5',
-    hint: 'Порог MLPerf v5.0 для тяжёлых рассуждающих и пакетных задач: TTFT ≤ 2 000 мс, TPOT ≤ 80 мс.',
+    name: 'Рассуждающие модели',
+    source: 'standard',
+    hint: 'MLPerf Inference, DeepSeek-R1 Server, p99: TTFT ≤ 2 000 мс, TPOT ≤ 80 мс. Ответы длинные, поэтому TPOT строже, чем у обычного сервера.',
     spec: 'TTFT ≤ 2 000 мс · TPOT ≤ 80 мс',
     ttft: 2000,
     tpot: 80,
   },
 ];
+
+function SourceChip({ kind }) {
+  const c = SOURCE_CHIP[kind];
+  if (!c) return null;
+  return <span className={`text-xs font-medium px-2 py-0.5 rounded-md ${c.cls}`}>{c.label}</span>;
+}
 
 const STEP_TITLES = [
   { id: 1, title: 'Модель и точность' },
@@ -147,11 +181,19 @@ function StepIndicator({ step, onStep }) {
   );
 }
 
+const ANY = 'Любые из каталога';
+
 export default function SelectScreen() {
-  const { catalogData, calcParams, runCalculation } = useMockup();
+  const { catalogData, calcParams, setCalcParams, runCalculation } = useMockup();
+
+  // Пришли из избранного («Рассчитать»): модель выбрана — начинаем со 2-го шага
+  const [pinned] = useState(() => calcParams.prefill || null);
+  useEffect(() => {
+    if (calcParams.prefill) setCalcParams((p) => ({ ...p, prefill: null }));
+  }, [calcParams.prefill, setCalcParams]);
 
   const [viewMode, setViewMode] = useState('wizard');
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(() => (calcParams.prefill === 'models' ? 2 : 1));
   const [modelQuery, setModelQuery] = useState('');
   const [modelPage, setModelPage] = useState(1);
   const modelPageSize = 6;
@@ -161,7 +203,7 @@ export default function SelectScreen() {
   const [weights, setWeights] = useState(calcParams.weights);
   const [kv, setKv] = useState(calcParams.kv);
   const [workloadPreset, setWorkloadPreset] = useState('presale-base');
-  const [slaPreset, setSlaPreset] = useState('mlperf-server');
+  const [slaPreset, setSlaPreset] = useState('corp');
 
   const [rps, setRps] = useState(calcParams.rps);
   const [sessions, setSessions] = useState(calcParams.sessions);
@@ -191,9 +233,7 @@ export default function SelectScreen() {
   const maxContext = isManualModel
     ? manualSpec.context
     : parseIntClean(selectedModelRow?.context, 128000);
-  const modelParamsB = isManualModel
-    ? manualSpec.n
-    : parseRuFloat(selectedModelRow?.n, 70.6);
+  const modelParamsB = isManualModel ? manualSpec.n : parseRuFloat(selectedModelRow?.n, 70.6);
 
   const usedTokens = Number(tokensIn || 0) + Number(tokensOut || 0);
   const weightsGb = Math.round(modelParamsB * (WEIGHT_BYTES[weights] ?? 2) * 1.2);
@@ -269,9 +309,7 @@ export default function SelectScreen() {
   };
 
   const selectedGpuRow =
-    gpu !== 'Любые из каталога'
-      ? catalogData.gpus.find((g) => g.name === gpu)
-      : null;
+    gpu !== 'Любые из каталога' ? catalogData.gpus.find((g) => g.name === gpu) : null;
   const selectedPlatformRow =
     platform !== 'Любые из каталога'
       ? catalogData.platforms.find((p) => p.name === platform)
@@ -372,6 +410,52 @@ export default function SelectScreen() {
           </button>
         </div>
       </div>
+
+      {(pinned === 'models' || gpu !== ANY || platform !== ANY) && (
+        <div className="max-w-[860px] w-full mx-auto mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-2.5 text-sm">
+          <Icon icon="solar:pin-linear" className="text-sky-700" />
+          <span className="text-slate-600">{pinned ? 'Из избранного:' : 'Выбрано:'}</span>
+          {[
+            pinned === 'models' && { label: 'Модель', value: model, edit: () => setStep(1) },
+            gpu !== ANY && {
+              label: 'GPU',
+              value: gpu,
+              edit: () => setStep(3),
+              clear: () => setGpu(ANY),
+            },
+            platform !== ANY && {
+              label: 'Платформа',
+              value: platform,
+              edit: () => setStep(3),
+              clear: () => setPlatform(ANY),
+            },
+          ]
+            .filter(Boolean)
+            .map((c) => (
+              <span
+                key={c.label}
+                className="inline-flex items-center gap-1 rounded-lg bg-white border border-sky-200 pl-2.5 pr-1 h-7"
+              >
+                <button type="button" onClick={c.edit} className="hover:underline" title="Изменить">
+                  <span className="text-slate-500">{c.label}</span>{' '}
+                  <b className="font-semibold">{c.value}</b>
+                </button>
+                {c.clear ? (
+                  <button
+                    type="button"
+                    onClick={c.clear}
+                    className="size-5 grid place-items-center rounded text-slate-400 hover:text-slate-900"
+                    aria-label={`Убрать: ${c.value}`}
+                  >
+                    ×
+                  </button>
+                ) : (
+                  <span className="w-1" />
+                )}
+              </span>
+            ))}
+        </div>
+      )}
 
       {viewMode === 'wizard' ? (
         /* Просторный мастер выбора (860px) с чистой сеткой и тултипами по наведению */
@@ -530,6 +614,7 @@ export default function SelectScreen() {
                       >
                         <span className="text-base font-semibold text-slate-900 inline-flex items-center gap-1.5">
                           {preset.name}
+                          <SourceChip kind={preset.source} />
                           <span onClick={(e) => e.stopPropagation()}>
                             <Hint>{preset.hint}</Hint>
                           </span>
@@ -619,6 +704,7 @@ export default function SelectScreen() {
                       >
                         <span className="text-base font-semibold text-slate-900 inline-flex items-center gap-1.5">
                           {preset.name}
+                          <SourceChip kind={preset.source} />
                           <span onClick={(e) => e.stopPropagation()}>
                             <Hint>{preset.hint}</Hint>
                           </span>
@@ -676,7 +762,10 @@ export default function SelectScreen() {
                   </div>
                 )}
 
-                <details className="group rounded-xl border border-slate-200 px-5 py-3.5 bg-background">
+                <details
+                  open={gpu !== ANY || platform !== ANY || undefined}
+                  className="group rounded-xl border border-slate-200 px-5 py-3.5 bg-background"
+                >
                   <summary className="cursor-pointer list-none flex items-center justify-between text-sm font-semibold text-slate-800">
                     <span className="inline-flex items-center gap-2">
                       <Icon
@@ -686,7 +775,8 @@ export default function SelectScreen() {
                       Дополнительно
                     </span>
                     <span className="text-xs text-slate-500 font-normal tabular-nums">
-                      {gpu === 'Любые из каталога' ? 'любые GPU' : gpu} · {reserve ? 'N+1' : 'без N+1'}
+                      {gpu === 'Любые из каталога' ? 'любые GPU' : gpu} ·{' '}
+                      {reserve ? 'N+1' : 'без N+1'}
                     </span>
                   </summary>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
@@ -756,7 +846,10 @@ export default function SelectScreen() {
           {issues.length > 0 && (
             <ul className="mt-3 flex flex-col gap-1.5 p-3.5 rounded-xl border border-rose-200 bg-rose-50/70">
               {issues.map((i) => (
-                <li key={i.text} className="flex items-center gap-2 text-xs text-rose-700 font-medium">
+                <li
+                  key={i.text}
+                  className="flex items-center gap-2 text-xs text-rose-700 font-medium"
+                >
                   <Icon icon="solar:danger-circle-bold" className="shrink-0 text-sm" />
                   {i.text}
                 </li>
@@ -766,7 +859,11 @@ export default function SelectScreen() {
 
           <div className="flex items-center justify-between mt-5">
             {step > 1 ? (
-              <Button variant="ghost" className="h-11 px-4 rounded-xl" onClick={() => setStep(step - 1)}>
+              <Button
+                variant="ghost"
+                className="h-11 px-4 rounded-xl"
+                onClick={() => setStep(step - 1)}
+              >
                 <Icon icon="solar:alt-arrow-left-linear" />
                 Назад
               </Button>
@@ -892,7 +989,9 @@ export default function SelectScreen() {
               className="flex items-center gap-2 text-left font-bold text-lg"
             >
               <Icon
-                icon={isAdvancedOpen ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'}
+                icon={
+                  isAdvancedOpen ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'
+                }
                 className="text-base"
               />
               Дополнительно
@@ -952,7 +1051,11 @@ export default function SelectScreen() {
                   <span className="text-sm font-medium inline-flex items-center gap-1">
                     Запасной экземпляр (N+1) <Hint>{terms.reserve}</Hint>
                   </span>
-                  <Switch label="Запасной экземпляр (N+1)" checked={reserve} onChange={setReserve} />
+                  <Switch
+                    label="Запасной экземпляр (N+1)"
+                    checked={reserve}
+                    onChange={setReserve}
+                  />
                 </div>
               </div>
             )}

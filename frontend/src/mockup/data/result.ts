@@ -109,7 +109,7 @@ export const candidates: MockCandidate[] = [
       },
       {
         label: 'Электричество',
-        value: '3,04 млн руб./год',
+        value: '3,04 млн ₽/год',
         sub: 'PUE 1,56 · 9,50 руб./кВт·ч',
         formula: '23,4 кВт × 1,56 × 8 760 ч × 9,50 руб./кВт·ч',
         src: ['settings'],
