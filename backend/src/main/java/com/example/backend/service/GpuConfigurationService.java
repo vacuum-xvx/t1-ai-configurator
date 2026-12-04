@@ -77,71 +77,48 @@ public class GpuConfigurationService {
         return configurationRepository.save(configuration);
     }
 
-    public GpuConfiguration update(
-            Long id,
-            GpuConfigurationRequestDto dto
-    ) {
+    public GpuConfiguration update(Long id, GpuConfigurationRequestDto dto) {
         GpuConfiguration configuration = getById(id);
-
         String name = dto.getName().trim();
-
-        if (configurationRepository.existsByNameIgnoreCaseAndIdNot(
-                name,
-                id
-        )) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Конфигурация с названием '" + name + "' уже существует"
-            );
+        if (configurationRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Конфигурация с названием '" + name + "' уже существует");
         }
-
         fillConfiguration(configuration, dto, false);
-
         return configurationRepository.save(configuration);
     }
 
-    private void fillConfiguration(
-            GpuConfiguration configuration,
-            GpuConfigurationRequestDto dto,
-            boolean creating
-    ) {
-        ConfigurationType type = dto.getConfigurationType() == null
-                ? ConfigurationType.PRESET
-                : dto.getConfigurationType();
+    private void fillConfiguration(GpuConfiguration configuration, GpuConfigurationRequestDto dto, boolean creating) {
+        ConfigurationType type = dto.getConfigurationType() == null ? ConfigurationType.PRESET : dto.getConfigurationType();
 
+        validatePresetFields(type, dto);
         Gpu gpu = findGpu(dto.getGpuName());
         ServerPlatform platform = findPlatform(dto.getPlatformId());
-
         validatePlatformCompatibility(gpu, platform, dto.getCardsPerServer());
 
         AiModel model = null;
-
-        if (dto.getModelId() != null) {
-            model = modelRepository.findById(dto.getModelId())
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Модель с ID " + dto.getModelId() + " не найдена"
-                    ));
-        }
-
         Set<BenchmarkTest> tests;
 
-        if (dto.getTestIds() != null) {
-            tests = findTests(dto.getTestIds());
-        } else if (creating) {
-            tests = new HashSet<>();
+        if (type == ConfigurationType.BUILD) {
+
+            if (dto.getModelId() != null) {
+                model = modelRepository.findById(dto.getModelId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Модель с ID " + dto.getModelId() + " не найдена"));
+            }
+
+            if (dto.getTestIds() != null) {
+                tests = findTests(dto.getTestIds());
+            } else if (creating) {
+                tests = new HashSet<>();
+            } else {
+                tests = configuration.getTests() == null
+                        ? new HashSet<>()
+                        : new HashSet<>(configuration.getTests());
+            }
+
         } else {
-            tests = configuration.getTests() == null
-                    ? new HashSet<>()
-                    : new HashSet<>(configuration.getTests());
+            tests = new HashSet<>();
         }
 
-        validateConfigurationType(
-                type,
-                model,
-                dto,
-                tests
-        );
+        validateConfigurationType(type, model, dto, tests);
 
         configuration.setName(dto.getName().trim());
         configuration.setLoadType(dto.getLoadType());
@@ -155,75 +132,73 @@ public class GpuConfigurationService {
 
         configuration.setPlatform(platform);
         configuration.setModel(model);
+
         configuration.setTp(dto.getTp());
         configuration.setWeightsPrecision(dto.getWeightsPrecision());
         configuration.setKvPrecision(dto.getKvPrecision());
+
         configuration.setQuantizationMethod(
                 dto.getQuantizationMethod() == null
                         || dto.getQuantizationMethod().isBlank()
                         ? null
                         : dto.getQuantizationMethod().trim()
         );
+
         configuration.setTests(tests);
     }
 
-    private void validateConfigurationType(
-            ConfigurationType type,
-            AiModel model,
-            GpuConfigurationRequestDto dto,
-            Set<BenchmarkTest> tests
-    ) {
+    private void validatePresetFields(ConfigurationType type, GpuConfigurationRequestDto dto) {
+        if (type != ConfigurationType.PRESET) {
+            return;
+        }
+        if (dto.getModelId() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для PRESET нельзя указывать modelId. Привязка модели доступна только для BUILD.");
+        }
+
+        if (dto.getTp() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для PRESET нельзя указывать TP. Параметр доступен только для BUILD.");
+        }
+
+        if (dto.getWeightsPrecision() != null && !dto.getWeightsPrecision().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для PRESET нельзя указывать точность весов.");
+        }
+
+        if (dto.getKvPrecision() != null && !dto.getKvPrecision().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для PRESET нельзя указывать точность KV-кэша.");
+        }
+
+        if (dto.getQuantizationMethod() != null && !dto.getQuantizationMethod().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для PRESET нельзя указывать метод квантования.");
+        }
+
+        if (dto.getTestIds() != null && !dto.getTestIds().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для PRESET нельзя указывать testIds. Замеры относятся только к BUILD.");
+        }
+    }
+
+    private void validateConfigurationType(ConfigurationType type, AiModel model, GpuConfigurationRequestDto dto, Set<BenchmarkTest> tests) {
         if (type == ConfigurationType.PRESET) {
             return;
         }
-
         if (model == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Для BUILD необходимо указать modelId"
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для BUILD необходимо указать modelId");
         }
-
         if (dto.getTp() == null || dto.getTp() <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Для BUILD необходимо указать положительное значение TP"
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для BUILD необходимо указать положительное значение TP");
         }
-
-        if (dto.getWeightsPrecision() == null
-                || dto.getWeightsPrecision().isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Для BUILD необходимо указать точность весов"
-            );
+        if (dto.getWeightsPrecision() == null || dto.getWeightsPrecision().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для BUILD необходимо указать точность весов");
         }
-
-        if (dto.getKvPrecision() == null
-                || dto.getKvPrecision().isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Для BUILD необходимо указать точность KV-кэша"
-            );
+        if (dto.getKvPrecision() == null || dto.getKvPrecision().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для BUILD необходимо указать точность KV-кэша");
         }
-
         if (tests.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "сборка без замеров"
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для BUILD необходимо добавить хотя бы один тест с TTFT p99 и TPOT p99");
         }
-
-        boolean hasRequiredMeasurement = tests.stream().anyMatch(test ->
-                test.getTtftP99Ms() != null
-                        && test.getTpotP99Ms() != null
+        boolean hasRequiredMeasurement = tests.stream().anyMatch(test -> test.getTtftP99Ms() != null && test.getTpotP99Ms() != null
         );
-
         if (!hasRequiredMeasurement) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "сборка без замеров"
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для BUILD необходим хотя бы один тест с заполненными TTFT p99 и TPOT p99");
         }
     }
 
@@ -232,32 +207,20 @@ public class GpuConfigurationService {
         if (testIds == null || testIds.isEmpty()) {
             return new HashSet<>();
         }
-
         Set<Long> uniqueIds = new HashSet<>(testIds);
 
         if (uniqueIds.size() != testIds.size()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Список testIds содержит повторяющиеся ID"
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Список testIds содержит повторяющиеся ID");
         }
-
-        List<BenchmarkTest> foundTests =
-                testRepository.findAllById(uniqueIds);
+        List<BenchmarkTest> foundTests = testRepository.findAllById(uniqueIds);
 
         if (foundTests.size() != uniqueIds.size()) {
             Set<Long> foundIds = new HashSet<>();
-
             for (BenchmarkTest test : foundTests) {
                 foundIds.add(test.getId());
             }
-
             uniqueIds.removeAll(foundIds);
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Тесты с ID " + uniqueIds + " не найдены"
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Тесты с ID " + uniqueIds + " не найдены");
         }
 
         return new HashSet<>(foundTests);
@@ -273,34 +236,16 @@ public class GpuConfigurationService {
     }
 
     private ServerPlatform findPlatform(Long platformId) {
-        return platformRepository.findById(platformId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Серверная платформа не найдена"
-                ));
+        return platformRepository.findById(platformId).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Серверная платформа не найдена"));
     }
 
-    private void validatePlatformCompatibility(
-            Gpu gpu,
-            ServerPlatform platform,
-            Integer cardsPerServer
-    ) {
-        if (gpu.getFormFactor() == null
-                || platform.getGpuFormFactor() == null
-                || !gpu.getFormFactor().equalsIgnoreCase(
-                        platform.getGpuFormFactor()
-                )) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Форм-фактор GPU не соответствует форм-фактору серверной платформы"
-            );
+    private void validatePlatformCompatibility(Gpu gpu, ServerPlatform platform, Integer cardsPerServer) {
+        if (gpu.getFormFactor() == null || platform.getGpuFormFactor() == null || !gpu.getFormFactor().equalsIgnoreCase(platform.getGpuFormFactor())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Форм-фактор GPU не соответствует форм-фактору серверной платформы");
         }
 
         if (cardsPerServer > platform.getGpuSlots()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Количество GPU превышает число слотов серверной платформы"
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Количество GPU превышает число слотов серверной платформы");
         }
     }
 
@@ -317,8 +262,7 @@ public class GpuConfigurationService {
 
         Gpu gpu = findGpu(dto.getGpuName());
 
-        List<GpuConfiguration> matches =
-                configurationRepository
+        List<GpuConfiguration> matches = configurationRepository
                         .findAllByNameIgnoreCaseAndLoadTypeIgnoreCaseAndGpu_NameIgnoreCaseAndCardsPerServerAndServersAndRackLimitKw(
                                 dto.getName(),
                                 dto.getLoadType(),
@@ -328,10 +272,7 @@ public class GpuConfigurationService {
                                 dto.getRackLimitKw()
                         );
 
-        GpuConfiguration configuration = matches.isEmpty()
-                ? new GpuConfiguration()
-                : matches.get(0);
-
+        GpuConfiguration configuration = matches.isEmpty() ? new GpuConfiguration() : matches.get(0);
         fillConfiguration(configuration, dto, matches.isEmpty());
 
         return configurationRepository.save(configuration);

@@ -1,4 +1,4 @@
-package com.example.backend.service.importservice;
+package com.example.backend.service.csvservice;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
