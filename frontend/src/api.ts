@@ -159,6 +159,8 @@ export const api = {
   },
   getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
   getUsers: (signal?: AbortSignal) => request<UserAccount[]>('/users', { signal }),
+  createUser: (credentials: LoginCredentials) =>
+    request<UserAccount>('/users', { method: 'POST', body: JSON.stringify(credentials) }),
   logout: async () => {
     await request<void>('/auth/logout', { method: 'POST' });
     sessionVersion += 1;
