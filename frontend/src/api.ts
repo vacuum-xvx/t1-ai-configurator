@@ -42,7 +42,7 @@ export interface LoginCredentials {
 
 export interface CreateUserInput extends LoginCredentials {
   email: string;
-  department?: string;
+  department: string;
 }
 
 type Id = string | number;

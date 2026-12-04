@@ -72,10 +72,9 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
   }
 
   async function submit(credentials: CreateUserInput) {
-    const department = credentials.department?.trim() || undefined;
     let account: UserAccount;
     try {
-      account = await api.createUser({ ...credentials, department });
+      account = await api.createUser(credentials);
     } catch (cause) {
       const error = getApiError(cause);
       if (error.status === 409) {
@@ -102,7 +101,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
       return;
     }
 
-    const departmentNotStored = !!department && !account.department?.trim();
+    const departmentNotStored = !account.department?.trim();
     let roleError: string | null = null;
     if (role !== account.role) {
       try {
@@ -144,8 +143,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
         <DialogHeader>
           <DialogTitle>Новый пользователь</DialogTitle>
           <DialogDescription className="sr-only">
-            Укажите имя, email, пароль и роль новой учётной записи. Отдел можно заполнить при
-            необходимости.
+            Укажите имя, email, отдел, пароль и роль новой учётной записи.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -211,7 +209,11 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
               aria-invalid={!!errors.department}
               aria-describedby={errors.department ? 'create-user-department-error' : undefined}
               disabled={isSubmitting}
-              {...register('department')}
+              {...register('department', {
+                setValueAs: (value: string) => value.trim(),
+                required: 'Введите отдел.',
+                maxLength: { value: 150, message: 'Отдел должен содержать не более 150 символов.' },
+              })}
             />
             <FieldError id="create-user-department-error">{errors.department?.message}</FieldError>
           </Field>
@@ -460,7 +462,9 @@ export default function UsersPage() {
     users?.filter(
       (user) =>
         (roleFilter === 'ALL' || user.role === roleFilter) &&
-        (user.username.toLowerCase().includes(query) || user.email?.toLowerCase().includes(query))
+        (user.username.toLowerCase().includes(query) ||
+          user.email?.toLowerCase().includes(query) ||
+          user.department?.toLowerCase().includes(query))
     ) ?? [];
   const visiblePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
   const rows = filtered.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
@@ -558,6 +562,9 @@ export default function UsersPage() {
                       Сотрудник
                     </TableHead>
                     <TableHead scope="col" className={head}>
+                      Отдел
+                    </TableHead>
+                    <TableHead scope="col" className={head}>
                       Роль
                     </TableHead>
                     <TableHead scope="col" className={head}>
@@ -590,6 +597,9 @@ export default function UsersPage() {
                             {user.email && (
                               <div className="text-xs text-muted-foreground">{user.email}</div>
                             )}
+                          </TableCell>
+                          <TableCell className="max-w-64 px-3 py-2.5 whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
+                            {user.department?.trim() || 'нет данных'}
                           </TableCell>
                           <TableCell className="px-3 py-2.5">
                             <div
@@ -663,7 +673,7 @@ export default function UsersPage() {
                     })
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                      <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
                         {list.users.length ? 'Пользователи не найдены' : 'Пользователей пока нет'}
                       </TableCell>
                     </TableRow>
