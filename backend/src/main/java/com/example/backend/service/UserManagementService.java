@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.user.CreateUserRequest;
+import com.example.backend.dto.user.UpdateUserDepartmentRequest;
 import com.example.backend.dto.user.UpdateUserEmailRequest;
 import com.example.backend.dto.user.UserResponseDto;
 import com.example.backend.entity.AppUser;
@@ -39,6 +40,7 @@ public class UserManagementService {
 
         String username = request.username().trim();
         String email = request.email().trim();
+        String department = request.department().trim();
 
         if (userRepository.existsByUsernameIgnoreCase(username)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь с таким логином уже существует");
@@ -52,6 +54,7 @@ public class UserManagementService {
 
         user.setUsername(username);
         user.setEmail(email);
+        user.setDepartment(department);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(UserRole.USER);
         user.setEnabled(true);
@@ -66,6 +69,12 @@ public class UserManagementService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь с такой почтой уже существует");
         }
         user.setEmail(email);
+        return toDto(userRepository.save(user));
+    }
+    
+    public UserResponseDto updateDepartment(Long id, UpdateUserDepartmentRequest request) {
+        AppUser user = findUser(id);
+        user.setDepartment(request.department().trim());
         return toDto(userRepository.save(user));
     }
 
@@ -153,6 +162,7 @@ public class UserManagementService {
                 user.getId(),
                 user.getUsername(),
                 user.getEmail(),
+                user.getDepartment(),
                 user.getRole(),
                 user.getEnabled(),
                 user.getCreatedAt(),
