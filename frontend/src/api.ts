@@ -24,6 +24,8 @@ export type AuthRole = 'USER' | 'ADMIN';
 export interface AuthUser {
   username: string;
   role: AuthRole;
+  email?: string | null;
+  lastLoginAt?: string | null;
 }
 
 export interface UserAccount extends AuthUser {
@@ -35,6 +37,10 @@ export interface UserAccount extends AuthUser {
 export interface LoginCredentials {
   username: string;
   password: string;
+}
+
+export interface CreateUserInput extends LoginCredentials {
+  email: string;
 }
 
 type Id = string | number;
@@ -159,8 +165,8 @@ export const api = {
   },
   getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
   getUsers: (signal?: AbortSignal) => request<UserAccount[]>('/users', { signal }),
-  createUser: (credentials: LoginCredentials) =>
-    request<UserAccount>('/users', { method: 'POST', body: JSON.stringify(credentials) }),
+  createUser: (input: CreateUserInput) =>
+    request<UserAccount>('/users', { method: 'POST', body: JSON.stringify(input) }),
   changeUserRole: (id: number, role: AuthRole) =>
     request<UserAccount>('/users/' + id + '/role', {
       method: 'PATCH',

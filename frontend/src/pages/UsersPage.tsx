@@ -3,7 +3,7 @@ import { Icon } from '@iconify/react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useOutletContext } from 'react-router';
-import { api, getApiError, type AuthUser, type LoginCredentials, type UserAccount } from '@/api';
+import { api, getApiError, type AuthUser, type CreateUserInput, type UserAccount } from '@/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,7 +32,8 @@ type UsersList = { users: UserAccount[] } | { error: string } | null;
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
 
-function formatCreatedAt(value: string) {
+function formatLastLogin(value?: string | null) {
+  if (!value) return 'нет данных';
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? dateFormat.format(date) : 'нет данных';
 }
@@ -45,8 +46,8 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
     reset,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<LoginCredentials>({
-    defaultValues: { username: '', password: '' },
+  } = useForm<CreateUserInput>({
+    defaultValues: { username: '', email: '', password: '' },
     mode: 'onTouched',
   });
 
@@ -56,7 +57,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
     setOpen(nextOpen);
   }
 
-  async function submit(credentials: LoginCredentials) {
+  async function submit(credentials: CreateUserInput) {
     try {
       const account = await api.createUser(credentials);
       reset();
@@ -65,15 +66,22 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
     } catch (cause) {
       const error = getApiError(cause);
       if (error.status === 409) {
-        setError('username', { message: error.message }, { shouldFocus: true });
+        const field = error.message.includes('с такой почтой')
+          ? 'email'
+          : error.message.includes('с таким логином')
+            ? 'username'
+            : 'root';
+        setError(field, { message: error.message }, { shouldFocus: field !== 'root' });
         return;
       }
 
       const usernameError = error.fieldErrors?.username;
+      const emailError = error.fieldErrors?.email;
       const passwordError = error.fieldErrors?.password;
       if (usernameError) setError('username', { message: usernameError });
+      if (emailError) setError('email', { message: emailError });
       if (passwordError) setError('password', { message: passwordError });
-      if (!usernameError && !passwordError) {
+      if (!usernameError && !emailError && !passwordError) {
         setError('root', { message: error.message || 'Не удалось создать пользователя.' });
       }
     }
@@ -111,6 +119,24 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
               })}
             />
             <FieldError id="create-user-username-error">{errors.username?.message}</FieldError>
+          </Field>
+          <Field data-invalid={!!errors.email}>
+            <FieldLabel htmlFor="create-user-email">Email</FieldLabel>
+            <Input
+              id="create-user-email"
+              type="email"
+              autoComplete="email"
+              aria-invalid={!!errors.email}
+              aria-describedby={errors.email ? 'create-user-email-error' : undefined}
+              disabled={isSubmitting}
+              {...register('email', {
+                setValueAs: (value: string) => value.trim(),
+                required: 'Введите email.',
+                maxLength: { value: 255, message: 'Email должен содержать не более 255 символов.' },
+                pattern: { value: /^[^\s@]+@[^\s@]+$/, message: 'Введите корректный email.' },
+              })}
+            />
+            <FieldError id="create-user-email-error">{errors.email?.message}</FieldError>
           </Field>
           <Field data-invalid={!!errors.password}>
             <FieldLabel htmlFor="create-user-password">Пароль</FieldLabel>
@@ -306,7 +332,7 @@ export default function UsersPage() {
     users?.filter(
       (user) =>
         (roleFilter === 'ALL' || user.role === roleFilter) &&
-        user.username.toLowerCase().includes(query)
+        (user.username.toLowerCase().includes(query) || user.email?.toLowerCase().includes(query))
     ) ?? [];
   const visiblePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
   const rows = filtered.slice((visiblePage - 1) * pageSize, visiblePage * pageSize);
@@ -359,8 +385,8 @@ export default function UsersPage() {
                 />
                 <Input
                   type="search"
-                  aria-label="Поиск по логину"
-                  placeholder="Поиск по логину…"
+                  aria-label="Поиск по логину или email"
+                  placeholder="Поиск по логину или email"
                   value={search}
                   onChange={(event) => {
                     setSearch(event.target.value);
@@ -401,7 +427,7 @@ export default function UsersPage() {
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
                     <TableHead scope="col" className={head}>
-                      Логин
+                      Сотрудник
                     </TableHead>
                     <TableHead scope="col" className={head}>
                       Роль
@@ -410,7 +436,7 @@ export default function UsersPage() {
                       Статус
                     </TableHead>
                     <TableHead scope="col" className={head}>
-                      Дата создания
+                      Последний вход
                     </TableHead>
                     <TableHead scope="col" className={head + ' text-right'}>
                       Действия
@@ -424,12 +450,17 @@ export default function UsersPage() {
                       const busy = updating.includes(user.id);
                       return (
                         <TableRow key={user.id} className={user.enabled ? undefined : 'opacity-65'}>
-                          <TableCell className="px-3 py-2.5 font-semibold">
-                            {user.username}
-                            {self && (
-                              <span className="ml-1 text-xs font-normal text-muted-foreground">
-                                (вы)
-                              </span>
+                          <TableCell className="max-w-64 px-3 py-2.5 whitespace-normal [overflow-wrap:anywhere]">
+                            <div className="font-semibold">
+                              {user.username}
+                              {self && (
+                                <span className="ml-1 text-xs font-normal text-muted-foreground">
+                                  (вы)
+                                </span>
+                              )}
+                            </div>
+                            {user.email && (
+                              <div className="text-xs text-muted-foreground">{user.email}</div>
                             )}
                           </TableCell>
                           <TableCell className="px-3 py-2.5">
@@ -477,7 +508,7 @@ export default function UsersPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="px-3 py-2.5 text-xs text-muted-foreground tabular-nums">
-                            {formatCreatedAt(user.createdAt)}
+                            {formatLastLogin(user.lastLoginAt)}
                           </TableCell>
                           <TableCell className="px-3 py-2.5 text-right">
                             <Button

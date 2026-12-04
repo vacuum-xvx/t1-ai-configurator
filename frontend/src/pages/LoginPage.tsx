@@ -61,14 +61,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         <form className="flex flex-col gap-4" aria-busy={pending} onSubmit={submit}>
           <div>
             <label htmlFor="login-username" className="sr-only">
-              Логин
+              Email
             </label>
             <Input
               id="login-username"
               name="username"
               type="text"
               autoComplete="username"
-              placeholder="Логин"
+              placeholder="Email"
               required
               disabled={pending}
               onChange={() => setError('')}
