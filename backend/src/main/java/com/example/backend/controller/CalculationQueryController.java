@@ -1,17 +1,24 @@
 package com.example.backend.controller;
 
+import java.time.LocalDateTime;
+
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.backend.dto.CalculationHistoryResponseDto;
 import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.service.CalculationQueryService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
@@ -22,6 +29,65 @@ import lombok.RequiredArgsConstructor;
 public class CalculationQueryController {
 
     private final CalculationQueryService calculationQueryService;
+
+    @GetMapping
+    @Operation(summary = "Получить историю расчётов", security = @SecurityRequirement(name = "sessionCookie"))
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "История расчётов получена"
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Некорректные параметры"
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Пользователь не авторизован"
+            )
+    })
+    public ResponseEntity<CalculationHistoryResponseDto> getHistory(
+
+            @Parameter(description = "Фильтр по автору")
+            @RequestParam(required = false)
+            String author,
+
+            @Parameter(description = "NEW_SELECTION или OWN_EQUIPMENT")
+            @RequestParam(required = false)
+            String scenario,
+
+            @Parameter(description = "ID версии настроек")
+            @RequestParam(required = false)
+            Long settingsVersionId,
+
+            @Parameter(description = "Начальная дата и время")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime from,
+
+            @Parameter(description = "Конечная дата и время")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime to,
+
+            @Parameter(description = "Номер страницы, начиная с 0")
+            @RequestParam(defaultValue = "0")
+            int page,
+
+            @Parameter(description = "Количество записей на странице, от 1 до 100")
+            @RequestParam(defaultValue = "20")
+            int size
+    ) {
+        return ResponseEntity.ok(calculationQueryService.getHistory(
+                        author,
+                        scenario,
+                        settingsVersionId,
+                        from,
+                        to,
+                        page,
+                        size)
+        );
+    }
 
     @GetMapping("/{id}")
     @Operation(
@@ -45,8 +111,6 @@ public class CalculationQueryController {
         
         
         public ResponseEntity<CalculationResponseDto> getById(@PathVariable Long id) {
-                return ResponseEntity.ok(
-                        calculationQueryService.getById(id)
-                );
+                return ResponseEntity.ok(calculationQueryService.getById(id));
     }
 }

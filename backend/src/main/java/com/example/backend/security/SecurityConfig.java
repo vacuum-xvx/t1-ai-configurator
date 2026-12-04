@@ -87,19 +87,11 @@ public class SecurityConfig {
     public SecurityFilterChain applicationSecurity(HttpSecurity http, SecurityContextRepository securityContextRepository, CookieCsrfTokenRepository csrfTokenRepository) throws Exception {
 
         http
-                .securityContext(context -> context
-                        .securityContextRepository(securityContextRepository)
-                )
-
-                .sessionManagement(session -> session
-                        .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
-                )
-
+                .securityContext(context -> context.securityContextRepository(securityContextRepository))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository)
-                        .csrfTokenRequestHandler(
-                                new CsrfTokenRequestAttributeHandler()
-                        )
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                         .ignoringRequestMatchers(
                                 "/stand/jobs/next",
                                 "/stand/jobs/*/result",
@@ -140,6 +132,12 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/calculations", "/calculations/**"
+                        ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.GET, "/comparisons", "/comparisons/**"
+                        ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.POST, "/comparisons", "/comparisons/**"
                         ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers(
                                 HttpMethod.POST,

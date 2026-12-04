@@ -1,18 +1,27 @@
 package com.example.backend.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import jakarta.persistence.criteria.Predicate;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.BenchmarkTestSnapshot;
+import com.example.backend.dto.CalculationHistoryResponseDto;
 import com.example.backend.dto.CalculationRequestDto;
 import com.example.backend.dto.CalculationRerunResponseDto;
 import com.example.backend.dto.CalculationResponseDto;
@@ -39,31 +48,116 @@ public class CalculationQueryService {
     private final CalculationExecutionService calculationExecutionService;
     private final ObjectMapper objectMapper;
 
+    public CalculationHistoryResponseDto getHistory(String author, String scenario, Long settingsVersionId, LocalDateTime fromDate, LocalDateTime toDate, int page, int size) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Номер страницы не может быть отрицательным");
+        }
+        if (size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Размер страницы должен быть от 1 до 100");
+        }
+        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Начальная дата не может быть позже конечной");
+        }
+        String normalizedAuthor = author == null || author.isBlank() ? null : author.trim();
+        String normalizedScenario = scenario == null || scenario.isBlank() ? null : scenario.trim().toUpperCase();
+
+        if (normalizedScenario != null && !List.of("NEW_SELECTION", "OWN_EQUIPMENT").contains(normalizedScenario)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Недопустимый сценарий. Допустимые значения: NEW_SELECTION, OWN_EQUIPMENT");
+        }
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Specification<Calculation> specification = (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (normalizedAuthor != null) {
+                predicates.add(criteriaBuilder.like(criteriaBuilder.lower(root.get("author")), "%" + normalizedAuthor.toLowerCase(Locale.ROOT) + "%"));
+            }
+            if (normalizedScenario != null) {
+                predicates.add(criteriaBuilder.equal(root.get("scenario"), normalizedScenario));
+            }
+            if (settingsVersionId != null) {
+                predicates.add(criteriaBuilder.equal(root.get("settingsVersionId"), settingsVersionId));
+            }
+            if (fromDate != null) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createdAt"), fromDate));
+            }
+            if (toDate != null) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("createdAt"), toDate));
+            }
+            return criteriaBuilder.and(
+                    predicates.toArray(new Predicate[0])
+            );
+        };
+
+        Page<Calculation> calculations = calculationRepository.findAll(specification, pageable);
+        List<CalculationHistoryResponseDto.Item> items = calculations.getContent().stream().map(this::toHistoryItem).toList();
+        return new CalculationHistoryResponseDto(
+                items,
+                calculations.getNumber(),
+                calculations.getSize(),
+                calculations.getTotalElements(),
+                calculations.getTotalPages(),
+                calculations.isFirst(),
+                calculations.isLast()
+        );
+    }
+
+    private CalculationHistoryResponseDto.Item toHistoryItem(Calculation calculation) {
+        try {
+            JsonNode snapshot = objectMapper.readTree(calculation.getCatalogSnapshot());
+            JsonNode model = snapshot == null ? null : snapshot.get("model");
+            String modelName = textValue(model == null ? null : model.get("name"));
+            JsonNode savedResult = objectMapper.readTree(calculation.getResult());
+            JsonNode selected = savedResult == null ? null : savedResult.get("selected");
+
+            if (selected == null || selected.isNull()) {
+                JsonNode candidates = savedResult == null ? null : savedResult.get("candidates");
+
+                selected = candidates != null
+                        && candidates.isArray()
+                        && candidates.size() > 0
+                        ? candidates.get(0)
+                        : null;
+            }
+
+            String gpuName = textValue(selected == null ? null : selected.get("gpuName"));
+
+            BigDecimal totalTcoRub = decimalValue(selected == null ? null : selected.get("totalTcoRub"));
+
+            return new CalculationHistoryResponseDto.Item(
+                    calculation.getId(),
+                    calculation.getCreatedAt(),
+                    calculation.getAuthor(),
+                    calculation.getScenario(),
+                    calculation.getSettingsVersionId(),
+                    calculation.getApplicationVersion(),
+                    modelName,
+                    gpuName,
+                    totalTcoRub
+            );
+
+        } catch (Exception ex) {
+            throw new IllegalStateException("Не удалось прочитать краткую информацию расчёта ID " + calculation.getId(), ex);
+        }
+    }
+
+    private String textValue(JsonNode node) {
+        return node == null || node.isNull() ? null : node.asString();
+    }
+
+    private BigDecimal decimalValue(JsonNode node) {
+        return node == null || node.isNull() ? null : node.decimalValue();
+    }
+
     public CalculationResponseDto getById(Long id) {
 
         Calculation calculation = findCalculation(id);
-
         try {
-            JsonNode savedResult = objectMapper.readTree(
-                    calculation.getResult()
-            );
-
-            CalculationResponseDto.CandidateDto selected =
-                    objectMapper.treeToValue(
-                            savedResult.get("selected"),
-                            CalculationResponseDto.CandidateDto.class
-                    );
-
-            CalculationResponseDto.CandidateDto[] candidates =
-                    objectMapper.treeToValue(
-                            savedResult.get("candidates"),
-                            CalculationResponseDto.CandidateDto[].class
-                    );
-
+            JsonNode savedResult = objectMapper.readTree(calculation.getResult());
+            CalculationResponseDto.CandidateDto selected =objectMapper.treeToValue(savedResult.get("selected"),CalculationResponseDto.CandidateDto.class);
+            CalculationResponseDto.CandidateDto[] candidates = objectMapper.treeToValue(savedResult.get("candidates"), CalculationResponseDto.CandidateDto[].class);
             JsonNode resultNode = savedResult.get("result");
 
-            // Обратная совместимость со старыми расчётами.
-            // Если значение отсутствует, отправка на тестирование запрещена.
             if (resultNode != null && resultNode.isObject()) {
                 JsonNode performanceNode = resultNode.get("performance");
 
@@ -77,18 +171,8 @@ public class CalculationQueryService {
                 }
             }
 
-            CalculationResponseDto.ResultDto result =
-                    objectMapper.treeToValue(
-                            resultNode,
-                            CalculationResponseDto.ResultDto.class
-                    );
-
-            CalculationResponseDto.RejectedCandidateDto[] rejected =
-                    objectMapper.treeToValue(
-                            savedResult.get("rejectedCandidates"),
-                            CalculationResponseDto.RejectedCandidateDto[].class
-                    );
-
+            CalculationResponseDto.ResultDto result = objectMapper.treeToValue(resultNode, CalculationResponseDto.ResultDto.class);
+            CalculationResponseDto.RejectedCandidateDto[] rejected = objectMapper.treeToValue(savedResult.get("rejectedCandidates"), CalculationResponseDto.RejectedCandidateDto[].class);
             return new CalculationResponseDto(
                     calculation.getId(),
                     calculation.getCreatedAt(),
@@ -103,59 +187,28 @@ public class CalculationQueryService {
             );
 
         } catch (Exception ex) {
-            throw new IllegalStateException(
-                    "Не удалось прочитать результат расчёта ID " + id,
-                    ex
-            );
+            throw new IllegalStateException("Не удалось прочитать результат расчёта ID " + id, ex);
         }
     }
 
     public CalculationRerunResponseDto rerun(Long id) {
-
         Calculation calculation = findCalculation(id);
-
         try {
-            JsonNode input = objectMapper.readTree(
-                    calculation.getInputData()
-            );
-
-            JsonNode snapshot = objectMapper.readTree(
-                    calculation.getCatalogSnapshot()
-            );
-
-            JsonNode originalResult = objectMapper.readTree(
-                    calculation.getResult()
-            );
-
-            CalculationRequestDto request =
-                    objectMapper.treeToValue(
-                            input,
-                            CalculationRequestDto.class
-                    );
-
-            // Восстановление модели
+            JsonNode input = objectMapper.readTree(calculation.getInputData());
+            JsonNode snapshot = objectMapper.readTree(calculation.getCatalogSnapshot());
+            JsonNode originalResult = objectMapper.readTree(calculation.getResult());
+            CalculationRequestDto request = objectMapper.treeToValue(input, CalculationRequestDto.class);
             JsonNode modelNode = snapshot.get("model");
-
             if (modelNode == null || modelNode.isNull()) {
-                throw new IllegalStateException(
-                        "В снимке расчёта отсутствует модель"
-                );
+                throw new IllegalStateException("В снимке расчёта отсутствует модель");
             }
 
-            AiModel model = objectMapper.treeToValue(
-                    modelNode,
-                    AiModel.class
-            );
-
-            // Восстановление GPU
+            AiModel model = objectMapper.treeToValue(modelNode, AiModel.class);
             JsonNode gpuNodes = snapshot.get("gpus");
 
             if (gpuNodes == null || !gpuNodes.isArray()) {
-                throw new IllegalStateException(
-                        "В снимке расчёта отсутствует список GPU"
-                );
+                throw new IllegalStateException("В снимке расчёта отсутствует список GPU");
             }
-
             List<Gpu> gpus = new ArrayList<>();
 
             for (JsonNode gpuNode : gpuNodes) {
@@ -163,45 +216,29 @@ public class CalculationQueryService {
             }
 
             if (gpus.isEmpty()) {
-                throw new IllegalStateException(
-                        "Список GPU в снимке пуст"
-                );
+                throw new IllegalStateException("Список GPU в снимке пуст");
             }
 
-            // Восстановление серверных платформ
             JsonNode platformNodes = snapshot.get("platforms");
 
             if (platformNodes == null || !platformNodes.isArray()) {
-                throw new IllegalStateException(
-                        "В снимке расчёта отсутствует список серверных платформ"
-                );
+                throw new IllegalStateException("В снимке расчёта отсутствует список серверных платформ");
             }
 
             List<ServerPlatform> platforms = new ArrayList<>();
 
             for (JsonNode platformNode : platformNodes) {
-                platforms.add(
-                        objectMapper.treeToValue(
-                                platformNode,
-                                ServerPlatform.class
-                        )
-                );
+                platforms.add(objectMapper.treeToValue(platformNode, ServerPlatform.class));
             }
 
             if (platforms.isEmpty()) {
-                throw new IllegalStateException(
-                        "Список серверных платформ в снимке пуст"
-                );
+                throw new IllegalStateException("Список серверных платформ в снимке пуст");
             }
 
-            // Восстановление настроек и дополнительных расходов
             Map<String, BigDecimal> settings = readSnapshotSettings(snapshot);
-
             List<CostItem> costItems = readSnapshotCostItems(snapshot);
-
             List<BenchmarkTest> benchmarkTests = restoreBenchmarkTests(snapshot, gpus);
 
-            // Повторный расчёт по сохранённым данным
             CalculationExecutionService.CalculationData data =
                     calculationExecutionService.calculate(
                             request,
@@ -237,24 +274,17 @@ public class CalculationQueryService {
         } catch (ResponseStatusException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new IllegalStateException(
-                    "Не удалось повторно выполнить расчёт ID " + id,
-                    ex
-            );
+            throw new IllegalStateException("Не удалось повторно выполнить расчёт ID " + id, ex);
         }
     }
 
-    private Map<String, BigDecimal> readSnapshotSettings(
-            JsonNode snapshot) {
+    private Map<String, BigDecimal> readSnapshotSettings(JsonNode snapshot) {
 
         Map<String, BigDecimal> settings = new HashMap<>();
-
         JsonNode settingsNode = snapshot.get("settings");
 
         if (settingsNode == null || !settingsNode.isArray()) {
-            throw new IllegalStateException(
-                    "В снимке отсутствуют настройки"
-            );
+            throw new IllegalStateException("В снимке отсутствуют настройки");
         }
 
         for (JsonNode settingNode : settingsNode) {
@@ -272,32 +302,24 @@ public class CalculationQueryService {
                 continue;
             }
 
-            settings.put(
-                    keyNode.asString(),
-                    new BigDecimal(valueNode.asString())
-            );
+            settings.put(keyNode.asString(), new BigDecimal(valueNode.asString()));
         }
 
         return settings;
     }
 
-    private List<CostItem> readSnapshotCostItems(JsonNode snapshot)
-            throws Exception {
+    private List<CostItem> readSnapshotCostItems(JsonNode snapshot) throws Exception {
 
         JsonNode costItemsNode = snapshot.get("costItems");
 
         if (costItemsNode == null || !costItemsNode.isArray()) {
-            throw new IllegalStateException(
-                    "В снимке отсутствуют дополнительные расходы"
-            );
+            throw new IllegalStateException("В снимке отсутствуют дополнительные расходы");
         }
 
         List<CostItem> costItems = new ArrayList<>();
 
         for (JsonNode itemNode : costItemsNode) {
-            costItems.add(
-                    objectMapper.treeToValue(itemNode, CostItem.class)
-            );
+            costItems.add(objectMapper.treeToValue(itemNode, CostItem.class));
         }
 
         return costItems;
@@ -305,24 +327,15 @@ public class CalculationQueryService {
 
     private Calculation findCalculation(Long id) {
 
-        return calculationRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Расчёт с ID " + id + " не найден"
-                ));
+        return calculationRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Расчёт с ID " + id + " не найден"));
     }
 
     private Gpu restoreGpuSnapshot(JsonNode gpuNode) throws Exception {
 
-        // Старые снимки хранили пропускную способность в ГБ/с.
-        // Новая модель хранит значение в ТБ/с, поэтому конвертируем старые снимки.
-        if (gpuNode.has("memoryBandwidthGbS")
-                && !gpuNode.has("memoryBandwidthTbS")) {
+        if (gpuNode.has("memoryBandwidthGbS") && !gpuNode.has("memoryBandwidthTbS")) {
 
             ObjectNode normalized = (ObjectNode) gpuNode.deepCopy();
-
-            JsonNode oldBandwidth =
-                    normalized.remove("memoryBandwidthGbS");
+            JsonNode oldBandwidth = normalized.remove("memoryBandwidthGbS");
 
             if (oldBandwidth == null || oldBandwidth.isNull()) {
                 normalized.putNull("memoryBandwidthTbS");
@@ -332,10 +345,8 @@ public class CalculationQueryService {
                         oldBandwidth.doubleValue() / 1000.0
                 );
             }
-
             return objectMapper.treeToValue(normalized, Gpu.class);
         }
-
         return objectMapper.treeToValue(gpuNode, Gpu.class);
     }
 
@@ -344,34 +355,19 @@ public class CalculationQueryService {
         JsonNode testsNode = snapshot.get("tests");
 
         if (testsNode == null || !testsNode.isArray()) {
-            throw new IllegalStateException(
-                    "В снимке расчёта отсутствует каталог нагрузочных тестов"
-            );
+            throw new IllegalStateException("В снимке расчёта отсутствует каталог нагрузочных тестов");
         }
 
         List<BenchmarkTest> tests = new ArrayList<>();
 
         for (JsonNode node : testsNode) {
+            BenchmarkTestSnapshot saved = objectMapper.treeToValue(node, BenchmarkTestSnapshot.class);
 
-            BenchmarkTestSnapshot saved =
-                    objectMapper.treeToValue(
-                            node,
-                            BenchmarkTestSnapshot.class
-                    );
-
-            // Ищем GPU, на котором был выполнен тест.
             Gpu gpu = gpus.stream()
                     .filter(item -> item.getId().equals(saved.gpuId()))
                     .findFirst()
                     .orElse(null);
 
-            /*
-            * Если GPU теста отсутствует в снимке,
-            * пропускаем этот тест.
-            *
-            * Он не может участвовать в калибровке:
-            * BenchmarkCalibrationService проверяет совпадение gpuId.
-            */
             if (gpu == null) {
                 continue;
             }
@@ -426,27 +422,15 @@ public class CalculationQueryService {
 
     private JsonNode normalizePowerFormatting(JsonNode node) throws Exception {
         String json = objectMapper.writeValueAsString(node);
-
-        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                "(-?\\d+(?:\\.\\d+)?)(?= кВт)"
-        );
-
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("(-?\\d+(?:\\.\\d+)?)(?= кВт)");
         java.util.regex.Matcher matcher = pattern.matcher(json);
         StringBuffer normalized = new StringBuffer();
 
         while (matcher.find()) {
-            String normalizedNumber = new BigDecimal(matcher.group(1))
-                    .stripTrailingZeros()
-                    .toPlainString();
-
-            matcher.appendReplacement(
-                    normalized,
-                    java.util.regex.Matcher.quoteReplacement(normalizedNumber)
-            );
+            String normalizedNumber = new BigDecimal(matcher.group(1)).stripTrailingZeros().toPlainString();
+            matcher.appendReplacement(normalized,java.util.regex.Matcher.quoteReplacement(normalizedNumber));
         }
-
         matcher.appendTail(normalized);
-
         return objectMapper.readTree(normalized.toString());
     }
 }
