@@ -35,6 +35,16 @@ spec:
                   key: password
             - name: SPRING_DATASOURCE_DRIVERCLASSNAME
               value: org.postgresql.Driver
+            - name: BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: bootstrap-admin
+                  key: username
+            - name: BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bootstrap-admin
+                  key: password
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness

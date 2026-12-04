@@ -98,55 +98,29 @@ public class GlobalExceptionHandler {
     }
 
 
-        @ExceptionHandler(HttpMessageNotReadableException.class)
-        public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex, HttpServletRequest request) {
-                Map<String, String> fieldErrors = new LinkedHashMap<>();
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest request
+    ) {
+        Throwable cause = ex.getMostSpecificCause();
 
-                Throwable current = ex;
+        log.error(
+                "Ошибка разбора JSON: method={}, uri={}, cause={}",
+                request.getMethod(),
+                request.getRequestURI(),
+                cause.getMessage(),
+                ex
+        );
 
-                while (current != null) {
-                        String causeMessage = current.getMessage();
-
-                        if (causeMessage != null && causeMessage.startsWith("Поле '")) {
-
-                        int start = causeMessage.indexOf("Поле '");
-                        int end = causeMessage.indexOf("'", start + 6);
-
-                        if (start >= 0 && end > start) {
-                                String field = causeMessage.substring(start + 6, end);
-
-                                String message = causeMessage.substring(end + 1).trim();
-
-                                // Удаляем техническую информацию Jackson
-                                int technicalInfoIndex = message.indexOf("\n at ");
-
-                                if (technicalInfoIndex >= 0) {
-                                message = message.substring(0, technicalInfoIndex).trim();
-                                }
-
-                                // Делаем первую букву заглавной
-                                if (!message.isEmpty()) {
-                                message = message.substring(0, 1).toUpperCase()
-                                        + message.substring(1);
-                                }
-
-                                fieldErrors.put(field, message);
-                                break;
-                        }
-                        }
-
-                        current = current.getCause();
-                }
-
-                return buildResponse(
-                        HttpStatus.BAD_REQUEST,
-                        fieldErrors.isEmpty()
-                                ? "Некорректный JSON или неверный формат данных"
-                                : "Ошибка проверки входных данных",
-                        fieldErrors,
-                        request
-                );
-        }
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Некорректный JSON или неверный формат данных. "
+                        + "Проверьте структуру и типы полей.",
+                Map.of(),
+                request
+        );
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiErrorResponse> handleResponseStatus(

@@ -19,6 +19,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,10 +27,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/calculations")
 @RequiredArgsConstructor
-@Tag(
-        name = "Расчёты",
-        description = "Создание и повторный запуск расчётов конфигураций AI"
-)
+@Tag(name = "Расчёты", description = "Создание и повторный запуск расчётов конфигураций AI")
 public class CalculationController {
 
     private final CalculationExecutionService calculationExecutionService;
@@ -42,6 +40,7 @@ public class CalculationController {
                     Создаёт новый расчёт. Backend автоматически перебирает
                     видеокарты из каталога и подбирает допустимое количество GPU.
                     """,
+            security = @SecurityRequirement(name = "csrfToken"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     required = true,
                     content = @Content(
@@ -176,30 +175,19 @@ public class CalculationController {
                     )
             }
     )
-    public ResponseEntity<CalculationResponseDto> create(
-            @Valid @RequestBody CalculationRequestDto request) {
-
-        CalculationResponseDto response =
-                calculationExecutionService.create(request);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
+    public ResponseEntity<CalculationResponseDto> create(@Valid @RequestBody CalculationRequestDto request) {
+        CalculationResponseDto response =calculationExecutionService.create(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PostMapping("/{id}/rerun")
-    @Operation(
-            summary = "Повторный запуск расчёта",
+    @Operation(summary = "Повторный запуск расчёта",
             description = """
                     Повторяет расчёт по сохранённым входным данным,
                     снимку каталога и версии настроек.
                     """
     )
-        public ResponseEntity<CalculationRerunResponseDto> rerun(
-                @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                calculationQueryService.rerun(id)
-        );
-        }
+    public ResponseEntity<CalculationRerunResponseDto> rerun(@PathVariable Long id) {
+        return ResponseEntity.ok(calculationQueryService.rerun(id));
+    }
 }

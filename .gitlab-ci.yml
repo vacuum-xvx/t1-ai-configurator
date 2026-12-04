@@ -80,7 +80,7 @@ build-agent:
     - helm upgrade --install configurator deploy/helm/configurator -n $NAMESPACE $VALUES --set image.tag=$CI_COMMIT_SHORT_SHA --rollback-on-failure --timeout 5m
     - |
       if ! curl -fsS --retry 5 --retry-delay 3 --cacert docs/root-ca.crt --resolve $HOST:443:10.10.144.105 -o /dev/null https://$HOST/ ||
-         ! curl -fsS --retry 5 --retry-delay 3 --cacert docs/root-ca.crt --resolve $HOST:443:10.10.144.105 -o /dev/null https://$HOST/api/gpus; then
+         ! curl -fsS --retry 5 --retry-delay 3 --cacert docs/root-ca.crt --resolve $HOST:443:10.10.144.105 -o /dev/null https://$HOST/api/auth/csrf; then
         helm rollback configurator -n $NAMESPACE
         exit 1
       fi
