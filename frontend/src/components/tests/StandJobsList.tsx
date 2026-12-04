@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useOutletContext } from 'react-router';
 import { toast } from 'sonner';
-import { api, getApiError } from '@/api';
+import { api, getApiError, type AuthUser } from '@/api';
 import type { StandJob, StandJobStatus } from '@/api-types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,7 +41,7 @@ function JobResult({
 }: {
   job: StandJob;
   cancelling: boolean;
-  onCancel: (id: number) => void;
+  onCancel?: (id: number) => void;
 }) {
   const simulator = testSources.SIMULATOR;
   return (
@@ -65,7 +65,7 @@ function JobResult({
           {job.error}
         </p>
       )}
-      {job.status === 'QUEUED' && (
+      {job.status === 'QUEUED' && onCancel && (
         <Button
           type="button"
           variant="outline"
@@ -96,6 +96,7 @@ function loadLabel(load?: StandJob['load']) {
 }
 
 export default function StandJobsList() {
+  const canCancel = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const [list, setList] = useState<{ jobs?: StandJob[]; error?: string } | null>(null);
   const [authors, setAuthors] = useState(new Map<number, string | null | undefined>());
   const [cancelling, setCancelling] = useState<number[]>([]);
@@ -156,7 +157,7 @@ export default function StandJobsList() {
   }, []);
 
   async function cancel(id: number) {
-    if (pendingCancellations.current.has(id)) return;
+    if (!canCancel || pendingCancellations.current.has(id)) return;
 
     pendingCancellations.current.add(id);
     setCancelling((current) => [...current, id]);
@@ -229,7 +230,7 @@ export default function StandJobsList() {
                       <JobResult
                         job={job}
                         cancelling={cancelling.includes(job.id)}
-                        onCancel={cancel}
+                        onCancel={canCancel ? cancel : undefined}
                       />
                     </TableCell>
                     <TableCell className="px-3 py-3 tabular-nums">
