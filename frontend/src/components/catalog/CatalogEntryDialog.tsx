@@ -26,6 +26,7 @@ interface CatalogFieldDefinition {
   type?: 'number' | 'date' | 'textarea';
   required?: boolean;
   step?: string;
+  min?: number;
   max?: number;
   maxLength?: number;
   options?: Record<string, string>;
@@ -147,7 +148,12 @@ function fieldRules(field: CatalogFieldDefinition): RegisterOptions<FormValues> 
         const numeric = Number(value);
         if (!Number.isFinite(numeric) || numeric <= 0) return 'Введите число больше 0';
         if (!field.step && !Number.isInteger(numeric)) return 'Введите целое число';
-        if (field.max && numeric > field.max) return 'Введите число от 1 до ' + field.max;
+        if (field.min != null && numeric < field.min) {
+          return 'Введите число не меньше ' + field.min;
+        }
+        if (field.max != null && numeric > field.max) {
+          return 'Введите число от ' + (field.min ?? 1) + ' до ' + field.max;
+        }
       }
 
       if (field.required && !String(value).trim()) return 'Обязательное поле';
@@ -328,22 +334,30 @@ function CatalogField({
   );
 }
 
+type CatalogEntryDialogProps = {
+  platforms: Pick<ServerPlatform, 'id' | 'name'>[];
+  onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
+  onClose: () => void;
+} & (
+  | {
+      types: Record<CatalogType, { singular: string }>;
+      initialType: CatalogType;
+      item?: CatalogRow | null;
+      preset?: never;
+    }
+  | { preset: CatalogPayload; types?: never; initialType?: never; item?: never }
+);
+
 export default function CatalogEntryDialog({
   types,
   initialType,
   platforms,
   item,
+  preset,
   onSave,
   onClose,
-}: {
-  types: Record<CatalogType, { singular: string }>;
-  initialType: CatalogType;
-  platforms: Pick<ServerPlatform, 'id' | 'name'>[];
-  item?: CatalogRow | null;
-  onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [type, setType] = useState(item?.type ?? initialType);
+}: CatalogEntryDialogProps) {
+  const [type, setType] = useState<CatalogType>(item?.type ?? initialType ?? 'config');
   const fields = {
     name: text('Название', { required: true, maxLength: 255 }),
     ...fieldsByType[type],
@@ -352,18 +366,27 @@ export default function CatalogEntryDialog({
         required: true,
         options: Object.fromEntries(platforms.map(({ id, name }) => [String(id), name])),
       }),
-      weightsPrecision: text('Точность весов', {
-        options: formatOptions(weightFormats, item?.weightsPrecision),
+    }),
+    ...(type === 'config' &&
+      !preset && {
+        weightsPrecision: text('Точность весов', {
+          options: formatOptions(weightFormats, item?.weightsPrecision),
+        }),
+        kvPrecision: text('Точность KV-кэша', {
+          options: formatOptions(cacheFormats, item?.kvPrecision),
+        }),
       }),
-      kvPrecision: text('Точность KV-кэша', {
-        options: formatOptions(cacheFormats, item?.kvPrecision),
-      }),
+    ...(preset && {
+      gpuName: text('GPU', { required: true, maxLength: 255 }),
+      cardsPerServer: number('Карт на сервере', { required: true }),
+      loadType: text('Тип нагрузки', { required: true, maxLength: 100 }),
+      rackLimitKw: number('Лимит стойки (кВт)', { required: true, step: 'any', min: 8, max: 20 }),
     }),
   };
   const { control, handleSubmit, register, setError, formState } = useForm<FormValues>({
     defaultValues: item
       ? { ...item, nvlink: 'nvlink' in item && item.nvlink != null ? String(item.nvlink) : '' }
-      : { sourceDate: new Date().toLocaleDateString('sv-SE') },
+      : { sourceDate: new Date().toLocaleDateString('sv-SE'), ...preset },
     mode: 'onTouched',
     shouldUnregister: true,
   });
@@ -378,7 +401,9 @@ export default function CatalogEntryDialog({
       })
     );
 
-    if (item?.type === 'config') {
+    if (preset) {
+      payload.configurationType = 'PRESET';
+    } else if (item?.type === 'config') {
       payload.configurationType = item.configurationType ?? null;
       payload.modelId = item.modelId ?? null;
       payload.tp = item.tp ?? null;
@@ -404,11 +429,13 @@ export default function CatalogEntryDialog({
         showCloseButton={!isSubmitting}
       >
         <DialogHeader>
-          <DialogTitle>{item ? 'Редактировать запись' : 'Добавить запись'}</DialogTitle>
+          <DialogTitle>
+            {preset ? 'Сохранить как пресет' : item ? 'Редактировать запись' : 'Добавить запись'}
+          </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit(save)} className="space-y-4">
           <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
-            {!item && (
+            {!item && types && (
               <Field className="sm:col-span-2">
                 <FieldLabel htmlFor="catalog-entry-type">Тип записи</FieldLabel>
                 <select

@@ -13,10 +13,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { api, getApiError } from '@/api';
+import { api, getApiError, type AuthUser } from '@/api';
 import type { AiModel, CalculationInput, Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm, ManualModelField } from '@/calculation-form';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { Switch } from '@/components/ui/switch';
 import {
   Select,
@@ -163,6 +163,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   const [isLoading, setIsLoading] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
   const navigate = useNavigate();
+  const { username } = useOutletContext<AuthUser>();
   const location = useLocation();
   const state = location.state as {
     copiedForm?: Partial<CalculationForm>;
@@ -417,7 +418,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
           }
         : null,
 
-      author: 'user',
+      author: username,
       comment: ownEquipment ? 'Проверка своего оборудования' : 'Подбор через интерфейс',
     };
     const resultInput = {

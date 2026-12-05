@@ -8,7 +8,13 @@ import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { ModelLogo } from './ModelLogo';
 import { GpuVendorLogo } from './VendorLogo';
 import { PaginationBar } from './PaginationBar';
@@ -78,7 +84,8 @@ function nowMs() {
 }
 
 export function CatalogApiDialog({ onClose, onSwitchTab }) {
-  const { catalogData, setCatalogData, testsList, setTestsList, pushNotification, logAction } = useMockup();
+  const { catalogData, setCatalogData, testsList, setTestsList, pushNotification, logAction } =
+    useMockup();
 
   const [group, setGroup] = useState('gpus');
   const [modelSource, setModelSource] = useState('hf'); // hf | openrouter
@@ -88,7 +95,12 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [api, setApi] = useState({ ok: true, latency: null, endpoint: API_ENDPOINTS.gpuSpecs, fallback: false });
+  const [api, setApi] = useState({
+    ok: true,
+    latency: null,
+    endpoint: API_ENDPOINTS.gpuSpecs,
+    fallback: false,
+  });
   const [selected, setSelected] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
@@ -161,7 +173,10 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
   const inCatalog = (item) => {
     if (item.category === 'tests') {
       return testsList.some(
-        (t) => t.origin === item.payload.origin && t.model === item.payload.model && t.ttft === item.payload.ttft
+        (t) =>
+          t.origin === item.payload.origin &&
+          t.model === item.payload.model &&
+          t.ttft === item.payload.ttft
       );
     }
     return (catalogData[item.category] || []).some((r) => r.name === item.payload.name);
@@ -216,7 +231,10 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
       'Импорт',
       'Импорт по API',
       `${group === 'custom' ? customUrl : meta.sourceName} → ${target === 'gpus' ? 'GPU' : 'Модели'}`,
-      chosen.map((c) => c.payload.name).slice(0, 5).join(', ') + (chosen.length > 5 ? ` и ещё ${chosen.length - 5}` : '')
+      chosen
+        .map((c) => c.payload.name)
+        .slice(0, 5)
+        .join(', ') + (chosen.length > 5 ? ` и ещё ${chosen.length - 5}` : '')
     );
     pushNotification({
       title: 'Каталог пополнен',
@@ -242,7 +260,9 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
       >
         <DialogHeader>
           <DialogTitle className="text-lg font-bold">Импорт по API</DialogTitle>
-          <p className="text-sm text-slate-500">Выберите, что пополнить. Каждый источник отвечает за свой раздел.</p>
+          <p className="text-sm text-slate-500">
+            Выберите, что пополнить. Каждый источник отвечает за свой раздел.
+          </p>
         </DialogHeader>
 
         {/* Группы: что пополняем */}
@@ -255,11 +275,16 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
                 type="button"
                 onClick={() => switchGroup(g.id)}
                 className={`rounded-xl border p-3.5 text-left flex flex-col gap-1 transition-colors ${
-                  active ? 'border-slate-900 bg-white' : 'border-slate-200 bg-white hover:border-slate-300'
+                  active
+                    ? 'border-slate-900 bg-white'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
                 <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <Icon icon={g.icon} className={`text-lg ${active ? 'text-sky-600' : 'text-slate-400'}`} />
+                  <Icon
+                    icon={g.icon}
+                    className={`text-lg ${active ? 'text-sky-600' : 'text-slate-400'}`}
+                  />
                   {g.title}
                 </span>
                 <span className="text-xs text-slate-500 leading-snug">{g.what}</span>
@@ -275,7 +300,9 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
             <span className="inline-flex items-center gap-1.5 text-slate-700">
               Источник:{' '}
               <b className="text-slate-900">
-                {group === 'models' && modelSource === 'openrouter' ? 'OpenRouter + Hugging Face' : meta.sourceName}
+                {group === 'models' && modelSource === 'openrouter'
+                  ? 'OpenRouter + Hugging Face'
+                  : meta.sourceName}
               </b>
               <Hint>
                 {group === 'models' && modelSource === 'openrouter'
@@ -287,7 +314,11 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 tabular-nums">
                 <span
                   className={`size-2 rounded-full ${
-                    loading ? 'bg-sky-500 animate-pulse' : api.ok ? 'bg-emerald-500' : 'bg-amber-500'
+                    loading
+                      ? 'bg-sky-500 animate-pulse'
+                      : api.ok
+                        ? 'bg-emerald-500'
+                        : 'bg-amber-500'
                   }`}
                 />
                 {loading
@@ -315,7 +346,9 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
                     load('models', query, s.id);
                   }}
                   className={`h-7 px-2.5 rounded-md text-xs font-medium ${
-                    modelSource === s.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                    modelSource === s.id
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {s.label}
@@ -363,7 +396,12 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
                 />
               </div>
             )}
-            <Button type="submit" variant="outline" className="h-9 rounded-lg gap-1.5 bg-white" disabled={loading}>
+            <Button
+              type="submit"
+              variant="outline"
+              className="h-9 rounded-lg gap-1.5 bg-white"
+              disabled={loading}
+            >
               <Icon icon="solar:refresh-linear" className={loading ? 'animate-spin' : ''} />
               {group === 'custom' ? 'Загрузить' : 'Найти'}
             </Button>
@@ -385,7 +423,8 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
                 <span className="inline-flex items-center gap-1">
                   неполных: {stats.partial}
                   <Hint>
-                    В источнике нет нужных для расчёта полей. Такую позицию добавьте вручную со значением из даташита.
+                    В источнике нет нужных для расчёта полей. Такую позицию добавьте вручную со
+                    значением из даташита.
                   </Hint>
                 </span>
               )}
@@ -395,13 +434,18 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
           {loading ? (
             <div className="py-16 text-center text-sm text-slate-500">Получаем данные…</div>
           ) : error ? (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+              {error}
+            </div>
           ) : group === 'custom' && !customUrl.trim() ? (
             <div className="py-12 text-center text-sm text-slate-500">
-              Вставьте ссылку на JSON и нажмите «Загрузить». Подойдёт выгрузка из вашей CMDB или прайс-листа.
+              Вставьте ссылку на JSON и нажмите «Загрузить». Подойдёт выгрузка из вашей CMDB или
+              прайс-листа.
             </div>
           ) : paged.length === 0 ? (
-            <div className="py-16 text-center text-sm text-slate-500">Ничего не найдено. Попробуйте другой запрос.</div>
+            <div className="py-16 text-center text-sm text-slate-500">
+              Ничего не найдено. Попробуйте другой запрос.
+            </div>
           ) : (
             <ul className="flex flex-col gap-2">
               {paged.map((item) => {
@@ -428,13 +472,18 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
                         className="size-4 accent-slate-900 shrink-0 disabled:opacity-30"
                       />
                       {item.category === 'gpus' ? (
-                        <GpuVendorLogo vendorOrName={`${item.payload.vendor || ''} ${item.payload.name}`} size={30} />
+                        <GpuVendorLogo
+                          vendorOrName={`${item.payload.vendor || ''} ${item.payload.name}`}
+                          size={30}
+                        />
                       ) : (
                         <ModelLogo name={item.payload.model || item.payload.name} size={30} />
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`font-semibold text-sm ${can ? 'text-slate-900' : 'text-slate-500'}`}>
+                          <span
+                            className={`font-semibold text-sm ${can ? 'text-slate-900' : 'text-slate-500'}`}
+                          >
                             {item.payload.name}
                           </span>
                           {present ? (
@@ -458,7 +507,10 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
                             </Hint>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500 truncate mt-0.5 tabular-nums" title={item.summary}>
+                        <div
+                          className="text-xs text-slate-500 truncate mt-0.5 tabular-nums"
+                          title={item.summary}
+                        >
                           {item.summary}
                         </div>
                       </div>
@@ -499,7 +551,11 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
             <button
               type="button"
               onClick={() =>
-                setSelected(selected.length === selectableItems.length ? [] : selectableItems.map((i) => i.uid))
+                setSelected(
+                  selected.length === selectableItems.length
+                    ? []
+                    : selectableItems.map((i) => i.uid)
+                )
               }
               className="text-sm text-slate-600 hover:text-slate-900 underline underline-offset-2"
             >
@@ -514,8 +570,14 @@ export function CatalogApiDialog({ onClose, onSwitchTab }) {
             <Button variant="outline" className="rounded-lg" onClick={onClose}>
               Отмена
             </Button>
-            <Button className="rounded-lg" disabled={selected.length === 0 || loading} onClick={handleImport}>
-              {selected.length === 0 ? 'Отметьте позиции' : `Добавить в ${targetLabel} · ${selected.length}`}
+            <Button
+              className="rounded-lg"
+              disabled={selected.length === 0 || loading}
+              onClick={handleImport}
+            >
+              {selected.length === 0
+                ? 'Отметьте позиции'
+                : `Добавить в ${targetLabel} · ${selected.length}`}
             </Button>
           </div>
         </DialogFooter>

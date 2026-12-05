@@ -37,7 +37,8 @@ export default function SharedCalcScreen({ param }) {
             <Icon icon="solar:link-broken-linear" className="text-3xl text-slate-400" />
             <div className="font-semibold text-slate-900">Ссылка не работает</div>
             <p className="text-sm text-slate-500 max-w-sm">
-              Автор закрыл доступ к расчёту или ссылка скопирована не полностью. Попросите прислать её ещё раз.
+              Автор закрыл доступ к расчёту или ссылка скопирована не полностью. Попросите прислать
+              её ещё раз.
             </p>
           </div>
         ) : (
@@ -61,8 +62,14 @@ export default function SharedCalcScreen({ param }) {
                 {[
                   ['Поток', `${calc.params.rps} RPS`],
                   ['Сессий', calc.params.sessions ?? '—'],
-                  ['Запрос / ответ', `${num(calc.params.tokensIn)} / ${num(calc.params.tokensOut)} ток.`],
-                  ['SLA', `TTFT ≤ ${num(calc.params.ttft)} мс · TPOT ≤ ${num(calc.params.tpot)} мс`],
+                  [
+                    'Запрос / ответ',
+                    `${num(calc.params.tokensIn)} / ${num(calc.params.tokensOut)} ток.`,
+                  ],
+                  [
+                    'SLA',
+                    `TTFT ≤ ${num(calc.params.ttft)} мс · TPOT ≤ ${num(calc.params.tpot)} мс`,
+                  ],
                 ].map(([k, v]) => (
                   <div key={k} className="bg-slate-50 px-4 py-3">
                     <div className="text-xs text-slate-500">{k}</div>
@@ -81,22 +88,29 @@ export default function SharedCalcScreen({ param }) {
                   {calc.tco != null && (
                     <div className="text-right">
                       <div className="text-xs text-emerald-800">Стоимость владения за 5 лет</div>
-                      <div className="text-xl font-bold text-slate-900 tabular-nums">{num(calc.tco, 1)} млн ₽</div>
+                      <div className="text-xl font-bold text-slate-900 tabular-nums">
+                        {num(calc.tco, 1)} млн ₽
+                      </div>
                     </div>
                   )}
                 </div>
               )}
 
               {calc.note && (
-                <div className="text-sm text-slate-700 border-l-2 border-slate-200 pl-3">{calc.note}</div>
+                <div className="text-sm text-slate-700 border-l-2 border-slate-200 pl-3">
+                  {calc.note}
+                </div>
               )}
             </section>
 
             <p className="text-[13px] text-slate-500">
-              Цены и характеристики — на дату расчёта. Чтобы пересчитать по свежему каталогу или сравнить варианты,
-              войдите в конфигуратор.
+              Цены и характеристики — на дату расчёта. Чтобы пересчитать по свежему каталогу или
+              сравнить варианты, войдите в конфигуратор.
             </p>
-            <Button className="self-start rounded-lg" onClick={() => (window.location.hash = '#/login')}>
+            <Button
+              className="self-start rounded-lg"
+              onClick={() => (window.location.hash = '#/login')}
+            >
               Войти и пересчитать
             </Button>
           </div>

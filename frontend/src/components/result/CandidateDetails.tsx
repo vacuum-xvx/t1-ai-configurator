@@ -13,9 +13,9 @@ function DetailsGroup({ title, entries }: { title: string; entries: [string, Rea
       <h3 className="mb-2 text-sm font-semibold">{title}</h3>
       <dl className="grid gap-1 text-sm">
         {entries.map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="text-right font-medium tabular-nums">{value}</dd>
+          <div key={label} className="flex justify-between gap-3 [overflow-wrap:anywhere]">
+            <dt className="min-w-0 text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 text-right font-medium tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
@@ -40,8 +40,8 @@ function CostTable({
   return (
     <section className="min-w-0 rounded-xl border border-border bg-background p-4">
       <h3 className="mb-2 text-sm font-semibold">{title}</h3>
-      <div className="overflow-x-auto">
-        <table className="w-full whitespace-nowrap text-sm">
+      <div className="min-w-0">
+        <table className="w-full table-fixed text-sm [overflow-wrap:anywhere]">
           <thead>
             <tr className="border-b border-border text-xs text-muted-foreground">
               <th scope="col" className="pb-2 pr-3 text-left font-medium">

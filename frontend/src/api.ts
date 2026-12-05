@@ -2,12 +2,16 @@ import type {
   AiModel,
   BenchmarkTest,
   BenchmarkTestPayload,
+  CalculationComparison,
+  CalculationHistory,
   CalculationInput,
   CalculationResponse,
   CalculationRerun,
   CatalogPayload,
   CatalogRecord,
   CatalogType,
+  ComparisonHistory,
+  CreateComparisonInput,
   Gpu,
   GpuConfiguration,
   ImportReport,
@@ -25,6 +29,7 @@ export interface AuthUser {
   username: string;
   role: AuthRole;
   email?: string | null;
+  department?: string | null;
   lastLoginAt?: string | null;
 }
 
@@ -32,7 +37,6 @@ export interface UserAccount extends AuthUser {
   id: number;
   enabled: boolean;
   createdAt: string;
-  department?: string | null;
 }
 
 export interface LoginCredentials {
@@ -101,7 +105,7 @@ function getCsrfToken(): Promise<CsrfToken> {
   return pendingCsrfToken;
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function requestResponse(endpoint: string, options: RequestInit): Promise<Response> {
   const requestSessionVersion = sessionVersion;
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -152,8 +156,23 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     throw new ApiError(errorMessage, fieldErrors, response.status, code);
   }
 
+  return response;
+}
+
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const response = await requestResponse(endpoint, options);
   const text = await response.text();
   return (text ? JSON.parse(text) : null) as T;
+}
+
+async function requestCsv(endpoint: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await requestResponse(endpoint, {
+    signal,
+    headers: { Accept: 'text/csv, application/json' },
+  });
+  const contentType = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+  if (contentType !== 'text/csv') throw new ApiError('Сервер не вернул CSV-файл.');
+  return response.blob();
 }
 
 export const api = {
@@ -211,12 +230,34 @@ export const api = {
   getTests: () => request<BenchmarkTest[]>('/tests'),
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
   getModels: () => request<AiModel[]>('/models'),
-  getGpus: () => request<Gpu[]>('/gpus'),
+  getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
   getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
-  getPlatforms: () => request<ServerPlatform[]>('/platforms'),
+  getPlatforms: (signal?: AbortSignal) => request<ServerPlatform[]>('/platforms', { signal }),
   getSettings: () => request<SettingsVersion>('/settings'),
+  getCalculationHistory: (query: string, signal?: AbortSignal) =>
+    request<CalculationHistory>('/calculations?' + query, { signal }),
   getCalculation: (id: Id, signal?: AbortSignal) =>
     request<CalculationResponse>('/calculations/' + encodeURIComponent(id), { signal }),
+  exportCalculationCsv: (id: Id, signal?: AbortSignal) =>
+    requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv', signal),
+  createComparison: (payload: CreateComparisonInput) =>
+    request<CalculationComparison>('/comparisons', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getComparisonHistory: (page: number, size: number, signal?: AbortSignal) =>
+    request<ComparisonHistory>(
+      '/comparisons?' +
+        new URLSearchParams({
+          page: String(page),
+          size: String(size),
+        }),
+      { signal }
+    ),
+  getComparison: (id: Id, signal?: AbortSignal) =>
+    request<CalculationComparison>('/comparisons/' + encodeURIComponent(id), { signal }),
+  exportComparisonCsv: (id: Id) =>
+    requestCsv('/comparisons/' + encodeURIComponent(id) + '/export/csv'),
   calculate: (payload: CalculationInput) =>
     request<CalculationResponse>('/calculations', {
       method: 'POST',
@@ -255,8 +296,10 @@ export const api = {
     });
   },
 
-  getSettingsVersions: () => request<SettingsVersionSummary[]>('/settings/versions'),
-  getSettingsVersion: (id: Id) => request<SettingsVersion>(`/settings/versions/${id}`),
+  getSettingsVersions: (signal?: AbortSignal) =>
+    request<SettingsVersionSummary[]>('/settings/versions', { signal }),
+  getSettingsVersion: (id: Id, signal?: AbortSignal) =>
+    request<SettingsVersion>(`/settings/versions/${id}`, { signal }),
   updateSettings: (payload: SettingsPayload) =>
     request<SettingsVersion>('/settings', {
       method: 'PUT',

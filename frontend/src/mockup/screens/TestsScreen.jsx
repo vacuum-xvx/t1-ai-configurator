@@ -54,7 +54,8 @@ const STAND_MEASURED_STEPS = [
   {
     key: 'bench',
     title: 'Нагрузочный прогон на стенде',
-    detail: 'Измеренная длительность прогона metrics.durationS (включая прогрев и замер перцентилей TTFT / TPOT / ITL).',
+    detail:
+      'Измеренная длительность прогона metrics.durationS (включая прогрев и замер перцентилей TTFT / TPOT / ITL).',
     doneSec: '34,8 с',
   },
   {
@@ -166,10 +167,7 @@ function StandJobProgressDialog({ job, onClose }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="sm:max-w-[680px] gap-5"
-      >
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="sm:max-w-[680px] gap-5">
         <DialogHeader className="gap-1.5 pr-8">
           <div className="flex items-center gap-3">
             <ModelLogo name={job.target} size={36} />
@@ -303,28 +301,36 @@ function RequestCandidates({ request, stands, users, requests }) {
       <span className="text-slate-600 inline-flex items-center gap-1">
         {done ? 'Могли выполнить' : 'Могут выполнить'}
         <Hint>
-          Заявку видят только агенты, у которых есть доступ к автору, нужный GPU, достаточно карт и модель. Из них
-          заявку заберёт наименее загруженный; реальный GPU важнее симулятора.
+          Заявку видят только агенты, у которых есть доступ к автору, нужный GPU, достаточно карт и
+          модель. Из них заявку заберёт наименее загруженный; реальный GPU важнее симулятора.
         </Hint>
       </span>
-      {ok.length === 0 && <span className="text-rose-700 font-medium">нет подходящего стенда — заявка ждёт</span>}
+      {ok.length === 0 && (
+        <span className="text-rose-700 font-medium">нет подходящего стенда — заявка ждёт</span>
+      )}
       {ok.map((x, i) => (
         <span
           key={x.stand.id}
           title={x.reason}
           className={`inline-flex items-center gap-1 h-6 px-2 rounded-md font-medium ${
-            i === 0 && !done ? 'bg-emerald-50 text-emerald-800' : 'bg-white border border-slate-200 text-slate-700'
+            i === 0 && !done
+              ? 'bg-emerald-50 text-emerald-800'
+              : 'bg-white border border-slate-200 text-slate-700'
           }`}
         >
           {x.stand.name.split(' · ')[0]}
-          <span className="text-slate-400 font-normal">· {x.simulated ? 'симулятор' : `в работе ${x.load}`}</span>
+          <span className="text-slate-400 font-normal">
+            · {x.simulated ? 'симулятор' : `в работе ${x.load}`}
+          </span>
           {i === 0 && !done && <span>· заберёт</span>}
         </span>
       ))}
       {rejected.length > 0 && (
         <span className="text-slate-400 inline-flex items-center gap-1">
           не подходят: {rejected.length}
-          <Hint>{rejected.map((x) => `${x.stand.name.split(' · ')[0]} — ${x.reason}`).join('; ')}</Hint>
+          <Hint>
+            {rejected.map((x) => `${x.stand.name.split(' · ')[0]} — ${x.reason}`).join('; ')}
+          </Hint>
         </span>
       )}
     </div>
@@ -350,9 +356,7 @@ export default function TestsScreen({ param }) {
     ? filters.gpus.find((g) => g === testsGpuPreFilter || testsGpuPreFilter.includes(g)) || null
     : null;
 
-  const [activeTab, setActiveTab] = useState(() =>
-    param === 'requests' ? 'requests' : 'catalog'
-  );
+  const [activeTab, setActiveTab] = useState(() => (param === 'requests' ? 'requests' : 'catalog'));
   const [query, setQuery] = useState(() =>
     testsGpuPreFilter && !initialMatchedGpu ? testsGpuPreFilter : ''
   );
@@ -469,9 +473,7 @@ export default function TestsScreen({ param }) {
           <TabsList>
             <TabsTrigger value="catalog">
               Каталог тестов
-              <span className="ml-1 text-xs text-muted-foreground tabular">
-                {testsList.length}
-              </span>
+              <span className="ml-1 text-xs text-muted-foreground tabular">{testsList.length}</span>
             </TabsTrigger>
             <TabsTrigger value="requests">
               Заявки на стенд
@@ -627,7 +629,13 @@ export default function TestsScreen({ param }) {
                     <TableCell className="px-3.5 py-3 text-right tabular font-semibold">
                       {t.tpot} мс
                     </TableCell>
-                    <TableCell className="px-3.5 py-3 text-right tabular">{t.rps == null ? <span className="text-muted-foreground">—</span> : num(t.rps, 1)}</TableCell>
+                    <TableCell className="px-3.5 py-3 text-right tabular">
+                      {t.rps == null ? (
+                        <span className="text-muted-foreground">—</span>
+                      ) : (
+                        num(t.rps, 1)
+                      )}
+                    </TableCell>
                     <TableCell className="px-3.5 py-3">
                       <SourceBadge source={t.source} />
                     </TableCell>
@@ -799,7 +807,12 @@ export default function TestsScreen({ param }) {
                                   </span>
                                 )}
                               </div>
-                              <RequestCandidates request={r} stands={stands} users={users} requests={standRequests} />
+                              <RequestCandidates
+                                request={r}
+                                stands={stands}
+                                users={users}
+                                requests={standRequests}
+                              />
                               <StandStepsList job={r} compact />
                             </div>
                           </TableCell>
@@ -834,7 +847,12 @@ export default function TestsScreen({ param }) {
             <form id="add-bench-form" onSubmit={handleAddTest} className="grid grid-cols-2 gap-3">
               <Field className="col-span-2">
                 <FieldLabel htmlFor="b-model">Модель</FieldLabel>
-                <Input id="b-model" name="model" defaultValue="DeepSeek-R1 Distill Qwen 32B" required />
+                <Input
+                  id="b-model"
+                  name="model"
+                  defaultValue="DeepSeek-R1 Distill Qwen 32B"
+                  required
+                />
               </Field>
               <Field>
                 <FieldLabel htmlFor="b-gpu">Конфигурация GPU</FieldLabel>

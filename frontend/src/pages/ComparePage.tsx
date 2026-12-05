@@ -1,20 +1,40 @@
-import { useEffect, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
-import { Copy, Download } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useOutletContext, useParams, useSearchParams } from 'react-router';
+import { CheckCircle2, Copy, Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { api, getApiError } from '@/api';
-import type { CalculationResponse, SettingsVersion } from '@/api-types';
+import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
+import { api, getApiError, type AuthUser } from '@/api';
+import type {
+  CalculationComparison,
+  CalculationResponse,
+  ComparisonVariant,
+  SettingsVersion,
+} from '@/api-types';
 import {
   candidateColumns,
+  configurationLabel,
   csvNumber,
+  downloadBlob,
   downloadCalculationCsv,
   formatMoney,
   formatNumber,
   resultRows,
   type CandidateRow,
 } from '@/components/result/result-data';
+import ComparisonOfferDialog, { type OfferForm } from '@/components/result/ComparisonOfferDialog';
+import {
+  OfferSources,
+  OfferTask,
+  type ReportVariant,
+} from '@/components/result/ComparisonReportDetails';
+import {
+  loadCalculationArchive,
+  offerLimits,
+  type CalculationArchive,
+} from '@/components/result/calculation-archive';
 import { LineChart, StackedBarChart } from '@/mockup/components/Charts';
+import '@/components/result/comparison-report.css';
 
 interface Metric {
   label: string;
@@ -49,9 +69,13 @@ const metrics: Metric[] = [
   { label: 'TCO', read: (row) => row.totalTcoRub, better: 'lower', money: true },
 ];
 
+const rublesPerMillion = 1_000_000;
+
 function formatMetric(metric: Metric, value: number | null | undefined) {
   if (value == null) return 'нет данных';
-  return metric.money ? formatMoney(value) : formatNumber(value, metric.digits);
+  return metric.money
+    ? formatNumber(value / rublesPerMillion, 2)
+    : formatNumber(value, metric.digits);
 }
 
 function differenceValues(a: number | null | undefined, b: number | null | undefined) {
@@ -61,15 +85,17 @@ function differenceValues(a: number | null | undefined, b: number | null | undef
   return { delta, percent: a === 0 ? null : (delta / Math.abs(a)) * 100 };
 }
 
-function difference(metric: Metric, a: number | null | undefined, b: number | null | undefined) {
-  const { delta, percent } = differenceValues(a, b);
-  if (delta == null) return 'нет данных';
-
-  const sign = delta > 0 ? '+' : '';
-  const amount = sign + formatMetric(metric, delta);
-  return percent == null
-    ? amount + ' (нет данных для %)'
-    : amount + ' (' + sign + formatNumber(percent, 1) + ' %)';
+function formatDifference(value: number | null, digits: number, unit = '') {
+  if (value == null) return 'нет данных';
+  return (
+    value
+      .toLocaleString('ru-RU', {
+        signDisplay: 'exceptZero',
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      })
+      .replace('-', '−') + unit
+  );
 }
 
 function candidatePlatform(candidate: CandidateRow) {
@@ -82,14 +108,13 @@ function metricLabel(metric: Metric, tcoLabel: string) {
   return metric.label === 'TCO' ? tcoLabel : metric.label;
 }
 
+function variantLabel(letter: 'A' | 'B', candidate: CandidateRow) {
+  return [letter, candidate.gpuName, candidatePlatform(candidate)].filter(Boolean).join(' · ');
+}
+
 function comparisonRecords(a: CandidateRow, b: CandidateRow, tcoLabel: string) {
-  const candidates = [a, b].map((candidate, index) =>
-    [index === 0 ? 'A' : 'B', candidate.gpuName, candidatePlatform(candidate)]
-      .filter(Boolean)
-      .join(' · ')
-  );
   return [
-    ['Показатель', ...candidates, 'Разница B − A', 'Разница B − A, %'],
+    ['Показатель', variantLabel('A', a), variantLabel('B', b), 'Разница B − A', 'Разница B − A, %'],
     ...metrics.map((metric) => {
       const left = metric.read(a);
       const right = metric.read(b);
@@ -115,30 +140,37 @@ function ComparisonTable({
   b: CandidateRow;
   tcoLabel: string;
 }) {
+  const bestValueId = useId();
   const betterClassName =
-    'bg-green-100 font-semibold text-green-950 dark:bg-green-950 dark:text-green-100';
+    'bg-emerald-50 font-semibold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100';
+  const numberClassName = 'px-3 py-2.5 text-right tabular-nums';
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
-      <span id="comparison-best-value" className="sr-only select-none">
+      <span id={bestValueId} className="sr-only select-none">
         Лучшее значение.
       </span>
-      <table aria-label="Показатели сравнения" className="w-full text-sm">
-        <thead className="bg-muted/60 text-left">
+      <table aria-label="Показатели сравнения" className="w-full min-w-[510px] text-sm">
+        <thead className="bg-muted/50 text-muted-foreground">
           <tr>
-            <th scope="col" className="px-4 py-3">
+            <th scope="col" className="px-3 py-3 text-left">
               Показатель
             </th>
             {[a, b].map((candidate, index) => (
-              <th scope="col" key={candidate.key} className="px-4 py-3">
-                {index === 0 ? 'A' : 'B'} · {candidate.gpuName}
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {candidatePlatform(candidate)}
-                </span>
+              <th scope="col" key={index} className="px-3 py-3 text-right align-top">
+                {index === 0 ? 'A' : 'B'}
+                <span className="block font-normal text-foreground">{candidate.gpuName}</span>
               </th>
             ))}
-            <th scope="col" className="px-4 py-3">
-              Разница B − A
+            <th scope="col" className="px-3 py-3 text-right whitespace-nowrap">
+              A − B
+            </th>
+            <th
+              scope="col"
+              aria-label="Разница A относительно B, в процентах"
+              className="px-3 py-3 text-right"
+            >
+              %
             </th>
           </tr>
         </thead>
@@ -146,31 +178,48 @@ function ComparisonTable({
           {metrics.map((metric) => {
             const left = metric.read(a);
             const right = metric.read(b);
+            const { delta, percent } = differenceValues(right, left);
+            const digits = metric.money ? 2 : (metric.digits ?? 0);
+            const amount = metric.money && delta != null ? delta / rublesPerMillion : delta;
             const winner =
-              left == null || right == null || left === right
+              delta == null || delta === 0
                 ? null
-                : left < right === (metric.better === 'lower')
+                : delta < 0 === (metric.better === 'lower')
                   ? 'a'
                   : 'b';
+            const percentColor =
+              percent == null || !winner
+                ? 'text-muted-foreground'
+                : winner === 'a'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-red-700 dark:text-red-400';
 
             return (
               <tr key={metric.label} className="border-t border-border">
-                <th scope="row" className="px-4 py-2.5 text-left font-medium">
+                <th scope="row" className="px-3 py-2.5 text-left font-medium">
                   {metricLabel(metric, tcoLabel)}
+                  {metric.money && <span className="text-muted-foreground">, млн ₽</span>}
                 </th>
                 <td
-                  className={'px-4 py-2.5 tabular-nums ' + (winner === 'a' ? betterClassName : '')}
-                  aria-describedby={winner === 'a' ? 'comparison-best-value' : undefined}
+                  className={numberClassName + (winner === 'a' ? ' ' + betterClassName : '')}
+                  aria-describedby={winner === 'a' ? bestValueId : undefined}
                 >
                   {formatMetric(metric, left)}
                 </td>
                 <td
-                  className={'px-4 py-2.5 tabular-nums ' + (winner === 'b' ? betterClassName : '')}
-                  aria-describedby={winner === 'b' ? 'comparison-best-value' : undefined}
+                  className={numberClassName + (winner === 'b' ? ' ' + betterClassName : '')}
+                  aria-describedby={winner === 'b' ? bestValueId : undefined}
                 >
                   {formatMetric(metric, right)}
                 </td>
-                <td className="px-4 py-2.5 tabular-nums">{difference(metric, left, right)}</td>
+                <td className={numberClassName + ' whitespace-nowrap text-muted-foreground'}>
+                  {formatDifference(amount, digits)}
+                </td>
+                <td
+                  className={numberClassName + ' whitespace-nowrap font-semibold ' + percentColor}
+                >
+                  {formatDifference(percent, 1, ' %')}
+                </td>
               </tr>
             );
           })}
@@ -180,7 +229,46 @@ function ComparisonTable({
   );
 }
 
-const rublesPerMillion = 1_000_000;
+function ComparisonSummary({
+  a,
+  b,
+  period,
+}: {
+  a: LoadedVariant;
+  b: LoadedVariant;
+  period: string;
+}) {
+  const left = a.candidate.totalTcoRub;
+  const right = b.candidate.totalTcoRub;
+  if (left == null || right == null || (a.horizon ?? null) !== (b.horizon ?? null)) return null;
+
+  const savings = Math.abs(left - right);
+  const higherCost = Math.max(left, right);
+  const winner = left < right ? a : b;
+  const term = period ? ' ' + period : '';
+  const savingsLabel = savings < 10_000 ? formatNumber(savings, 2) + ' ₽' : formatMoney(savings);
+
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-emerald-950 sm:px-5 sm:text-lg dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+      <CheckCircle2
+        aria-hidden="true"
+        className="size-6 shrink-0 text-emerald-600 dark:text-emerald-400"
+      />
+      {savings === 0 ? (
+        <p>
+          Оба варианта имеют одинаковый TCO{term} ({formatMoney(left)})
+        </p>
+      ) : (
+        <p>
+          Вариант <strong>{winner === a ? 'A' : 'B'}</strong> ({winner.candidate.gpuName}) выгоднее
+          на <strong>{savingsLabel}</strong>
+          {term}
+          {higherCost > 0 && ' (' + formatNumber((savings / higherCost) * 100, 1) + ' % экономии)'}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function cumulativeCosts(candidate: CandidateRow, horizon?: number | null) {
   const years = candidate.yearlyCosts;
@@ -248,46 +336,64 @@ function estimatedCumulativeCosts(
 function ComparisonCharts({
   a,
   b,
-  horizon,
-  warrantyRate,
+  period,
 }: {
-  a: CandidateRow;
-  b: CandidateRow;
-  horizon?: number | null;
-  warrantyRate?: number;
+  a: LoadedVariant;
+  b: LoadedVariant;
+  period: string;
 }) {
   const variants = [
-    { name: 'A', candidate: a, color: 'var(--chart-1)' },
-    { name: 'B', candidate: b, color: 'var(--foreground)' },
-  ];
-  const annualCosts = variants.map(({ name, candidate, color }) => {
+    { ...a, label: 'A', color: 'var(--primary)' },
+    { ...b, label: 'B', color: 'var(--muted-foreground)' },
+  ].map((variant) => ({
+    ...variant,
+    name: variant.label + ': ' + variant.candidate.gpuName,
+  }));
+  const annualCosts = variants.map(({ label, name, candidate, color, horizon, settings }) => {
     const saved = cumulativeCosts(candidate, horizon);
-    const estimated = saved ? null : estimatedCumulativeCosts(candidate, horizon, warrantyRate);
-    return { name, values: saved ?? estimated, color, estimated: estimated != null };
+    const estimated = saved
+      ? null
+      : estimatedCumulativeCosts(candidate, horizon, warrantyRate(settings));
+    return { label, name, values: saved ?? estimated, color, estimated: estimated != null };
   });
+  const yearCount = Math.max(0, ...annualCosts.map(({ values }) => (values?.length ?? 0) - 1));
+  const showStart = yearCount <= 1;
   const series = annualCosts.flatMap(({ name, values, color, estimated }) =>
-    values ? [{ name: estimated ? name + ' · оценка' : name, color, values }] : []
+    values
+      ? [
+          {
+            name: estimated ? name + ' (оценка)' : name,
+            color,
+            values: showStart ? values : values.slice(1),
+          },
+        ]
+      : []
   );
-  const yearCount = Math.max(0, ...series.map(({ values }) => values.length - 1));
-  const labels = [
-    'Начало',
-    ...Array.from({ length: yearCount }, (_, index) => index + 1 + '-й год'),
-  ];
+  const years = Array.from({ length: yearCount }, (_, index) => index + 1 + '-й год');
+  const labels = showStart ? ['Начало', ...years] : years;
 
-  const split = variants.map(({ name, candidate }) => ({ name, values: costBreakdown(candidate) }));
+  const split = variants.map(({ label, name, candidate }) => ({
+    label,
+    name,
+    values: costBreakdown(candidate),
+  }));
   const bars = split.flatMap(({ name, values }) => (values ? [{ name, values }] : []));
   const hasPositiveCosts = bars.some(({ values }) => values.some((value) => value > 0));
 
+  const costsTitle = 'Структура CAPEX и OPEX' + (period ? ' ' + period : '') + ', млн ₽';
+
   return (
-    <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-      <section className="min-w-0 rounded-xl border border-border p-4">
-        <h2 className="mb-2 font-semibold">TCO накопительно по годам, млн ₽</h2>
+    <div className="grid min-w-0 content-start gap-5">
+      <section className="min-w-0 rounded-2xl border border-border p-4 sm:p-5">
+        <h2 className="mb-4 text-base font-semibold sm:text-lg">
+          TCO накопительно по годам, млн ₽
+        </h2>
         {series.length ? (
           <LineChart
             title="TCO накопительно по годам, млн ₽"
             labels={labels}
             series={series}
-            yMin={0}
+            yMin={showStart ? 0 : undefined}
             tickEvery={Math.max(1, Math.ceil(yearCount / 8))}
             digits={1}
             showValues={yearCount <= 6}
@@ -297,19 +403,20 @@ function ComparisonCharts({
         )}
         {series.length === 1 && (
           <p className="mt-2 text-sm text-muted-foreground">
-            {annualCosts.find(({ values }) => values == null)?.name} · нет данных
+            {annualCosts.find(({ values }) => values == null)?.label}: нет данных
           </p>
         )}
       </section>
-      <section className="min-w-0 rounded-xl border border-border p-4">
-        <h2 className="mb-2 font-semibold">CAPEX и эксплуатация, млн ₽</h2>
+      <section className="min-w-0 rounded-2xl border border-border p-4 sm:p-5 [&_figure>div]:text-base [&_svg_text]:text-[14px] [&_svg_foreignObject_span]:text-[14px]">
+        <h2 className="mb-4 text-base font-semibold sm:text-lg">{costsTitle}</h2>
         {hasPositiveCosts ? (
           <StackedBarChart
-            title="CAPEX и эксплуатация, млн ₽"
+            title={costsTitle}
+            labelWidth={208}
             rows={bars}
             parts={[
-              { name: 'CAPEX', color: 'var(--primary)' },
-              { name: 'Эксплуатация', color: 'var(--brand-sky)' },
+              { name: 'CAPEX (оборудование)', color: 'var(--primary)' },
+              { name: 'Эксплуатация' + (period ? ' ' + period : ''), color: 'var(--brand-sky)' },
             ]}
             unit="млн ₽"
           />
@@ -320,7 +427,7 @@ function ComparisonCharts({
         )}
         {bars.length === 1 && (
           <p className="mt-2 text-sm text-muted-foreground">
-            {split.find(({ values }) => values == null)?.name} · нет данных
+            {split.find(({ values }) => values == null)?.label}: нет данных
           </p>
         )}
       </section>
@@ -337,130 +444,610 @@ async function copyComparisonLink() {
   }
 }
 
-type LoadState =
-  { response: CalculationResponse; settings: SettingsVersion | null } | { error: string } | null;
+interface LoadedCalculation {
+  response: CalculationResponse;
+  settings: SettingsVersion | null;
+}
 
-function SavedComparison({
-  calculationId,
-  aKey,
-  bKey,
+interface LoadedVariant extends LoadedCalculation {
+  candidate: CandidateRow;
+  horizon?: number | null;
+}
+
+interface ComparisonData {
+  a: LoadedVariant;
+  b: LoadedVariant;
+  comparison?: CalculationComparison;
+}
+
+async function loadCalculation(
+  id: string | number,
+  signal: AbortSignal
+): Promise<LoadedCalculation> {
+  const response = await api.getCalculation(id, signal);
+  if (!response) throw new Error('Сохранённый расчёт не найден.');
+
+  const settings =
+    response.settingsVersionId == null
+      ? null
+      : await api.getSettingsVersion(response.settingsVersionId, signal).catch(() => null);
+  return { response, settings };
+}
+
+function withCandidate(calculation: LoadedCalculation, candidate: CandidateRow): LoadedVariant {
+  return {
+    ...calculation,
+    candidate,
+    horizon: candidate.cost?.horizonYears ?? calculation.response.result?.cost?.horizonYears,
+  };
+}
+
+function loadSavedVariant(calculation: LoadedCalculation, snapshot: ComparisonVariant) {
+  const candidates = resultRows(calculation.response);
+  const row =
+    snapshot.candidateIndex == null
+      ? (candidates.find(({ isSelected }) => isSelected) ??
+        candidates.find(({ candidateIndex }) => candidateIndex === 0))
+      : candidates.find(({ candidateIndex }) => candidateIndex === snapshot.candidateIndex);
+  if (!row) throw new Error('Кандидат из сравнения не найден в сохранённом расчёте.');
+
+  return withCandidate(calculation, {
+    ...row,
+    modelName: snapshot.modelName,
+    gpuName: snapshot.gpuName ?? row.gpuName,
+    platformName: snapshot.platformName,
+    tp: snapshot.tp,
+    gpuCount: snapshot.gpuCount,
+    totalCards: snapshot.totalCards,
+    servers: snapshot.servers,
+    racks: snapshot.racks,
+    totalPowerKw: snapshot.totalPowerKw,
+    ttftMs: snapshot.ttftP99Ms,
+    tpotMs: snapshot.tpotP99Ms,
+    achievedRps: snapshot.achievedRps,
+    capexRub: snapshot.capexRub,
+    totalTcoRub: snapshot.totalTcoRub,
+  });
+}
+
+async function loadSavedComparison(id: string, signal: AbortSignal): Promise<ComparisonData> {
+  const comparison = await api.getComparison(id, signal);
+  const { variantA, variantB } = comparison;
+  const first = loadCalculation(variantA.calculationId, signal);
+  const second =
+    variantA.calculationId === variantB.calculationId
+      ? first
+      : loadCalculation(variantB.calculationId, signal);
+  const [a, b] = await Promise.all([first, second]);
+
+  return {
+    a: loadSavedVariant(a, variantA),
+    b: loadSavedVariant(b, variantB),
+    comparison,
+  };
+}
+
+async function loadLegacyComparison(
+  id: string,
+  aKey: string,
+  bKey: string,
+  signal: AbortSignal
+): Promise<ComparisonData> {
+  const calculation = await loadCalculation(id, signal);
+  const candidates = resultRows(calculation.response);
+  const a = candidates.find(({ key }) => String(key) === aKey);
+  const b = candidates.find(({ key }) => String(key) === bKey);
+  if (!a || !b) throw new Error('Кандидаты из ссылки не найдены в сохранённом расчёте.');
+
+  return { a: withCandidate(calculation, a), b: withCandidate(calculation, b) };
+}
+
+function warrantyRate(settings: SettingsVersion | null) {
+  if (!settings) return undefined;
+  const rate =
+    settings.settings.find(({ settingKey }) => settingKey === 'warranty_rate')?.value ??
+    settings.settings.find(({ settingKey }) => settingKey === 'warranty_percent')?.value ??
+    0.1;
+  if (!Number.isFinite(rate) || rate < 0) return undefined;
+  return rate > 1 ? rate / 100 : rate;
+}
+
+type ComparisonSource =
+  { id: string; aKey?: never; bKey?: never } | { id: string; aKey: string; bKey: string };
+
+function ComparisonHeader({
+  variants,
 }: {
-  calculationId: string;
-  aKey: string;
-  bKey: string;
+  variants?: {
+    a: CandidateRow;
+    b: CandidateRow;
+    exporting: boolean;
+    exportCsv: () => void;
+    openOffer: () => void;
+  };
 }) {
-  const [state, setState] = useState<LoadState>(null);
+  return (
+    <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[720px]:grid-cols-[minmax(0,1fr)_auto]">
+      <h1 className="flex min-h-8 items-center text-xl font-bold">Сравнение конфигураций</h1>
+      {variants && (
+        <>
+          <p className="text-sm font-semibold text-muted-foreground @min-[720px]:col-span-2">
+            {configurationLabel(variants.a)} vs {configurationLabel(variants.b)}
+          </p>
+          <div className="flex flex-wrap gap-2 @min-[720px]:col-start-2 @min-[720px]:row-start-1">
+            <Button type="button" variant="outline" onClick={copyComparisonLink}>
+              <Copy aria-hidden="true" /> Скопировать ссылку
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={variants.exporting}
+              onClick={variants.exportCsv}
+            >
+              <Download aria-hidden="true" /> {variants.exporting ? 'Скачиваем…' : 'Экспорт CSV'}
+            </Button>
+            <Button
+              type="button"
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
+              onClick={variants.openOffer}
+            >
+              <Printer aria-hidden="true" /> КП в PDF
+            </Button>
+          </div>
+        </>
+      )}
+    </header>
+  );
+}
+
+function makeReportVariant(
+  variant: LoadedVariant,
+  calculationId: string | number,
+  archive: CalculationArchive
+): ReportVariant {
+  return {
+    candidate: variant.candidate,
+    calculationId,
+    archive,
+    settingsVersion: variant.response.settingsVersionNumber ?? variant.settings?.versionNumber,
+    settingsVersionId: variant.response.settingsVersionId,
+    settingsVersionDate: variant.settings?.createdAt,
+    catalogSnapshotDate: variant.response.createdAt,
+  };
+}
+
+interface ComparisonOfferReport {
+  a: ReportVariant;
+  b: ReportVariant;
+}
+
+function offerTcoLabel(horizon?: number | null) {
+  return candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
+}
+
+function offerOption(candidate: CandidateRow) {
+  const price = candidate.totalTcoRub == null ? 'без цены' : formatMoney(candidate.totalTcoRub);
+  return configurationLabel(candidate) + ' (' + price + ')';
+}
+
+function offerAlternatives(selected: LoadedVariant, other: LoadedVariant) {
+  const options = [
+    other,
+    ...resultRows(selected.response).map((candidate) => withCandidate(selected, candidate)),
+    ...(selected.response === other.response
+      ? []
+      : resultRows(other.response).map((candidate) => withCandidate(other, candidate))),
+  ];
+  const picked = [selected];
+  for (const option of options) {
+    const index = option.candidate.candidateIndex ?? option.candidate.key;
+    if (
+      picked.some(
+        (variant) =>
+          variant.response === option.response &&
+          (variant.candidate.candidateIndex ?? variant.candidate.key) === index
+      )
+    ) {
+      continue;
+    }
+    picked.push(option);
+    if (picked.length === 3) break;
+  }
+  return picked.slice(1);
+}
+
+function OfferDocument({
+  data,
+  report,
+  form,
+}: {
+  data: ComparisonData;
+  report: ComparisonOfferReport;
+  form: OfferForm;
+}) {
+  const { username, department } = useOutletContext<AuthUser>();
+  const selected = form.variant === 'A' ? data.a : data.b;
+  const other = form.variant === 'A' ? data.b : data.a;
+  const selectedReport = form.variant === 'A' ? report.a : report.b;
+  const { candidate } = selected;
+  const model = selectedReport.archive.model.get('name') ?? candidate.modelName;
+  const customer = form.customer.trim();
+  const validUntil = new Date(form.issuedAt);
+  validUntil.setDate(validUntil.getDate() + form.validDays);
+
+  const limits = offerLimits(selectedReport.archive);
+  const storedYears = cumulativeCosts(candidate, selected.horizon);
+  const estimatedYears = storedYears
+    ? null
+    : estimatedCumulativeCosts(candidate, selected.horizon, warrantyRate(selected.settings));
+  const yearlyTotals = (storedYears ?? estimatedYears ?? []).slice(1);
+  const yearGroups = Array.from({ length: Math.ceil(yearlyTotals.length / 5) }, (_, index) =>
+    yearlyTotals.slice(index * 5, (index + 1) * 5)
+  );
+
+  const alternatives = form.includeAlternative ? offerAlternatives(selected, other) : [];
+  const priceNote =
+    form.vat === 0
+      ? 'Цены без НДС'
+      : 'Цены с НДС ' + form.vat.toLocaleString('ru-RU', { minimumFractionDigits: 1 }) + ' %';
+  const multiplier = 1 + form.vat / 100;
+  const money = (value: number | null | undefined) =>
+    value == null ? 'нет данных' : formatMoney(value * multiplier);
+  const latency = (value: number | null | undefined, digits: number) =>
+    value == null ? 'нет данных' : formatNumber(value, digits) + ' мс';
+  const highlights = [
+    { label: 'Вложения (CAPEX)', value: money(candidate.capexRub) },
+    { label: offerTcoLabel(selected.horizon), value: money(candidate.totalTcoRub) },
+    { label: 'TTFT p99', value: latency(candidate.ttftMs, 2), limit: limits.ttft },
+    { label: 'TPOT p99', value: latency(candidate.tpotMs, 3), limit: limits.tpot },
+  ];
+  const hardware = [
+    candidate.servers == null ? null : 'Серверы: ' + formatNumber(candidate.servers),
+    candidate.totalCards == null ? null : 'GPU: ' + formatNumber(candidate.totalCards),
+    candidate.racks == null ? null : 'Стойки: ' + formatNumber(candidate.racks),
+    candidate.totalPowerKw == null
+      ? null
+      : 'Мощность: ' + formatNumber(candidate.totalPowerKw, 1) + ' кВт',
+  ].filter(Boolean);
+  const speeds =
+    candidate.speed.ttft === candidate.speed.tpot
+      ? candidate.speed.ttft.text
+      : 'TTFT: ' + candidate.speed.ttft.text + ', TPOT: ' + candidate.speed.tpot.text;
+
+  return (
+    <article className="comparison-offer-document">
+      <header className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b-2 border-primary pb-2">
+        <ConfiguratorBrand />
+        <div className="text-right text-xs text-slate-600">
+          <b>
+            КП-{data.comparison?.id ?? selectedReport.calculationId}-{form.variant}
+          </b>
+          <div>от {form.issuedAt.toLocaleDateString('ru-RU')}</div>
+          <div>действует до {validUntil.toLocaleDateString('ru-RU')}</div>
+        </div>
+      </header>
+      <h1>Коммерческое предложение</h1>
+      {(model || customer) && (
+        <p>
+          {model && (
+            <>
+              Инфраструктура для инференса <strong>{model}</strong>
+            </>
+          )}
+          {customer && (
+            <>
+              {model ? ' для ' : 'Заказчик '}
+              <strong>{customer}</strong>
+            </>
+          )}
+        </p>
+      )}
+
+      <OfferTask variant={selectedReport} />
+      <section>
+        <h2>Предлагаемое решение</h2>
+        <p>
+          <strong>{configurationLabel(candidate)}</strong>
+        </p>
+        <p>{[...hardware, speeds].join(', ')}</p>
+        <dl className="comparison-offer-highlights grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {highlights.map(({ label, value, limit }) => (
+            <div className="rounded-md border border-slate-200 p-2" key={label}>
+              <dt className="text-xs text-slate-600">{label}</dt>
+              <dd className="font-semibold tabular-nums">{value}</dd>
+              {limit != null && (
+                <dd className="text-xs text-slate-600">Норма ≤ {formatNumber(limit, 2)} мс</dd>
+              )}
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {yearGroups.length > 0 && (
+        <section>
+          <h2>Стоимость владения нарастающим итогом{estimatedYears && ' (оценка)'}</h2>
+          {yearGroups.map((years, group) => (
+            <table className="comparison-report-data text-center tabular-nums" key={group}>
+              <thead>
+                <tr>
+                  {years.map((_, index) => (
+                    <th scope="col" key={index}>
+                      {group * 5 + index + 1}-й год
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  {years.map((value, index) => (
+                    <td key={index}>{money(value * rublesPerMillion)}</td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          ))}
+        </section>
+      )}
+
+      {alternatives.length > 0 && (
+        <section>
+          <h2>Рассмотренные альтернативы</h2>
+          <table className="comparison-report-data comparison-offer-alternatives text-right">
+            <thead>
+              <tr>
+                <th scope="col" className="text-left">
+                  Конфигурация
+                </th>
+                <th scope="col">Серверов</th>
+                <th scope="col">CAPEX</th>
+                <th scope="col">TCO</th>
+                <th scope="col">Разница TCO</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alternatives.map(({ candidate: alternative, horizon }, index) => {
+                const delta =
+                  horizon === selected.horizon &&
+                  alternative.totalTcoRub != null &&
+                  candidate.totalTcoRub != null
+                    ? ((alternative.totalTcoRub - candidate.totalTcoRub) * multiplier) /
+                      rublesPerMillion
+                    : null;
+                return (
+                  <tr key={index}>
+                    <th scope="row" className="text-left font-medium">
+                      {alternative.totalCards != null &&
+                        formatNumber(alternative.totalCards) + ' × '}
+                      {configurationLabel(alternative)}
+                    </th>
+                    <td>
+                      {alternative.servers == null
+                        ? 'нет данных'
+                        : formatNumber(alternative.servers)}
+                    </td>
+                    <td>{money(alternative.capexRub)}</td>
+                    <td>
+                      {money(alternative.totalTcoRub)}
+                      {horizon !== selected.horizon && (
+                        <small className="block">{offerTcoLabel(horizon)}</small>
+                      )}
+                    </td>
+                    <td>{formatDifference(delta, 2, ' млн ₽')}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {form.comment.trim() && (
+        <section>
+          <h2>Комментарий</h2>
+          <p className="whitespace-pre-line">{form.comment.trim()}</p>
+        </section>
+      )}
+      <footer className="mt-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
+        <div className="min-w-0 flex-1 basis-64">
+          <OfferSources variant={selectedReport} priceNote={priceNote} />
+        </div>
+        <div className="ml-auto min-w-0 max-w-full text-right font-medium text-slate-900">
+          <p>{username}</p>
+          {department?.trim() && <p className="font-normal text-slate-600">{department.trim()}</p>}
+        </div>
+      </footer>
+    </article>
+  );
+}
+
+function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
+  const [state, setState] = useState<ComparisonData | { error: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [report, setReport] = useState<ComparisonOfferReport | { error: string } | null>(null);
+  const reportRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => reportRequest.current?.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    api.getCalculation(calculationId, signal).then(
-      async (response) => {
-        if (signal.aborted) return;
-        if (!response) {
-          setState({ error: 'Сохранённый расчёт не найден.' });
-          return;
-        }
-        const settings =
-          response.settingsVersionId == null
-            ? null
-            : await api.getSettingsVersion(response.settingsVersionId).catch(() => null);
-        if (!signal.aborted) setState({ response, settings });
+    const pending =
+      aKey != null && bKey != null
+        ? loadLegacyComparison(id, aKey, bKey, signal)
+        : loadSavedComparison(id, signal);
+    pending.then(
+      (data) => {
+        if (!signal.aborted) setState(data);
       },
       (cause: unknown) => {
         if (!signal.aborted) {
-          setState({ error: getApiError(cause).message || 'Не удалось загрузить расчёт.' });
+          setState({ error: getApiError(cause).message || 'Не удалось загрузить сравнение.' });
         }
       }
     );
     return () => controller.abort();
-  }, [calculationId]);
+  }, [id, aKey, bKey]);
 
-  if (!state) return <p role="status">Загружаем сохранённый расчёт…</p>;
-  if ('error' in state)
+  if (!state || 'error' in state) {
     return (
-      <p role="alert" className="text-destructive">
-        {state.error}
-      </p>
-    );
-
-  const { response, settings } = state;
-  const candidates = resultRows(response);
-  const a = candidates.find(({ key }) => String(key) === aKey);
-  const b = candidates.find(({ key }) => String(key) === bKey);
-  if (!a || !b) return <p role="alert">Кандидаты из ссылки не найдены в сохранённом расчёте.</p>;
-
-  const horizon =
-    response.result?.cost?.horizonYears ?? a.cost?.horizonYears ?? b.cost?.horizonYears;
-  const tcoLabel =
-    candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
-
-  const rawWarrantyRate =
-    settings &&
-    (settings.settings.find(({ settingKey }) => settingKey === 'warranty_rate')?.value ??
-      settings.settings.find(({ settingKey }) => settingKey === 'warranty_percent')?.value ??
-      0.1);
-  const warrantyRate =
-    rawWarrantyRate != null && Number.isFinite(rawWarrantyRate) && rawWarrantyRate >= 0
-      ? rawWarrantyRate > 1
-        ? rawWarrantyRate / 100
-        : rawWarrantyRate
-      : undefined;
-  const hasMissingMetrics = metrics.some(
-    (metric) => metric.read(a) == null || metric.read(b) == null
-  );
-
-  function exportComparison(a: CandidateRow, b: CandidateRow) {
-    downloadCalculationCsv(
-      'comparison-' + calculationId + '.csv',
-      comparisonRecords(a, b, tcoLabel),
-      {
-        createdAt: response.createdAt,
-        settingsVersionNumber: response.settingsVersionNumber ?? settings?.versionNumber,
-      }
+      <>
+        <ComparisonHeader />
+        {state ? (
+          <p role="alert" className="text-destructive">
+            {state.error}
+          </p>
+        ) : (
+          <p role="status">Загружаем сравнение…</p>
+        )}
+      </>
     );
   }
 
+  const { a, b, comparison } = state;
+  const horizon = a.horizon === b.horizon ? a.horizon : null;
+  const tcoLabel = offerTcoLabel(horizon);
+  const period = tcoLabel.slice('TCO'.length).trim();
+  const hasMissingMetrics = metrics.some(
+    (metric) => metric.read(a.candidate) == null || metric.read(b.candidate) == null
+  );
+
+  async function exportComparison() {
+    if (!comparison) {
+      downloadCalculationCsv(
+        'comparison-' + id + '.csv',
+        comparisonRecords(a.candidate, b.candidate, tcoLabel),
+        {
+          createdAt: a.response.createdAt,
+          settingsVersionNumber: a.response.settingsVersionNumber ?? a.settings?.versionNumber,
+        }
+      );
+      return;
+    }
+    if (exporting) return;
+
+    setExporting(true);
+    try {
+      const file = await api.exportComparisonCsv(comparison.id);
+      downloadBlob('comparison-' + comparison.id + '.csv', file);
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось скачать CSV сравнения.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function prepareOffer() {
+    if (reportRequest.current) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    reportRequest.current = controller;
+    setReport(null);
+    try {
+      const firstId = comparison?.variantA.calculationId ?? id;
+      const secondId = comparison?.variantB.calculationId ?? id;
+      const first = loadCalculationArchive(firstId, signal);
+      const second = firstId === secondId ? first : loadCalculationArchive(secondId, signal);
+      const [firstArchive, secondArchive] = await Promise.all([first, second]);
+      if (signal.aborted) return;
+
+      setReport({
+        a: makeReportVariant(a, firstId, firstArchive),
+        b: makeReportVariant(b, secondId, secondArchive),
+      });
+    } catch (cause) {
+      if (!signal.aborted) {
+        setReport({ error: getApiError(cause).message || 'Не удалось подготовить предложение.' });
+      }
+      controller.abort();
+    } finally {
+      if (reportRequest.current === controller) reportRequest.current = null;
+    }
+  }
+
+  function openOffer() {
+    setOfferOpen(true);
+    if (!report || 'error' in report) void prepareOffer();
+  }
+
+  function closeOffer() {
+    const pending = reportRequest.current;
+    reportRequest.current = null;
+    pending?.abort();
+    setOfferOpen(false);
+  }
+
+  const offerReport = report && !('error' in report) ? report : null;
+
   return (
     <>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" onClick={copyComparisonLink}>
-          <Copy aria-hidden="true" /> Скопировать ссылку
-        </Button>
-        <Button type="button" variant="outline" onClick={() => exportComparison(a, b)}>
-          <Download aria-hidden="true" /> Экспорт CSV
-        </Button>
+      <ComparisonHeader
+        variants={{
+          a: a.candidate,
+          b: b.candidate,
+          exporting,
+          exportCsv: exportComparison,
+          openOffer,
+        }}
+      />
+      <ComparisonSummary a={a} b={b} period={period} />
+      <div className="grid min-w-0 gap-5 @min-[1020px]:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+        <section className="min-w-0 rounded-2xl border border-border p-4 sm:p-5">
+          <h2 className="mb-4 text-base font-semibold sm:text-lg">Сводная таблица показателей</h2>
+          <ComparisonTable a={a.candidate} b={b.candidate} tcoLabel={tcoLabel} />
+          {hasMissingMetrics && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Часть показателей отсутствует в сохранённом расчёте.
+            </p>
+          )}
+        </section>
+        <ComparisonCharts a={a} b={b} period={period} />
       </div>
-      <ComparisonTable a={a} b={b} tcoLabel={tcoLabel} />
-      {hasMissingMetrics && (
-        <p className="text-sm text-muted-foreground">
-          Часть показателей отсутствует в сохранённом расчёте.
-        </p>
+      {offerOpen && (
+        <ComparisonOfferDialog
+          variants={{ A: offerOption(a.candidate), B: offerOption(b.candidate) }}
+          ready={Boolean(offerReport)}
+          error={report && 'error' in report ? report.error : undefined}
+          onClose={closeOffer}
+          onRetry={prepareOffer}
+          renderDocument={(form) =>
+            offerReport && <OfferDocument data={state} report={offerReport} form={form} />
+          }
+        />
       )}
-      <ComparisonCharts a={a} b={b} horizon={horizon} warrantyRate={warrantyRate} />
     </>
   );
 }
 
 export default function ComparePage() {
-  const { calculationId } = useParams();
+  const { calculationId, comparisonId } = useParams();
   const [params] = useSearchParams();
   const aKey = params.get('a');
   const bKey = params.get('b');
-  const validCalculation = calculationId && /^[1-9]\d*$/.test(calculationId);
+  const validId = /^[1-9]\d*$/;
+  let source: ComparisonSource | null = null;
+  if (comparisonId && validId.test(comparisonId)) {
+    source = { id: comparisonId };
+  } else if (calculationId && validId.test(calculationId) && aKey && bKey && aKey !== bKey) {
+    source = { id: calculationId, aKey, bKey };
+  }
 
   return (
-    <section className="mx-auto grid w-full min-w-0 max-w-[1440px] gap-4 p-4 md:p-6">
-      <h1 className="text-xl font-bold">Сравнение конфигураций</h1>
-      {validCalculation && aKey && bKey && aKey !== bKey ? (
-        <SavedComparison
-          key={calculationId}
-          calculationId={calculationId}
-          aKey={aKey}
-          bKey={bKey}
-        />
+    <section className="@container mx-auto grid w-full min-w-0 max-w-[1680px] gap-5 p-4 md:p-6">
+      {source ? (
+        <SavedComparison key={JSON.stringify(source)} {...source} />
       ) : (
-        <p role="alert">В ссылке укажите расчёт и двух разных кандидатов.</p>
+        <>
+          <ComparisonHeader />
+          <p role="alert">
+            {comparisonId
+              ? 'Некорректный номер сравнения.'
+              : 'В ссылке укажите расчёт и двух разных кандидатов.'}
+          </p>
+        </>
       )}
     </section>
   );

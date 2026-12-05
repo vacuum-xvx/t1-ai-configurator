@@ -13,6 +13,18 @@ export function formatNumber(value: unknown, digits = 0) {
       });
 }
 
+export function configurationLabel({
+  gpuName,
+  platformName,
+  tp,
+}: {
+  gpuName?: string | null;
+  platformName?: string | null;
+  tp?: number | null;
+}) {
+  return [gpuName, platformName, tp != null ? 'TP ' + tp : null].filter(Boolean).join(' + ');
+}
+
 function formatMillions(value: unknown) {
   const number = exactNumber(value);
   return number == null ? null : formatNumber(number / 1_000_000, 2);
@@ -77,6 +89,7 @@ export function resultRows(response: CalculationResponse) {
         ...candidate,
         key: candidate.id ?? [candidate.gpuId, candidate.platformId, candidate.tp, index].join('-'),
         isSelected,
+        candidateIndex: response.candidates?.length ? index : null,
         totalCards: placement?.totalCards ?? candidate.totalCards,
         servers: placement?.servers ?? candidate.servers,
         racks: placement?.racks ?? candidate.racks,
@@ -222,35 +235,16 @@ export function downloadCalculationCsv(
       ]
     : [];
   const csv = [...header, ...records].map((record) => record.map(csvCell).join(';')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+  downloadBlob(fileName, new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+}
+
+export function downloadBlob(fileName: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-export function exportCandidates(
-  rows: CandidateRow[],
-  columns: CandidateColumn[],
-  calculationId?: number | null,
-  metadata?: CalculationCsvMetadata
-) {
-  const headings = columns.map(({ label, money }) => (money ? label + ', ₽' : label));
-  const records = rows.map((row) => [
-    ...columns.map(({ field, digits, money }) =>
-      digits != null || money ? csvNumber(row[field], money ? 2 : digits) : row[field]
-    ),
-    row.speed.ttft === row.speed.tpot
-      ? row.speed.ttft.text
-      : 'TTFT: ' + row.speed.ttft.text + ' · TPOT: ' + row.speed.tpot.text,
-    row.tests.map(testLabel).join(', '),
-  ]);
-  downloadCalculationCsv(
-    calculationId == null ? 'calculation.csv' : 'calculation-' + calculationId + '.csv',
-    [[...headings, 'Статус скорости', 'Тесты'], ...records],
-    metadata
-  );
 }
 
 export function testLabel(test: CalculationTest) {
