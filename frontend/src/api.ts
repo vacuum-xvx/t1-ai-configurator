@@ -29,6 +29,7 @@ export interface AuthUser {
   username: string;
   role: AuthRole;
   email?: string | null;
+  department?: string | null;
   lastLoginAt?: string | null;
 }
 
@@ -36,7 +37,6 @@ export interface UserAccount extends AuthUser {
   id: number;
   enabled: boolean;
   createdAt: string;
-  department?: string | null;
 }
 
 export interface LoginCredentials {

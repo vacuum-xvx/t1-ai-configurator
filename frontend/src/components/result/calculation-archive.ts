@@ -3,10 +3,22 @@ import { api } from '@/api';
 export interface CalculationArchive {
   input: Map<string, string>;
   model: Map<string, string>;
-  settings: Map<string, Map<string, string>>;
-  tests: Map<string, Map<string, string>>;
-  costs: Map<string, Map<string, string>>;
   version: string | undefined;
+}
+
+export function archiveNumber(archive: CalculationArchive, field: string) {
+  const value = archive.input.get(field);
+  if (!value) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function offerLimits(archive: CalculationArchive) {
+  const ttftSeconds = archiveNumber(archive, 'load.targetTtftSeconds');
+  return {
+    ttft: ttftSeconds == null ? null : ttftSeconds * 1000,
+    tpot: archiveNumber(archive, 'load.targetTpotMs'),
+  };
 }
 
 function readCsv(text: string) {
@@ -43,20 +55,6 @@ function readCsv(text: string) {
   return rows;
 }
 
-function indexedRecords(section: Map<string, string>) {
-  const records = new Map<string, Map<string, string>>();
-  for (const [path, value] of section) {
-    const match = /^\[(\d+)\]\.([^.]+)$/.exec(path);
-    if (!match) continue;
-
-    const [, index, field] = match;
-    const record = records.get(index) ?? new Map<string, string>();
-    record.set(field, value);
-    records.set(index, record);
-  }
-  return [...records.values()];
-}
-
 export async function loadCalculationArchive(
   id: string | number,
   signal: AbortSignal
@@ -68,36 +66,19 @@ export async function loadCalculationArchive(
   }
 
   const sections = new Map<string, Map<string, string>>();
+  const reportSections = new Set(['Входные данные', 'Снимок модели', 'Расчёт']);
   for (const [, section, path, value] of rows) {
-    if (!section || !path || !value) continue;
+    if (!reportSections.has(section) || !path || !value) continue;
     const fields = sections.get(section) ?? new Map<string, string>();
     fields.set(path, value);
     sections.set(section, fields);
   }
 
   const section = (name: string) => sections.get(name) ?? new Map<string, string>();
-  const settings = new Map<string, Map<string, string>>();
-  for (const record of indexedRecords(section('Настройки на момент расчёта'))) {
-    const key = record.get('key') ?? record.get('settingKey');
-    if (key) settings.set(key, record);
-  }
-  const tests = new Map<string, Map<string, string>>();
-  for (const record of indexedRecords(section('Тесты на момент расчёта'))) {
-    const testId = record.get('id');
-    if (testId) tests.set(testId, record);
-  }
-  const costs = new Map<string, Map<string, string>>();
-  for (const record of indexedRecords(section('Статьи расходов на момент расчёта'))) {
-    const name = record.get('name');
-    if (name && record.get('enabled') === 'true') costs.set(name, record);
-  }
 
   return {
     input: section('Входные данные'),
     model: section('Снимок модели'),
-    settings,
-    tests,
-    costs,
     version: section('Расчёт').get('Номер версии настроек'),
   };
 }

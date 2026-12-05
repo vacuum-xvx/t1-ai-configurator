@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
-import { useParams, useSearchParams } from 'react-router';
+import { useOutletContext, useParams, useSearchParams } from 'react-router';
 import { CheckCircle2, Copy, Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { api, getApiError } from '@/api';
+import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
+import { api, getApiError, type AuthUser } from '@/api';
 import type {
   CalculationComparison,
   CalculationResponse,
@@ -22,11 +22,15 @@ import {
   resultRows,
   type CandidateRow,
 } from '@/components/result/result-data';
-import ComparisonReportDetails, {
+import ComparisonOfferDialog, { type OfferForm } from '@/components/result/ComparisonOfferDialog';
+import {
+  OfferSources,
+  OfferTask,
   type ReportVariant,
 } from '@/components/result/ComparisonReportDetails';
 import {
   loadCalculationArchive,
+  offerLimits,
   type CalculationArchive,
 } from '@/components/result/calculation-archive';
 import { LineChart, StackedBarChart } from '@/mockup/components/Charts';
@@ -559,8 +563,7 @@ function ComparisonHeader({
     b: CandidateRow;
     exporting: boolean;
     exportCsv: () => void;
-    preparingReport: boolean;
-    printReport: () => void;
+    openOffer: () => void;
   };
 }) {
   return (
@@ -586,11 +589,9 @@ function ComparisonHeader({
             <Button
               type="button"
               className="bg-primary text-primary-foreground hover:bg-primary/90"
-              disabled={variants.preparingReport}
-              onClick={variants.printReport}
+              onClick={variants.openOffer}
             >
-              <Printer aria-hidden="true" />{' '}
-              {variants.preparingReport ? 'Готовим отчёт…' : 'КП в PDF'}
+              <Printer aria-hidden="true" /> КП в PDF
             </Button>
           </div>
         </>
@@ -610,25 +611,264 @@ function makeReportVariant(
     archive,
     settingsVersion: variant.response.settingsVersionNumber ?? variant.settings?.versionNumber,
     settingsVersionId: variant.response.settingsVersionId,
+    settingsVersionDate: variant.settings?.createdAt,
+    catalogSnapshotDate: variant.response.createdAt,
   };
+}
+
+interface ComparisonOfferReport {
+  a: ReportVariant;
+  b: ReportVariant;
+}
+
+function offerTcoLabel(horizon?: number | null) {
+  return candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
+}
+
+function offerOption(candidate: CandidateRow) {
+  const price = candidate.totalTcoRub == null ? 'без цены' : formatMoney(candidate.totalTcoRub);
+  return configurationLabel(candidate) + ' (' + price + ')';
+}
+
+function offerAlternatives(selected: LoadedVariant, other: LoadedVariant) {
+  const options = [
+    other,
+    ...resultRows(selected.response).map((candidate) => withCandidate(selected, candidate)),
+    ...(selected.response === other.response
+      ? []
+      : resultRows(other.response).map((candidate) => withCandidate(other, candidate))),
+  ];
+  const picked = [selected];
+  for (const option of options) {
+    const index = option.candidate.candidateIndex ?? option.candidate.key;
+    if (
+      picked.some(
+        (variant) =>
+          variant.response === option.response &&
+          (variant.candidate.candidateIndex ?? variant.candidate.key) === index
+      )
+    ) {
+      continue;
+    }
+    picked.push(option);
+    if (picked.length === 3) break;
+  }
+  return picked.slice(1);
+}
+
+function OfferDocument({
+  data,
+  report,
+  form,
+}: {
+  data: ComparisonData;
+  report: ComparisonOfferReport;
+  form: OfferForm;
+}) {
+  const { username, department } = useOutletContext<AuthUser>();
+  const selected = form.variant === 'A' ? data.a : data.b;
+  const other = form.variant === 'A' ? data.b : data.a;
+  const selectedReport = form.variant === 'A' ? report.a : report.b;
+  const { candidate } = selected;
+  const model = selectedReport.archive.model.get('name') ?? candidate.modelName;
+  const customer = form.customer.trim();
+  const validUntil = new Date(form.issuedAt);
+  validUntil.setDate(validUntil.getDate() + form.validDays);
+
+  const limits = offerLimits(selectedReport.archive);
+  const storedYears = cumulativeCosts(candidate, selected.horizon);
+  const estimatedYears = storedYears
+    ? null
+    : estimatedCumulativeCosts(candidate, selected.horizon, warrantyRate(selected.settings));
+  const yearlyTotals = (storedYears ?? estimatedYears ?? []).slice(1);
+  const yearGroups = Array.from({ length: Math.ceil(yearlyTotals.length / 5) }, (_, index) =>
+    yearlyTotals.slice(index * 5, (index + 1) * 5)
+  );
+
+  const alternatives = form.includeAlternative ? offerAlternatives(selected, other) : [];
+  const priceNote =
+    form.vat === 0
+      ? 'Цены без НДС'
+      : 'Цены с НДС ' + form.vat.toLocaleString('ru-RU', { minimumFractionDigits: 1 }) + ' %';
+  const multiplier = 1 + form.vat / 100;
+  const money = (value: number | null | undefined) =>
+    value == null ? 'нет данных' : formatMoney(value * multiplier);
+  const latency = (value: number | null | undefined, digits: number) =>
+    value == null ? 'нет данных' : formatNumber(value, digits) + ' мс';
+  const highlights = [
+    { label: 'Вложения (CAPEX)', value: money(candidate.capexRub) },
+    { label: offerTcoLabel(selected.horizon), value: money(candidate.totalTcoRub) },
+    { label: 'TTFT p99', value: latency(candidate.ttftMs, 2), limit: limits.ttft },
+    { label: 'TPOT p99', value: latency(candidate.tpotMs, 3), limit: limits.tpot },
+  ];
+  const hardware = [
+    candidate.servers == null ? null : 'Серверы: ' + formatNumber(candidate.servers),
+    candidate.totalCards == null ? null : 'GPU: ' + formatNumber(candidate.totalCards),
+    candidate.racks == null ? null : 'Стойки: ' + formatNumber(candidate.racks),
+    candidate.totalPowerKw == null
+      ? null
+      : 'Мощность: ' + formatNumber(candidate.totalPowerKw, 1) + ' кВт',
+  ].filter(Boolean);
+  const speeds =
+    candidate.speed.ttft === candidate.speed.tpot
+      ? candidate.speed.ttft.text
+      : 'TTFT: ' + candidate.speed.ttft.text + ', TPOT: ' + candidate.speed.tpot.text;
+
+  return (
+    <article className="comparison-offer-document">
+      <header className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b-2 border-primary pb-2">
+        <ConfiguratorBrand />
+        <div className="text-right text-xs text-slate-600">
+          <b>
+            КП-{data.comparison?.id ?? selectedReport.calculationId}-{form.variant}
+          </b>
+          <div>от {form.issuedAt.toLocaleDateString('ru-RU')}</div>
+          <div>действует до {validUntil.toLocaleDateString('ru-RU')}</div>
+        </div>
+      </header>
+      <h1>Коммерческое предложение</h1>
+      {(model || customer) && (
+        <p>
+          {model && (
+            <>
+              Инфраструктура для инференса <strong>{model}</strong>
+            </>
+          )}
+          {customer && (
+            <>
+              {model ? ' для ' : 'Заказчик '}
+              <strong>{customer}</strong>
+            </>
+          )}
+        </p>
+      )}
+
+      <OfferTask variant={selectedReport} />
+      <section>
+        <h2>Предлагаемое решение</h2>
+        <p>
+          <strong>{configurationLabel(candidate)}</strong>
+        </p>
+        <p>{[...hardware, speeds].join(', ')}</p>
+        <dl className="comparison-offer-highlights grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {highlights.map(({ label, value, limit }) => (
+            <div className="rounded-md border border-slate-200 p-2" key={label}>
+              <dt className="text-xs text-slate-600">{label}</dt>
+              <dd className="font-semibold tabular-nums">{value}</dd>
+              {limit != null && (
+                <dd className="text-xs text-slate-600">Норма ≤ {formatNumber(limit, 2)} мс</dd>
+              )}
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {yearGroups.length > 0 && (
+        <section>
+          <h2>Стоимость владения нарастающим итогом{estimatedYears && ' (оценка)'}</h2>
+          {yearGroups.map((years, group) => (
+            <table className="comparison-report-data text-center tabular-nums" key={group}>
+              <thead>
+                <tr>
+                  {years.map((_, index) => (
+                    <th scope="col" key={index}>
+                      {group * 5 + index + 1}-й год
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  {years.map((value, index) => (
+                    <td key={index}>{money(value * rublesPerMillion)}</td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          ))}
+        </section>
+      )}
+
+      {alternatives.length > 0 && (
+        <section>
+          <h2>Рассмотренные альтернативы</h2>
+          <table className="comparison-report-data comparison-offer-alternatives text-right">
+            <thead>
+              <tr>
+                <th scope="col" className="text-left">
+                  Конфигурация
+                </th>
+                <th scope="col">Серверов</th>
+                <th scope="col">CAPEX</th>
+                <th scope="col">TCO</th>
+                <th scope="col">Разница TCO</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alternatives.map(({ candidate: alternative, horizon }, index) => {
+                const delta =
+                  horizon === selected.horizon &&
+                  alternative.totalTcoRub != null &&
+                  candidate.totalTcoRub != null
+                    ? ((alternative.totalTcoRub - candidate.totalTcoRub) * multiplier) /
+                      rublesPerMillion
+                    : null;
+                return (
+                  <tr key={index}>
+                    <th scope="row" className="text-left font-medium">
+                      {alternative.totalCards != null &&
+                        formatNumber(alternative.totalCards) + ' × '}
+                      {configurationLabel(alternative)}
+                    </th>
+                    <td>
+                      {alternative.servers == null
+                        ? 'нет данных'
+                        : formatNumber(alternative.servers)}
+                    </td>
+                    <td>{money(alternative.capexRub)}</td>
+                    <td>
+                      {money(alternative.totalTcoRub)}
+                      {horizon !== selected.horizon && (
+                        <small className="block">{offerTcoLabel(horizon)}</small>
+                      )}
+                    </td>
+                    <td>{formatDifference(delta, 2, ' млн ₽')}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {form.comment.trim() && (
+        <section>
+          <h2>Комментарий</h2>
+          <p className="whitespace-pre-line">{form.comment.trim()}</p>
+        </section>
+      )}
+      <footer className="mt-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
+        <div className="min-w-0 flex-1 basis-64">
+          <OfferSources variant={selectedReport} priceNote={priceNote} />
+        </div>
+        <div className="ml-auto min-w-0 max-w-full text-right font-medium text-slate-900">
+          <p>{username}</p>
+          {department?.trim() && <p className="font-normal text-slate-600">{department.trim()}</p>}
+        </div>
+      </footer>
+    </article>
+  );
 }
 
 function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
   const [state, setState] = useState<ComparisonData | { error: string } | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [preparingReport, setPreparingReport] = useState(false);
-  const [report, setReport] = useState<{ a: ReportVariant; b: ReportVariant } | null>(null);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [report, setReport] = useState<ComparisonOfferReport | { error: string } | null>(null);
   const reportRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    const clearReport = () => setReport(null);
-    window.addEventListener('afterprint', clearReport);
-    return () => {
-      window.removeEventListener('afterprint', clearReport);
-      const pending = reportRequest.current;
-      reportRequest.current = null;
-      pending?.abort();
-    };
+    return () => reportRequest.current?.abort();
   }, []);
 
   useEffect(() => {
@@ -668,8 +908,7 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
 
   const { a, b, comparison } = state;
   const horizon = a.horizon === b.horizon ? a.horizon : null;
-  const tcoLabel =
-    candidateColumns(horizon).find((column) => column.field === 'totalTcoRub')?.label ?? 'TCO';
+  const tcoLabel = offerTcoLabel(horizon);
   const period = tcoLabel.slice('TCO'.length).trim();
   const hasMissingMetrics = metrics.some(
     (metric) => metric.read(a.candidate) == null || metric.read(b.candidate) == null
@@ -700,13 +939,13 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
     }
   }
 
-  async function printReport() {
+  async function prepareOffer() {
     if (reportRequest.current) return;
 
     const controller = new AbortController();
     const { signal } = controller;
     reportRequest.current = controller;
-    setPreparingReport(true);
+    setReport(null);
     try {
       const firstId = comparison?.variantA.calculationId ?? id;
       const secondId = comparison?.variantB.calculationId ?? id;
@@ -715,26 +954,33 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
       const [firstArchive, secondArchive] = await Promise.all([first, second]);
       if (signal.aborted) return;
 
-      flushSync(() =>
-        setReport({
-          a: makeReportVariant(a, firstId, firstArchive),
-          b: makeReportVariant(b, secondId, secondArchive),
-        })
-      );
-      window.print();
+      setReport({
+        a: makeReportVariant(a, firstId, firstArchive),
+        b: makeReportVariant(b, secondId, secondArchive),
+      });
     } catch (cause) {
       if (!signal.aborted) {
-        setReport(null);
-        toast.error(getApiError(cause).message || 'Не удалось подготовить отчёт.');
+        setReport({ error: getApiError(cause).message || 'Не удалось подготовить предложение.' });
       }
       controller.abort();
     } finally {
-      if (reportRequest.current === controller) {
-        reportRequest.current = null;
-        setPreparingReport(false);
-      }
+      if (reportRequest.current === controller) reportRequest.current = null;
     }
   }
+
+  function openOffer() {
+    setOfferOpen(true);
+    if (!report || 'error' in report) void prepareOffer();
+  }
+
+  function closeOffer() {
+    const pending = reportRequest.current;
+    reportRequest.current = null;
+    pending?.abort();
+    setOfferOpen(false);
+  }
+
+  const offerReport = report && !('error' in report) ? report : null;
 
   return (
     <>
@@ -744,8 +990,7 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
           b: b.candidate,
           exporting,
           exportCsv: exportComparison,
-          preparingReport,
-          printReport,
+          openOffer,
         }}
       />
       <ComparisonSummary a={a} b={b} period={period} />
@@ -761,26 +1006,18 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
         </section>
         <ComparisonCharts a={a} b={b} period={period} />
       </div>
-      {report &&
-        createPortal(
-          <article className="comparison-report">
-            <h1>
-              {comparison ? 'Сравнение конфигураций № ' + comparison.id : 'Сравнение конфигураций'}
-            </h1>
-            <p>
-              <a href={window.location.href}>{window.location.href}</a>
-            </p>
-            <section className="comparison-report-metrics">
-              <h2>Сводная таблица показателей</h2>
-              <ComparisonTable a={a.candidate} b={b.candidate} tcoLabel={tcoLabel} />
-            </section>
-            <section className="comparison-report-charts">
-              <ComparisonCharts a={a} b={b} period={period} />
-            </section>
-            <ComparisonReportDetails a={report.a} b={report.b} />
-          </article>,
-          document.body
-        )}
+      {offerOpen && (
+        <ComparisonOfferDialog
+          variants={{ A: offerOption(a.candidate), B: offerOption(b.candidate) }}
+          ready={Boolean(offerReport)}
+          error={report && 'error' in report ? report.error : undefined}
+          onClose={closeOffer}
+          onRetry={prepareOffer}
+          renderDocument={(form) =>
+            offerReport && <OfferDocument data={state} report={offerReport} form={form} />
+          }
+        />
+      )}
     </>
   );
 }
