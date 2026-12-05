@@ -181,6 +181,55 @@ export interface CalculationResponse {
   request?: CalculationInput | null;
 }
 
+export interface ComparisonVariantRequest {
+  calculationId: number;
+  candidateIndex: number | null;
+}
+
+export interface CreateComparisonInput {
+  name: string;
+  author: string;
+  variantA: ComparisonVariantRequest;
+  variantB: ComparisonVariantRequest;
+}
+
+export interface ComparisonVariant extends ComparisonVariantRequest {
+  scenario: string;
+  settingsVersionId: number | null;
+  modelName: string | null;
+  gpuName: string | null;
+  platformName: string | null;
+  tp: number | null;
+  gpuCount: number | null;
+  totalCards: number | null;
+  servers: number | null;
+  racks: number | null;
+  totalPowerKw: number | null;
+  ttftP99Ms: number | null;
+  tpotP99Ms: number | null;
+  achievedRps: number | null;
+  capexRub: number | null;
+  totalTcoRub: number | null;
+}
+
+export interface CalculationComparison {
+  id: number;
+  name: string;
+  author: string;
+  createdAt: string;
+  variantA: ComparisonVariant;
+  variantB: ComparisonVariant;
+  differences: {
+    code: string;
+    name: string;
+    unit: string;
+    valueA: number | null;
+    valueB: number | null;
+    absoluteDifference: number | null;
+    percentageDifference: number | null;
+  }[];
+}
+
 export interface CalculationCandidate extends CalculationDetails {
   modelId?: number | null;
   modelName?: string | null;

@@ -115,6 +115,7 @@ function App() {
             <Route index element={<CalculatePage />} />
             <Route path="own" element={<CalculatePage key="own" ownEquipment />} />
             <Route path="compare" element={<StubPage />} />
+            <Route path="compare/:comparisonId" element={<ComparePage />} />
             <Route path="calculations/:calculationId/compare" element={<ComparePage />} />
             <Route path="result" element={<ResultPage />} />
             <Route path="history" element={<StubPage />} />

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate, useOutletContext } from 'react-router';
 import {
   CheckCircle2,
   ChevronDown,
@@ -10,7 +10,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, getApiError } from '@/api';
+import { api, getApiError, type AuthUser } from '@/api';
 import type { CalculationDetails, CalculationInput, RejectedCandidate } from '@/api-types';
 import type { CalculationForm, ResultState } from '@/calculation-form';
 import { Badge } from '@/components/ui/badge';
@@ -150,16 +150,20 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
 
 function ResultContent({ data }: { data: ResultState }) {
   const navigate = useNavigate();
+  const { username } = useOutletContext<AuthUser>();
   const [response, setResponse] = useState(data.result);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [rerunning, setRerunning] = useState(false);
+  const [savingComparison, setSavingComparison] = useState(false);
+  const [matchesSavedResult, setMatchesSavedResult] = useState(true);
   const [version, setVersion] = useState<{ id: number; number: number | null } | null>(null);
 
   const { formData, calculationInput } = data;
   const ownEquipment = (response.scenario ?? calculationInput?.scenario) === 'OWN_EQUIPMENT';
   const warnings = response.result?.warnings ?? [];
   const calculationId = response.calculationId ?? response.id;
+  const canCompare = calculationId != null && matchesSavedResult && !rerunning && !savingComparison;
   const versionId = response.settingsVersionId;
   const versionLoading =
     versionId != null && response.settingsVersionNumber == null && version?.id !== versionId;
@@ -196,16 +200,30 @@ function ResultContent({ data }: { data: ResultState }) {
   const timestamp = response.createdAt ? new Date(response.createdAt) : null;
   const hasDate = timestamp && !Number.isNaN(timestamp.getTime());
 
-  function openComparison(candidates: CandidateRow[]) {
-    if (calculationId == null || candidates.length !== 2) return;
+  async function openComparison(candidates: CandidateRow[]) {
+    if (!canCompare || calculationId == null || candidates.length !== 2) return;
 
     const [a, b] = candidates;
-    const params = new URLSearchParams({ a: String(a.key), b: String(b.key) });
-    window.open(
-      '/calculations/' + calculationId + '/compare?' + params,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+
+    setSavingComparison(true);
+    try {
+      const comparison = await api.createComparison({
+        name: 'Расчёт № ' + calculationId,
+        author: username,
+        variantA: { calculationId, candidateIndex: a.candidateIndex },
+        variantB: { calculationId, candidateIndex: b.candidateIndex },
+      });
+      const path = '/compare/' + comparison.id;
+      if (tab && !tab.closed) tab.location.replace(path);
+      else navigate(path);
+    } catch (cause) {
+      tab?.close();
+      toast.error(getApiError(cause).message || 'Не удалось сохранить сравнение.');
+    } finally {
+      setSavingComparison(false);
+    }
   }
 
   async function rerun() {
@@ -218,6 +236,7 @@ function ResultContent({ data }: { data: ResultState }) {
         ...repeated.rerunResult,
         settingsVersionId: repeated.settingsVersionId ?? previous.settingsVersionId,
       }));
+      setMatchesSavedResult(repeated.identical);
       setChecked([]);
       setExpanded(null);
       toast.success(
@@ -261,7 +280,7 @@ function ResultContent({ data }: { data: ResultState }) {
           <Button
             variant="outline"
             type="button"
-            disabled={rerunning || calculationId == null}
+            disabled={rerunning || savingComparison || calculationId == null}
             onClick={rerun}
           >
             <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : ''} />
@@ -368,6 +387,11 @@ function ResultContent({ data }: { data: ResultState }) {
               {rows.length} по возрастанию TCO
               {checkedRows.length > 0 && ' · выбрано ' + checkedRows.length}
             </p>
+            {!matchesSavedResult && (
+              <p className="text-xs text-muted-foreground">
+                Повторный расчёт отличается от сохранённого. Создайте новый расчёт для сравнения.
+              </p>
+            )}
             {showExportHint && (
               <p id="candidate-export-hint" className="text-xs text-muted-foreground">
                 Отметьте кандидатов, чтобы скачать CSV.
@@ -378,7 +402,7 @@ function ResultContent({ data }: { data: ResultState }) {
             <Button
               variant="outline"
               type="button"
-              disabled={calculationId == null || checkedRows.length !== 2}
+              disabled={!canCompare || checkedRows.length !== 2}
               onClick={() => openComparison(checkedRows)}
             >
               <Columns3 aria-hidden="true" /> Сравнить
@@ -386,7 +410,7 @@ function ResultContent({ data }: { data: ResultState }) {
             <Button
               variant="outline"
               type="button"
-              disabled={calculationId == null || rows.length < 2}
+              disabled={!canCompare || rows.length < 2}
               onClick={() => openComparison(rows.slice(0, 2))}
             >
               Сравнить два лучших

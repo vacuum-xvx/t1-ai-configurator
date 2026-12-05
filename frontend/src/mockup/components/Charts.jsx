@@ -120,8 +120,8 @@ export function LineChart({
   );
 }
 
-export function StackedBarChart({ title, rows, parts, digits = 1, unit = '' }) {
-  const pad = { l: 170, r: 120 };
+export function StackedBarChart({ title, rows, parts, digits = 1, unit = '', labelWidth = 170 }) {
+  const pad = { l: labelWidth, r: 120 };
   const rowH = 46;
   const height = rows.length * rowH + 8;
   const max = Math.max(...rows.map((r) => r.values.reduce((a, b) => a + b, 0)));
@@ -136,15 +136,16 @@ export function StackedBarChart({ title, rows, parts, digits = 1, unit = '' }) {
           let left = pad.l;
           return (
             <g key={row.name}>
-              <text
-                x={pad.l - 10}
-                y={top + 15}
-                textAnchor="end"
-                dominantBaseline="middle"
-                className="fill-foreground text-[12px] font-semibold"
-              >
-                {row.name.length > 22 ? `${row.name.slice(0, 21)}…` : row.name}
-              </text>
+              <foreignObject x={8} y={top} width={pad.l - 18} height={30}>
+                <div className="grid h-full min-w-0 content-center">
+                  <span
+                    className="truncate text-right text-[12px] font-semibold text-foreground"
+                    title={row.name}
+                  >
+                    {row.name}
+                  </span>
+                </div>
+              </foreignObject>
               {row.values.map((v, i) => {
                 const x0 = left;
                 const segW = w(v);

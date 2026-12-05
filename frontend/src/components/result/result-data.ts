@@ -77,6 +77,7 @@ export function resultRows(response: CalculationResponse) {
         ...candidate,
         key: candidate.id ?? [candidate.gpuId, candidate.platformId, candidate.tp, index].join('-'),
         isSelected,
+        candidateIndex: response.candidates?.length ? index : null,
         totalCards: placement?.totalCards ?? candidate.totalCards,
         servers: placement?.servers ?? candidate.servers,
         racks: placement?.racks ?? candidate.racks,

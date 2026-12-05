@@ -2,12 +2,14 @@ import type {
   AiModel,
   BenchmarkTest,
   BenchmarkTestPayload,
+  CalculationComparison,
   CalculationInput,
   CalculationResponse,
   CalculationRerun,
   CatalogPayload,
   CatalogRecord,
   CatalogType,
+  CreateComparisonInput,
   Gpu,
   GpuConfiguration,
   ImportReport,
@@ -217,6 +219,13 @@ export const api = {
   getSettings: () => request<SettingsVersion>('/settings'),
   getCalculation: (id: Id, signal?: AbortSignal) =>
     request<CalculationResponse>('/calculations/' + encodeURIComponent(id), { signal }),
+  createComparison: (payload: CreateComparisonInput) =>
+    request<CalculationComparison>('/comparisons', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getComparison: (id: Id, signal?: AbortSignal) =>
+    request<CalculationComparison>('/comparisons/' + encodeURIComponent(id), { signal }),
   calculate: (payload: CalculationInput) =>
     request<CalculationResponse>('/calculations', {
       method: 'POST',
@@ -256,7 +265,8 @@ export const api = {
   },
 
   getSettingsVersions: () => request<SettingsVersionSummary[]>('/settings/versions'),
-  getSettingsVersion: (id: Id) => request<SettingsVersion>(`/settings/versions/${id}`),
+  getSettingsVersion: (id: Id, signal?: AbortSignal) =>
+    request<SettingsVersion>(`/settings/versions/${id}`, { signal }),
   updateSettings: (payload: SettingsPayload) =>
     request<SettingsVersion>('/settings', {
       method: 'PUT',

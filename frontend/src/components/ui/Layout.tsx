@@ -22,12 +22,14 @@ export function Layout({ user }: { user: AuthUser }) {
   const settings = useMatch('/settings');
   const users = useMatch('/users');
   const adminPage = users ? pages['/users'] : settings ? pages['/settings'] : null;
-  const comparison = useMatch('/calculations/:calculationId/compare');
-  const page = comparison
-    ? { section: 'Расчёты', title: 'Сравнение конфигураций' }
-    : (adminPage ??
-      pages[pathname] ??
-      (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
+  const legacyComparison = useMatch('/calculations/:calculationId/compare');
+  const savedComparison = useMatch('/compare/:comparisonId');
+  const page =
+    legacyComparison || savedComparison
+      ? { section: 'Расчёты', title: 'Сравнение конфигураций' }
+      : (adminPage ??
+        pages[pathname] ??
+        (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
   const openCatalogAction = (action: string) => {
     const params = new URLSearchParams(search);
     params.delete('add');
