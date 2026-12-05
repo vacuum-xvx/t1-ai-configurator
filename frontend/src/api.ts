@@ -165,8 +165,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return (text ? JSON.parse(text) : null) as T;
 }
 
-async function requestCsv(endpoint: string): Promise<Blob> {
+async function requestCsv(endpoint: string, signal?: AbortSignal): Promise<Blob> {
   const response = await requestResponse(endpoint, {
+    signal,
     headers: { Accept: 'text/csv, application/json' },
   });
   const contentType = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
@@ -237,8 +238,8 @@ export const api = {
     request<CalculationHistory>('/calculations?' + query, { signal }),
   getCalculation: (id: Id, signal?: AbortSignal) =>
     request<CalculationResponse>('/calculations/' + encodeURIComponent(id), { signal }),
-  exportCalculationCsv: (id: Id) =>
-    requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv'),
+  exportCalculationCsv: (id: Id, signal?: AbortSignal) =>
+    requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv', signal),
   createComparison: (payload: CreateComparisonInput) =>
     request<CalculationComparison>('/comparisons', {
       method: 'POST',

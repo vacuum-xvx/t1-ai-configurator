@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { useParams, useSearchParams } from 'react-router';
-import { CheckCircle2, Copy, Download } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { api, getApiError } from '@/api';
@@ -21,7 +22,15 @@ import {
   resultRows,
   type CandidateRow,
 } from '@/components/result/result-data';
+import ComparisonReportDetails, {
+  type ReportVariant,
+} from '@/components/result/ComparisonReportDetails';
+import {
+  loadCalculationArchive,
+  type CalculationArchive,
+} from '@/components/result/calculation-archive';
 import { LineChart, StackedBarChart } from '@/mockup/components/Charts';
+import '@/components/result/comparison-report.css';
 
 interface Metric {
   label: string;
@@ -127,13 +136,14 @@ function ComparisonTable({
   b: CandidateRow;
   tcoLabel: string;
 }) {
+  const bestValueId = useId();
   const betterClassName =
     'bg-emerald-50 font-semibold text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100';
   const numberClassName = 'px-3 py-2.5 text-right tabular-nums';
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
-      <span id="comparison-best-value" className="sr-only select-none">
+      <span id={bestValueId} className="sr-only select-none">
         Лучшее значение.
       </span>
       <table aria-label="Показатели сравнения" className="w-full min-w-[510px] text-sm">
@@ -188,13 +198,13 @@ function ComparisonTable({
                 </th>
                 <td
                   className={numberClassName + (winner === 'a' ? ' ' + betterClassName : '')}
-                  aria-describedby={winner === 'a' ? 'comparison-best-value' : undefined}
+                  aria-describedby={winner === 'a' ? bestValueId : undefined}
                 >
                   {formatMetric(metric, left)}
                 </td>
                 <td
                   className={numberClassName + (winner === 'b' ? ' ' + betterClassName : '')}
-                  aria-describedby={winner === 'b' ? 'comparison-best-value' : undefined}
+                  aria-describedby={winner === 'b' ? bestValueId : undefined}
                 >
                   {formatMetric(metric, right)}
                 </td>
@@ -544,17 +554,24 @@ type ComparisonSource =
 function ComparisonHeader({
   variants,
 }: {
-  variants?: { a: CandidateRow; b: CandidateRow; exporting: boolean; exportCsv: () => void };
+  variants?: {
+    a: CandidateRow;
+    b: CandidateRow;
+    exporting: boolean;
+    exportCsv: () => void;
+    preparingReport: boolean;
+    printReport: () => void;
+  };
 }) {
   return (
-    <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[620px]:grid-cols-[minmax(0,1fr)_auto]">
+    <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[720px]:grid-cols-[minmax(0,1fr)_auto]">
       <h1 className="flex min-h-8 items-center text-xl font-bold">Сравнение конфигураций</h1>
       {variants && (
         <>
-          <p className="text-sm font-semibold text-muted-foreground @min-[620px]:col-span-2">
+          <p className="text-sm font-semibold text-muted-foreground @min-[720px]:col-span-2">
             {configurationLabel(variants.a)} vs {configurationLabel(variants.b)}
           </p>
-          <div className="flex flex-wrap gap-2 @min-[620px]:col-start-2 @min-[620px]:row-start-1">
+          <div className="flex flex-wrap gap-2 @min-[720px]:col-start-2 @min-[720px]:row-start-1">
             <Button type="button" variant="outline" onClick={copyComparisonLink}>
               <Copy aria-hidden="true" /> Скопировать ссылку
             </Button>
@@ -566,6 +583,15 @@ function ComparisonHeader({
             >
               <Download aria-hidden="true" /> {variants.exporting ? 'Скачиваем…' : 'Экспорт CSV'}
             </Button>
+            <Button
+              type="button"
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
+              disabled={variants.preparingReport}
+              onClick={variants.printReport}
+            >
+              <Printer aria-hidden="true" />{' '}
+              {variants.preparingReport ? 'Готовим отчёт…' : 'КП в PDF'}
+            </Button>
           </div>
         </>
       )}
@@ -573,9 +599,37 @@ function ComparisonHeader({
   );
 }
 
+function makeReportVariant(
+  variant: LoadedVariant,
+  calculationId: string | number,
+  archive: CalculationArchive
+): ReportVariant {
+  return {
+    candidate: variant.candidate,
+    calculationId,
+    archive,
+    settingsVersion: variant.response.settingsVersionNumber ?? variant.settings?.versionNumber,
+    settingsVersionId: variant.response.settingsVersionId,
+  };
+}
+
 function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
   const [state, setState] = useState<ComparisonData | { error: string } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [preparingReport, setPreparingReport] = useState(false);
+  const [report, setReport] = useState<{ a: ReportVariant; b: ReportVariant } | null>(null);
+  const reportRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const clearReport = () => setReport(null);
+    window.addEventListener('afterprint', clearReport);
+    return () => {
+      window.removeEventListener('afterprint', clearReport);
+      const pending = reportRequest.current;
+      reportRequest.current = null;
+      pending?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -646,10 +700,53 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
     }
   }
 
+  async function printReport() {
+    if (reportRequest.current) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    reportRequest.current = controller;
+    setPreparingReport(true);
+    try {
+      const firstId = comparison?.variantA.calculationId ?? id;
+      const secondId = comparison?.variantB.calculationId ?? id;
+      const first = loadCalculationArchive(firstId, signal);
+      const second = firstId === secondId ? first : loadCalculationArchive(secondId, signal);
+      const [firstArchive, secondArchive] = await Promise.all([first, second]);
+      if (signal.aborted) return;
+
+      flushSync(() =>
+        setReport({
+          a: makeReportVariant(a, firstId, firstArchive),
+          b: makeReportVariant(b, secondId, secondArchive),
+        })
+      );
+      window.print();
+    } catch (cause) {
+      if (!signal.aborted) {
+        setReport(null);
+        toast.error(getApiError(cause).message || 'Не удалось подготовить отчёт.');
+      }
+      controller.abort();
+    } finally {
+      if (reportRequest.current === controller) {
+        reportRequest.current = null;
+        setPreparingReport(false);
+      }
+    }
+  }
+
   return (
     <>
       <ComparisonHeader
-        variants={{ a: a.candidate, b: b.candidate, exporting, exportCsv: exportComparison }}
+        variants={{
+          a: a.candidate,
+          b: b.candidate,
+          exporting,
+          exportCsv: exportComparison,
+          preparingReport,
+          printReport,
+        }}
       />
       <ComparisonSummary a={a} b={b} period={period} />
       <div className="grid min-w-0 gap-5 @min-[1020px]:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
@@ -664,6 +761,26 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
         </section>
         <ComparisonCharts a={a} b={b} period={period} />
       </div>
+      {report &&
+        createPortal(
+          <article className="comparison-report">
+            <h1>
+              {comparison ? 'Сравнение конфигураций № ' + comparison.id : 'Сравнение конфигураций'}
+            </h1>
+            <p>
+              <a href={window.location.href}>{window.location.href}</a>
+            </p>
+            <section className="comparison-report-metrics">
+              <h2>Сводная таблица показателей</h2>
+              <ComparisonTable a={a.candidate} b={b.candidate} tcoLabel={tcoLabel} />
+            </section>
+            <section className="comparison-report-charts">
+              <ComparisonCharts a={a} b={b} period={period} />
+            </section>
+            <ComparisonReportDetails a={report.a} b={report.b} />
+          </article>,
+          document.body
+        )}
     </>
   );
 }

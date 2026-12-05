@@ -1,0 +1,110 @@
+.comparison-report {
+  display: none;
+}
+
+@page comparison-report {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body:has(> .comparison-report) > :not(.comparison-report) {
+    display: none !important;
+  }
+
+  .comparison-report {
+    page: comparison-report;
+    display: block;
+    font:
+      10pt/1.35 Inter,
+      Arial,
+      sans-serif;
+    color: #151515;
+    background: white;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .comparison-report h1 {
+    margin-bottom: 4mm;
+    font-size: 19pt;
+  }
+
+  .comparison-report h2 {
+    margin-bottom: 3mm;
+    font-size: 13pt;
+    break-after: avoid;
+  }
+
+  .comparison-report > section {
+    margin-top: 6mm;
+  }
+
+  .comparison-report p {
+    margin: 0 0 2mm;
+    overflow-wrap: anywhere;
+  }
+
+  .comparison-report a {
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+  }
+
+  .comparison-report table {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .comparison-report thead {
+    display: table-header-group;
+  }
+
+  .comparison-report tr,
+  .comparison-report figure {
+    break-inside: avoid;
+  }
+
+  .comparison-report-metrics > div {
+    overflow: visible;
+  }
+
+  .comparison-report-metrics th,
+  .comparison-report-metrics td {
+    padding: 1.5mm 2mm;
+  }
+
+  .comparison-report-charts > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3mm;
+  }
+
+  .comparison-report-charts section {
+    break-inside: avoid;
+    padding: 3mm;
+  }
+
+  .comparison-report-data {
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  .comparison-report-data th,
+  .comparison-report-data td {
+    padding: 1.5mm 2mm;
+    border: 0.2mm solid #d5dfea;
+    text-align: left;
+    vertical-align: top;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .comparison-report-data thead {
+    background: #ecf2f9;
+  }
+
+  .comparison-report-data td small {
+    display: block;
+    margin-top: 0.5mm;
+    color: #5b6b7a;
+  }
+}
