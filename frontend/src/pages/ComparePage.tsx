@@ -14,6 +14,7 @@ import {
   candidateColumns,
   configurationLabel,
   csvNumber,
+  downloadBlob,
   downloadCalculationCsv,
   formatMoney,
   formatNumber,
@@ -543,7 +544,7 @@ type ComparisonSource =
 function ComparisonHeader({
   variants,
 }: {
-  variants?: { a: CandidateRow; b: CandidateRow; exportCsv: () => void };
+  variants?: { a: CandidateRow; b: CandidateRow; exporting: boolean; exportCsv: () => void };
 }) {
   return (
     <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[620px]:grid-cols-[minmax(0,1fr)_auto]">
@@ -557,8 +558,13 @@ function ComparisonHeader({
             <Button type="button" variant="outline" onClick={copyComparisonLink}>
               <Copy aria-hidden="true" /> Скопировать ссылку
             </Button>
-            <Button type="button" variant="outline" onClick={variants.exportCsv}>
-              <Download aria-hidden="true" /> Экспорт CSV
+            <Button
+              type="button"
+              variant="outline"
+              disabled={variants.exporting}
+              onClick={variants.exportCsv}
+            >
+              <Download aria-hidden="true" /> {variants.exporting ? 'Скачиваем…' : 'Экспорт CSV'}
             </Button>
           </div>
         </>
@@ -569,6 +575,7 @@ function ComparisonHeader({
 
 function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
   const [state, setState] = useState<ComparisonData | { error: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -614,21 +621,35 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
     (metric) => metric.read(a.candidate) == null || metric.read(b.candidate) == null
   );
 
-  function exportComparison() {
-    downloadCalculationCsv(
-      'comparison-' + (comparison?.id ?? id) + '.csv',
-      comparisonRecords(a.candidate, b.candidate, tcoLabel),
-      {
-        createdAt: comparison?.createdAt ?? a.response.createdAt,
-        settingsVersionNumber: a.response.settingsVersionNumber ?? a.settings?.versionNumber,
-      }
-    );
+  async function exportComparison() {
+    if (!comparison) {
+      downloadCalculationCsv(
+        'comparison-' + id + '.csv',
+        comparisonRecords(a.candidate, b.candidate, tcoLabel),
+        {
+          createdAt: a.response.createdAt,
+          settingsVersionNumber: a.response.settingsVersionNumber ?? a.settings?.versionNumber,
+        }
+      );
+      return;
+    }
+    if (exporting) return;
+
+    setExporting(true);
+    try {
+      const file = await api.exportComparisonCsv(comparison.id);
+      downloadBlob('comparison-' + comparison.id + '.csv', file);
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось скачать CSV сравнения.');
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
     <>
       <ComparisonHeader
-        variants={{ a: a.candidate, b: b.candidate, exportCsv: exportComparison }}
+        variants={{ a: a.candidate, b: b.candidate, exporting, exportCsv: exportComparison }}
       />
       <ComparisonSummary a={a} b={b} period={period} />
       <div className="grid min-w-0 gap-5 @min-[1020px]:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">

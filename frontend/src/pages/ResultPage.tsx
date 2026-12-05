@@ -23,7 +23,7 @@ import StandTestButton from '@/components/result/StandTestButton';
 import {
   candidateColumns,
   displayCandidateValue,
-  exportCandidates,
+  downloadBlob,
   formatMoney,
   formatNumber,
   formatRejectionReason,
@@ -156,6 +156,7 @@ function ResultContent({ data }: { data: ResultState }) {
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [rerunning, setRerunning] = useState(false);
   const [savingComparison, setSavingComparison] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [matchesSavedResult, setMatchesSavedResult] = useState(true);
   const [version, setVersion] = useState<{ id: number; number: number | null } | null>(null);
 
@@ -164,9 +165,8 @@ function ResultContent({ data }: { data: ResultState }) {
   const warnings = response.result?.warnings ?? [];
   const calculationId = response.calculationId ?? response.id;
   const canCompare = calculationId != null && matchesSavedResult && !rerunning && !savingComparison;
+  const canExport = calculationId != null && matchesSavedResult && !rerunning && !exporting;
   const versionId = response.settingsVersionId;
-  const versionLoading =
-    versionId != null && response.settingsVersionNumber == null && version?.id !== versionId;
   const versionNumber =
     response.settingsVersionNumber ?? (version?.id === versionId ? version?.number : null);
   useEffect(() => {
@@ -193,7 +193,6 @@ function ResultContent({ data }: { data: ResultState }) {
   const horizon = best?.cost?.horizonYears ?? response.result?.cost?.horizonYears;
   const columns = candidateColumns(horizon);
   const checkedRows = rows.filter((row) => checked.includes(row.key));
-  const showExportHint = rows.length > 0 && checkedRows.length === 0;
   const modelName =
     data.modelName ?? best?.modelName ?? calculationInput?.model?.modelName ?? 'Результат подбора';
   const workload = workloadLabel(formData, calculationInput, response.result);
@@ -223,6 +222,20 @@ function ResultContent({ data }: { data: ResultState }) {
       toast.error(getApiError(cause).message || 'Не удалось сохранить сравнение.');
     } finally {
       setSavingComparison(false);
+    }
+  }
+
+  async function exportCalculation() {
+    if (!canExport || calculationId == null) return;
+
+    setExporting(true);
+    try {
+      const file = await api.exportCalculationCsv(calculationId);
+      downloadBlob('calculation-' + calculationId + '.csv', file);
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось скачать CSV расчёта.');
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -280,7 +293,7 @@ function ResultContent({ data }: { data: ResultState }) {
           <Button
             variant="outline"
             type="button"
-            disabled={rerunning || savingComparison || calculationId == null}
+            disabled={rerunning || savingComparison || exporting || calculationId == null}
             onClick={rerun}
           >
             <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : ''} />
@@ -389,12 +402,8 @@ function ResultContent({ data }: { data: ResultState }) {
             </p>
             {!matchesSavedResult && (
               <p className="text-xs text-muted-foreground">
-                Повторный расчёт отличается от сохранённого. Создайте новый расчёт для сравнения.
-              </p>
-            )}
-            {showExportHint && (
-              <p id="candidate-export-hint" className="text-xs text-muted-foreground">
-                Отметьте кандидатов, чтобы скачать CSV.
+                Повторный расчёт отличается от сохранённого. Создайте новый расчёт для сравнения и
+                экспорта.
               </p>
             )}
           </div>
@@ -418,16 +427,11 @@ function ResultContent({ data }: { data: ResultState }) {
             <Button
               variant="outline"
               type="button"
-              disabled={!checkedRows.length || versionLoading}
-              aria-describedby={showExportHint ? 'candidate-export-hint' : undefined}
-              onClick={() =>
-                exportCandidates(checkedRows, columns, calculationId, {
-                  createdAt: response.createdAt,
-                  settingsVersionNumber: versionNumber,
-                })
-              }
+              disabled={!canExport}
+              title="Скачать весь сохранённый расчёт"
+              onClick={exportCalculation}
             >
-              <Download aria-hidden="true" /> Экспорт CSV
+              <Download aria-hidden="true" /> {exporting ? 'Скачиваем…' : 'Экспорт CSV'}
             </Button>
           </div>
         </div>

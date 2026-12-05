@@ -105,7 +105,7 @@ function getCsrfToken(): Promise<CsrfToken> {
   return pendingCsrfToken;
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function requestResponse(endpoint: string, options: RequestInit): Promise<Response> {
   const requestSessionVersion = sessionVersion;
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -156,8 +156,22 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     throw new ApiError(errorMessage, fieldErrors, response.status, code);
   }
 
+  return response;
+}
+
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const response = await requestResponse(endpoint, options);
   const text = await response.text();
   return (text ? JSON.parse(text) : null) as T;
+}
+
+async function requestCsv(endpoint: string): Promise<Blob> {
+  const response = await requestResponse(endpoint, {
+    headers: { Accept: 'text/csv, application/json' },
+  });
+  const contentType = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+  if (contentType !== 'text/csv') throw new ApiError('Сервер не вернул CSV-файл.');
+  return response.blob();
 }
 
 export const api = {
@@ -223,6 +237,8 @@ export const api = {
     request<CalculationHistory>('/calculations?' + query, { signal }),
   getCalculation: (id: Id, signal?: AbortSignal) =>
     request<CalculationResponse>('/calculations/' + encodeURIComponent(id), { signal }),
+  exportCalculationCsv: (id: Id) =>
+    requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv'),
   createComparison: (payload: CreateComparisonInput) =>
     request<CalculationComparison>('/comparisons', {
       method: 'POST',
@@ -239,6 +255,8 @@ export const api = {
     ),
   getComparison: (id: Id, signal?: AbortSignal) =>
     request<CalculationComparison>('/comparisons/' + encodeURIComponent(id), { signal }),
+  exportComparisonCsv: (id: Id) =>
+    requestCsv('/comparisons/' + encodeURIComponent(id) + '/export/csv'),
   calculate: (payload: CalculationInput) =>
     request<CalculationResponse>('/calculations', {
       method: 'POST',
