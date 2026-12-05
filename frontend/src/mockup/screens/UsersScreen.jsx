@@ -77,7 +77,12 @@ export default function UsersScreen() {
   const toggleBlock = (user) => {
     const nextStatus = user.status === 'blocked' ? 'active' : 'blocked';
     setUsers((list) => list.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u)));
-    logAction('Пользователи', nextStatus === 'blocked' ? 'Заблокировал' : 'Разблокировал', user.name, user.email);
+    logAction(
+      'Пользователи',
+      nextStatus === 'blocked' ? 'Заблокировал' : 'Разблокировал',
+      user.name,
+      user.email
+    );
     pushNotification({
       title: nextStatus === 'blocked' ? 'Пользователь заблокирован' : 'Доступ открыт',
       body: `${user.name} (${user.email})`,

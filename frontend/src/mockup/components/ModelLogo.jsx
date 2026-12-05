@@ -31,8 +31,10 @@ function resolveIcon(name = '') {
   if (s.includes('minimax')) return { src: minimaxSvg, alt: 'MiniMax' };
   if (/\byi[-\s]/.test(s)) return { src: yiSvg, alt: 'Yi' };
   if (s.includes('baichuan')) return { src: baichuanSvg, alt: 'Baichuan' };
-  if (/\bphi[-\s]?\d/.test(s) || s.includes('microsoft')) return { src: microsoftSvg, alt: 'Microsoft Phi' };
-  if (s.includes('command') || s.includes('cohere') || s.includes('aya')) return { src: cohereSvg, alt: 'Cohere' };
+  if (/\bphi[-\s]?\d/.test(s) || s.includes('microsoft'))
+    return { src: microsoftSvg, alt: 'Microsoft Phi' };
+  if (s.includes('command') || s.includes('cohere') || s.includes('aya'))
+    return { src: cohereSvg, alt: 'Cohere' };
   if (s.includes('grok')) return { src: xaiSvg, alt: 'Grok' };
   if (s.includes('claude')) return { src: claudeSvg, alt: 'Claude' };
   if (s.includes('yandex') || s.includes('яндекс')) return { src: yandexSvg, alt: 'YandexGPT' };
