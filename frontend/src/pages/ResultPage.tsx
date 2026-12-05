@@ -19,6 +19,7 @@ import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
+import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
 import StandTestButton from '@/components/result/StandTestButton';
 import {
   candidateColumns,
@@ -28,9 +29,24 @@ import {
   formatNumber,
   formatRejectionReason,
   resultRows,
+  type CandidateColumn,
   type CandidateRow,
   testLabel,
 } from '@/components/result/result-data';
+import '@/components/result/result-candidates.css';
+
+const shortCandidateHeadings: Partial<Record<CandidateColumn['field'], string>> = {
+  servers: 'Серв.',
+  totalPowerKw: 'кВт',
+  ttftMs: 'TTFT, мс',
+  tpotMs: 'TPOT, мс',
+  achievedRps: 'RPS',
+  totalTcoRub: 'TCO, млн ₽',
+};
+
+function candidateHeading(column: CandidateColumn) {
+  return column.label + (column.money ? ', млн ₽' : '');
+}
 
 function SpeedBadge({ row }: { row: CandidateRow }) {
   const statuses =
@@ -150,10 +166,12 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
 
 function ResultContent({ data }: { data: ResultState }) {
   const navigate = useNavigate();
-  const { username } = useOutletContext<AuthUser>();
+  const { username, role } = useOutletContext<AuthUser>();
+  const canSavePreset = role === 'ADMIN';
   const [response, setResponse] = useState(data.result);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
+  const [presetCandidate, setPresetCandidate] = useState<CandidateRow | null>(null);
   const [rerunning, setRerunning] = useState(false);
   const [savingComparison, setSavingComparison] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -438,15 +456,21 @@ function ResultContent({ data }: { data: ResultState }) {
 
         {rows.length ? (
           <div
-            className="@container relative min-w-0 overflow-x-auto rounded-xl border border-border"
+            className="result-candidates relative min-w-0 rounded-xl border border-border"
             role="region"
             aria-labelledby="candidate-heading"
-            tabIndex={0}
           >
-            <table aria-label="Кандидаты по возрастанию TCO" className="w-full text-xs">
-              <thead className="whitespace-nowrap bg-muted/60 text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="p-2">
+            <table
+              role="table"
+              aria-label="Кандидаты по возрастанию TCO"
+              className="result-candidates-table w-full text-xs"
+            >
+              <thead
+                role="rowgroup"
+                className="rounded-t-xl bg-muted/60 text-xs text-muted-foreground"
+              >
+                <tr role="row">
+                  <th scope="col" role="columnheader" className="candidate-select p-2">
                     <Checkbox
                       aria-label="Выбрать всех кандидатов"
                       checked={
@@ -460,56 +484,59 @@ function ResultContent({ data }: { data: ResultState }) {
                         setChecked(value ? rows.map(({ key }) => key) : [])
                       }
                     />
+                    <span className="candidate-select-label" aria-hidden="true">
+                      Выбрать всех
+                    </span>
                   </th>
-                  <th scope="col" className="px-1">
+                  <th scope="col" role="columnheader" className="candidate-toggle px-1">
                     <span className="sr-only">Детали</span>
                   </th>
-                  {columns.map((column) => (
-                    <th
-                      key={column.field}
-                      scope="col"
-                      className={
-                        'px-1 py-3 font-medium ' +
-                        (column.digits != null || column.money ? 'text-right' : 'text-left')
-                      }
-                    >
-                      {column.field === 'achievedRps' ? (
-                        <>
-                          <span className="sr-only @min-[72rem]:not-sr-only">{column.label}</span>
-                          <span
-                            aria-hidden="true"
-                            title={column.label}
-                            className="@min-[72rem]:hidden"
-                          >
-                            RPS
-                          </span>
-                        </>
-                      ) : (
-                        column.label + (column.money ? ', млн ₽' : '')
-                      )}
-                    </th>
-                  ))}
-                  <th scope="col" className="px-1 py-3 text-left font-medium">
+                  {columns.map((column) => {
+                    const heading = candidateHeading(column);
+                    const shortHeading = shortCandidateHeadings[column.field];
+                    return (
+                      <th
+                        key={column.field}
+                        data-column={column.field}
+                        scope="col"
+                        role="columnheader"
+                        aria-label={shortHeading ? heading : undefined}
+                        title={shortHeading ? heading : undefined}
+                        className={
+                          'px-1 py-3 font-medium ' +
+                          (column.digits != null || column.money ? 'text-right' : 'text-left')
+                        }
+                      >
+                        {shortHeading ?? heading}
+                      </th>
+                    );
+                  })}
+                  <th
+                    scope="col"
+                    role="columnheader"
+                    className="candidate-speed px-1 py-3 text-left font-medium"
+                  >
                     Статус скорости
                   </th>
-                  <th scope="col" className="px-2">
+                  <th scope="col" role="columnheader" className="px-2">
                     <span className="sr-only">Действия</span>
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {rows.map((row, index) => {
                   const open = expanded === row.key;
                   const label = [row.gpuName, row.platformName].filter(Boolean).join(' · ');
                   return (
                     <Fragment key={row.key}>
                       <tr
+                        role="row"
                         className={
-                          'border-t border-border ' +
+                          'candidate-row border-t border-border ' +
                           (row.isSelected ? 'bg-green-50/80 dark:bg-green-900/20' : '')
                         }
                       >
-                        <td className="p-2">
+                        <td role="cell" className="candidate-select p-2">
                           <Checkbox
                             aria-label={'Выбрать ' + label}
                             checked={checked.includes(row.key)}
@@ -522,7 +549,7 @@ function ResultContent({ data }: { data: ResultState }) {
                             }
                           />
                         </td>
-                        <td className="px-1">
+                        <td role="cell" className="candidate-toggle px-1">
                           <Button
                             variant="ghost"
                             size="icon-sm"
@@ -539,47 +566,66 @@ function ResultContent({ data }: { data: ResultState }) {
                           column.field === 'gpuName' ? (
                             <th
                               key={column.field}
+                              data-column={column.field}
                               scope="row"
-                              className="min-w-24 px-1 py-3 text-left font-semibold [overflow-wrap:anywhere]"
+                              role="rowheader"
+                              className="px-1 py-3 text-left font-semibold"
                             >
                               {row.gpuName}
                             </th>
                           ) : (
                             <td
                               key={column.field}
+                              data-column={column.field}
+                              role="cell"
                               className={
                                 'px-1 py-3 tabular-nums ' +
-                                (column.field === 'totalCards'
-                                  ? 'text-right'
-                                  : column.digits != null || column.money
-                                    ? 'whitespace-nowrap text-right'
-                                    : 'min-w-24 [overflow-wrap:anywhere]')
+                                (column.digits != null || column.money ? 'text-right' : '')
                               }
                             >
+                              <span className="candidate-cell-label" aria-hidden="true">
+                                {candidateHeading(column)}
+                              </span>
                               {displayCandidateValue(row, column)}
                             </td>
                           )
                         )}
-                        <td className="px-1 py-3">
+                        <td role="cell" className="candidate-speed px-1 py-3">
+                          <span className="candidate-cell-label" aria-hidden="true">
+                            Статус скорости
+                          </span>
                           <SpeedBadge row={row} />
                         </td>
-                        <td className="px-1 py-3">
-                          {row.canSendToTest && (
-                            <StandTestButton
-                              row={row}
-                              calculationId={calculationId}
-                              calculationInput={calculationInput}
-                              formData={formData}
-                            />
-                          )}
+                        <td role="cell" className="candidate-actions px-1 py-3">
+                          <div className="flex flex-col items-start gap-1">
+                            {row.canSendToTest && (
+                              <StandTestButton
+                                row={row}
+                                calculationId={calculationId}
+                                calculationInput={calculationInput}
+                                formData={formData}
+                              />
+                            )}
+                            {canSavePreset && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setPresetCandidate(row)}
+                              >
+                                Сохранить как пресет
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                       {open && (
                         <tr
                           id={'candidate-details-' + index}
-                          className="border-t border-border bg-muted/50"
+                          role="row"
+                          className="candidate-details-row border-t border-border bg-muted/50"
                         >
-                          <td colSpan={columns.length + 4} className="p-3">
+                          <td role="cell" colSpan={columns.length + 4} className="p-3">
                             <CandidateDetails row={row} />
                           </td>
                         </tr>
@@ -598,6 +644,19 @@ function ResultContent({ data }: { data: ResultState }) {
       </section>
 
       <RejectedCandidates rows={rejected} />
+      {canSavePreset && presetCandidate && (
+        <CandidatePresetDialog
+          key={presetCandidate.key}
+          candidate={presetCandidate}
+          calculationId={calculationId}
+          createdAt={response.createdAt}
+          settingsVersionId={versionId}
+          ownEquipment={ownEquipment}
+          fromRerun={!matchesSavedResult}
+          equipmentCards={calculationInput?.equipment?.cardsPerServer}
+          onClose={() => setPresetCandidate(null)}
+        />
+      )}
     </div>
   );
 }

@@ -230,9 +230,9 @@ export const api = {
   getTests: () => request<BenchmarkTest[]>('/tests'),
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
   getModels: () => request<AiModel[]>('/models'),
-  getGpus: () => request<Gpu[]>('/gpus'),
+  getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
   getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
-  getPlatforms: () => request<ServerPlatform[]>('/platforms'),
+  getPlatforms: (signal?: AbortSignal) => request<ServerPlatform[]>('/platforms', { signal }),
   getSettings: () => request<SettingsVersion>('/settings'),
   getCalculationHistory: (query: string, signal?: AbortSignal) =>
     request<CalculationHistory>('/calculations?' + query, { signal }),
