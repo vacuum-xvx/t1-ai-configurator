@@ -3,6 +3,7 @@ import type {
   BenchmarkTest,
   BenchmarkTestPayload,
   CalculationComparison,
+  CalculationHistory,
   CalculationInput,
   CalculationResponse,
   CalculationRerun,
@@ -217,6 +218,8 @@ export const api = {
   getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
   getPlatforms: () => request<ServerPlatform[]>('/platforms'),
   getSettings: () => request<SettingsVersion>('/settings'),
+  getCalculationHistory: (query: string, signal?: AbortSignal) =>
+    request<CalculationHistory>('/calculations?' + query, { signal }),
   getCalculation: (id: Id, signal?: AbortSignal) =>
     request<CalculationResponse>('/calculations/' + encodeURIComponent(id), { signal }),
   createComparison: (payload: CreateComparisonInput) =>
@@ -264,7 +267,8 @@ export const api = {
     });
   },
 
-  getSettingsVersions: () => request<SettingsVersionSummary[]>('/settings/versions'),
+  getSettingsVersions: (signal?: AbortSignal) =>
+    request<SettingsVersionSummary[]>('/settings/versions', { signal }),
   getSettingsVersion: (id: Id, signal?: AbortSignal) =>
     request<SettingsVersion>(`/settings/versions/${id}`, { signal }),
   updateSettings: (payload: SettingsPayload) =>

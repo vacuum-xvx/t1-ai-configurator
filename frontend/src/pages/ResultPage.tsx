@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useOutletContext } from 'react-router';
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import {
   CheckCircle2,
   ChevronDown,
@@ -598,9 +598,62 @@ function ResultContent({ data }: { data: ResultState }) {
   );
 }
 
+function SavedResult({ calculationId }: { calculationId: string }) {
+  const [data, setData] = useState<ResultState | { error: string } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    api.getCalculation(calculationId, signal).then(
+      (result) => {
+        if (signal.aborted) return;
+        setData(
+          result
+            ? { result, calculationInput: result.request ?? undefined }
+            : { error: 'Сохранённый расчёт не найден.' }
+        );
+      },
+      (cause: unknown) => {
+        if (!signal.aborted) {
+          setData({ error: getApiError(cause).message || 'Не удалось загрузить расчёт.' });
+        }
+      }
+    );
+
+    return () => controller.abort();
+  }, [calculationId]);
+
+  if (data && !('error' in data)) return <ResultContent data={data} />;
+
+  return (
+    <div className="mx-auto w-full max-w-[1200px] space-y-3 p-6">
+      <h1 className="text-xl font-bold">Результат расчёта</h1>
+      {data ? (
+        <>
+          <p role="alert" className="text-destructive">
+            {data.error}
+          </p>
+          <Button asChild>
+            <Link to="/history">К истории расчётов</Link>
+          </Button>
+        </>
+      ) : (
+        <p role="status">Загружаем сохранённый расчёт…</p>
+      )}
+    </div>
+  );
+}
+
 export default function ResultPage() {
   const { state, key } = useLocation();
+  const [params] = useSearchParams();
+  const calculationId = params.get('calculationId');
   const data = state as ResultState | null;
+
+  if (calculationId && /^[1-9]\d*$/.test(calculationId)) {
+    return <SavedResult key={calculationId} calculationId={calculationId} />;
+  }
 
   if (!data?.result) {
     return (

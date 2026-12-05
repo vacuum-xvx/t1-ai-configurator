@@ -165,6 +165,28 @@ export interface CostItem {
   enabled: boolean;
 }
 
+export interface CalculationHistoryItem {
+  id: number;
+  createdAt: string;
+  author: string | null;
+  scenario: string;
+  settingsVersionId: number | null;
+  applicationVersion: string | null;
+  modelName: string | null;
+  gpuName: string | null;
+  totalTcoRub: number | null;
+}
+
+export interface CalculationHistory {
+  content: CalculationHistoryItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+}
+
 export interface CalculationResponse {
   id?: number | null;
   createdAt?: string | null;
