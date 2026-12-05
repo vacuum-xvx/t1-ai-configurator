@@ -13,6 +13,18 @@ export function formatNumber(value: unknown, digits = 0) {
       });
 }
 
+export function configurationLabel({
+  gpuName,
+  platformName,
+  tp,
+}: {
+  gpuName?: string | null;
+  platformName?: string | null;
+  tp?: number | null;
+}) {
+  return [gpuName, platformName, tp != null ? 'TP ' + tp : null].filter(Boolean).join(' + ');
+}
+
 function formatMillions(value: unknown) {
   const number = exactNumber(value);
   return number == null ? null : formatNumber(number / 1_000_000, 2);

@@ -252,6 +252,16 @@ export interface CalculationComparison {
   }[];
 }
 
+export interface ComparisonHistory {
+  items: CalculationComparison[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+}
+
 export interface CalculationCandidate extends CalculationDetails {
   modelId?: number | null;
   modelName?: string | null;

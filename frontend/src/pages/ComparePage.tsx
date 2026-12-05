@@ -12,6 +12,7 @@ import type {
 } from '@/api-types';
 import {
   candidateColumns,
+  configurationLabel,
   csvNumber,
   downloadCalculationCsv,
   formatMoney,
@@ -83,14 +84,10 @@ function formatDifference(value: number | null, digits: number, unit = '') {
   );
 }
 
-function candidatePlatform(candidate: CandidateRow, separator = ' · ') {
+function candidatePlatform(candidate: CandidateRow) {
   return [candidate.platformName, candidate.tp != null ? 'TP ' + candidate.tp : null]
     .filter(Boolean)
-    .join(separator);
-}
-
-function configurationLabel(candidate: CandidateRow) {
-  return [candidate.gpuName, candidatePlatform(candidate, ' + ')].filter(Boolean).join(' + ');
+    .join(' · ');
 }
 
 function metricLabel(metric: Metric, tcoLabel: string) {

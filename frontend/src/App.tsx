@@ -15,9 +15,9 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import CalculatePage from './pages/CalculatePage';
 import CatalogPage from './pages/CatalogPage';
 import ComparePage from './pages/ComparePage';
+import ComparisonHistoryPage from './pages/ComparisonHistoryPage';
 import HistoryPage from './pages/HistoryPage';
 import TestsPage from './pages/TestsPage';
-import StubPage from './pages/StubPage';
 import ResultPage from './pages/ResultPage';
 import LoginPage from './pages/LoginPage';
 import SettingsPage from './pages/SettingPage';
@@ -115,7 +115,7 @@ function App() {
           <Route path="/" element={<AuthenticatedLayout />}>
             <Route index element={<CalculatePage />} />
             <Route path="own" element={<CalculatePage key="own" ownEquipment />} />
-            <Route path="compare" element={<StubPage />} />
+            <Route path="compare" element={<ComparisonHistoryPage />} />
             <Route path="compare/:comparisonId" element={<ComparePage />} />
             <Route path="calculations/:calculationId/compare" element={<ComparePage />} />
             <Route path="result" element={<ResultPage />} />

@@ -10,6 +10,7 @@ import type {
   CatalogPayload,
   CatalogRecord,
   CatalogType,
+  ComparisonHistory,
   CreateComparisonInput,
   Gpu,
   GpuConfiguration,
@@ -227,6 +228,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getComparisonHistory: (page: number, size: number, signal?: AbortSignal) =>
+    request<ComparisonHistory>(
+      '/comparisons?' +
+        new URLSearchParams({
+          page: String(page),
+          size: String(size),
+        }),
+      { signal }
+    ),
   getComparison: (id: Id, signal?: AbortSignal) =>
     request<CalculationComparison>('/comparisons/' + encodeURIComponent(id), { signal }),
   calculate: (payload: CalculationInput) =>

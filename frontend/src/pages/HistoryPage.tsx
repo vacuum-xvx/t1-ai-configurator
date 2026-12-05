@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, getApiError } from '@/api';
 import type { CalculationHistory, SettingsVersionSummary } from '@/api-types';
+import HistoryPagination from '@/components/HistoryPagination';
 import { formatMoney } from '@/components/result/result-data';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -302,34 +303,12 @@ export default function HistoryPage() {
               Расчёты не найдены.
             </p>
           )}
-          {(page > 0 || !current.history.last) && (
-            <nav
-              aria-label="Страницы истории расчётов"
-              className="flex flex-wrap items-center justify-between gap-2"
-            >
-              <span className="text-sm text-muted-foreground">
-                Страница {page + 1} из {current.history.totalPages}
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={page === 0}
-                  onClick={() => goToPage(page - 1)}
-                >
-                  Назад
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={current.history.last}
-                  onClick={() => goToPage(page + 1)}
-                >
-                  Вперёд
-                </Button>
-              </div>
-            </nav>
-          )}
+          <HistoryPagination
+            label="Страницы истории расчётов"
+            page={page}
+            totalPages={current.history.totalPages}
+            goToPage={goToPage}
+          />
         </>
       )}
     </section>
