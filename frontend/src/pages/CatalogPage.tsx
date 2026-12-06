@@ -45,6 +45,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
+const priceMillionsFormat = new Intl.NumberFormat('ru-RU', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const formatNumber = (value?: number | null) =>
   value == null ? 'нет данных' : numberFormat.format(value);
 
@@ -93,7 +97,7 @@ function gpuFormFactorOptions(gpus: CatalogRow[]): [string, string][] {
 type CatalogColumn = [
   label: string,
   render: (item: CatalogRow) => ReactNode,
-  options?: { numeric?: boolean; hint?: string },
+  options?: { numeric?: boolean; hint?: string; width?: string },
 ];
 
 function modelWeightPrecisions(item: CatalogRow) {
@@ -221,18 +225,58 @@ function CatalogSource({ source }: { source?: string | null }) {
   });
 }
 
-const sourceColumn: CatalogColumn = [
-  'Источник',
-  (item) => (
-    <div className="flex max-w-48 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-      <CatalogSource source={item.source} />
-      {item.sourceDate && (
-        <time className="whitespace-nowrap text-muted-foreground" dateTime={item.sourceDate}>
-          {item.sourceDate}
+function CatalogSourceDetails({
+  source,
+  date,
+  className,
+}: {
+  source?: string | null;
+  date?: string | null;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex max-w-48 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
+        className
+      )}
+    >
+      <CatalogSource source={source} />
+      {date && (
+        <time className="whitespace-nowrap" dateTime={date}>
+          {date}
         </time>
       )}
     </div>
-  ),
+  );
+}
+
+const sourceColumn: CatalogColumn = [
+  'Источник',
+  (item) => <CatalogSourceDetails source={item.source} date={item.sourceDate} />,
+];
+
+const gpuPriceColumn: CatalogColumn = [
+  'Цена, млн ₽',
+  ({ priceRub, priceSource, priceDate }) => {
+    if (priceRub == null) return <span className="text-muted-foreground">Цена - по запросу</span>;
+
+    return (
+      <div className="flex flex-col items-end gap-0.5 @max-[860px]:items-start">
+        <span title={formatNumber(priceRub) + ' ₽'}>
+          {priceMillionsFormat.format(priceRub / 1_000_000)}
+        </span>
+        {(priceSource?.trim() || priceDate) && (
+          <CatalogSourceDetails
+            source={priceSource}
+            date={priceDate}
+            className="max-w-full justify-end whitespace-normal @max-[860px]:justify-start"
+          />
+        )}
+      </div>
+    );
+  },
+  { numeric: true, width: 'w-24' },
 ];
 
 function configurationSummary(item: CatalogRow) {
@@ -282,14 +326,39 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     sourceColumn,
   ],
   gpu: [
-    ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
-    ['Пропускная (ТБ/с)', (item) => formatNumber(item.memoryBandwidthTbS)],
-    ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
-    ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
-    ['F FP4 (TFLOPS)', (item) => formatNumber(item.tflopsFp4)],
-    ['Форм-фактор', (item) => item.formFactor || 'нет данных'],
-    ['Мощность (Вт)', (item) => formatNumber(item.powerW)],
-    sourceColumn,
+    ['Память, ГБ', (item) => formatNumber(item.vramGb), { numeric: true, width: 'w-[84px]' }],
+    [
+      'ПСП, ТБ/с',
+      (item) => formatNumber(item.memoryBandwidthTbS),
+      { numeric: true, width: 'w-[84px]', hint: 'Пропускная способность видеопамяти' },
+    ],
+    [
+      'TFLOPS',
+      ({ tflopsFp16, tflopsFp8, tflopsFp4 }) => {
+        const performance = [
+          ['FP16', tflopsFp16],
+          ['FP8', tflopsFp8],
+          ['FP4', tflopsFp4],
+        ] as const;
+        if (performance.every(([, value]) => value == null)) return 'нет данных';
+
+        return (
+          <dl className="space-y-0.5 text-xs tabular-nums">
+            {performance.map(([label, value]) => (
+              <div key={label} className="flex flex-wrap justify-between gap-x-1">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd>{formatNumber(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        );
+      },
+      { width: 'w-[100px]' },
+    ],
+    ['Форм-фактор', (item) => item.formFactor || 'нет данных', { width: 'w-[94px]' }],
+    ['TDP, Вт', (item) => formatNumber(item.powerW), { numeric: true, width: 'w-[66px]' }],
+    gpuPriceColumn,
+    [sourceColumn[0], sourceColumn[1], { width: 'w-[100px]' }],
   ],
   config: [
     nameColumn,
@@ -406,7 +475,7 @@ function gpuTestsColumn(
         <Link
           to={'/tests?gpuId=' + gpu.id}
           aria-label={'Тесты для ' + gpu.name}
-          className="inline-flex flex-col gap-0.5 whitespace-nowrap text-link underline-offset-2 hover:underline focus-visible:underline"
+          className="inline-flex flex-col gap-0.5 text-link underline-offset-2 hover:underline focus-visible:underline"
         >
           {measured > 0 && (
             <span className="font-semibold text-emerald-700">есть ({measured})</span>
@@ -415,6 +484,7 @@ function gpuTestsColumn(
         </Link>
       );
     },
+    { width: 'w-[104px]' },
   ];
 }
 
@@ -634,11 +704,16 @@ export default function CatalogPage() {
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
   const start = (currentPage - 1) * pageSize;
   const visibleRows = rows.slice(start, start + pageSize);
-  const columns =
+  const isGpuTable = activeTab === 'gpu';
+  const columns: CatalogColumn[] =
     activeTab === 'model'
       ? [modelNameColumn(currentRecords), ...columnsByType.model]
-      : activeTab === 'gpu'
-        ? [nameColumn, gpuTestsColumn(gpuTestCounts, gpuTestsFailed), ...columnsByType.gpu]
+      : isGpuTable
+        ? [
+            ['GPU', nameColumn[1], { width: '@min-[960px]:w-32' }],
+            gpuTestsColumn(gpuTestCounts, gpuTestsFailed),
+            ...columnsByType.gpu,
+          ]
         : columnsByType[activeTab];
   const emptyTableMessage = loading
     ? 'Загрузка…'
@@ -861,18 +936,32 @@ export default function CatalogPage() {
               </Button>
             </div>
           )}
-          <div className="overflow-hidden rounded-2xl border border-border bg-background">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
+          <div
+            className={cn(
+              'overflow-hidden rounded-2xl border border-border bg-background',
+              isGpuTable && '@container'
+            )}
+          >
+            <Table
+              role="table"
+              className={isGpuTable ? 'table-fixed @max-[860px]:block' : undefined}
+            >
+              <TableHeader
+                role="rowgroup"
+                className={isGpuTable ? '@max-[860px]:sr-only' : undefined}
+              >
+                <TableRow role="row" className="border-border bg-muted/50 hover:bg-muted/50">
                   {columns.map(([label, , options], index) => (
                     <TableHead
                       key={label}
+                      role="columnheader"
                       scope="col"
                       className={cn(
                         'px-3 py-2 text-xs leading-tight font-semibold text-muted-foreground',
                         options?.numeric && 'text-right',
-                        activeTab === 'model' && index === 0 && 'w-[26%]'
+                        activeTab === 'model' && index === 0 && 'w-[26%]',
+                        isGpuTable && 'px-2',
+                        isGpuTable && options?.width
                       )}
                     >
                       {options?.hint ? (
@@ -892,40 +981,77 @@ export default function CatalogPage() {
                   ))}
                   {canEditCatalog && (
                     <TableHead
+                      role="columnheader"
                       scope="col"
-                      className="px-3 text-right text-xs font-semibold text-muted-foreground"
+                      className={cn(
+                        'px-3 text-right text-xs font-semibold text-muted-foreground',
+                        isGpuTable && 'w-[76px] px-2'
+                      )}
                     >
                       Действия
                     </TableHead>
                   )}
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody role="rowgroup" className={isGpuTable ? '@max-[860px]:block' : undefined}>
                 {rows.length === 0 && (
-                  <TableRow>
+                  <TableRow role="row" className={isGpuTable ? '@max-[860px]:block' : undefined}>
                     <TableCell
+                      role="cell"
                       colSpan={columns.length + (canEditCatalog ? 1 : 0)}
-                      className="py-8 text-center text-muted-foreground"
+                      className={cn(
+                        'py-8 text-center text-muted-foreground',
+                        isGpuTable && '@max-[860px]:block @max-[860px]:whitespace-normal'
+                      )}
                     >
                       {emptyTableMessage}
                     </TableCell>
                   </TableRow>
                 )}
                 {visibleRows.map((item) => (
-                  <TableRow key={item.type + '-' + item.id} className="h-14 border-border">
-                    {columns.map(([label, render, options]) => (
+                  <TableRow
+                    key={item.type + '-' + item.id}
+                    role="row"
+                    className={cn(
+                      'h-14 border-border',
+                      isGpuTable &&
+                        '@max-[860px]:grid @max-[860px]:h-auto @max-[860px]:grid-cols-2 @max-[860px]:gap-3 @max-[860px]:p-3'
+                    )}
+                  >
+                    {columns.map(([label, render, options], index) => (
                       <TableCell
                         key={label}
+                        role="cell"
                         className={cn(
                           'px-3 py-2 whitespace-normal',
-                          options?.numeric && 'text-right whitespace-nowrap tabular-nums'
+                          options?.numeric && 'text-right whitespace-nowrap tabular-nums',
+                          isGpuTable &&
+                            'min-w-0 px-2 whitespace-normal [overflow-wrap:anywhere] @max-[860px]:block @max-[860px]:p-0 @max-[860px]:text-left',
+                          isGpuTable &&
+                            index === 0 &&
+                            '@max-[860px]:col-span-2 @max-[860px]:font-semibold'
                         )}
                       >
+                        {isGpuTable && index > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="hidden text-xs text-muted-foreground @max-[860px]:block"
+                          >
+                            {label}
+                          </span>
+                        )}
                         {render(item)}
                       </TableCell>
                     ))}
                     {canEditCatalog && (
-                      <TableCell className="px-3 py-2">
+                      <TableCell
+                        role="cell"
+                        className={cn(
+                          'px-3 py-2',
+                          isGpuTable &&
+                            'px-2 @max-[860px]:col-span-2 @max-[860px]:block @max-[860px]:p-0'
+                        )}
+                      >
                         <div className="flex justify-end gap-1">
                           <Button
                             variant="ghost"
