@@ -577,8 +577,10 @@ export default function CatalogPage() {
                     size="sm"
                     className="h-9 rounded-xl px-3"
                     aria-label="Импорт CSV"
+                    title="Импорт CSV"
                     onClick={() => openCatalogAction('import')}
                   >
+                    <Icon icon="solar:upload-linear" aria-hidden="true" />
                     CSV
                   </Button>
                   <Button
@@ -587,6 +589,7 @@ export default function CatalogPage() {
                     className="h-9 rounded-xl px-3"
                     onClick={() => openCatalogAction('add')}
                   >
+                    <Icon icon="solar:add-circle-linear" aria-hidden="true" />
                     Добавить
                   </Button>
                 </>
