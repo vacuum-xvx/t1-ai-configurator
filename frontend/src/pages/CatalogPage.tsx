@@ -48,17 +48,15 @@ const formatNumber = (value?: number | null) =>
   value == null ? 'нет данных' : numberFormat.format(value);
 
 const types = {
-  model: { label: 'Модели', singular: 'Модель', load: api.getModels, importKey: 'models' },
-  gpu: { label: 'GPU', singular: 'GPU', load: api.getGpus, importKey: 'gpus' },
+  model: { label: 'Модели', load: api.getModels, importKey: 'models' },
+  gpu: { label: 'GPU', load: api.getGpus, importKey: 'gpus' },
   platform: {
     label: 'Платформы',
-    singular: 'Платформа',
     load: api.getPlatforms,
     importKey: 'platforms',
   },
   config: {
     label: 'Сборки',
-    singular: 'Конфигурация',
     load: api.getConfigurations,
     importKey: 'configurations',
   },
@@ -370,6 +368,7 @@ export default function CatalogPage() {
   const tab = searchParams.get('tab');
   const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'gpu';
   const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
+  const entryType = editingItem?.type ?? activeTab;
   const showEntryDialog =
     canEditCatalog && Boolean(editingItem || searchParams.get('add') === 'true');
   const currentSection = sections[activeTab];
@@ -791,12 +790,14 @@ export default function CatalogPage() {
       </Tabs>
 
       {showEntryDialog &&
-        (sections.platform ? (
+        (entryType !== 'config' || sections.platform ? (
           <CatalogEntryDialog
-            key={editingItem ? editingItem.type + '-' + editingItem.id : 'new'}
-            types={types}
-            initialType={activeTab}
-            platforms={sections.platform.rows}
+            key={entryType + '-' + (editingItem?.id ?? 'new')}
+            type={entryType}
+            platforms={sections.platform?.rows ?? []}
+            gpus={sections.gpu?.rows ?? []}
+            models={sections.model?.rows ?? []}
+            initialConfigurationKind={configurationType === 'PRESET' ? 'PRESET' : 'BUILD'}
             item={editingItem}
             onSave={saveItem}
             onClose={closeModal}
