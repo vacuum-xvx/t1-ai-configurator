@@ -695,7 +695,7 @@ export default function CatalogPage() {
                       key={label}
                       scope="col"
                       className={cn(
-                        'px-3 py-2 text-xs leading-tight font-semibold whitespace-normal text-muted-foreground',
+                        'px-3 py-2 text-xs leading-tight font-semibold text-muted-foreground',
                         options?.numeric && 'text-right',
                         activeTab === 'model' && index === 0 && 'w-[26%]'
                       )}
@@ -704,7 +704,7 @@ export default function CatalogPage() {
                         <Tooltip>
                           <TooltipTrigger
                             type="button"
-                            className="rounded-sm text-right underline-offset-2 hover:underline focus-visible:underline"
+                            className="rounded-sm text-right whitespace-nowrap underline-offset-2 hover:underline focus-visible:underline"
                           >
                             {label}
                           </TooltipTrigger>
