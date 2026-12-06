@@ -18,7 +18,7 @@ export function Layout({ user }: { user: AuthUser }) {
     .map((part) => part[0])
     .join('')
     .toUpperCase();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const isAdmin = user.role === 'ADMIN';
   const settings = useMatch('/settings');
   const users = useMatch('/users');
@@ -31,13 +31,6 @@ export function Layout({ user }: { user: AuthUser }) {
       : (adminPage ??
         pages[pathname] ??
         (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
-  const openCatalogAction = (action: string) => {
-    const params = new URLSearchParams(search);
-    params.delete('add');
-    params.delete('import');
-    params.set(action, 'true');
-    navigate({ pathname: '/catalog', search: params.toString() });
-  };
   async function logout() {
     if (pendingLogout.current) return;
     pendingLogout.current = true;
@@ -189,24 +182,15 @@ export function Layout({ user }: { user: AuthUser }) {
       </aside>
 
       <div className="flex flex-col min-w-0">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
+        <header
+          className={
+            'flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-6' +
+            (pathname === '/catalog' ? ' min-h-[74px]' : '')
+          }
+        >
           <div className="text-muted-foreground flex items-center gap-1">
             {page.section} <Icon icon="solar:alt-arrow-right-linear" />{' '}
             <b className="text-foreground">{page.title}</b>
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            {isAdmin && page.title === 'Каталог' && (
-              <>
-                <Button variant="outline" onClick={() => openCatalogAction('import')}>
-                  <Icon icon="solar:upload-linear" className="mr-2 text-[18px]" />
-                  Импорт CSV
-                </Button>
-                <Button onClick={() => openCatalogAction('add')}>
-                  <Icon icon="solar:add-circle-linear" className="mr-2 text-[18px]" />
-                  Добавить
-                </Button>
-              </>
-            )}
           </div>
         </header>
 

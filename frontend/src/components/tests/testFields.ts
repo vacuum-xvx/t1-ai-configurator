@@ -4,6 +4,14 @@ export const testSources: Record<string, { label: string; color: string }> = {
   SIMULATOR: { label: 'Симулятор', color: 'border-gray-200 bg-gray-100 text-gray-700' },
 };
 
+export function isMeasuredTestSource(source?: string | null) {
+  return source === 'OPEN_SOURCE' || source === 'OUR_SERVICE';
+}
+
+export function normalizeTestPrecision(value?: string | null) {
+  return value?.trim().toUpperCase() ?? '';
+}
+
 export interface TestFieldDefinition {
   label: string;
   required: boolean;

@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowUpRight } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
-import type { CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
+import type { BenchmarkTest, CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
+import { gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
+import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
+import CatalogPagination from '@/components/catalog/CatalogPagination';
+import { isMeasuredTestSource } from '@/components/tests/testFields';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +23,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -37,25 +42,28 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
+const priceMillionsFormat = new Intl.NumberFormat('ru-RU', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const formatNumber = (value?: number | null) =>
   value == null ? 'нет данных' : numberFormat.format(value);
 
 const types = {
-  model: { label: 'Модели', singular: 'Модель', load: api.getModels, importKey: 'models' },
-  gpu: { label: 'GPU', singular: 'GPU', load: api.getGpus, importKey: 'gpus' },
-  config: {
-    label: 'Конфигурации',
-    singular: 'Конфигурация',
-    load: api.getConfigurations,
-    importKey: 'configurations',
-  },
+  model: { label: 'Модели', load: api.getModels, importKey: 'models' },
+  gpu: { label: 'GPU', load: api.getGpus, importKey: 'gpus' },
   platform: {
     label: 'Платформы',
-    singular: 'Платформа',
     load: api.getPlatforms,
     importKey: 'platforms',
+  },
+  config: {
+    label: 'Сборки',
+    load: api.getConfigurations,
+    importKey: 'configurations',
   },
 };
 
@@ -64,7 +72,45 @@ const configurationTypes = {
   BUILD: 'Сборка',
 };
 
-type CatalogColumn = [label: string, render: (item: CatalogRow) => ReactNode, hint?: string];
+const catalogTypes = Object.keys(types) as CatalogType[];
+const gpuFp8Options: [string, string][] = [
+  ['yes', 'С поддержкой FP8'],
+  ['no', 'Без поддержки FP8'],
+  ['unknown', 'Поддержка FP8 неизвестна'],
+];
+
+function gpuFp8Support(gpu: CatalogRow) {
+  const formats = gpu.supportedPrecisions?.toUpperCase().split(/[,;/|\s]+/) ?? [];
+  if (formats.includes('FP8') || (gpu.tflopsFp8 ?? 0) > 0) return 'yes';
+  return formats.some((format) => gpuFormats.includes(format)) ? 'no' : 'unknown';
+}
+
+function gpuFormFactorOptions(gpus: CatalogRow[]): [string, string][] {
+  const options = new Map<string, string>();
+  for (const gpu of gpus) {
+    const formFactor = gpu.formFactor?.trim();
+    if (formFactor) options.set(formFactor.toUpperCase(), formFactor);
+  }
+  return [...options].sort(([, left], [, right]) => left.localeCompare(right));
+}
+
+type CatalogColumn = [
+  label: string,
+  render: (item: CatalogRow) => ReactNode,
+  options?: { numeric?: boolean; hint?: string; width?: string },
+];
+
+function modelWeightPrecisions(item: CatalogRow) {
+  const [formats] = (item.precisions ?? '').split(/\s+[—–-]\s+/, 1);
+  return [
+    ...new Set(
+      formats
+        .toUpperCase()
+        .split(/[,;/|\s]+/)
+        .filter((format) => weightFormats.includes(format))
+    ),
+  ];
+}
 
 const nameColumn: CatalogColumn = [
   'Название',
@@ -74,6 +120,70 @@ const nameColumn: CatalogColumn = [
     </div>
   ),
 ];
+
+function shortModelName(name: string) {
+  const cleanName = name.trim();
+  return (
+    cleanName
+      .replace(/^[\w.-]+\/(?=[\w.-]+$)/i, '')
+      .replace(/[-_\s]+(?:instruct|it)$/i, '')
+      .replace(/[-_](?=A?\d+(?:[.,]\d+)?[BM](?:[-_\s]|$))/gi, ' ') || cleanName
+  );
+}
+
+function modelNameColumn(models: CatalogRow[]): CatalogColumn {
+  const counts = new Map<string, number>();
+  for (const model of models) {
+    const key = shortModelName(model.name).toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return [
+    'Модель',
+    (model) => {
+      const shortName = shortModelName(model.name);
+      const name = counts.get(shortName.toLowerCase()) === 1 ? shortName : model.name;
+      return (
+        <Dialog>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              className="rounded-sm text-left font-semibold whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:text-link hover:underline focus-visible:underline"
+              aria-label={'Открыть карточку модели ' + name}
+              title={name === model.name ? undefined : model.name}
+            >
+              {name}
+            </button>
+          </DialogTrigger>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle className="[overflow-wrap:anywhere]">{name}</DialogTitle>
+            <dl className="grid gap-3">
+              {name !== model.name && (
+                <div>
+                  <dt className="text-muted-foreground">Полное название</dt>
+                  <dd className="[overflow-wrap:anywhere]">{model.name}</dd>
+                </div>
+              )}
+              {model.developer && (
+                <div>
+                  <dt className="text-muted-foreground">Разработчик</dt>
+                  <dd>{model.developer}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-muted-foreground">HF ID</dt>
+                <dd className="font-mono [overflow-wrap:anywhere]">
+                  {model.hfId?.trim() || 'нет данных'}
+                </dd>
+              </div>
+            </dl>
+            <CatalogModelVariants modelId={model.id} />
+          </DialogContent>
+        </Dialog>
+      );
+    },
+  ];
+}
 
 function CatalogSource({ source }: { source?: string | null }) {
   if (!source?.trim()) return 'нет данных';
@@ -115,18 +225,58 @@ function CatalogSource({ source }: { source?: string | null }) {
   });
 }
 
-const sourceColumn: CatalogColumn = [
-  'Источник · дата',
-  (item) => (
-    <div className="flex max-w-48 flex-col items-start gap-1 text-xs">
-      <CatalogSource source={item.source} />
-      {item.sourceDate && (
-        <time className="whitespace-nowrap text-muted-foreground" dateTime={item.sourceDate}>
-          {item.sourceDate}
+function CatalogSourceDetails({
+  source,
+  date,
+  className,
+}: {
+  source?: string | null;
+  date?: string | null;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex max-w-48 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
+        className
+      )}
+    >
+      <CatalogSource source={source} />
+      {date && (
+        <time className="whitespace-nowrap" dateTime={date}>
+          {date}
         </time>
       )}
     </div>
-  ),
+  );
+}
+
+const sourceColumn: CatalogColumn = [
+  'Источник',
+  (item) => <CatalogSourceDetails source={item.source} date={item.sourceDate} />,
+];
+
+const gpuPriceColumn: CatalogColumn = [
+  'Цена, млн ₽',
+  ({ priceRub, priceSource, priceDate }) => {
+    if (priceRub == null) return <span className="text-muted-foreground">Цена - по запросу</span>;
+
+    return (
+      <div className="flex flex-col items-end gap-0.5 @max-[860px]:items-start">
+        <span title={formatNumber(priceRub) + ' ₽'}>
+          {priceMillionsFormat.format(priceRub / 1_000_000)}
+        </span>
+        {(priceSource?.trim() || priceDate) && (
+          <CatalogSourceDetails
+            source={priceSource}
+            date={priceDate}
+            className="max-w-full justify-end whitespace-normal @max-[860px]:justify-start"
+          />
+        )}
+      </div>
+    );
+  },
+  { numeric: true, width: 'w-24' },
 ];
 
 function configurationSummary(item: CatalogRow) {
@@ -144,31 +294,71 @@ function configurationSummary(item: CatalogRow) {
 
 const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   model: [
-    nameColumn,
-    ['Разработчик', (item) => item.developer],
-    ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
-    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd), 'Веса активации.'],
-    ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
+    ['N, млрд', (item) => formatNumber(item.paramsMrd), { numeric: true }],
     [
-      'HF ID',
-      (item) => (
-        <span className="whitespace-normal [overflow-wrap:anywhere]">
-          {item.hfId || 'нет данных'}
-        </span>
-      ),
+      'Активные параметры (MoE), млрд',
+      (item) => formatNumber(item.activeParamsMrd),
+      {
+        numeric: true,
+        hint: 'Активные параметры (MoE), используемые для обработки одного токена. Полное число параметров указано в столбце «N, млрд».',
+      },
+    ],
+    ['Слоёв', (item) => formatNumber(item.layersCount), { numeric: true }],
+    ['KV-голов', (item) => formatNumber(item.kvHeads), { numeric: true }],
+    ['Контекст, ток.', (item) => formatNumber(item.maxContextTokens), { numeric: true }],
+    [
+      'Точность весов',
+      (item) => {
+        const precisions = modelWeightPrecisions(item);
+        return precisions.length ? (
+          <div className="flex flex-wrap gap-1">
+            {precisions.map((precision) => (
+              <Badge key={precision} variant="outline">
+                {precision}
+              </Badge>
+            ))}
+          </div>
+        ) : (
+          'нет данных'
+        );
+      },
     ],
     sourceColumn,
   ],
   gpu: [
-    nameColumn,
-    ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
-    ['Пропускная (ТБ/с)', (item) => formatNumber(item.memoryBandwidthTbS)],
-    ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
-    ['F FP8 (TFLOPS)', (item) => formatNumber(item.tflopsFp8)],
-    ['F FP4 (TFLOPS)', (item) => formatNumber(item.tflopsFp4)],
-    ['Форм-фактор', (item) => item.formFactor || 'нет данных'],
-    ['Мощность (Вт)', (item) => formatNumber(item.powerW)],
-    sourceColumn,
+    ['Память, ГБ', (item) => formatNumber(item.vramGb), { numeric: true, width: 'w-[84px]' }],
+    [
+      'ПСП, ТБ/с',
+      (item) => formatNumber(item.memoryBandwidthTbS),
+      { numeric: true, width: 'w-[84px]', hint: 'Пропускная способность видеопамяти' },
+    ],
+    [
+      'TFLOPS',
+      ({ tflopsFp16, tflopsFp8, tflopsFp4 }) => {
+        const performance = [
+          ['FP16', tflopsFp16],
+          ['FP8', tflopsFp8],
+          ['FP4', tflopsFp4],
+        ] as const;
+        if (performance.every(([, value]) => value == null)) return 'нет данных';
+
+        return (
+          <dl className="space-y-0.5 text-xs tabular-nums">
+            {performance.map(([label, value]) => (
+              <div key={label} className="flex flex-wrap justify-between gap-x-1">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd>{formatNumber(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        );
+      },
+      { width: 'w-[100px]' },
+    ],
+    ['Форм-фактор', (item) => item.formFactor || 'нет данных', { width: 'w-[94px]' }],
+    ['TDP, Вт', (item) => formatNumber(item.powerW), { numeric: true, width: 'w-[66px]' }],
+    gpuPriceColumn,
+    [sourceColumn[0], sourceColumn[1], { width: 'w-[100px]' }],
   ],
   config: [
     nameColumn,
@@ -227,7 +417,7 @@ function CatalogFilter({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label}>
+      <SelectTrigger aria-label={label} className="w-full rounded-xl sm:w-60">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -242,13 +432,79 @@ function CatalogFilter({
   );
 }
 
+interface CatalogSection {
+  rows: CatalogRow[];
+  revision: number;
+  failed: boolean;
+}
+
+interface GpuTestCounts {
+  measured: number;
+  simulated: number;
+}
+
+function countGpuTests(tests: BenchmarkTest[]) {
+  const counts = new Map<number, GpuTestCounts>();
+
+  for (const { gpuId, sourceType } of tests) {
+    if (gpuId == null) continue;
+    const gpu = counts.get(gpuId) ?? { measured: 0, simulated: 0 };
+    if (isMeasuredTestSource(sourceType)) gpu.measured += 1;
+    if (sourceType === 'SIMULATOR') gpu.simulated += 1;
+    counts.set(gpuId, gpu);
+  }
+
+  return counts;
+}
+
+function gpuTestsColumn(
+  counts: Map<number, GpuTestCounts> | undefined,
+  failed: boolean
+): CatalogColumn {
+  return [
+    'Тесты',
+    (gpu) => {
+      if (!counts) {
+        return <span className="text-muted-foreground">{failed ? 'нет данных' : 'Загрузка…'}</span>;
+      }
+
+      const { measured = 0, simulated = 0 } = counts.get(gpu.id) ?? {};
+      if (!measured && !simulated) return <span className="text-muted-foreground">нет</span>;
+
+      return (
+        <Link
+          to={'/tests?gpuId=' + gpu.id}
+          aria-label={'Тесты для ' + gpu.name}
+          className="inline-flex flex-col gap-0.5 text-link underline-offset-2 hover:underline focus-visible:underline"
+        >
+          {measured > 0 && (
+            <span className="font-semibold text-emerald-700">есть ({measured})</span>
+          )}
+          {simulated > 0 && <span>Симулятор ({simulated})</span>}
+        </Link>
+      );
+    },
+    { width: 'w-[104px]' },
+  ];
+}
+
 export default function CatalogPage() {
   const canEditCatalog = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
-  const [records, setRecords] = useState<Partial<Record<CatalogType, CatalogRow[]>>>({});
-  const [failedTypes, setFailedTypes] = useState<CatalogType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [sections, setSections] = useState<Partial<Record<CatalogType, CatalogSection>>>({});
+  const [revision, setRevision] = useState(0);
   const [configurationType, setConfigurationType] = useState('all');
   const [search, setSearch] = useState('');
+  const [precision, setPrecision] = useState('all');
+  const [gpuFormFactor, setGpuFormFactor] = useState('all');
+  const [gpuFp8, setGpuFp8] = useState('all');
+  const [onlyMeasuredGpus, setOnlyMeasuredGpus] = useState(false);
+  const [gpuTestsAttempt, setGpuTestsAttempt] = useState(0);
+  const [gpuTests, setGpuTests] = useState<{
+    revision: number;
+    counts?: Map<number, GpuTestCounts>;
+  } | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const [formFactor, setFormFactor] = useState('all');
   const [slots, setSlots] = useState('all');
   const [nvlink, setNvlink] = useState('all');
@@ -257,53 +513,106 @@ export default function CatalogPage() {
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab');
-  const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'model';
+  const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'gpu';
   const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
-  const latestRequest = useRef(0);
+  const entryType = editingItem?.type ?? activeTab;
+  const showEntryDialog =
+    canEditCatalog && Boolean(editingItem || searchParams.get('add') === 'true');
+  const currentSection = sections[activeTab];
+  const loading = currentSection?.revision !== revision;
+  const failed = !loading && currentSection.failed;
+  const gpuTestCounts = gpuTests?.revision === revision ? gpuTests.counts : undefined;
+  const gpuTestsFailed = gpuTests?.revision === revision && !gpuTests.counts;
+
+  useEffect(() => {
+    if (tab !== 'all') return;
+    setSearchParams(
+      (params) => {
+        params.delete('tab');
+        return params;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams, tab]);
 
   const changeTab = (nextTab: string) => {
+    setPage(1);
     setSearchParams((params) => {
-      if (nextTab === 'model') params.delete('tab');
+      if (nextTab === 'gpu') params.delete('tab');
       else params.set('tab', nextTab);
       params.delete('build');
       return params;
     });
   };
 
-  const loadData = useCallback(async () => {
-    const request = ++latestRequest.current;
-    const entries = Object.entries(types);
-    const results = await Promise.allSettled(entries.map(([, { load }]) => load()));
-    if (request !== latestRequest.current) return;
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    const updated: Partial<Record<CatalogType, CatalogRow[]>> = {};
-    const failed: CatalogType[] = [];
-    results.forEach((result, index) => {
-      const type = entries[index][0] as CatalogType;
-      if (result.status === 'fulfilled') {
-        updated[type] = result.value.map((item) => {
-          const record: CatalogRow = { ...item, type };
-          if (
-            type === 'gpu' &&
-            record.memoryBandwidthTbS == null &&
-            record.memoryBandwidthGbS != null
-          ) {
-            record.memoryBandwidthTbS = record.memoryBandwidthGbS / 1_000;
-          }
-          return record;
-        });
-      } else {
-        failed.push(type);
-      }
-    });
-    setRecords((previous) => ({ ...previous, ...updated }));
-    setFailedTypes(failed);
-    setLoading(false);
-  }, []);
+    function loadSection(type: CatalogType) {
+      types[type].load(signal).then(
+        (result) => {
+          if (signal.aborted) return;
+
+          const rows = result.map((item) => {
+            const record: CatalogRow = { ...item, type };
+            if (
+              type === 'gpu' &&
+              record.memoryBandwidthTbS == null &&
+              record.memoryBandwidthGbS != null
+            ) {
+              record.memoryBandwidthTbS = record.memoryBandwidthGbS / 1_000;
+            }
+            return record;
+          });
+
+          setSections((previous) => ({
+            ...previous,
+            [type]: { rows, revision, failed: false },
+          }));
+        },
+        () => {
+          if (signal.aborted) return;
+          setSections((previous) => ({
+            ...previous,
+            [type]: { rows: previous[type]?.rows ?? [], revision, failed: true },
+          }));
+        }
+      );
+    }
+
+    for (const type of catalogTypes) loadSection(type);
+    return () => controller.abort();
+  }, [revision]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (activeTab !== 'gpu') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    api.getTests(signal).then(
+      (tests) => {
+        if (!signal.aborted) setGpuTests({ revision, counts: countGpuTests(tests) });
+      },
+      () => {
+        if (!signal.aborted) setGpuTests({ revision });
+      }
+    );
+
+    return () => controller.abort();
+  }, [activeTab, revision, gpuTestsAttempt]);
+
+  function reload() {
+    setRevision((value) => value + 1);
+  }
+
+  function openCatalogAction(action: 'add' | 'import') {
+    setSearchParams((params) => {
+      params.delete(action === 'add' ? 'import' : 'add');
+      params.set(action, 'true');
+      return params;
+    });
+  }
 
   const closeModal = () => {
     setSearchParams((params) => {
@@ -325,7 +634,7 @@ export default function CatalogPage() {
       toast.success('Запись создана');
     }
     closeModal();
-    loadData();
+    reload();
   };
 
   const deleteItem = async () => {
@@ -335,7 +644,7 @@ export default function CatalogPage() {
       await api.deleteItem(itemToDelete.type, itemToDelete.id);
       toast.success('Запись удалена');
       setItemToDelete(null);
-      loadData();
+      reload();
     } catch (cause) {
       const error = getApiError(cause);
       toast.error(error.message || 'Не удалось удалить запись');
@@ -345,14 +654,37 @@ export default function CatalogPage() {
   };
 
   const query = search.trim().toLowerCase();
-  const currentRecords = records[activeTab] ?? [];
+  const currentRecords = currentSection?.rows ?? [];
+  const gpuFormOptions = gpuFormFactorOptions(sections.gpu?.rows ?? []);
+  const selectedGpuFormFactor = gpuFormOptions.some(([value]) => value === gpuFormFactor)
+    ? gpuFormFactor
+    : 'all';
   const rows = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
+    if (activeTab === 'model') {
+      const matchesModel =
+        matchesName ||
+        shortModelName(item.name).toLowerCase().includes(query) ||
+        (item.hfId ?? '').toLowerCase().includes(query) ||
+        (item.developer ?? '').toLowerCase().includes(query);
+      return (
+        matchesModel && (precision === 'all' || modelWeightPrecisions(item).includes(precision))
+      );
+    }
     if (activeTab === 'config') {
       return (
         matchesName &&
         (!focusedBuild || String(item.id) === focusedBuild) &&
         (configurationType === 'all' || (item.configurationType ?? 'PRESET') === configurationType)
+      );
+    }
+    if (activeTab === 'gpu') {
+      const entryFormFactor = item.formFactor?.trim().toUpperCase();
+      return (
+        matchesName &&
+        (selectedGpuFormFactor === 'all' || selectedGpuFormFactor === entryFormFactor) &&
+        (gpuFp8 === 'all' || gpuFp8 === gpuFp8Support(item)) &&
+        (!onlyMeasuredGpus || (gpuTestCounts?.get(item.id)?.measured ?? 0) > 0)
       );
     }
     if (item.type !== 'platform') return matchesName;
@@ -366,53 +698,187 @@ export default function CatalogPage() {
           (nvlink === 'all' || item.nvlink === (nvlink === 'yes'))))
     );
   });
-  const columns = columnsByType[activeTab];
-  const visibleFailures =
-    activeTab === 'model' ? failedTypes : failedTypes.filter((type) => type === activeTab);
+  const precisionOptions = [...new Set((sections.model?.rows ?? []).flatMap(modelWeightPrecisions))]
+    .sort()
+    .map<[string, string]>((value) => [value, value]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
+  const start = (currentPage - 1) * pageSize;
+  const visibleRows = rows.slice(start, start + pageSize);
+  const isGpuTable = activeTab === 'gpu';
+  const columns: CatalogColumn[] =
+    activeTab === 'model'
+      ? [modelNameColumn(currentRecords), ...columnsByType.model]
+      : isGpuTable
+        ? [
+            ['GPU', nameColumn[1], { width: '@min-[960px]:w-32' }],
+            gpuTestsColumn(gpuTestCounts, gpuTestsFailed),
+            ...columnsByType.gpu,
+          ]
+        : columnsByType[activeTab];
+  const emptyTableMessage = loading
+    ? 'Загрузка…'
+    : failed
+      ? 'Данные недоступны'
+      : activeTab === 'gpu' && onlyMeasuredGpus && !gpuTestCounts
+        ? gpuTestsFailed
+          ? 'Данные о тестах недоступны'
+          : 'Загружаем тесты GPU…'
+        : 'Ничего не найдено';
 
   return (
     <>
-      <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-6 p-6">
-        <div className="space-y-3 rounded-xl border border-border p-4">
+      <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-4 p-4 sm:p-6">
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList variant="segmented">
-              {Object.entries(types).map(([value, { label }]) => (
-                <TabsTrigger key={value} value={value}>
-                  {label}
-                </TabsTrigger>
-              ))}
+            <TabsList
+              aria-label="Разделы каталога"
+              className="flex-wrap gap-1 rounded-xl border border-border bg-background group-data-horizontal/tabs:h-auto"
+            >
+              {catalogTypes.map((value) => {
+                const section = sections[value];
+                return (
+                  <TabsTrigger
+                    key={value}
+                    value={value}
+                    className="gap-2 rounded-lg px-3 py-1.5 data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground"
+                  >
+                    {types[value].label}
+                    {section && !section.failed && (
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {section.rows.length}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                );
+              })}
             </TabsList>
-            <Input
-              type="search"
-              aria-label={
-                activeTab === 'platform'
-                  ? 'Поиск по названию или производителю'
-                  : 'Поиск в каталоге'
-              }
-              placeholder="Поиск..."
-              className="w-full sm:w-64"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Input
+                type="search"
+                aria-label="Поиск по каталогу"
+                placeholder="Поиск по каталогу…"
+                className="h-9 w-full rounded-xl sm:w-56"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+              {canEditCatalog ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-xl px-3"
+                    aria-label="Импорт CSV"
+                    title="Импорт CSV"
+                    onClick={() => openCatalogAction('import')}
+                  >
+                    <Icon icon="solar:upload-linear" aria-hidden="true" />
+                    CSV
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-9 rounded-xl px-3"
+                    onClick={() => openCatalogAction('add')}
+                  >
+                    <Icon icon="solar:add-circle-linear" aria-hidden="true" />
+                    Добавить
+                  </Button>
+                </>
+              ) : (
+                <span className="px-2 text-xs text-muted-foreground">Чтение</span>
+              )}
+            </div>
           </div>
+          {activeTab === 'model' && (
+            <CatalogFilter
+              label="Любая точность весов"
+              value={precision}
+              onChange={(value) => {
+                setPrecision(value);
+                setPage(1);
+              }}
+              options={precisionOptions}
+            />
+          )}
+          {activeTab === 'gpu' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <CatalogFilter
+                label="Любой форм-фактор"
+                value={selectedGpuFormFactor}
+                onChange={(value) => {
+                  setGpuFormFactor(value);
+                  setPage(1);
+                }}
+                options={gpuFormOptions}
+              />
+              <CatalogFilter
+                label="Любая поддержка FP8"
+                value={gpuFp8}
+                onChange={(value) => {
+                  setGpuFp8(value);
+                  setPage(1);
+                }}
+                options={gpuFp8Options}
+              />
+              <Button
+                variant="outline"
+                type="button"
+                aria-pressed={onlyMeasuredGpus}
+                disabled={!gpuTestCounts && !onlyMeasuredGpus}
+                className="h-10 rounded-xl aria-pressed:border-foreground aria-pressed:bg-muted"
+                onClick={() => {
+                  setOnlyMeasuredGpus((value) => !value);
+                  setPage(1);
+                }}
+              >
+                Только с реальными замерами
+              </Button>
+              {gpuTestsFailed && (
+                <>
+                  <span role="alert" className="text-sm text-destructive-text">
+                    Не удалось загрузить тесты GPU.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setGpuTests(null);
+                      setGpuTestsAttempt((value) => value + 1);
+                    }}
+                  >
+                    Повторить
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
           {activeTab === 'config' && (
             <div className="flex flex-wrap items-center gap-2">
               <CatalogFilter
                 label="Все типы конфигураций"
                 value={configurationType}
-                onChange={setConfigurationType}
+                onChange={(value) => {
+                  setConfigurationType(value);
+                  setPage(1);
+                }}
                 options={Object.entries(configurationTypes)}
               />
               {focusedBuild && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() =>
+                  onClick={() => {
+                    setPage(1);
                     setSearchParams((params) => {
                       params.delete('build');
                       return params;
-                    })
-                  }
+                    });
+                  }}
                 >
                   Показать все конфигурации
                 </Button>
@@ -424,13 +890,19 @@ export default function CatalogPage() {
               <CatalogFilter
                 label="Все форм-факторы"
                 value={formFactor}
-                onChange={setFormFactor}
+                onChange={(value) => {
+                  setFormFactor(value);
+                  setPage(1);
+                }}
                 options={['SXM', 'PCIe', 'OAM'].map((value) => [value, value])}
               />
               <CatalogFilter
                 label="Любое число слотов"
                 value={slots}
-                onChange={setSlots}
+                onChange={(value) => {
+                  setSlots(value);
+                  setPage(1);
+                }}
                 options={Array.from({ length: 8 }, (_, index) => {
                   const count = String(index + 1);
                   return [count, 'Слоты: ' + count];
@@ -439,7 +911,10 @@ export default function CatalogPage() {
               <CatalogFilter
                 label="Любой NVLink"
                 value={nvlink}
-                onChange={setNvlink}
+                onChange={(value) => {
+                  setNvlink(value);
+                  setPage(1);
+                }}
                 options={[
                   ['yes', 'С NVLink'],
                   ['no', 'Без NVLink'],
@@ -450,84 +925,134 @@ export default function CatalogPage() {
         </div>
 
         <TabsContent value={activeTab} className="space-y-3">
-          {visibleFailures.length > 0 && (
+          {failed && (
             <div
               role="alert"
               className="flex flex-wrap items-center gap-2 text-sm text-destructive"
             >
-              <span>
-                Ошибка загрузки: {visibleFailures.map((type) => types[type].label).join(', ')}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setLoading(true);
-                  loadData();
-                }}
-                disabled={loading}
-              >
+              <span>Ошибка загрузки: {types[activeTab].label}</span>
+              <Button variant="outline" size="sm" onClick={reload}>
                 Повторить
               </Button>
             </div>
           )}
-          <div className="overflow-hidden rounded-xl border border-border bg-background">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b border-navy hover:bg-transparent">
-                  {columns.map(([label, , hint]) => (
+          <div
+            className={cn(
+              'overflow-hidden rounded-2xl border border-border bg-background',
+              isGpuTable && '@container'
+            )}
+          >
+            <Table
+              role="table"
+              className={isGpuTable ? 'table-fixed @max-[860px]:block' : undefined}
+            >
+              <TableHeader
+                role="rowgroup"
+                className={isGpuTable ? '@max-[860px]:sr-only' : undefined}
+              >
+                <TableRow role="row" className="border-border bg-muted/50 hover:bg-muted/50">
+                  {columns.map(([label, , options], index) => (
                     <TableHead
                       key={label}
+                      role="columnheader"
                       scope="col"
-                      className="px-2 py-3 font-bold text-brand whitespace-normal leading-tight"
+                      className={cn(
+                        'px-3 py-2 text-xs leading-tight font-semibold text-muted-foreground',
+                        options?.numeric && 'text-right',
+                        activeTab === 'model' && index === 0 && 'w-[26%]',
+                        isGpuTable && 'px-2',
+                        isGpuTable && options?.width
+                      )}
                     >
-                      {label}
-                      {hint && (
+                      {options?.hint ? (
                         <Tooltip>
                           <TooltipTrigger
                             type="button"
-                            aria-label={`Что означает ${label}`}
-                            className="ml-1 inline-flex align-middle text-muted-foreground"
+                            className="rounded-sm text-right whitespace-nowrap underline-offset-2 hover:underline focus-visible:underline"
                           >
-                            <Icon icon="solar:question-circle-linear" aria-hidden="true" />
+                            {label}
                           </TooltipTrigger>
-                          <TooltipContent sideOffset={5}>{hint}</TooltipContent>
+                          <TooltipContent sideOffset={5}>{options.hint}</TooltipContent>
                         </Tooltip>
+                      ) : (
+                        label
                       )}
                     </TableHead>
                   ))}
                   {canEditCatalog && (
-                    <TableHead scope="col" className="w-18">
-                      <span className="sr-only">Действия</span>
+                    <TableHead
+                      role="columnheader"
+                      scope="col"
+                      className={cn(
+                        'px-3 text-right text-xs font-semibold text-muted-foreground',
+                        isGpuTable && 'w-[76px] px-2'
+                      )}
+                    >
+                      Действия
                     </TableHead>
                   )}
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody role="rowgroup" className={isGpuTable ? '@max-[860px]:block' : undefined}>
                 {rows.length === 0 && (
-                  <TableRow>
+                  <TableRow role="row" className={isGpuTable ? '@max-[860px]:block' : undefined}>
                     <TableCell
+                      role="cell"
                       colSpan={columns.length + (canEditCatalog ? 1 : 0)}
-                      className="py-8 text-center text-muted-foreground"
+                      className={cn(
+                        'py-8 text-center text-muted-foreground',
+                        isGpuTable && '@max-[860px]:block @max-[860px]:whitespace-normal'
+                      )}
                     >
-                      {loading
-                        ? 'Загрузка…'
-                        : visibleFailures.length
-                          ? 'Данные недоступны'
-                          : 'Ничего не найдено'}
+                      {emptyTableMessage}
                     </TableCell>
                   </TableRow>
                 )}
-                {rows.map((item) => (
-                  <TableRow key={item.type + '-' + item.id}>
-                    {columns.map(([label, render]) => (
-                      <TableCell key={label} className="px-2 py-3 whitespace-normal">
+                {visibleRows.map((item) => (
+                  <TableRow
+                    key={item.type + '-' + item.id}
+                    role="row"
+                    className={cn(
+                      'h-14 border-border',
+                      isGpuTable &&
+                        '@max-[860px]:grid @max-[860px]:h-auto @max-[860px]:grid-cols-2 @max-[860px]:gap-3 @max-[860px]:p-3'
+                    )}
+                  >
+                    {columns.map(([label, render, options], index) => (
+                      <TableCell
+                        key={label}
+                        role="cell"
+                        className={cn(
+                          'px-3 py-2 whitespace-normal',
+                          options?.numeric && 'text-right whitespace-nowrap tabular-nums',
+                          isGpuTable &&
+                            'min-w-0 px-2 whitespace-normal [overflow-wrap:anywhere] @max-[860px]:block @max-[860px]:p-0 @max-[860px]:text-left',
+                          isGpuTable &&
+                            index === 0 &&
+                            '@max-[860px]:col-span-2 @max-[860px]:font-semibold'
+                        )}
+                      >
+                        {isGpuTable && index > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="hidden text-xs text-muted-foreground @max-[860px]:block"
+                          >
+                            {label}
+                          </span>
+                        )}
                         {render(item)}
                       </TableCell>
                     ))}
                     {canEditCatalog && (
-                      <TableCell className="px-1.5 py-3">
-                        <div className="flex gap-1">
+                      <TableCell
+                        role="cell"
+                        className={cn(
+                          'px-3 py-2',
+                          isGpuTable &&
+                            'px-2 @max-[860px]:col-span-2 @max-[860px]:block @max-[860px]:p-0'
+                        )}
+                      >
+                        <div className="flex justify-end gap-1">
                           <Button
                             variant="ghost"
                             size="icon-sm"
@@ -553,26 +1078,46 @@ export default function CatalogPage() {
               </TableBody>
             </Table>
           </div>
+          <CatalogPagination
+            total={rows.length}
+            page={currentPage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </TabsContent>
       </Tabs>
 
-      {canEditCatalog && (editingItem || searchParams.get('add') === 'true') && (
-        <CatalogEntryDialog
-          key={editingItem ? editingItem.type + '-' + editingItem.id : 'new'}
-          types={types}
-          initialType={activeTab}
-          platforms={records.platform ?? []}
-          item={editingItem}
-          onSave={saveItem}
-          onClose={closeModal}
-        />
-      )}
+      {showEntryDialog &&
+        (entryType !== 'config' || sections.platform ? (
+          <CatalogEntryDialog
+            key={entryType + '-' + (editingItem?.id ?? 'new')}
+            type={entryType}
+            platforms={sections.platform?.rows ?? []}
+            gpus={sections.gpu?.rows ?? []}
+            models={sections.model?.rows ?? []}
+            initialConfigurationKind={configurationType === 'PRESET' ? 'PRESET' : 'BUILD'}
+            item={editingItem}
+            onSave={saveItem}
+            onClose={closeModal}
+          />
+        ) : (
+          <Dialog open onOpenChange={(open) => !open && closeModal()}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogTitle>{editingItem ? 'Редактировать запись' : 'Добавить запись'}</DialogTitle>
+              <p role="status">Загружаем справочник платформ…</p>
+            </DialogContent>
+          </Dialog>
+        ))}
 
       {canEditCatalog && searchParams.get('import') === 'true' && (
         <CatalogImportDialog
           types={types}
           initialType={activeTab}
-          onImported={loadData}
+          onImported={reload}
           onClose={closeModal}
         />
       )}

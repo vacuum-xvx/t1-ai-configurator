@@ -71,6 +71,7 @@ export interface GpuConfiguration {
   tp?: number | null;
   weightsPrecision?: string | null;
   kvPrecision?: string | null;
+  quantizationMethod?: string | null;
   testIds?: number[] | null;
 }
 

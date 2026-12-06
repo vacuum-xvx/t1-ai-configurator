@@ -227,11 +227,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getTests: () => request<BenchmarkTest[]>('/tests'),
+  getTests: (signal?: AbortSignal) => request<BenchmarkTest[]>('/tests', { signal }),
+  getModelTests: (modelId: Id, signal?: AbortSignal) =>
+    request<BenchmarkTest[]>('/tests?' + new URLSearchParams({ modelId: String(modelId) }), {
+      signal,
+    }),
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
   getModels: () => request<AiModel[]>('/models'),
   getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
   getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
+  getBuilds: (signal?: AbortSignal) =>
+    request<GpuConfiguration[]>('/configurations?type=BUILD', { signal }),
   getPlatforms: (signal?: AbortSignal) => request<ServerPlatform[]>('/platforms', { signal }),
   getSettings: () => request<SettingsVersion>('/settings'),
   getCalculationHistory: (query: string, signal?: AbortSignal) =>

@@ -12,6 +12,7 @@ import TestSourceBadge from '@/components/tests/TestSourceBadge';
 import {
   formatTestDate,
   formatTestNumber as number,
+  normalizeTestPrecision,
   testDateInput,
   testSources,
 } from '@/components/tests/testFields';
@@ -30,23 +31,28 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 const importTypes = { tests: { label: 'Тесты скорости', importKey: 'tests' } };
 const emptyFilters = {
   search: '',
-  model: '',
-  gpu: '',
   source: '',
   runtime: '',
   from: '',
   to: '',
 };
+const urlFilterKeys = ['modelId', 'weightsPrecision', 'kvPrecision', 'gpuId'] as const;
+type UrlFilter = (typeof urlFilterKeys)[number];
+type TestFilters = typeof emptyFilters & Record<UrlFilter, string>;
+
 const sourceOptions: [string, string][] = Object.entries(testSources).map(([value, { label }]) => [
   value,
   label,
 ]);
 
-const columns: [string, (test: BenchmarkTest) => ReactNode][] = [
+const columns: [string, (test: BenchmarkTest, search: string) => ReactNode][] = [
   [
     'Модель',
-    (test) => (
-      <Link to={'/tests/' + test.id} className="font-medium text-link hover:underline">
+    (test, search) => (
+      <Link
+        to={{ pathname: '/tests/' + test.id, search }}
+        className="font-medium text-link hover:underline"
+      >
         {test.modelName}
       </Link>
     ),
@@ -105,6 +111,9 @@ function TestFilter({
         className="h-10 w-full min-w-0 rounded-lg border border-input bg-background px-2.5"
       >
         <option value="">{placeholder}</option>
+        {value && !options.some(([option]) => option === value) && (
+          <option value={value}>{value}</option>
+        )}
         {options.map(([value, label]) => (
           <option key={value} value={value}>
             {label}
@@ -115,9 +124,16 @@ function TestFilter({
   );
 }
 
-function matchesFilters(test: BenchmarkTest, filters: typeof emptyFilters, query: string) {
-  if (filters.model && filters.model !== String(test.modelId)) return false;
-  if (filters.gpu && filters.gpu !== String(test.gpuId)) return false;
+function matchesFilters(test: BenchmarkTest, filters: TestFilters, query: string) {
+  if (filters.modelId && filters.modelId !== String(test.modelId)) return false;
+  if (
+    filters.weightsPrecision &&
+    normalizeTestPrecision(test.weightsPrecision) !== filters.weightsPrecision
+  )
+    return false;
+  if (filters.kvPrecision && normalizeTestPrecision(test.kvPrecision) !== filters.kvPrecision)
+    return false;
+  if (filters.gpuId && filters.gpuId !== String(test.gpuId)) return false;
   if (filters.source && filters.source !== test.sourceType) return false;
   if (filters.runtime && filters.runtime !== test.runtime) return false;
   if (filters.from || filters.to) {
@@ -147,7 +163,16 @@ function TestsCatalog({ testId }: { testId?: string }) {
   const navigate = useNavigate();
   const [list, setList] = useState<{ items?: BenchmarkTest[]; error?: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [filters, setFilters] = useState(emptyFilters);
+  const [params, setParams] = useSearchParams();
+  const [localFilters, setLocalFilters] = useState(emptyFilters);
+  const filters: TestFilters = {
+    ...localFilters,
+    modelId: params.get('modelId') ?? '',
+    gpuId: params.get('gpuId') ?? '',
+    weightsPrecision: normalizeTestPrecision(params.get('weightsPrecision')),
+    kvPrecision: normalizeTestPrecision(params.get('kvPrecision')),
+  };
+  const search = params.toString();
   const [editor, setEditor] = useState<{ test: BenchmarkTest | null } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -171,14 +196,28 @@ function TestsCatalog({ testId }: { testId?: string }) {
   }
 
   function setFilter(key: keyof typeof emptyFilters, value: string) {
-    setFilters((previous) => ({ ...previous, [key]: value }));
+    setLocalFilters((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function setUrlFilter(key: UrlFilter, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  }
+
+  function resetFilters() {
+    setLocalFilters(emptyFilters);
+    const next = new URLSearchParams(params);
+    for (const key of urlFilterKeys) next.delete(key);
+    setParams(next, { replace: true });
   }
 
   function onSaved(saved: BenchmarkTest, edited: boolean) {
     setEditor(null);
     toast.success(edited ? 'Тест обновлён' : 'Тест добавлен');
     refreshTests();
-    if (!edited) navigate('/tests/' + saved.id);
+    if (!edited) navigate({ pathname: '/tests/' + saved.id, search });
   }
 
   const tests = list?.items ?? [];
@@ -217,12 +256,12 @@ function TestsCatalog({ testId }: { testId?: string }) {
           value={filters.search}
           onChange={(event) => setFilter('search', event.target.value)}
         />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <TestFilter
             label="Модель"
             placeholder="Все модели"
-            value={filters.model}
-            onChange={(value) => setFilter('model', value)}
+            value={filters.modelId}
+            onChange={(value) => setUrlFilter('modelId', value)}
             options={sortedOptions(
               tests,
               (test) => test.modelId,
@@ -230,10 +269,24 @@ function TestsCatalog({ testId }: { testId?: string }) {
             )}
           />
           <TestFilter
+            label="Точность весов"
+            placeholder="Все форматы весов"
+            value={filters.weightsPrecision}
+            onChange={(value) => setUrlFilter('weightsPrecision', value)}
+            options={sortedOptions(tests, (test) => normalizeTestPrecision(test.weightsPrecision))}
+          />
+          <TestFilter
+            label="Точность KV-кэша"
+            placeholder="Все форматы KV-кэша"
+            value={filters.kvPrecision}
+            onChange={(value) => setUrlFilter('kvPrecision', value)}
+            options={sortedOptions(tests, (test) => normalizeTestPrecision(test.kvPrecision))}
+          />
+          <TestFilter
             label="GPU"
             placeholder="Все GPU"
-            value={filters.gpu}
-            onChange={(value) => setFilter('gpu', value)}
+            value={filters.gpuId}
+            onChange={(value) => setUrlFilter('gpuId', value)}
             options={sortedOptions(
               tests,
               (test) => test.gpuId,
@@ -275,7 +328,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
             />
           </label>
           {Object.values(filters).some(Boolean) && (
-            <Button variant="ghost" onClick={() => setFilters(emptyFilters)}>
+            <Button variant="ghost" onClick={resetFilters}>
               Сбросить фильтры
             </Button>
           )}
@@ -368,7 +421,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
                     >
                       {label}
                     </span>
-                    {render(test)}
+                    {render(test, search)}
                   </TableCell>
                 ))}
               </TableRow>
@@ -381,7 +434,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
         <TestDetailsDialog
           key={testId}
           id={testId}
-          onClose={() => navigate('/tests')}
+          onClose={() => navigate({ pathname: '/tests', search })}
           onEdit={canEditTests ? (test) => setEditor({ test }) : undefined}
         />
       )}

@@ -1,17 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Check, ChevronDown } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import {
   Controller,
   useForm,
+  useWatch,
   type Control,
   type FieldError as FormError,
   type RegisterOptions,
   type UseFormRegister,
 } from 'react-hook-form';
-import { getApiError } from '@/api';
-import type { CatalogPayload, CatalogRow, CatalogType, ServerPlatform } from '@/api-types';
+import { api, getApiError } from '@/api';
+import type {
+  AiModel,
+  BenchmarkTest,
+  CatalogPayload,
+  CatalogRow,
+  CatalogType,
+  Gpu,
+  GpuConfiguration,
+  ServerPlatform,
+} from '@/api-types';
+import { cacheFormats, gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -19,12 +30,14 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 type FormValues = Record<string, string | number | boolean | number[] | null>;
+type ConfigurationKind = NonNullable<GpuConfiguration['configurationType']>;
 
 interface CatalogFieldDefinition {
   label: string;
   hint?: string;
   type?: 'number' | 'date' | 'textarea';
   required?: boolean;
+  showOnCreate?: boolean;
   step?: string;
   min?: number;
   max?: number;
@@ -51,10 +64,6 @@ function number(
 const source = text('Источник', { required: true });
 const sourceDate = text('Дата сверки', { type: 'date', required: true });
 
-const cacheFormats = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4'];
-const weightFormats = [...cacheFormats, 'NVFP4', 'INT4'];
-const gpuFormats = ['FP32', ...cacheFormats, 'NVFP4', 'INT4'];
-
 function formatOptions(formats: string[], saved?: string | null) {
   const available = saved ? [...new Set([...formats, saved])] : formats;
   return Object.fromEntries(available.map((format) => [format, format]));
@@ -64,8 +73,8 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
   model: {
     developer: text('Разработчик', { required: true, maxLength: 255 }),
     paramsMrd: number('Параметры (млрд)', { required: true, step: 'any' }),
-    activeParamsMrd: number('N_акт (млрд)', {
-      hint: 'Веса активации.',
+    activeParamsMrd: number('Активные параметры (MoE), млрд', {
+      hint: 'Число параметров, используемых для обработки одного токена. Полное число параметров указано в поле «Параметры (млрд)».',
       step: 'any',
       validate: (value, { paramsMrd }) =>
         Number(value) <= Number(paramsMrd) ||
@@ -75,9 +84,10 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     modality: text('Модальность', { required: true, maxLength: 100 }),
     precisions: text('Точность весов', { required: true, maxLength: 100, formats: weightFormats }),
     quantizationMethod: text('Метод квантования', {
+      showOnCreate: true,
+      maxLength: 50,
       options: { NONE: 'Без квантования', AWQ: 'AWQ', GPTQ: 'GPTQ' },
     }),
-    kvPrecision: text('Точность KV-кэша', { options: formatOptions(cacheFormats) }),
     layersCount: number('Слои'),
     attentionHeads: number('Головы'),
     kvHeads: number('KV-головы'),
@@ -106,11 +116,11 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     priceDate: text('Дата сверки цены', { type: 'date', required: true }),
   },
   config: {
-    gpuName: text('GPU'),
-    cardsPerServer: number('Карт', { required: true }),
+    gpuName: text('GPU', { required: true, maxLength: 255 }),
+    cardsPerServer: number('Карт на сервере', { required: true }),
     servers: number('Серверов', { required: true }),
-    loadType: text('Тип нагрузки'),
-    rackLimitKw: number('Лимит стойки (кВт)', { step: 'any' }),
+    loadType: text('Тип нагрузки', { required: true, maxLength: 100 }),
+    rackLimitKw: number('Лимит стойки (кВт)', { required: true, step: 'any', min: 8, max: 20 }),
     source,
     sourceDate,
   },
@@ -336,64 +346,150 @@ function CatalogField({
 
 type CatalogEntryDialogProps = {
   platforms: Pick<ServerPlatform, 'id' | 'name'>[];
+  gpus?: Pick<Gpu, 'name'>[];
+  models?: Pick<AiModel, 'id' | 'name'>[];
+  initialConfigurationKind?: ConfigurationKind;
   onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
   onClose: () => void;
 } & (
   | {
-      types: Record<CatalogType, { singular: string }>;
-      initialType: CatalogType;
+      type: CatalogType;
       item?: CatalogRow | null;
       preset?: never;
     }
-  | { preset: CatalogPayload; types?: never; initialType?: never; item?: never }
+  | { preset: CatalogPayload; type?: never; item?: never }
 );
 
 export default function CatalogEntryDialog({
-  types,
-  initialType,
+  type = 'config',
   platforms,
+  gpus = [],
+  models = [],
+  initialConfigurationKind = 'PRESET',
   item,
   preset,
   onSave,
   onClose,
 }: CatalogEntryDialogProps) {
-  const [type, setType] = useState<CatalogType>(item?.type ?? initialType ?? 'config');
-  const fields = {
+  const { control, handleSubmit, register, setError, setValue, formState } = useForm<FormValues>({
+    defaultValues: item
+      ? { ...item, nvlink: item.nvlink == null ? '' : String(item.nvlink) }
+      : {
+          sourceDate: new Date().toLocaleDateString('sv-SE'),
+          configurationType: initialConfigurationKind,
+          ...preset,
+        },
+    mode: 'onTouched',
+    shouldUnregister: true,
+  });
+  const { errors, isSubmitting } = formState;
+  const [configurationKind, modelId] = useWatch({
+    control,
+    name: ['configurationType', 'modelId'],
+  });
+  const addingConfiguration = type === 'config' && !item && !preset;
+  const addingBuild = addingConfiguration && configurationKind === 'BUILD';
+  const editingBuild = item?.type === 'config' && item.configurationType === 'BUILD';
+  const buildModelId = addingBuild && modelId ? Number(modelId) : null;
+  const [testState, setTestState] = useState<{
+    modelId: number;
+    tests: BenchmarkTest[];
+    error?: string;
+  } | null>(null);
+  const [testAttempt, setTestAttempt] = useState(0);
+
+  useEffect(() => {
+    if (buildModelId == null) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    api.getModelTests(buildModelId, signal).then(
+      (tests) => {
+        if (signal.aborted) return;
+        setTestState({
+          modelId: buildModelId,
+          tests: tests.filter(({ ttftP99Ms, tpotP99Ms }) => ttftP99Ms != null && tpotP99Ms != null),
+        });
+      },
+      () => {
+        if (signal.aborted) return;
+        setTestState({
+          modelId: buildModelId,
+          tests: [],
+          error: 'Не удалось загрузить тесты модели.',
+        });
+      }
+    );
+
+    return () => controller.abort();
+  }, [buildModelId, testAttempt]);
+
+  useEffect(() => {
+    if (addingBuild) setValue('testId', '');
+  }, [addingBuild, modelId, setValue]);
+
+  const modelTests = testState?.modelId === buildModelId ? testState : null;
+  const testOptions = Object.fromEntries(
+    (modelTests?.tests ?? []).map(({ id, gpuName, weightsPrecision, kvPrecision }) => [
+      String(id),
+      ['Тест №' + id, gpuName, weightsPrecision, kvPrecision].filter(Boolean).join(' / '),
+    ])
+  );
+
+  const fields: Record<string, CatalogFieldDefinition> = {
+    ...(addingConfiguration && {
+      configurationType: text('Вид конфигурации', {
+        required: true,
+        options: { PRESET: 'Пресет', BUILD: 'Сборка' },
+      }),
+    }),
     name: text('Название', { required: true, maxLength: 255 }),
-    ...fieldsByType[type],
+    ...Object.fromEntries(
+      Object.entries(fieldsByType[type]).filter(
+        ([, field]) => item || field.required || field.showOnCreate
+      )
+    ),
     ...(type === 'config' && {
       platformId: number('Серверная платформа', {
         required: true,
         options: Object.fromEntries(platforms.map(({ id, name }) => [String(id), name])),
       }),
     }),
-    ...(type === 'config' &&
-      !preset && {
-        weightsPrecision: text('Точность весов', {
-          options: formatOptions(weightFormats, item?.weightsPrecision),
-        }),
-        kvPrecision: text('Точность KV-кэша', {
-          options: formatOptions(cacheFormats, item?.kvPrecision),
-        }),
+    ...(addingConfiguration && {
+      gpuName: text('GPU', {
+        required: true,
+        options: Object.fromEntries(gpus.map(({ name }) => [name, name])),
       }),
-    ...(preset && {
-      gpuName: text('GPU', { required: true, maxLength: 255 }),
-      cardsPerServer: number('Карт на сервере', { required: true }),
-      loadType: text('Тип нагрузки', { required: true, maxLength: 100 }),
-      rackLimitKw: number('Лимит стойки (кВт)', { required: true, step: 'any', min: 8, max: 20 }),
+    }),
+    ...(addingBuild && {
+      modelId: number('Модель', {
+        required: true,
+        options: Object.fromEntries(models.map(({ id, name }) => [String(id), name])),
+      }),
+      tp: number('TP', { required: true }),
+    }),
+    ...((addingBuild || editingBuild) && {
+      weightsPrecision: text('Точность весов', {
+        required: true,
+        options: formatOptions(weightFormats, item?.weightsPrecision),
+      }),
+      quantizationMethod: text('Метод квантования', { maxLength: 50 }),
+      kvPrecision: text('Точность KV-кэша', {
+        required: true,
+        options: formatOptions(cacheFormats, item?.kvPrecision),
+      }),
+    }),
+    ...(addingBuild && {
+      testId: number('Тест с TTFT p99 и TPOT p99', {
+        required: true,
+        options: testOptions,
+        validate: (value) => Object.hasOwn(testOptions, String(value)) || 'Выберите тест модели',
+      }),
     }),
   };
-  const { control, handleSubmit, register, setError, formState } = useForm<FormValues>({
-    defaultValues: item
-      ? { ...item, nvlink: 'nvlink' in item && item.nvlink != null ? String(item.nvlink) : '' }
-      : { sourceDate: new Date().toLocaleDateString('sv-SE'), ...preset },
-    mode: 'onTouched',
-    shouldUnregister: true,
-  });
-  const { errors, isSubmitting } = formState;
 
   const save = async (values: FormValues) => {
-    const payload: CatalogPayload = Object.fromEntries(
+    const { testId, ...payload }: CatalogPayload = Object.fromEntries(
       Object.entries(fields).map(([name, field]) => {
         const value = String(values[name] ?? '').trim();
         if (name === 'nvlink') return [name, value === 'true'];
@@ -401,13 +497,15 @@ export default function CatalogEntryDialog({
       })
     );
 
-    if (preset) {
-      payload.configurationType = 'PRESET';
-    } else if (item?.type === 'config') {
-      payload.configurationType = item.configurationType ?? null;
-      payload.modelId = item.modelId ?? null;
-      payload.tp = item.tp ?? null;
-      payload.testIds = item.testIds ?? null;
+    if (type === 'config') {
+      payload.configurationType = item?.configurationType ?? (addingBuild ? 'BUILD' : 'PRESET');
+      if (addingBuild && typeof testId === 'number') {
+        payload.testIds = [testId];
+      } else if (editingBuild) {
+        payload.modelId = item.modelId ?? null;
+        payload.tp = item.tp ?? null;
+        payload.testIds = item.testIds ?? null;
+      }
     }
 
     try {
@@ -435,24 +533,6 @@ export default function CatalogEntryDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit(save)} className="space-y-4">
           <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
-            {!item && types && (
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="catalog-entry-type">Тип записи</FieldLabel>
-                <select
-                  id="catalog-entry-type"
-                  value={type}
-                  onChange={(event) => setType(event.target.value as CatalogType)}
-                  className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5"
-                >
-                  {Object.entries(types).map(([value, { singular }]) => (
-                    <option key={value} value={value}>
-                      {singular}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
-
             {Object.entries(fields).map(([name, field]) => (
               <CatalogField
                 key={name}
@@ -465,6 +545,32 @@ export default function CatalogEntryDialog({
               />
             ))}
           </fieldset>
+          {addingBuild &&
+            buildModelId != null &&
+            (modelTests?.error ? (
+              <div className="flex items-center gap-2">
+                <p role="alert" className="text-sm text-destructive-text">
+                  {modelTests.error}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setTestState(null);
+                    setTestAttempt((value) => value + 1);
+                  }}
+                >
+                  Повторить
+                </Button>
+              </div>
+            ) : !modelTests || modelTests.tests.length === 0 ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                {modelTests
+                  ? 'У модели нет тестов с TTFT p99 и TPOT p99.'
+                  : 'Загружаем тесты модели…'}
+              </p>
+            ) : null)}
           {errors.root && <FieldError>{errors.root.message}</FieldError>}
           <Button type="submit" className="w-full" disabled={isSubmitting}>
             {item ? 'Сохранить изменения' : 'Создать'}
