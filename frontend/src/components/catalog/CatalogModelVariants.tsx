@@ -1,5 +1,9 @@
 import { useEffect, useId, useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '@/api';
+import type { BenchmarkTest, GpuConfiguration } from '@/api-types';
+import { normalizeTestPrecision } from '@/components/tests/testFields';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
@@ -14,36 +18,105 @@ interface VariantRecord {
   modelId?: number | null;
   weightsPrecision?: string | null;
   kvPrecision?: string | null;
-  quantizationMethod?: string | null;
 }
 
-type VariantGroups = Map<string, Map<string, Set<string>>>;
+interface ModelVariant {
+  methods: Set<string>;
+  tests: Map<number, BenchmarkTest>;
+}
 
-function groupVariants(modelId: number, records: VariantRecord[]): VariantGroups {
+type VariantGroups = Map<string, Map<string, ModelVariant>>;
+
+function groupVariants(
+  modelId: number,
+  builds: GpuConfiguration[],
+  tests: BenchmarkTest[]
+): VariantGroups {
   const groups: VariantGroups = new Map();
 
-  for (const record of records) {
-    if (record.modelId !== modelId) continue;
+  function variantFor(record: VariantRecord) {
+    if (record.modelId !== modelId) return;
 
-    const weights = record.weightsPrecision?.trim().toUpperCase();
-    const cache = record.kvPrecision?.trim().toUpperCase();
-    if (!weights || !cache) continue;
+    const weights = normalizeTestPrecision(record.weightsPrecision);
+    const cache = normalizeTestPrecision(record.kvPrecision);
+    if (!weights || !cache) return;
 
-    const cacheOptions = groups.get(weights) ?? new Map<string, Set<string>>();
-    const methods = cacheOptions.get(cache) ?? new Set<string>();
-    const method = record.quantizationMethod?.trim().toUpperCase();
-    if (method) methods.add(method);
-    cacheOptions.set(cache, methods);
+    const cacheOptions = groups.get(weights) ?? new Map<string, ModelVariant>();
+    const variant = cacheOptions.get(cache) ?? {
+      methods: new Set<string>(),
+      tests: new Map<number, BenchmarkTest>(),
+    };
+    cacheOptions.set(cache, variant);
     groups.set(weights, cacheOptions);
+    return variant;
+  }
+
+  for (const build of builds) {
+    const variant = variantFor(build);
+    const method = normalizeTestPrecision(build.quantizationMethod);
+    if (method) variant?.methods.add(method);
+  }
+  for (const test of tests) {
+    variantFor(test)?.tests.set(test.id, test);
   }
 
   return groups;
 }
 
+function VariantMeasurements({
+  modelId,
+  weightsPrecision,
+  kvPrecision,
+  tests,
+  available,
+}: {
+  modelId: number;
+  weightsPrecision: string;
+  kvPrecision: string;
+  tests: Map<number, BenchmarkTest>;
+  available: boolean;
+}) {
+  const measurements = [...tests.values()];
+  const real = measurements.filter(
+    ({ sourceType }) => sourceType === 'OPEN_SOURCE' || sourceType === 'OUR_SERVICE'
+  ).length;
+  const simulated = measurements.filter(({ sourceType }) => sourceType === 'SIMULATOR').length;
+  const params = new URLSearchParams({ modelId: String(modelId), weightsPrecision, kvPrecision });
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div aria-live="polite" className="flex flex-wrap gap-x-3 gap-y-1">
+        {available ? (
+          <>
+            <span>
+              Реальных замеров: <strong>{real}</strong>
+            </span>
+            <span className="text-muted-foreground">
+              Симулятор: <strong>{simulated}</strong>
+            </span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">Данные о замерах недоступны</span>
+        )}
+      </div>
+      <Link
+        to={'/tests?' + params}
+        className="rounded-sm font-medium text-link hover:underline focus-visible:underline"
+      >
+        Тесты варианта
+      </Link>
+    </div>
+  );
+}
+
 export default function CatalogModelVariants({ modelId }: { modelId: number }) {
   const weightsId = useId();
   const cacheId = useId();
-  const [state, setState] = useState<{ groups: VariantGroups; failed: number } | null>(null);
+  const [state, setState] = useState<{
+    groups: VariantGroups;
+    failed: number;
+    testsAvailable: boolean;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [weights, setWeights] = useState('');
   const [cache, setCache] = useState('');
@@ -53,16 +126,18 @@ export default function CatalogModelVariants({ modelId }: { modelId: number }) {
     const { signal } = controller;
 
     Promise.allSettled([api.getBuilds(signal), api.getModelTests(modelId, signal)]).then(
-      (results) => {
+      ([builds, tests]) => {
         if (signal.aborted) return;
 
-        const records: VariantRecord[] = [];
-        let failed = 0;
-        for (const result of results) {
-          if (result.status === 'fulfilled') records.push(...result.value);
-          else failed += 1;
-        }
-        setState({ groups: groupVariants(modelId, records), failed });
+        setState({
+          groups: groupVariants(
+            modelId,
+            builds.status === 'fulfilled' ? builds.value : [],
+            tests.status === 'fulfilled' ? tests.value : []
+          ),
+          failed: Number(builds.status === 'rejected') + Number(tests.status === 'rejected'),
+          testsAvailable: tests.status === 'fulfilled',
+        });
       }
     );
 
@@ -73,11 +148,12 @@ export default function CatalogModelVariants({ modelId }: { modelId: number }) {
   const selectedWeights = weightsOptions.includes(weights) ? weights : weightsOptions[0];
   const cacheOptions = selectedWeights ? state?.groups.get(selectedWeights) : undefined;
   const selectedCache = cacheOptions?.has(cache) ? cache : cacheOptions?.keys().next().value;
-  const methods = selectedCache == null ? [] : [...(cacheOptions?.get(selectedCache) ?? [])];
+  const variant = selectedCache ? cacheOptions?.get(selectedCache) : undefined;
+  const methods = [...(variant?.methods ?? [])];
 
   return (
     <section className="space-y-3 border-t border-border pt-3">
-      <h3 className="text-sm font-semibold">Варианты квантования</h3>
+      <h3 className="text-sm font-semibold">Варианты модели</h3>
 
       {!state && (
         <p role="status" className="text-muted-foreground">
@@ -152,11 +228,28 @@ export default function CatalogModelVariants({ modelId }: { modelId: number }) {
               </Select>
             </Field>
           </div>
-          {methods.length > 0 && (
-            <p className="text-muted-foreground">
-              <span className="font-medium">Методы квантования в сборках</span>{' '}
-              {methods.map((method) => (method === 'NONE' ? 'без квантования' : method)).join(', ')}
-            </p>
+          <dl className="space-y-1">
+            <dt className="text-sm font-medium">Метод квантования</dt>
+            <dd className="flex flex-wrap gap-1">
+              {methods.length ? (
+                methods.map((method) => (
+                  <Badge key={method} variant="outline">
+                    {method === 'NONE' ? 'Без квантования' : method}
+                  </Badge>
+                ))
+              ) : (
+                <span className="text-sm text-muted-foreground">нет данных</span>
+              )}
+            </dd>
+          </dl>
+          {variant && selectedCache && (
+            <VariantMeasurements
+              modelId={modelId}
+              weightsPrecision={selectedWeights}
+              kvPrecision={selectedCache}
+              tests={variant.tests}
+              available={state?.testsAvailable ?? false}
+            />
           )}
         </>
       )}

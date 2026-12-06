@@ -6,8 +6,10 @@ import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import type { CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
+import { weightFormats } from '@/components/catalog/catalogFormats';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
+import CatalogPagination from '@/components/catalog/CatalogPagination';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,6 +41,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
 const formatNumber = (value?: number | null) =>
@@ -47,17 +50,17 @@ const formatNumber = (value?: number | null) =>
 const types = {
   model: { label: 'Модели', singular: 'Модель', load: api.getModels, importKey: 'models' },
   gpu: { label: 'GPU', singular: 'GPU', load: api.getGpus, importKey: 'gpus' },
-  config: {
-    label: 'Конфигурации',
-    singular: 'Конфигурация',
-    load: api.getConfigurations,
-    importKey: 'configurations',
-  },
   platform: {
     label: 'Платформы',
     singular: 'Платформа',
     load: api.getPlatforms,
     importKey: 'platforms',
+  },
+  config: {
+    label: 'Сборки',
+    singular: 'Конфигурация',
+    load: api.getConfigurations,
+    importKey: 'configurations',
   },
 };
 
@@ -66,7 +69,25 @@ const configurationTypes = {
   BUILD: 'Сборка',
 };
 
-type CatalogColumn = [label: string, render: (item: CatalogRow) => ReactNode, hint?: string];
+const catalogTypes = Object.keys(types) as CatalogType[];
+
+type CatalogColumn = [
+  label: string,
+  render: (item: CatalogRow) => ReactNode,
+  options?: { numeric?: boolean; hint?: string },
+];
+
+function modelWeightPrecisions(item: CatalogRow) {
+  const [formats] = (item.precisions ?? '').split(/\s+[—–-]\s+/, 1);
+  return [
+    ...new Set(
+      formats
+        .toUpperCase()
+        .split(/[,;/|\s]+/)
+        .filter((format) => weightFormats.includes(format))
+    ),
+  ];
+}
 
 const nameColumn: CatalogColumn = [
   'Название',
@@ -95,7 +116,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
   }
 
   return [
-    'Название',
+    'Модель',
     (model) => {
       const shortName = shortModelName(model.name);
       const name = counts.get(shortName.toLowerCase()) === 1 ? shortName : model.name;
@@ -104,7 +125,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
           <DialogTrigger asChild>
             <button
               type="button"
-              className="max-w-[200px] rounded-sm text-left whitespace-normal text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:underline"
+              className="rounded-sm text-left font-semibold whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:text-link hover:underline focus-visible:underline"
               aria-label={'Открыть карточку модели ' + name}
               title={name === model.name ? undefined : model.name}
             >
@@ -118,6 +139,12 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
                 <div>
                   <dt className="text-muted-foreground">Полное название</dt>
                   <dd className="[overflow-wrap:anywhere]">{model.name}</dd>
+                </div>
+              )}
+              {model.developer && (
+                <div>
+                  <dt className="text-muted-foreground">Разработчик</dt>
+                  <dd>{model.developer}</dd>
                 </div>
               )}
               <div>
@@ -176,9 +203,9 @@ function CatalogSource({ source }: { source?: string | null }) {
 }
 
 const sourceColumn: CatalogColumn = [
-  'Источник · дата',
+  'Источник',
   (item) => (
-    <div className="flex max-w-48 flex-col items-start gap-1 text-xs">
+    <div className="flex max-w-48 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
       <CatalogSource source={item.source} />
       {item.sourceDate && (
         <time className="whitespace-nowrap text-muted-foreground" dateTime={item.sourceDate}>
@@ -204,14 +231,35 @@ function configurationSummary(item: CatalogRow) {
 
 const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   model: [
-    ['Разработчик', (item) => item.developer],
-    ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
+    ['N, млрд', (item) => formatNumber(item.paramsMrd), { numeric: true }],
     [
       'Активные параметры (MoE), млрд',
       (item) => formatNumber(item.activeParamsMrd),
-      'Число параметров, используемых для обработки одного токена. Полное число параметров указано в поле «Параметры (млрд)».',
+      {
+        numeric: true,
+        hint: 'Активные параметры (MoE), используемые для обработки одного токена. Полное число параметров указано в столбце «N, млрд».',
+      },
     ],
-    ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
+    ['Слоёв', (item) => formatNumber(item.layersCount), { numeric: true }],
+    ['KV-голов', (item) => formatNumber(item.kvHeads), { numeric: true }],
+    ['Контекст, ток.', (item) => formatNumber(item.maxContextTokens), { numeric: true }],
+    [
+      'Точность весов',
+      (item) => {
+        const precisions = modelWeightPrecisions(item);
+        return precisions.length ? (
+          <div className="flex flex-wrap gap-1">
+            {precisions.map((precision) => (
+              <Badge key={precision} variant="outline">
+                {precision}
+              </Badge>
+            ))}
+          </div>
+        ) : (
+          'нет данных'
+        );
+      },
+    ],
     sourceColumn,
   ],
   gpu: [
@@ -282,7 +330,7 @@ function CatalogFilter({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label}>
+      <SelectTrigger aria-label={label} className="w-full rounded-xl sm:w-60">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -309,6 +357,9 @@ export default function CatalogPage() {
   const [revision, setRevision] = useState(0);
   const [configurationType, setConfigurationType] = useState('all');
   const [search, setSearch] = useState('');
+  const [precision, setPrecision] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const [formFactor, setFormFactor] = useState('all');
   const [slots, setSlots] = useState('all');
   const [nvlink, setNvlink] = useState('all');
@@ -317,7 +368,7 @@ export default function CatalogPage() {
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab');
-  const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'model';
+  const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'gpu';
   const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
   const showEntryDialog =
     canEditCatalog && Boolean(editingItem || searchParams.get('add') === 'true');
@@ -337,8 +388,9 @@ export default function CatalogPage() {
   }, [setSearchParams, tab]);
 
   const changeTab = (nextTab: string) => {
+    setPage(1);
     setSearchParams((params) => {
-      if (nextTab === 'model') params.delete('tab');
+      if (nextTab === 'gpu') params.delete('tab');
       else params.set('tab', nextTab);
       params.delete('build');
       return params;
@@ -381,13 +433,20 @@ export default function CatalogPage() {
       );
     }
 
-    loadSection(activeTab);
-    if (showEntryDialog && activeTab !== 'platform') loadSection('platform');
+    for (const type of catalogTypes) loadSection(type);
     return () => controller.abort();
-  }, [activeTab, revision, showEntryDialog]);
+  }, [revision]);
 
   function reload() {
     setRevision((value) => value + 1);
+  }
+
+  function openCatalogAction(action: 'add' | 'import') {
+    setSearchParams((params) => {
+      params.delete(action === 'add' ? 'import' : 'add');
+      params.set(action, 'true');
+      return params;
+    });
   }
 
   const closeModal = () => {
@@ -434,10 +493,13 @@ export default function CatalogPage() {
   const rows = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
     if (activeTab === 'model') {
-      return (
+      const matchesModel =
         matchesName ||
         shortModelName(item.name).toLowerCase().includes(query) ||
-        (item.hfId ?? '').toLowerCase().includes(query)
+        (item.hfId ?? '').toLowerCase().includes(query) ||
+        (item.developer ?? '').toLowerCase().includes(query);
+      return (
+        matchesModel && (precision === 'all' || modelWeightPrecisions(item).includes(precision))
       );
     }
     if (activeTab === 'config') {
@@ -458,6 +520,12 @@ export default function CatalogPage() {
           (nvlink === 'all' || item.nvlink === (nvlink === 'yes'))))
     );
   });
+  const precisionOptions = [...new Set((sections.model?.rows ?? []).flatMap(modelWeightPrecisions))]
+    .sort()
+    .map<[string, string]>((value) => [value, value]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
+  const start = (currentPage - 1) * pageSize;
+  const visibleRows = rows.slice(start, start + pageSize);
   const columns =
     activeTab === 'model'
       ? [modelNameColumn(currentRecords), ...columnsByType.model]
@@ -465,47 +533,102 @@ export default function CatalogPage() {
 
   return (
     <>
-      <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-6 p-6">
-        <div className="space-y-3 rounded-xl border border-border p-4">
+      <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-4 p-4 sm:p-6">
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList variant="segmented">
-              {Object.entries(types).map(([value, { label }]) => (
-                <TabsTrigger key={value} value={value}>
-                  {label}
-                </TabsTrigger>
-              ))}
+            <TabsList
+              aria-label="Разделы каталога"
+              className="flex-wrap gap-1 rounded-xl border border-border bg-background group-data-horizontal/tabs:h-auto"
+            >
+              {catalogTypes.map((value) => {
+                const section = sections[value];
+                return (
+                  <TabsTrigger
+                    key={value}
+                    value={value}
+                    className="gap-2 rounded-lg px-3 py-1.5 data-[state=active]:border-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground"
+                  >
+                    {types[value].label}
+                    {section && !section.failed && (
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {section.rows.length}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                );
+              })}
             </TabsList>
-            <Input
-              type="search"
-              aria-label={
-                activeTab === 'platform'
-                  ? 'Поиск по названию или производителю'
-                  : 'Поиск в каталоге'
-              }
-              placeholder="Поиск..."
-              className="w-full sm:w-64"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Input
+                type="search"
+                aria-label="Поиск по каталогу"
+                placeholder="Поиск по каталогу…"
+                className="h-9 w-full rounded-xl sm:w-56"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+              {canEditCatalog ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-xl px-3"
+                    aria-label="Импорт CSV"
+                    onClick={() => openCatalogAction('import')}
+                  >
+                    CSV
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-9 rounded-xl px-3"
+                    onClick={() => openCatalogAction('add')}
+                  >
+                    Добавить
+                  </Button>
+                </>
+              ) : (
+                <span className="px-2 text-xs text-muted-foreground">Чтение</span>
+              )}
+            </div>
           </div>
+          {activeTab === 'model' && (
+            <CatalogFilter
+              label="Любая точность весов"
+              value={precision}
+              onChange={(value) => {
+                setPrecision(value);
+                setPage(1);
+              }}
+              options={precisionOptions}
+            />
+          )}
           {activeTab === 'config' && (
             <div className="flex flex-wrap items-center gap-2">
               <CatalogFilter
                 label="Все типы конфигураций"
                 value={configurationType}
-                onChange={setConfigurationType}
+                onChange={(value) => {
+                  setConfigurationType(value);
+                  setPage(1);
+                }}
                 options={Object.entries(configurationTypes)}
               />
               {focusedBuild && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() =>
+                  onClick={() => {
+                    setPage(1);
                     setSearchParams((params) => {
                       params.delete('build');
                       return params;
-                    })
-                  }
+                    });
+                  }}
                 >
                   Показать все конфигурации
                 </Button>
@@ -517,13 +640,19 @@ export default function CatalogPage() {
               <CatalogFilter
                 label="Все форм-факторы"
                 value={formFactor}
-                onChange={setFormFactor}
+                onChange={(value) => {
+                  setFormFactor(value);
+                  setPage(1);
+                }}
                 options={['SXM', 'PCIe', 'OAM'].map((value) => [value, value])}
               />
               <CatalogFilter
                 label="Любое число слотов"
                 value={slots}
-                onChange={setSlots}
+                onChange={(value) => {
+                  setSlots(value);
+                  setPage(1);
+                }}
                 options={Array.from({ length: 8 }, (_, index) => {
                   const count = String(index + 1);
                   return [count, 'Слоты: ' + count];
@@ -532,7 +661,10 @@ export default function CatalogPage() {
               <CatalogFilter
                 label="Любой NVLink"
                 value={nvlink}
-                onChange={setNvlink}
+                onChange={(value) => {
+                  setNvlink(value);
+                  setPage(1);
+                }}
                 options={[
                   ['yes', 'С NVLink'],
                   ['no', 'Без NVLink'],
@@ -554,34 +686,41 @@ export default function CatalogPage() {
               </Button>
             </div>
           )}
-          <div className="overflow-hidden rounded-xl border border-border bg-background">
+          <div className="overflow-hidden rounded-2xl border border-border bg-background">
             <Table>
               <TableHeader>
-                <TableRow className="border-b border-navy hover:bg-transparent">
-                  {columns.map(([label, , hint]) => (
+                <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
+                  {columns.map(([label, , options], index) => (
                     <TableHead
                       key={label}
                       scope="col"
-                      className="px-2 py-3 font-bold text-brand whitespace-normal leading-tight"
+                      className={cn(
+                        'px-3 py-2 text-xs leading-tight font-semibold whitespace-normal text-muted-foreground',
+                        options?.numeric && 'text-right',
+                        activeTab === 'model' && index === 0 && 'w-[26%]'
+                      )}
                     >
-                      {label}
-                      {hint && (
+                      {options?.hint ? (
                         <Tooltip>
                           <TooltipTrigger
                             type="button"
-                            aria-label={`Что означает ${label}`}
-                            className="ml-1 inline-flex align-middle text-muted-foreground"
+                            className="rounded-sm text-right underline-offset-2 hover:underline focus-visible:underline"
                           >
-                            <Icon icon="solar:question-circle-linear" aria-hidden="true" />
+                            {label}
                           </TooltipTrigger>
-                          <TooltipContent sideOffset={5}>{hint}</TooltipContent>
+                          <TooltipContent sideOffset={5}>{options.hint}</TooltipContent>
                         </Tooltip>
+                      ) : (
+                        label
                       )}
                     </TableHead>
                   ))}
                   {canEditCatalog && (
-                    <TableHead scope="col" className="w-18">
-                      <span className="sr-only">Действия</span>
+                    <TableHead
+                      scope="col"
+                      className="px-3 text-right text-xs font-semibold text-muted-foreground"
+                    >
+                      Действия
                     </TableHead>
                   )}
                 </TableRow>
@@ -597,16 +736,22 @@ export default function CatalogPage() {
                     </TableCell>
                   </TableRow>
                 )}
-                {rows.map((item) => (
-                  <TableRow key={item.type + '-' + item.id}>
-                    {columns.map(([label, render]) => (
-                      <TableCell key={label} className="px-2 py-3 whitespace-normal">
+                {visibleRows.map((item) => (
+                  <TableRow key={item.type + '-' + item.id} className="h-14 border-border">
+                    {columns.map(([label, render, options]) => (
+                      <TableCell
+                        key={label}
+                        className={cn(
+                          'px-3 py-2 whitespace-normal',
+                          options?.numeric && 'text-right whitespace-nowrap tabular-nums'
+                        )}
+                      >
                         {render(item)}
                       </TableCell>
                     ))}
                     {canEditCatalog && (
-                      <TableCell className="px-1.5 py-3">
-                        <div className="flex gap-1">
+                      <TableCell className="px-3 py-2">
+                        <div className="flex justify-end gap-1">
                           <Button
                             variant="ghost"
                             size="icon-sm"
@@ -632,6 +777,16 @@ export default function CatalogPage() {
               </TableBody>
             </Table>
           </div>
+          <CatalogPagination
+            total={rows.length}
+            page={currentPage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </TabsContent>
       </Tabs>
 

@@ -12,6 +12,7 @@ import {
 } from 'react-hook-form';
 import { getApiError } from '@/api';
 import type { CatalogPayload, CatalogRow, CatalogType, ServerPlatform } from '@/api-types';
+import { cacheFormats, gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -50,10 +51,6 @@ function number(
 
 const source = text('Источник', { required: true });
 const sourceDate = text('Дата сверки', { type: 'date', required: true });
-
-const cacheFormats = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4'];
-const weightFormats = [...cacheFormats, 'NVFP4', 'INT4'];
-const gpuFormats = ['FP32', ...cacheFormats, 'NVFP4', 'INT4'];
 
 function formatOptions(formats: string[], saved?: string | null) {
   const available = saved ? [...new Set([...formats, saved])] : formats;
