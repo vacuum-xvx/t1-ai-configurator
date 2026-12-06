@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowUpRight } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -242,11 +243,16 @@ function CatalogFilter({
   );
 }
 
+interface CatalogSection {
+  rows: CatalogRow[];
+  revision: number;
+  failed: boolean;
+}
+
 export default function CatalogPage() {
   const canEditCatalog = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
-  const [records, setRecords] = useState<Partial<Record<CatalogType, CatalogRow[]>>>({});
-  const [failedTypes, setFailedTypes] = useState<CatalogType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [sections, setSections] = useState<Partial<Record<CatalogType, CatalogSection>>>({});
+  const [revision, setRevision] = useState(0);
   const [configurationType, setConfigurationType] = useState('all');
   const [search, setSearch] = useState('');
   const [formFactor, setFormFactor] = useState('all');
@@ -259,7 +265,22 @@ export default function CatalogPage() {
   const tab = searchParams.get('tab');
   const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'model';
   const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
-  const latestRequest = useRef(0);
+  const showEntryDialog =
+    canEditCatalog && Boolean(editingItem || searchParams.get('add') === 'true');
+  const currentSection = sections[activeTab];
+  const loading = currentSection?.revision !== revision;
+  const failed = !loading && currentSection.failed;
+
+  useEffect(() => {
+    if (tab !== 'all') return;
+    setSearchParams(
+      (params) => {
+        params.delete('tab');
+        return params;
+      },
+      { replace: true }
+    );
+  }, [setSearchParams, tab]);
 
   const changeTab = (nextTab: string) => {
     setSearchParams((params) => {
@@ -270,40 +291,50 @@ export default function CatalogPage() {
     });
   };
 
-  const loadData = useCallback(async () => {
-    const request = ++latestRequest.current;
-    const entries = Object.entries(types);
-    const results = await Promise.allSettled(entries.map(([, { load }]) => load()));
-    if (request !== latestRequest.current) return;
-
-    const updated: Partial<Record<CatalogType, CatalogRow[]>> = {};
-    const failed: CatalogType[] = [];
-    results.forEach((result, index) => {
-      const type = entries[index][0] as CatalogType;
-      if (result.status === 'fulfilled') {
-        updated[type] = result.value.map((item) => {
-          const record: CatalogRow = { ...item, type };
-          if (
-            type === 'gpu' &&
-            record.memoryBandwidthTbS == null &&
-            record.memoryBandwidthGbS != null
-          ) {
-            record.memoryBandwidthTbS = record.memoryBandwidthGbS / 1_000;
-          }
-          return record;
-        });
-      } else {
-        failed.push(type);
-      }
-    });
-    setRecords((previous) => ({ ...previous, ...updated }));
-    setFailedTypes(failed);
-    setLoading(false);
-  }, []);
-
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    function loadSection(type: CatalogType) {
+      types[type].load(signal).then(
+        (result) => {
+          if (signal.aborted) return;
+
+          const rows = result.map((item) => {
+            const record: CatalogRow = { ...item, type };
+            if (
+              type === 'gpu' &&
+              record.memoryBandwidthTbS == null &&
+              record.memoryBandwidthGbS != null
+            ) {
+              record.memoryBandwidthTbS = record.memoryBandwidthGbS / 1_000;
+            }
+            return record;
+          });
+
+          setSections((previous) => ({
+            ...previous,
+            [type]: { rows, revision, failed: false },
+          }));
+        },
+        () => {
+          if (signal.aborted) return;
+          setSections((previous) => ({
+            ...previous,
+            [type]: { rows: previous[type]?.rows ?? [], revision, failed: true },
+          }));
+        }
+      );
+    }
+
+    loadSection(activeTab);
+    if (showEntryDialog && activeTab !== 'platform') loadSection('platform');
+    return () => controller.abort();
+  }, [activeTab, revision, showEntryDialog]);
+
+  function reload() {
+    setRevision((value) => value + 1);
+  }
 
   const closeModal = () => {
     setSearchParams((params) => {
@@ -325,7 +356,7 @@ export default function CatalogPage() {
       toast.success('Запись создана');
     }
     closeModal();
-    loadData();
+    reload();
   };
 
   const deleteItem = async () => {
@@ -335,7 +366,7 @@ export default function CatalogPage() {
       await api.deleteItem(itemToDelete.type, itemToDelete.id);
       toast.success('Запись удалена');
       setItemToDelete(null);
-      loadData();
+      reload();
     } catch (cause) {
       const error = getApiError(cause);
       toast.error(error.message || 'Не удалось удалить запись');
@@ -345,7 +376,7 @@ export default function CatalogPage() {
   };
 
   const query = search.trim().toLowerCase();
-  const currentRecords = records[activeTab] ?? [];
+  const currentRecords = currentSection?.rows ?? [];
   const rows = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
     if (activeTab === 'config') {
@@ -367,8 +398,6 @@ export default function CatalogPage() {
     );
   });
   const columns = columnsByType[activeTab];
-  const visibleFailures =
-    activeTab === 'model' ? failedTypes : failedTypes.filter((type) => type === activeTab);
 
   return (
     <>
@@ -450,23 +479,13 @@ export default function CatalogPage() {
         </div>
 
         <TabsContent value={activeTab} className="space-y-3">
-          {visibleFailures.length > 0 && (
+          {failed && (
             <div
               role="alert"
               className="flex flex-wrap items-center gap-2 text-sm text-destructive"
             >
-              <span>
-                Ошибка загрузки: {visibleFailures.map((type) => types[type].label).join(', ')}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setLoading(true);
-                  loadData();
-                }}
-                disabled={loading}
-              >
+              <span>Ошибка загрузки: {types[activeTab].label}</span>
+              <Button variant="outline" size="sm" onClick={reload}>
                 Повторить
               </Button>
             </div>
@@ -510,11 +529,7 @@ export default function CatalogPage() {
                       colSpan={columns.length + (canEditCatalog ? 1 : 0)}
                       className="py-8 text-center text-muted-foreground"
                     >
-                      {loading
-                        ? 'Загрузка…'
-                        : visibleFailures.length
-                          ? 'Данные недоступны'
-                          : 'Ничего не найдено'}
+                      {loading ? 'Загрузка…' : failed ? 'Данные недоступны' : 'Ничего не найдено'}
                     </TableCell>
                   </TableRow>
                 )}
@@ -556,23 +571,31 @@ export default function CatalogPage() {
         </TabsContent>
       </Tabs>
 
-      {canEditCatalog && (editingItem || searchParams.get('add') === 'true') && (
-        <CatalogEntryDialog
-          key={editingItem ? editingItem.type + '-' + editingItem.id : 'new'}
-          types={types}
-          initialType={activeTab}
-          platforms={records.platform ?? []}
-          item={editingItem}
-          onSave={saveItem}
-          onClose={closeModal}
-        />
-      )}
+      {showEntryDialog &&
+        (sections.platform ? (
+          <CatalogEntryDialog
+            key={editingItem ? editingItem.type + '-' + editingItem.id : 'new'}
+            types={types}
+            initialType={activeTab}
+            platforms={sections.platform.rows}
+            item={editingItem}
+            onSave={saveItem}
+            onClose={closeModal}
+          />
+        ) : (
+          <Dialog open onOpenChange={(open) => !open && closeModal()}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogTitle>{editingItem ? 'Редактировать запись' : 'Добавить запись'}</DialogTitle>
+              <p role="status">Загружаем справочник платформ…</p>
+            </DialogContent>
+          </Dialog>
+        ))}
 
       {canEditCatalog && searchParams.get('import') === 'true' && (
         <CatalogImportDialog
           types={types}
           initialType={activeTab}
-          onImported={loadData}
+          onImported={reload}
           onClose={closeModal}
         />
       )}
