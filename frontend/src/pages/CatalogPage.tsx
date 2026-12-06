@@ -7,6 +7,7 @@ import { api, getApiError, type AuthUser } from '@/api';
 import type { CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
+import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -126,6 +127,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
                 </dd>
               </div>
             </dl>
+            <CatalogModelVariants modelId={model.id} />
           </DialogContent>
         </Dialog>
       );
