@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import type { BenchmarkTest, CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
-import { weightFormats } from '@/components/catalog/catalogFormats';
+import { gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
@@ -69,6 +69,26 @@ const configurationTypes = {
 };
 
 const catalogTypes = Object.keys(types) as CatalogType[];
+const gpuFp8Options: [string, string][] = [
+  ['yes', 'С поддержкой FP8'],
+  ['no', 'Без поддержки FP8'],
+  ['unknown', 'Поддержка FP8 неизвестна'],
+];
+
+function gpuFp8Support(gpu: CatalogRow) {
+  const formats = gpu.supportedPrecisions?.toUpperCase().split(/[,;/|\s]+/) ?? [];
+  if (formats.includes('FP8') || (gpu.tflopsFp8 ?? 0) > 0) return 'yes';
+  return formats.some((format) => gpuFormats.includes(format)) ? 'no' : 'unknown';
+}
+
+function gpuFormFactorOptions(gpus: CatalogRow[]): [string, string][] {
+  const options = new Map<string, string>();
+  for (const gpu of gpus) {
+    const formFactor = gpu.formFactor?.trim();
+    if (formFactor) options.set(formFactor.toUpperCase(), formFactor);
+  }
+  return [...options].sort(([, left], [, right]) => left.localeCompare(right));
+}
 
 type CatalogColumn = [
   label: string,
@@ -405,6 +425,8 @@ export default function CatalogPage() {
   const [configurationType, setConfigurationType] = useState('all');
   const [search, setSearch] = useState('');
   const [precision, setPrecision] = useState('all');
+  const [gpuFormFactor, setGpuFormFactor] = useState('all');
+  const [gpuFp8, setGpuFp8] = useState('all');
   const [onlyMeasuredGpus, setOnlyMeasuredGpus] = useState(false);
   const [gpuTestsAttempt, setGpuTestsAttempt] = useState(0);
   const [gpuTests, setGpuTests] = useState<{
@@ -563,6 +585,10 @@ export default function CatalogPage() {
 
   const query = search.trim().toLowerCase();
   const currentRecords = currentSection?.rows ?? [];
+  const gpuFormOptions = gpuFormFactorOptions(sections.gpu?.rows ?? []);
+  const selectedGpuFormFactor = gpuFormOptions.some(([value]) => value === gpuFormFactor)
+    ? gpuFormFactor
+    : 'all';
   const rows = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
     if (activeTab === 'model') {
@@ -583,7 +609,13 @@ export default function CatalogPage() {
       );
     }
     if (activeTab === 'gpu') {
-      return matchesName && (!onlyMeasuredGpus || (gpuTestCounts?.get(item.id)?.measured ?? 0) > 0);
+      const entryFormFactor = item.formFactor?.trim().toUpperCase();
+      return (
+        matchesName &&
+        (selectedGpuFormFactor === 'all' || selectedGpuFormFactor === entryFormFactor) &&
+        (gpuFp8 === 'all' || gpuFp8 === gpuFp8Support(item)) &&
+        (!onlyMeasuredGpus || (gpuTestCounts?.get(item.id)?.measured ?? 0) > 0)
+      );
     }
     if (item.type !== 'platform') return matchesName;
 
@@ -699,6 +731,24 @@ export default function CatalogPage() {
           )}
           {activeTab === 'gpu' && (
             <div className="flex flex-wrap items-center gap-2">
+              <CatalogFilter
+                label="Любой форм-фактор"
+                value={selectedGpuFormFactor}
+                onChange={(value) => {
+                  setGpuFormFactor(value);
+                  setPage(1);
+                }}
+                options={gpuFormOptions}
+              />
+              <CatalogFilter
+                label="Любая поддержка FP8"
+                value={gpuFp8}
+                onChange={(value) => {
+                  setGpuFp8(value);
+                  setPage(1);
+                }}
+                options={gpuFp8Options}
+              />
               <Button
                 variant="outline"
                 type="button"
