@@ -4,12 +4,13 @@ import { ArrowUpRight } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
-import type { CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
+import type { BenchmarkTest, CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
 import { weightFormats } from '@/components/catalog/catalogFormats';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
+import { isMeasuredTestSource } from '@/components/tests/testFields';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -261,7 +262,6 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     sourceColumn,
   ],
   gpu: [
-    nameColumn,
     ['Память (ГБ)', (item) => formatNumber(item.vramGb)],
     ['Пропускная (ТБ/с)', (item) => formatNumber(item.memoryBandwidthTbS)],
     ['F FP16 (TFLOPS)', (item) => formatNumber(item.tflopsFp16)],
@@ -349,6 +349,55 @@ interface CatalogSection {
   failed: boolean;
 }
 
+interface GpuTestCounts {
+  measured: number;
+  simulated: number;
+}
+
+function countGpuTests(tests: BenchmarkTest[]) {
+  const counts = new Map<number, GpuTestCounts>();
+
+  for (const { gpuId, sourceType } of tests) {
+    if (gpuId == null) continue;
+    const gpu = counts.get(gpuId) ?? { measured: 0, simulated: 0 };
+    if (isMeasuredTestSource(sourceType)) gpu.measured += 1;
+    if (sourceType === 'SIMULATOR') gpu.simulated += 1;
+    counts.set(gpuId, gpu);
+  }
+
+  return counts;
+}
+
+function gpuTestsColumn(
+  counts: Map<number, GpuTestCounts> | undefined,
+  failed: boolean
+): CatalogColumn {
+  return [
+    'Тесты',
+    (gpu) => {
+      if (!counts) {
+        return <span className="text-muted-foreground">{failed ? 'нет данных' : 'Загрузка…'}</span>;
+      }
+
+      const { measured = 0, simulated = 0 } = counts.get(gpu.id) ?? {};
+      if (!measured && !simulated) return <span className="text-muted-foreground">нет</span>;
+
+      return (
+        <Link
+          to={'/tests?gpuId=' + gpu.id}
+          aria-label={'Тесты для ' + gpu.name}
+          className="inline-flex flex-col gap-0.5 whitespace-nowrap text-link underline-offset-2 hover:underline focus-visible:underline"
+        >
+          {measured > 0 && (
+            <span className="font-semibold text-emerald-700">есть ({measured})</span>
+          )}
+          {simulated > 0 && <span>Симулятор ({simulated})</span>}
+        </Link>
+      );
+    },
+  ];
+}
+
 export default function CatalogPage() {
   const canEditCatalog = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const [sections, setSections] = useState<Partial<Record<CatalogType, CatalogSection>>>({});
@@ -356,6 +405,12 @@ export default function CatalogPage() {
   const [configurationType, setConfigurationType] = useState('all');
   const [search, setSearch] = useState('');
   const [precision, setPrecision] = useState('all');
+  const [onlyMeasuredGpus, setOnlyMeasuredGpus] = useState(false);
+  const [gpuTestsAttempt, setGpuTestsAttempt] = useState(0);
+  const [gpuTests, setGpuTests] = useState<{
+    revision: number;
+    counts?: Map<number, GpuTestCounts>;
+  } | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
   const [formFactor, setFormFactor] = useState('all');
@@ -374,6 +429,8 @@ export default function CatalogPage() {
   const currentSection = sections[activeTab];
   const loading = currentSection?.revision !== revision;
   const failed = !loading && currentSection.failed;
+  const gpuTestCounts = gpuTests?.revision === revision ? gpuTests.counts : undefined;
+  const gpuTestsFailed = gpuTests?.revision === revision && !gpuTests.counts;
 
   useEffect(() => {
     if (tab !== 'all') return;
@@ -435,6 +492,23 @@ export default function CatalogPage() {
     for (const type of catalogTypes) loadSection(type);
     return () => controller.abort();
   }, [revision]);
+
+  useEffect(() => {
+    if (activeTab !== 'gpu') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    api.getTests(signal).then(
+      (tests) => {
+        if (!signal.aborted) setGpuTests({ revision, counts: countGpuTests(tests) });
+      },
+      () => {
+        if (!signal.aborted) setGpuTests({ revision });
+      }
+    );
+
+    return () => controller.abort();
+  }, [activeTab, revision, gpuTestsAttempt]);
 
   function reload() {
     setRevision((value) => value + 1);
@@ -508,6 +582,9 @@ export default function CatalogPage() {
         (configurationType === 'all' || (item.configurationType ?? 'PRESET') === configurationType)
       );
     }
+    if (activeTab === 'gpu') {
+      return matchesName && (!onlyMeasuredGpus || (gpuTestCounts?.get(item.id)?.measured ?? 0) > 0);
+    }
     if (item.type !== 'platform') return matchesName;
 
     const matchesManufacturer = (item.manufacturer ?? '').toLowerCase().includes(query);
@@ -528,7 +605,18 @@ export default function CatalogPage() {
   const columns =
     activeTab === 'model'
       ? [modelNameColumn(currentRecords), ...columnsByType.model]
-      : columnsByType[activeTab];
+      : activeTab === 'gpu'
+        ? [nameColumn, gpuTestsColumn(gpuTestCounts, gpuTestsFailed), ...columnsByType.gpu]
+        : columnsByType[activeTab];
+  const emptyTableMessage = loading
+    ? 'Загрузка…'
+    : failed
+      ? 'Данные недоступны'
+      : activeTab === 'gpu' && onlyMeasuredGpus && !gpuTestCounts
+        ? gpuTestsFailed
+          ? 'Данные о тестах недоступны'
+          : 'Загружаем тесты GPU…'
+        : 'Ничего не найдено';
 
   return (
     <>
@@ -608,6 +696,41 @@ export default function CatalogPage() {
               }}
               options={precisionOptions}
             />
+          )}
+          {activeTab === 'gpu' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                type="button"
+                aria-pressed={onlyMeasuredGpus}
+                disabled={!gpuTestCounts && !onlyMeasuredGpus}
+                className="h-10 rounded-xl aria-pressed:border-foreground aria-pressed:bg-muted"
+                onClick={() => {
+                  setOnlyMeasuredGpus((value) => !value);
+                  setPage(1);
+                }}
+              >
+                Только с реальными замерами
+              </Button>
+              {gpuTestsFailed && (
+                <>
+                  <span role="alert" className="text-sm text-destructive-text">
+                    Не удалось загрузить тесты GPU.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setGpuTests(null);
+                      setGpuTestsAttempt((value) => value + 1);
+                    }}
+                  >
+                    Повторить
+                  </Button>
+                </>
+              )}
+            </div>
           )}
           {activeTab === 'config' && (
             <div className="flex flex-wrap items-center gap-2">
@@ -734,7 +857,7 @@ export default function CatalogPage() {
                       colSpan={columns.length + (canEditCatalog ? 1 : 0)}
                       className="py-8 text-center text-muted-foreground"
                     >
-                      {loading ? 'Загрузка…' : failed ? 'Данные недоступны' : 'Ничего не найдено'}
+                      {emptyTableMessage}
                     </TableCell>
                   </TableRow>
                 )}

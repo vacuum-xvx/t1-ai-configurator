@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '@/api';
 import type { BenchmarkTest, GpuConfiguration } from '@/api-types';
-import { normalizeTestPrecision } from '@/components/tests/testFields';
+import { isMeasuredTestSource, normalizeTestPrecision } from '@/components/tests/testFields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -77,9 +77,7 @@ function VariantMeasurements({
   available: boolean;
 }) {
   const measurements = [...tests.values()];
-  const real = measurements.filter(
-    ({ sourceType }) => sourceType === 'OPEN_SOURCE' || sourceType === 'OUR_SERVICE'
-  ).length;
+  const real = measurements.filter(({ sourceType }) => isMeasuredTestSource(sourceType)).length;
   const simulated = measurements.filter(({ sourceType }) => sourceType === 'SIMULATOR').length;
   const params = new URLSearchParams({ modelId: String(modelId), weightsPrecision, kvPrecision });
 

@@ -31,15 +31,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 const importTypes = { tests: { label: 'Тесты скорости', importKey: 'tests' } };
 const emptyFilters = {
   search: '',
-  gpu: '',
   source: '',
   runtime: '',
   from: '',
   to: '',
 };
-const variantFilterKeys = ['modelId', 'weightsPrecision', 'kvPrecision'] as const;
-type VariantFilter = (typeof variantFilterKeys)[number];
-type TestFilters = typeof emptyFilters & Record<VariantFilter, string>;
+const urlFilterKeys = ['modelId', 'weightsPrecision', 'kvPrecision', 'gpuId'] as const;
+type UrlFilter = (typeof urlFilterKeys)[number];
+type TestFilters = typeof emptyFilters & Record<UrlFilter, string>;
 
 const sourceOptions: [string, string][] = Object.entries(testSources).map(([value, { label }]) => [
   value,
@@ -134,7 +133,7 @@ function matchesFilters(test: BenchmarkTest, filters: TestFilters, query: string
     return false;
   if (filters.kvPrecision && normalizeTestPrecision(test.kvPrecision) !== filters.kvPrecision)
     return false;
-  if (filters.gpu && filters.gpu !== String(test.gpuId)) return false;
+  if (filters.gpuId && filters.gpuId !== String(test.gpuId)) return false;
   if (filters.source && filters.source !== test.sourceType) return false;
   if (filters.runtime && filters.runtime !== test.runtime) return false;
   if (filters.from || filters.to) {
@@ -169,6 +168,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
   const filters: TestFilters = {
     ...localFilters,
     modelId: params.get('modelId') ?? '',
+    gpuId: params.get('gpuId') ?? '',
     weightsPrecision: normalizeTestPrecision(params.get('weightsPrecision')),
     kvPrecision: normalizeTestPrecision(params.get('kvPrecision')),
   };
@@ -199,7 +199,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
     setLocalFilters((previous) => ({ ...previous, [key]: value }));
   }
 
-  function setVariantFilter(key: VariantFilter, value: string) {
+  function setUrlFilter(key: UrlFilter, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
@@ -209,7 +209,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
   function resetFilters() {
     setLocalFilters(emptyFilters);
     const next = new URLSearchParams(params);
-    for (const key of variantFilterKeys) next.delete(key);
+    for (const key of urlFilterKeys) next.delete(key);
     setParams(next, { replace: true });
   }
 
@@ -261,7 +261,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
             label="Модель"
             placeholder="Все модели"
             value={filters.modelId}
-            onChange={(value) => setVariantFilter('modelId', value)}
+            onChange={(value) => setUrlFilter('modelId', value)}
             options={sortedOptions(
               tests,
               (test) => test.modelId,
@@ -272,21 +272,21 @@ function TestsCatalog({ testId }: { testId?: string }) {
             label="Точность весов"
             placeholder="Все форматы весов"
             value={filters.weightsPrecision}
-            onChange={(value) => setVariantFilter('weightsPrecision', value)}
+            onChange={(value) => setUrlFilter('weightsPrecision', value)}
             options={sortedOptions(tests, (test) => normalizeTestPrecision(test.weightsPrecision))}
           />
           <TestFilter
             label="Точность KV-кэша"
             placeholder="Все форматы KV-кэша"
             value={filters.kvPrecision}
-            onChange={(value) => setVariantFilter('kvPrecision', value)}
+            onChange={(value) => setUrlFilter('kvPrecision', value)}
             options={sortedOptions(tests, (test) => normalizeTestPrecision(test.kvPrecision))}
           />
           <TestFilter
             label="GPU"
             placeholder="Все GPU"
-            value={filters.gpu}
-            onChange={(value) => setFilter('gpu', value)}
+            value={filters.gpuId}
+            onChange={(value) => setUrlFilter('gpuId', value)}
             options={sortedOptions(
               tests,
               (test) => test.gpuId,

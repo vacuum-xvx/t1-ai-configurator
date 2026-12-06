@@ -227,7 +227,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getTests: () => request<BenchmarkTest[]>('/tests'),
+  getTests: (signal?: AbortSignal) => request<BenchmarkTest[]>('/tests', { signal }),
   getModelTests: (modelId: Id, signal?: AbortSignal) =>
     request<BenchmarkTest[]>('/tests?' + new URLSearchParams({ modelId: String(modelId) }), {
       signal,
