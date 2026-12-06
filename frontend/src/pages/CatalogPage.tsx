@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -75,6 +75,63 @@ const nameColumn: CatalogColumn = [
     </div>
   ),
 ];
+
+function shortModelName(name: string) {
+  const cleanName = name.trim();
+  return (
+    cleanName
+      .replace(/^[\w.-]+\/(?=[\w.-]+$)/i, '')
+      .replace(/[-_\s]+(?:instruct|it)$/i, '')
+      .replace(/[-_](?=A?\d+(?:[.,]\d+)?[BM](?:[-_\s]|$))/gi, ' ') || cleanName
+  );
+}
+
+function modelNameColumn(models: CatalogRow[]): CatalogColumn {
+  const counts = new Map<string, number>();
+  for (const model of models) {
+    const key = shortModelName(model.name).toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return [
+    'Название',
+    (model) => {
+      const shortName = shortModelName(model.name);
+      const name = counts.get(shortName.toLowerCase()) === 1 ? shortName : model.name;
+      return (
+        <Dialog>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              className="max-w-[200px] rounded-sm text-left whitespace-normal text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:underline"
+              aria-label={'Открыть карточку модели ' + name}
+              title={name === model.name ? undefined : model.name}
+            >
+              {name}
+            </button>
+          </DialogTrigger>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle className="[overflow-wrap:anywhere]">{name}</DialogTitle>
+            <dl className="grid gap-3">
+              {name !== model.name && (
+                <div>
+                  <dt className="text-muted-foreground">Полное название</dt>
+                  <dd className="[overflow-wrap:anywhere]">{model.name}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-muted-foreground">HF ID</dt>
+                <dd className="font-mono [overflow-wrap:anywhere]">
+                  {model.hfId?.trim() || 'нет данных'}
+                </dd>
+              </div>
+            </dl>
+          </DialogContent>
+        </Dialog>
+      );
+    },
+  ];
+}
 
 function CatalogSource({ source }: { source?: string | null }) {
   if (!source?.trim()) return 'нет данных';
@@ -145,19 +202,10 @@ function configurationSummary(item: CatalogRow) {
 
 const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   model: [
-    nameColumn,
     ['Разработчик', (item) => item.developer],
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
     ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd), 'Веса активации.'],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
-    [
-      'HF ID',
-      (item) => (
-        <span className="whitespace-normal [overflow-wrap:anywhere]">
-          {item.hfId || 'нет данных'}
-        </span>
-      ),
-    ],
     sourceColumn,
   ],
   gpu: [
@@ -379,6 +427,13 @@ export default function CatalogPage() {
   const currentRecords = currentSection?.rows ?? [];
   const rows = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
+    if (activeTab === 'model') {
+      return (
+        matchesName ||
+        shortModelName(item.name).toLowerCase().includes(query) ||
+        (item.hfId ?? '').toLowerCase().includes(query)
+      );
+    }
     if (activeTab === 'config') {
       return (
         matchesName &&
@@ -397,7 +452,10 @@ export default function CatalogPage() {
           (nvlink === 'all' || item.nvlink === (nvlink === 'yes'))))
     );
   });
-  const columns = columnsByType[activeTab];
+  const columns =
+    activeTab === 'model'
+      ? [modelNameColumn(currentRecords), ...columnsByType.model]
+      : columnsByType[activeTab];
 
   return (
     <>
