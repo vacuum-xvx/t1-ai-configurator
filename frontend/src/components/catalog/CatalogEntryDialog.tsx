@@ -64,8 +64,8 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
   model: {
     developer: text('Разработчик', { required: true, maxLength: 255 }),
     paramsMrd: number('Параметры (млрд)', { required: true, step: 'any' }),
-    activeParamsMrd: number('N_акт (млрд)', {
-      hint: 'Веса активации.',
+    activeParamsMrd: number('Активные параметры (MoE), млрд', {
+      hint: 'Число параметров, используемых для обработки одного токена. Полное число параметров указано в поле «Параметры (млрд)».',
       step: 'any',
       validate: (value, { paramsMrd }) =>
         Number(value) <= Number(paramsMrd) ||

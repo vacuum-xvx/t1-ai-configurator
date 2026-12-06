@@ -206,7 +206,11 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   model: [
     ['Разработчик', (item) => item.developer],
     ['Параметры (млрд)', (item) => formatNumber(item.paramsMrd)],
-    ['N_акт (млрд)', (item) => formatNumber(item.activeParamsMrd), 'Веса активации.'],
+    [
+      'Активные параметры (MoE), млрд',
+      (item) => formatNumber(item.activeParamsMrd),
+      'Число параметров, используемых для обработки одного токена. Полное число параметров указано в поле «Параметры (млрд)».',
+    ],
     ['Контекст (токенов)', (item) => formatNumber(item.maxContextTokens)],
     sourceColumn,
   ],
