@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.backend.dto.GpuModelCompatibilityDto;
 import com.example.backend.dto.GpuRequestDto;
 import com.example.backend.dto.GpuResponseDto;
 import com.example.backend.entity.Gpu;
+import com.example.backend.service.GpuModelCompatibilityService;
 import com.example.backend.service.GpuService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 public class GpuController {
 
     private final GpuService gpuService;
+    private final GpuModelCompatibilityService compatibilityService;
 
     @GetMapping
     @Operation(summary = "Получить список видеокарт")
@@ -42,23 +45,14 @@ public class GpuController {
             @RequestParam(required = false) Integer minVramGb,
             @RequestParam(required = false) Integer maxVramGb
     ) {
-
-        List<GpuResponseDto> result = gpuService
-                .getAll(search, minVramGb, maxVramGb)
-                .stream()
-                .map(this::toDto)
-                .toList();
-
+        List<GpuResponseDto> result = gpuService.getAll(search, minVramGb, maxVramGb).stream().map(this::toDto).toList();
         return ResponseEntity.ok(result);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Получить видеокарту по ID")
-    public ResponseEntity<GpuResponseDto> getById(
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<GpuResponseDto> getById(@PathVariable Long id) {
         Gpu gpu = gpuService.getById(id);
-
         return ResponseEntity.ok(toDto(gpu));
     }
 
@@ -96,10 +90,7 @@ public class GpuController {
     )
     public ResponseEntity<GpuResponseDto> create(@Valid @RequestBody GpuRequestDto dto) {
         Gpu gpu = gpuService.create(dto);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(toDto(gpu));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(gpu));
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -136,18 +127,49 @@ public class GpuController {
     )
     public ResponseEntity<GpuResponseDto> update(@PathVariable Long id, @Valid @RequestBody GpuRequestDto dto) {
         Gpu gpu = gpuService.update(id, dto);
-
         return ResponseEntity.ok(toDto(gpu));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Удалить видеокарту")
-    public ResponseEntity<Void> delete(
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
         gpuService.delete(id);
-
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/models")
+    @Operation(
+            summary = "Обратный подбор моделей по GPU",
+            description = """
+                    Проверяет все модели каталога на возможность размещения
+                    на выбранной GPU с заданным количеством карт, контекстом,
+                    числом сессий и точностями.
+                    Проверяется совместимость по памяти, а не достижение
+                    целевой производительности.
+                    """
+    )
+    public ResponseEntity<List<GpuModelCompatibilityDto>> findCompatibleModels(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "1") Integer cardsPerServer,
+            @RequestParam(defaultValue = "2048") Integer inputTokens,
+            @RequestParam(defaultValue = "512") Integer outputTokens,
+            @RequestParam(defaultValue = "4096") Integer contextTokens,
+            @RequestParam(defaultValue = "1") Integer sessions,
+            @RequestParam(defaultValue = "FP16") String weightsPrecision,
+            @RequestParam(defaultValue = "FP16") String kvPrecision
+    ) {
+        return ResponseEntity.ok(
+                compatibilityService.findModelsForGpu(
+                        id,
+                        cardsPerServer,
+                        inputTokens,
+                        outputTokens,
+                        contextTokens,
+                        sessions,
+                        weightsPrecision,
+                        kvPrecision
+                )
+        );
     }
 
     private GpuResponseDto toDto(Gpu gpu) {
