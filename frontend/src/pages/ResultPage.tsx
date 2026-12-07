@@ -10,9 +10,11 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, getApiError, type AuthUser } from '@/api';
+import { api, getApiError } from '@/api';
 import type { CalculationDetails, CalculationInput, RejectedCandidate } from '@/api-types';
 import type { CalculationForm, ResultState } from '@/calculation-form';
+import type { LayoutContext } from '@/components/ui/Layout';
+import { ownEquipmentResultTitle } from '@/pages';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -166,7 +168,7 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
 
 function ResultContent({ data }: { data: ResultState }) {
   const navigate = useNavigate();
-  const { username, role } = useOutletContext<AuthUser>();
+  const { username, role, setOwnEquipmentResult } = useOutletContext<LayoutContext>();
   const canSavePreset = role === 'ADMIN';
   const [response, setResponse] = useState(data.result);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
@@ -182,13 +184,29 @@ function ResultContent({ data }: { data: ResultState }) {
   const ownEquipment = (response.scenario ?? calculationInput?.scenario) === 'OWN_EQUIPMENT';
 
   useLayoutEffect(() => {
+    setOwnEquipmentResult(ownEquipment);
+    return () => setOwnEquipmentResult(false);
+  }, [ownEquipment, setOwnEquipmentResult]);
+
+  useLayoutEffect(() => {
     if (ownEquipment && formData) window.scrollTo(0, 0);
   }, [ownEquipment, formData]);
 
   const warnings = response.result?.warnings ?? [];
   const calculationId = response.calculationId ?? response.id;
-  const canCompare = calculationId != null && matchesSavedResult && !rerunning && !savingComparison;
-  const canExport = calculationId != null && matchesSavedResult && !rerunning && !exporting;
+  const rows = resultRows(response);
+  const canCompare =
+    calculationId != null &&
+    rows.length >= 2 &&
+    matchesSavedResult &&
+    !rerunning &&
+    !savingComparison;
+  const canExport =
+    calculationId != null &&
+    (!ownEquipment || rows.length > 0) &&
+    matchesSavedResult &&
+    !rerunning &&
+    !exporting;
   const versionId = response.settingsVersionId;
   const versionNumber =
     response.settingsVersionNumber ?? (version?.id === versionId ? version?.number : null);
@@ -208,7 +226,6 @@ function ResultContent({ data }: { data: ResultState }) {
     };
   }, [versionId, response.settingsVersionNumber]);
 
-  const rows = resultRows(response);
   const best = rows.find((row) => row.isSelected) ?? rows[0];
   const rejected = response.rejectedCandidates ?? [];
   const onlyMemoryRejections =
@@ -217,7 +234,10 @@ function ResultContent({ data }: { data: ResultState }) {
   const columns = candidateColumns(horizon);
   const checkedRows = rows.filter((row) => checked.includes(row.key));
   const modelName =
-    data.modelName ?? best?.modelName ?? calculationInput?.model?.modelName ?? 'Результат подбора';
+    data.modelName ??
+    best?.modelName ??
+    calculationInput?.model?.modelName ??
+    (ownEquipment ? ownEquipmentResultTitle : 'Результат подбора');
   const workload = workloadLabel(formData, calculationInput, response.result);
   const timestamp = response.createdAt ? new Date(response.createdAt) : null;
   const hasDate = timestamp && !Number.isNaN(timestamp.getTime());
@@ -443,7 +463,7 @@ function ResultContent({ data }: { data: ResultState }) {
             <Button
               variant="outline"
               type="button"
-              disabled={!canCompare || rows.length < 2}
+              disabled={!canCompare}
               onClick={() => openComparison(rows.slice(0, 2))}
             >
               Сравнить два лучших
