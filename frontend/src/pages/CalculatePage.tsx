@@ -61,6 +61,8 @@ const manualModelFields: ModelField[] = [
   { name: 'maxContextTokens', label: 'Максимальный контекст, токенов' },
 ];
 
+const manualModelFieldNames = ['modelName', ...manualModelFields.map(({ name }) => name)] as const;
+
 const inlineFields: Partial<Record<string, FieldPath<CalculationForm>>> = {
   model: 'model',
   'model.modelId': 'model',
@@ -87,6 +89,7 @@ const inlineFields: Partial<Record<string, FieldPath<CalculationForm>>> = {
 const calculationFieldLabels: Record<string, string> = {
   model: 'Модель из каталога',
   'model.modelId': 'Модель из каталога',
+  'model.modelName': 'Название модели',
   'model.maxContextTokens': 'Максимальный контекст модели',
   weightsPrecision: 'Точность весов',
   kvPrecision: 'Точность KV-кэша',
@@ -199,8 +202,11 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       existing_racks: '',
       kv_precision: '16',
       n_plus_one: false,
-      manualModel: Object.fromEntries(manualModelFields.map(({ name }) => [name, ''])),
       ...copiedForm,
+      manualModel: {
+        ...Object.fromEntries(manualModelFieldNames.map((name) => [name, ''])),
+        ...copiedForm?.manualModel,
+      },
     },
     mode: 'onTouched',
   });
@@ -309,13 +315,17 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       return;
     }
 
+    const { modelName, ...manualParameters } = data.manualModel;
     const modelInput: NonNullable<CalculationInput['model']> = model
       ? { modelId: model.id, maxContextTokens: model.maxContextTokens }
-      : Object.fromEntries(
-          Object.entries(data.manualModel)
-            .filter(([, value]) => value !== '')
-            .map(([name, value]) => [name, Number(value)])
-        );
+      : {
+          modelName: modelName.trim(),
+          ...Object.fromEntries(
+            Object.entries(manualParameters)
+              .filter(([, value]) => value !== '')
+              .map(([name, value]) => [name, Number(value)])
+          ),
+        };
     const inputTokens = Number(data.request);
     const outputTokens = Number(data.response);
     const totalSessions = Number(data.sessions);
@@ -424,7 +434,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     const resultInput = {
       formData: data,
       calculationInput: payload,
-      modelName: model?.name ?? 'Модель (ручной ввод)',
+      modelName: model?.name ?? modelInput.modelName,
     };
     setIsLoading(true);
     try {
@@ -436,10 +446,10 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       const apiFieldErrors = Object.entries(error.fieldErrors ?? {});
       const fieldErrors = apiFieldErrors.filter(([field, message]) => {
         const manualField = manual
-          ? manualModelFields.find(({ name }) => field === 'model.' + name || field === name)
+          ? manualModelFieldNames.find((name) => field === 'model.' + name || field === name)
           : undefined;
         const inputName = manualField
-          ? (`manualModel.${manualField.name}` as const)
+          ? (`manualModel.${manualField}` as const)
           : field.startsWith('model.')
             ? 'model'
             : inlineFields[field];
@@ -576,6 +586,23 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
               {isManualModel && (
                 <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Field className="col-span-full" data-invalid={!!errors.manualModel?.modelName}>
+                    <FieldLabel htmlFor="manual-model-name">Название модели</FieldLabel>
+                    <Input
+                      id="manual-model-name"
+                      aria-invalid={!!errors.manualModel?.modelName}
+                      aria-describedby={
+                        errors.manualModel?.modelName ? 'manual-model-name-error' : undefined
+                      }
+                      {...form.register('manualModel.modelName', {
+                        required: 'Введите название модели',
+                        validate: (value) => !!value.trim() || 'Введите название модели',
+                      })}
+                    />
+                    <FieldError id="manual-model-name-error">
+                      {errors.manualModel?.modelName?.message}
+                    </FieldError>
+                  </Field>
                   {manualModelFields.map((field) => (
                     <ModelParameterField
                       key={field.name}
