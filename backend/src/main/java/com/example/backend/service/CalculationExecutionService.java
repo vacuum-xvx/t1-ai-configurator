@@ -775,7 +775,14 @@ public class CalculationExecutionService {
                 performance.speedLevel(),
                 performance.speedStatus(),
                 cost.capexRub(),
-                cost.totalTcoRub()
+                cost.totalTcoRub(),
+                new CalculationResponseDto.MemoryDto(
+                        result.weightsGb(),
+                        result.kvCacheGb(),
+                        result.requiredMemoryGb(),
+                        result.availableMemoryGb()
+                ),
+                performance
         );
     }
 

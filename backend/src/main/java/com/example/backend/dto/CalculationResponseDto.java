@@ -58,7 +58,9 @@ public record CalculationResponseDto(
             String speedLevel,
             String speedStatus,
             BigDecimal capexRub,
-            BigDecimal totalTcoRub
+            BigDecimal totalTcoRub,
+            MemoryDto memory,
+            PerformanceDto performance
     ) {}
 
     public record TestDto(
