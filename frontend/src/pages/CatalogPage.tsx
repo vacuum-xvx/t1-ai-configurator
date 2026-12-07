@@ -72,6 +72,7 @@ const configurationTypes = {
   BUILD: 'Сборка',
 };
 
+const defaultCatalogTab: CatalogType = 'model';
 const catalogTypes = Object.keys(types) as CatalogType[];
 const gpuFp8Options: [string, string][] = [
   ['yes', 'С поддержкой FP8'],
@@ -517,7 +518,8 @@ export default function CatalogPage() {
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab');
-  const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'gpu';
+  const activeTab: CatalogType =
+    tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : defaultCatalogTab;
   const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
   const entryType = editingItem?.type ?? activeTab;
   const showEntryDialog =
@@ -542,7 +544,7 @@ export default function CatalogPage() {
   const changeTab = (nextTab: string) => {
     setPage(1);
     setSearchParams((params) => {
-      if (nextTab === 'gpu') params.delete('tab');
+      if (nextTab === defaultCatalogTab) params.delete('tab');
       else params.set('tab', nextTab);
       params.delete('build');
       return params;
