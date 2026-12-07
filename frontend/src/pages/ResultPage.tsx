@@ -337,6 +337,7 @@ function ResultContent({ data }: { data: ResultState }) {
           result={response.result}
           input={calculationInput}
           hasCandidate={!!best}
+          rejectedForMemory={!best && onlyMemoryRejections}
         />
       ) : (
         <>

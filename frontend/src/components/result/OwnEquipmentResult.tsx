@@ -6,32 +6,38 @@ export default function OwnEquipmentResult({
   result,
   input,
   hasCandidate,
+  rejectedForMemory,
 }: {
   result?: CalculationDetails | null;
   input?: CalculationInput;
   hasCandidate: boolean;
+  rejectedForMemory: boolean;
 }) {
   const { memory, performance, placement, cost, alternatives } = result ?? {};
   const memoryShortage =
     memory?.totalGb != null && memory.availableGb != null
       ? Math.max(0, memory.totalGb - memory.availableGb)
       : null;
+  const memoryDoesNotFit = rejectedForMemory || (memoryShortage ?? 0) > 0;
   const existingRacks = input?.equipment?.racks;
   const additionalRacks =
     existingRacks != null && placement?.racks != null
       ? Math.max(0, placement.racks - existingRacks)
       : null;
   const dataSufficient =
-    hasCandidate && placement?.equipmentSufficient === true && !additionalRacks;
-  const verdict = !hasCandidate
-    ? memoryShortage
-      ? 'Модель не помещается в видеопамять'
-      : 'Оборудование не проходит проверку'
-    : dataSufficient
-      ? 'Имеющегося оборудования достаточно'
-      : placement?.equipmentSufficient === false || additionalRacks
-        ? 'Имеющегося оборудования недостаточно'
-        : 'Достаточность оборудования не рассчитана';
+    hasCandidate &&
+    !memoryDoesNotFit &&
+    placement?.equipmentSufficient === true &&
+    !additionalRacks;
+  const verdict = memoryDoesNotFit
+    ? 'Модель не помещается в видеопамять'
+    : !hasCandidate
+      ? 'Оборудование не проходит проверку'
+      : dataSufficient
+        ? 'Имеющегося оборудования достаточно'
+        : placement?.equipmentSufficient === false || additionalRacks
+          ? 'Имеющегося оборудования недостаточно'
+          : 'Достаточность оборудования не рассчитана';
 
   const existingCopies =
     placement?.existingServers != null && placement.copiesPerServer != null
@@ -52,12 +58,17 @@ export default function OwnEquipmentResult({
       : null;
   const opex =
     cost?.capexRub != null && cost.totalTcoRub != null ? cost.totalTcoRub - cost.capexRub : null;
+  const performanceMetrics = memoryDoesNotFit
+    ? []
+    : [
+        ['RPS на имеющемся оборудовании', formatNumber(existingRps, 1)],
+        ['Сессий на имеющемся оборудовании', formatNumber(existingSessions)],
+        ['Достигаемый RPS после размещения', formatNumber(performance?.achievedRps, 1)],
+        ['TTFT p99, мс', formatNumber(performance?.ttftMs)],
+        ['TPOT p99, мс', formatNumber(performance?.tpotMs)],
+      ];
   const metrics = [
-    ['RPS на имеющемся оборудовании', formatNumber(existingRps, 1)],
-    ['Сессий на имеющемся оборудовании', formatNumber(existingSessions)],
-    ['Достигаемый RPS после размещения', formatNumber(performance?.achievedRps, 1)],
-    ['TTFT p99, мс', formatNumber(performance?.ttftMs)],
-    ['TPOT p99, мс', formatNumber(performance?.tpotMs)],
+    ...performanceMetrics,
     ['Мощность одного сервера, кВт', formatNumber(placement?.serverPowerKw, 2)],
     ['Мощность имеющихся серверов, кВт', formatNumber(existingPower, 2)],
     ['Мощность после размещения, кВт', formatNumber(placement?.totalPowerKw, 2)],
