@@ -1,6 +1,6 @@
 import type { CalculationDetails, CalculationInput } from '@/api-types';
 import { Card } from '@/components/ui/card';
-import { formatMoney, formatNumber } from './result-data';
+import { formatMoney, formatNumber, reportedAdditionalRacks } from './result-data';
 
 export default function OwnEquipmentResult({
   result,
@@ -13,17 +13,17 @@ export default function OwnEquipmentResult({
   hasCandidate: boolean;
   rejectedForMemory: boolean;
 }) {
-  const { memory, performance, placement, cost, alternatives } = result ?? {};
+  const { memory, performance, placement, cost, alternatives, warnings } = result ?? {};
   const memoryShortage =
     memory?.totalGb != null && memory.availableGb != null
       ? Math.max(0, memory.totalGb - memory.availableGb)
       : null;
   const memoryDoesNotFit = rejectedForMemory || (memoryShortage ?? 0) > 0;
-  const existingRacks = input?.equipment?.racks;
+  const equipment = input?.equipment;
   const additionalRacks =
-    existingRacks != null && placement?.racks != null
-      ? Math.max(0, placement.racks - existingRacks)
-      : null;
+    placement?.racks != null && equipment != null
+      ? Math.max(0, placement.racks - (equipment.racks ?? 0))
+      : reportedAdditionalRacks(warnings);
   const dataSufficient =
     hasCandidate &&
     !memoryDoesNotFit &&

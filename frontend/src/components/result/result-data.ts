@@ -138,6 +138,8 @@ export interface CandidateColumn {
   money?: boolean;
 }
 
+const russianPluralRules = new Intl.PluralRules('ru');
+
 export function candidateColumns(horizon?: number | null): CandidateColumn[] {
   const yearCases: Partial<Record<Intl.LDMLPluralRule, string>> = {
     one: 'год',
@@ -151,7 +153,7 @@ export function candidateColumns(horizon?: number | null): CandidateColumn[] {
       : 'TCO за ' +
         formatNumber(horizon) +
         ' ' +
-        (yearCases[new Intl.PluralRules('ru').select(horizon)] ?? yearCases.other);
+        (yearCases[russianPluralRules.select(horizon)] ?? yearCases.other);
   return [
     { field: 'gpuName', label: 'GPU' },
     { field: 'platformName', label: 'Платформа' },
@@ -178,14 +180,32 @@ export function displayCandidateValue(row: CandidateRow, column: CandidateColumn
   return value ?? '—';
 }
 
+const additionalRacksWarning =
+  /Необходимо дополнительно\s+(\d+)\s+(?:стойку|стойки|стойка|стоек)(?!\p{L})/iu;
+
+export function reportedAdditionalRacks(warnings?: string[] | null) {
+  for (const warning of warnings ?? []) {
+    const count = additionalRacksWarning.exec(warning)?.[1];
+    if (count != null) return Number(count);
+  }
+  return null;
+}
+
 export function formatRejectionReason(reason: string) {
-  return reason.replace(
-    /(-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)\s+(мс|ГБ|кВт)(?![\p{L}\d])/gu,
-    (_, value: string, unit: string) => {
-      const numericValue = Number(value.replace(/\s/g, '').replace(',', '.'));
-      return formatNumber(numericValue, unit === 'мс' ? 0 : 1) + ' ' + unit;
-    }
-  );
+  return reason
+    .replace(additionalRacksWarning, (_, value: string) => {
+      const count = Number(value);
+      const plural = russianPluralRules.select(count);
+      const noun = plural === 'one' ? 'стойку' : plural === 'few' ? 'стойки' : 'стоек';
+      return 'Нужно добавить ' + formatNumber(count) + ' ' + noun;
+    })
+    .replace(
+      /(-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)\s+(мс|ГБ|кВт)(?![\p{L}\d])/gu,
+      (_, value: string, unit: string) => {
+        const numericValue = Number(value.replace(/\s/g, '').replace(',', '.'));
+        return formatNumber(numericValue, unit === 'мс' ? 0 : 1) + ' ' + unit;
+      }
+    );
 }
 
 type CsvCell = string | number | null | undefined;
