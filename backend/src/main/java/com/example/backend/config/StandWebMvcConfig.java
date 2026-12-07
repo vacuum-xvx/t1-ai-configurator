@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 public class StandWebMvcConfig implements WebMvcConfigurer {
 
     private final StandAgentAuthInterceptor standAgentAuthInterceptor;
+    private final StandWorkerAuthInterceptor standWorkerAuthInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
@@ -18,7 +19,10 @@ public class StandWebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns(
                         "/stand/jobs/next",
                         "/stand/jobs/*/result",
-                        "/stand/jobs/*/fail"
+                        "/stand/jobs/*/fail",
+                        "/stands/agent/heartbeat"
                 );
+        registry.addInterceptor(standWorkerAuthInterceptor)
+                .addPathPatterns("/worker/**");
     }
 }

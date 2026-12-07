@@ -92,10 +92,13 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository)
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                        // Агент стенда и исполнитель тестов – не браузер: у них свой токен, CSRF не нужен
                         .ignoringRequestMatchers(
                                 "/stand/jobs/next",
                                 "/stand/jobs/*/result",
-                                "/stand/jobs/*/fail"
+                                "/stand/jobs/*/fail",
+                                "/stands/agent/heartbeat",
+                                "/worker/**"
                         )
                 )
                 .authorizeHttpRequests(auth -> auth
@@ -108,10 +111,13 @@ public class SecurityConfig {
                                 "/webjars/**",
                                 "/error"
                         ).permitAll()
+                        // Токен агента и исполнителя проверяют StandAgentAuthInterceptor и StandWorkerAuthInterceptor
                         .requestMatchers(
                                 "/stand/jobs/next",
                                 "/stand/jobs/*/result",
-                                "/stand/jobs/*/fail"
+                                "/stand/jobs/*/fail",
+                                "/stands/agent/heartbeat",
+                                "/worker/**"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,

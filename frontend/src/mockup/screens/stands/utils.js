@@ -51,7 +51,7 @@ export function createStandIdentity() {
 
 export function parseLogEntry(raw = '') {
   const m = /^(\d{2}:\d{2}:\d{2})\s+([\s\S]+)$/.exec(raw.trim());
-  const time = m ? m[1] : '—';
+  const time = m ? m[1] : '–';
   const body = m ? m[2] : raw;
   const low = body.toLowerCase();
   let tone = 'info';

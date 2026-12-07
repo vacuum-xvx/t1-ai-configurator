@@ -51,7 +51,11 @@ public class BenchmarkTestService {
         if (dto == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Результат прогона стенда не передан");
         }
-        dto.setSourceType(TestSourceType.SIMULATOR);
+
+        if (dto.getSourceType() == null) {
+            dto.setSourceType(TestSourceType.SIMULATOR);
+        }
+
         if (dto.getSourceUrl() == null || dto.getSourceUrl().isBlank()) {
             dto.setSourceUrl("stand://jobs/unknown");
         }
@@ -203,12 +207,21 @@ public class BenchmarkTestService {
         test.setTpotP90Ms(dto.getTpotP90Ms());
         test.setTpotP99Ms(dto.getTpotP99Ms());
 
+        test.setItlP50Ms(dto.getItlP50Ms());
+        test.setItlP90Ms(dto.getItlP90Ms());
         test.setItlP99Ms(dto.getItlP99Ms());
+        test.setE2eP50Ms(dto.getE2eP50Ms());
+        test.setE2eP90Ms(dto.getE2eP90Ms());
         test.setE2eP99Ms(dto.getE2eP99Ms());
 
         test.setOutputThroughput(dto.getOutputThroughput());
         test.setRequestThroughput(dto.getRequestThroughput());
         test.setPeakVramGb(dto.getPeakVramGb());
+        test.setSuccessRate(dto.getSuccessRate());
+        test.setNetworkRttMs(dto.getNetworkRttMs());
+        test.setGpuUtilizationPct(dto.getGpuUtilizationPct());
+        test.setGpuPowerWatts(dto.getGpuPowerWatts());
+        test.setExecutionMode(dto.getExecutionMode());
 
         test.setSourceType(dto.getSourceType());
         test.setSourceUrl(dto.getSourceUrl().trim());
@@ -288,12 +301,21 @@ public class BenchmarkTestService {
                 test.getTpotP90Ms(),
                 test.getTpotP99Ms(),
 
+                test.getItlP50Ms(),
+                test.getItlP90Ms(),
                 test.getItlP99Ms(),
+                test.getE2eP50Ms(),
+                test.getE2eP90Ms(),
                 test.getE2eP99Ms(),
 
                 test.getOutputThroughput(),
                 test.getRequestThroughput(),
                 test.getPeakVramGb(),
+                test.getSuccessRate(),
+                test.getNetworkRttMs(),
+                test.getGpuUtilizationPct(),
+                test.getGpuPowerWatts(),
+                test.getExecutionMode(),
 
                 test.getSourceType(),
                 test.getSourceUrl(),

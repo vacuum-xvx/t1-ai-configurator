@@ -43,12 +43,21 @@ public record BenchmarkTestResponseDto(
         Double tpotP90Ms,
         Double tpotP99Ms,
 
+        Double itlP50Ms,
+        Double itlP90Ms,
         Double itlP99Ms,
+        Double e2eP50Ms,
+        Double e2eP90Ms,
         Double e2eP99Ms,
 
         Double outputThroughput,
         Double requestThroughput,
         Double peakVramGb,
+        Double successRate,
+        Double networkRttMs,
+        Double gpuUtilizationPct,
+        Double gpuPowerWatts,
+        String executionMode,
 
         TestSourceType sourceType,
         String sourceUrl,

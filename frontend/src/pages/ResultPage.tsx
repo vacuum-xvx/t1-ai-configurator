@@ -144,9 +144,9 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
               {rows.map((row, index) => (
                 <tr key={index} className="border-t border-border align-top">
                   <th scope="row" className="px-4 py-2 font-medium">
-                    {row.gpuName ?? '—'}
+                    {row.gpuName ?? '–'}
                   </th>
-                  <td className="px-4 py-2">{row.platformName ?? '—'}</td>
+                  <td className="px-4 py-2">{row.platformName ?? '–'}</td>
                   <td className="px-4 py-2">
                     {formatRejectionReason(row.reason ?? row.code ?? 'Причина не указана')}
                   </td>
@@ -295,7 +295,7 @@ function ResultContent({ data }: { data: ResultState }) {
               ? 'Версия настроек № ' + versionNumber
               : versionId != null
                 ? 'ID версии настроек ' + versionId
-                : 'Версия настроек —'}
+                : 'Версия настроек –'}
             {hasDate && (
               <>
                 {' '}
@@ -357,7 +357,7 @@ function ResultContent({ data }: { data: ResultState }) {
                     'Помещается',
                     best.tp != null ? 'TP = ' + formatNumber(best.tp) : null,
                     best.placement?.copiesPerServer != null
-                      ? 'копий в сервере — ' + formatNumber(best.placement.copiesPerServer)
+                      ? 'копий в сервере – ' + formatNumber(best.placement.copiesPerServer)
                       : null,
                   ]
                     .filter(Boolean)
@@ -376,7 +376,7 @@ function ResultContent({ data }: { data: ResultState }) {
                   'Достигаемый RPS',
                   formatNumber(best.achievedRps, 1),
                   workload &&
-                    'Цель — ' +
+                    'Цель – ' +
                       formatNumber(
                         calculationInput?.load?.targetRps ??
                           formData?.rps ??

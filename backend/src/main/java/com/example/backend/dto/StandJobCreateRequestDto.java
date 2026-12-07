@@ -14,9 +14,11 @@ import lombok.Setter;
 @Setter
 public class StandJobCreateRequestDto {
 
-    @NotNull
     @Positive
     private Long calculationId;
+
+    @Positive
+    private Long targetStandId;
 
     @NotNull
     @Valid

@@ -1,6 +1,10 @@
 export const testSources: Record<string, { label: string; color: string }> = {
   OPEN_SOURCE: { label: 'Открытый источник', color: 'border-blue-200 bg-blue-50 text-blue-900' },
   OUR_SERVICE: { label: 'Наш сервис', color: 'border-green-200 bg-green-50 text-green-900' },
+  UNVERIFIED_API: {
+    label: 'Внешний API',
+    color: 'border-amber-200 bg-amber-50 text-amber-900',
+  },
   SIMULATOR: { label: 'Симулятор', color: 'border-gray-200 bg-gray-100 text-gray-700' },
 };
 
@@ -96,11 +100,11 @@ const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 const dates = new Intl.DateTimeFormat('ru-RU');
 
 export const formatTestNumber = (value?: number | null) =>
-  value == null ? '—' : numbers.format(value);
+  value == null ? '–' : numbers.format(value);
 
 export function formatTestDate(value?: string | null, withTime = false) {
   const timestamp = Date.parse(value ?? '');
-  if (!Number.isFinite(timestamp)) return '—';
+  if (!Number.isFinite(timestamp)) return '–';
   return withTime ? new Date(timestamp).toLocaleString('ru-RU') : dates.format(timestamp);
 }
 

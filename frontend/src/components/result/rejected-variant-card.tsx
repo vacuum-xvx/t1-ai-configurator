@@ -16,7 +16,7 @@ export function RejectedVariants({
       <ul className="space-y-1">
         {rejected.map((item) => (
           <li key={item.id} className="text-sm">
-            <span className="font-semibold">{item.name}</span> — {item.reason}
+            <span className="font-semibold">{item.name}</span> – {item.reason}
             {item.details && (
               <div className="text-xs text-muted-foreground ml-4">{item.details}</div>
             )}

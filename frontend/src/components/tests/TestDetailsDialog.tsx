@@ -36,7 +36,7 @@ function SourceLink({ url }: { url?: string | null }) {
       {url}
     </a>
   ) : (
-    <span className="break-all">{url || '—'}</span>
+    <span className="break-all">{url || '–'}</span>
   );
 }
 
@@ -59,7 +59,12 @@ function TestPassport({ test }: { test: BenchmarkTest }) {
     ['Прогревочных запросов', number(test.numWarmups)],
     ['Throughput, ток/с', number(test.outputThroughput)],
     ['RPS, запр/с', number(test.requestThroughput)],
+    ...(test.successRate != null ? ([['Успешных запросов, %', number(test.successRate)]] as [string, ReactNode][]) : []),
+    ...(test.networkRttMs != null ? ([['Сетевой RTT, мс', number(test.networkRttMs)]] as [string, ReactNode][]) : []),
     ['Пиковая VRAM, ГБ', number(test.peakVramGb)],
+    ...(test.gpuUtilizationPct != null ? ([['Загрузка GPU, %', number(test.gpuUtilizationPct)]] as [string, ReactNode][]) : []),
+    ...(test.gpuPowerWatts != null ? ([['Энергопотребление GPU, Вт', number(test.gpuPowerWatts)]] as [string, ReactNode][]) : []),
+    ...(test.executionMode ? ([['Способ исполнения', test.executionMode]] as [string, ReactNode][]) : []),
     ['Тип источника', <TestSourceBadge source={test.sourceType} />],
     ['Источник', <SourceLink url={test.sourceUrl} />],
     ['Дата и время замера', formatTestDate(test.measuredAt, true)],

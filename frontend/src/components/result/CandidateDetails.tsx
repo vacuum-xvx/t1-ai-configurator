@@ -4,7 +4,7 @@ import { formatMoney, formatNumber, type CandidateRow } from './result-data';
 
 function unit(value: unknown, suffix: string, digits = 1) {
   const text = formatNumber(value, digits);
-  return text === '—' ? text : text + ' ' + suffix;
+  return text === '–' ? text : text + ' ' + suffix;
 }
 
 function DetailsGroup({ title, entries }: { title: string; entries: [string, ReactNode][] }) {

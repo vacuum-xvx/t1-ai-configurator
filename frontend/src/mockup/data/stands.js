@@ -40,7 +40,7 @@ export const initialRegistries = [
 ];
 
 export const initialEngineImages = [
-  // Публичные образы — выбираются по умолчанию: не нужен логин и deploy-токен
+  // Публичные образы – выбираются по умолчанию: не нужен логин и deploy-токен
   {
     id: 'eng-vllm-public',
     name: 'vllm/vllm-openai',
@@ -400,7 +400,7 @@ export const initialStands = [
     logs: [
       '18:59:11 агент запущен: API https://dev.it-camp-5/api, модели ["Llama 3.3 70B Instruct"]',
       '19:02:45 получен сигнал SIGTERM на узле 10.24.21.109 (плановая перезагрузка драйвера MACA)',
-      '19:02:46 контейнер stand-agent остановлен — стенд временно выведен из пула заявок',
+      '19:02:46 контейнер stand-agent остановлен – стенд временно выведен из пула заявок',
     ],
   },
 ];

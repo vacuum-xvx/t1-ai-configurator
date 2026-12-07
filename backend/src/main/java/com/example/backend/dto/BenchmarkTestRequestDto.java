@@ -95,7 +95,19 @@ public class BenchmarkTestRequestDto {
     private Double tpotP99Ms;
 
     @DecimalMin(value = "0.0", inclusive = false)
+    private Double itlP50Ms;
+
+    @DecimalMin(value = "0.0", inclusive = false)
+    private Double itlP90Ms;
+
+    @DecimalMin(value = "0.0", inclusive = false)
     private Double itlP99Ms;
+
+    @DecimalMin(value = "0.0", inclusive = false)
+    private Double e2eP50Ms;
+
+    @DecimalMin(value = "0.0", inclusive = false)
+    private Double e2eP90Ms;
 
     @DecimalMin(value = "0.0", inclusive = false)
     private Double e2eP99Ms;
@@ -109,6 +121,21 @@ public class BenchmarkTestRequestDto {
 
     @DecimalMin(value = "0.0", inclusive = false)
     private Double peakVramGb;
+
+    @DecimalMin(value = "0.0", inclusive = true)
+    private Double successRate;
+
+    @DecimalMin(value = "0.0", inclusive = true)
+    private Double networkRttMs;
+
+    @DecimalMin(value = "0.0", inclusive = true)
+    private Double gpuUtilizationPct;
+
+    @DecimalMin(value = "0.0", inclusive = false)
+    private Double gpuPowerWatts;
+
+    @Size(max = 20)
+    private String executionMode;
 
     @NotNull(message = "Тип источника обязателен")
     private TestSourceType sourceType;

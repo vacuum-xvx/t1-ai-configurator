@@ -1,11 +1,13 @@
 package com.example.backend.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,25 +20,30 @@ import com.example.backend.dto.StandJobFailRequestDto;
 import com.example.backend.dto.StandJobResponseDto;
 import com.example.backend.dto.StandJobResultRequestDto;
 import com.example.backend.dto.StandJobResultResponseDto;
+import com.example.backend.dto.StandJobRoutingResponseDto;
 import com.example.backend.entity.AiModel;
+import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Calculation;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
+import com.example.backend.entity.Stand;
+import com.example.backend.entity.StandExecutorType;
 import com.example.backend.entity.StandJob;
 import com.example.backend.entity.StandJobStatus;
+import com.example.backend.entity.StandVerificationLevel;
 import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.AiModelRepository;
+import com.example.backend.repository.BenchmarkTestRepository;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.GpuRepository;
 import com.example.backend.repository.ServerPlatformRepository;
 import com.example.backend.repository.StandJobRepository;
+import com.example.backend.repository.StandRepository;
 
-import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-@RequiredArgsConstructor
 @Transactional
 public class StandJobService {
 
@@ -45,11 +52,39 @@ public class StandJobService {
     private final AiModelRepository modelRepository;
     private final GpuRepository gpuRepository;
     private final ServerPlatformRepository platformRepository;
+    private final StandRepository standRepository;
+    private final BenchmarkTestRepository benchmarkTestRepository;
     private final BenchmarkTestService benchmarkTestService;
+    private final StandAgentAuthService authService;
+    private final StandRoutingEngine routingEngine;
     private final ObjectMapper objectMapper;
 
-    @Value("${stand.agent.token:}")
-    private String agentToken;
+    @Autowired
+    public StandJobService(
+            StandJobRepository jobRepository,
+            CalculationRepository calculationRepository,
+            AiModelRepository modelRepository,
+            GpuRepository gpuRepository,
+            ServerPlatformRepository platformRepository,
+            StandRepository standRepository,
+            BenchmarkTestRepository benchmarkTestRepository,
+            BenchmarkTestService benchmarkTestService,
+            StandAgentAuthService authService,
+            StandRoutingEngine routingEngine,
+            ObjectMapper objectMapper
+    ) {
+        this.jobRepository = jobRepository;
+        this.calculationRepository = calculationRepository;
+        this.modelRepository = modelRepository;
+        this.gpuRepository = gpuRepository;
+        this.platformRepository = platformRepository;
+        this.standRepository = standRepository;
+        this.benchmarkTestRepository = benchmarkTestRepository;
+        this.benchmarkTestService = benchmarkTestService;
+        this.authService = authService;
+        this.routingEngine = routingEngine;
+        this.objectMapper = objectMapper;
+    }
 
     public StandJobResponseDto create(StandJobCreateRequestDto dto) {
 
@@ -57,8 +92,17 @@ public class StandJobService {
             throw badRequest("TP не может быть больше количества GPU");
         }
 
-        Calculation calculation = calculationRepository.findById(dto.getCalculationId())
-                .orElseThrow(() -> badRequest("Расчёт с ID " + dto.getCalculationId() + " не найден"));
+        Calculation calculation = null;
+        if (dto.getCalculationId() != null) {
+            calculation = calculationRepository.findById(dto.getCalculationId())
+                    .orElseThrow(() -> badRequest("Расчёт с ID " + dto.getCalculationId() + " не найден"));
+        }
+
+        Stand targetStand = null;
+        if (dto.getTargetStandId() != null) {
+            targetStand = standRepository.findById(dto.getTargetStandId())
+                    .orElseThrow(() -> badRequest("Целевой стенд с ID " + dto.getTargetStandId() + " не найден"));
+        }
 
         AiModel model = modelRepository.findById(dto.getVariant().getModel().getId())
                 .orElseThrow(() -> badRequest("Модель с ID " + dto.getVariant().getModel().getId() + " не найдена"));
@@ -67,7 +111,6 @@ public class StandJobService {
                 .orElseThrow(() -> badRequest("GPU с ID " + dto.getVariant().getGpu().getId() + " не найден"));
 
         ServerPlatform platform = null;
-
         if (dto.getVariant().getPlatform() != null) {
             platform = platformRepository.findById(
                     dto.getVariant().getPlatform().getId()
@@ -77,6 +120,8 @@ public class StandJobService {
         StandJob job = new StandJob();
 
         job.setCalculation(calculation);
+        job.setTargetStand(targetStand);
+        job.setStand(null);
         job.setModel(model);
         job.setGpu(gpu);
         job.setPlatform(platform);
@@ -107,107 +152,172 @@ public class StandJobService {
         job.setRpsReservePercent(dto.getLoad().getRpsReservePercent());
 
         job.setStatus(StandJobStatus.QUEUED);
+        job.setProgressStage("В очереди планировщика");
+        job.setProgressPct(0);
         job.setCreatedAt(OffsetDateTime.now());
+        job.setSnapshotJson(buildSnapshotJson(job));
 
         return toResponse(jobRepository.save(job));
     }
 
     @Transactional(readOnly = true)
     public List<StandJobResponseDto> getAll() {
-        return jobRepository.findAllByOrderByCreatedAtDescIdDesc()
-                .stream()
-                .map(this::toResponse)
+        return getAll(null);
+    }
+
+    /** Сколько заявок отдаём в списке по умолчанию и максимум за раз. */
+    public static final int DEFAULT_JOBS_LIMIT = 200;
+    public static final int MAX_JOBS_LIMIT = 1000;
+
+    @Transactional(readOnly = true)
+    public List<StandJobResponseDto> getAll(Long standId) {
+        return getAll(standId, DEFAULT_JOBS_LIMIT);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StandJobResponseDto> getAll(Long standId, int limit) {
+        // Список растёт с каждым тестом и опрашивается страницами раз в несколько секунд —
+        // отдаём только последние заявки и подгружаем связи одним запросом
+        int size = Math.max(1, Math.min(limit, MAX_JOBS_LIMIT));
+        var page = org.springframework.data.domain.PageRequest.of(0, size);
+        List<StandJob> jobs = standId == null
+                ? jobRepository.findRecent(page)
+                : jobRepository.findRecentForStand(standId, page);
+
+        Map<Long, TestSourceType> sourceTypesByTestId = loadSourceTypesForDeletedStands(jobs);
+
+        return jobs.stream()
+                .map(job -> toResponse(job, sourceTypesByTestId))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public StandJobResponseDto getById(Long id) {
-        return toResponse(findJob(id));
+        StandJob job = findJob(id);
+        Map<Long, TestSourceType> sourceTypesByTestId = Map.of();
+        if (job.getStand() == null && job.getTestId() != null) {
+            sourceTypesByTestId = benchmarkTestRepository.findById(job.getTestId())
+                    .map(BenchmarkTest::getSourceType)
+                    .map(type -> Map.of(job.getTestId(), type))
+                    .orElse(Map.of());
+        }
+        return toResponse(job, sourceTypesByTestId);
+    }
+
+    @Transactional(readOnly = true)
+    public StandJobRoutingResponseDto getRouting(Long id) {
+        StandJob job = findJob(id);
+        List<Stand> allStands = standRepository.findAllByOrderByCreatedAtDescIdDesc();
+        Map<Long, Long> activeCounts = loadActiveCounts();
+        OffsetDateTime now = OffsetDateTime.now();
+
+        return new StandJobRoutingResponseDto(
+                job.getId(),
+                job.getStatus(),
+                routingEngine.rankStands(job, allStands, activeCounts, now)
+        );
     }
 
     public void cancel(Long id) {
         StandJob job = findJob(id);
 
-        if (job.getStatus() != StandJobStatus.QUEUED) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Отменить можно только заявку со статусом QUEUED"
-            );
+        if (job.getStatus() == StandJobStatus.QUEUED || job.getStatus() == StandJobStatus.ASSIGNED) {
+            job.setStatus(StandJobStatus.CANCELLED);
+            job.setFinishedAt(OffsetDateTime.now());
+            job.setProgressStage("Отменена");
+            jobRepository.save(job);
+            return;
         }
 
-        job.setStatus(StandJobStatus.CANCELLED);
-        job.setFinishedAt(OffsetDateTime.now());
+        if (job.getStatus() == StandJobStatus.RUNNING) {
+            job.setStatus(StandJobStatus.CANCELLING);
+            job.setCancelRequestedAt(OffsetDateTime.now());
+            job.setProgressStage("Остановка теста…");
+            jobRepository.save(job);
+            return;
+        }
 
-        jobRepository.save(job);
+        if (job.getStatus() == StandJobStatus.CANCELLING) {
+            return;
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Отменить можно только активную или ожидающую заявку"
+        );
     }
 
     public StandAgentJobResponseDto getNext(String authorization) {
-        checkAgentToken(authorization);
+        StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
+        OffsetDateTime now = OffsetDateTime.now();
 
-        return jobRepository.lockNextQueued()
-                .map(job -> {
-                    job.setStatus(StandJobStatus.RUNNING);
-                    job.setStartedAt(OffsetDateTime.now());
+        if (principal.legacy() || principal.stand() == null) {
+            return jobRepository.lockNextQueuedWithoutTarget()
+                    .map(job -> claimJob(job, null, StandExecutorType.AGENT, now))
+                    .orElse(null);
+        }
 
-                    jobRepository.save(job);
+        Stand stand = principal.stand();
+        // Фиксируем heartbeat до проверок, чтобы пауза/перегрузка сохраняли статус ONLINE
+        stand.setLastSeenAt(now);
+        standRepository.saveAndFlush(stand);
 
-                    return new StandAgentJobResponseDto(
-                            job.getId(),
-                            job.getCreatedAt(),
-                            job.getStartedAt(),
-                            new StandJobResponseDto.VariantDto(
-                                    new StandJobResponseDto.ModelDto(
-                                            job.getModel().getId(),
-                                            job.getModel().getName(),
-                                            job.getModel().getHfId()
-                                    ),
-                                    new StandJobResponseDto.GpuDto(
-                                            job.getGpu().getId(),
-                                            job.getGpu().getName()
-                                    ),
-                                    job.getGpuCount(),
-                                    job.getPlatform() == null
-                                            ? null
-                                            : new StandJobResponseDto.PlatformDto(
-                                                    job.getPlatform().getId(),
-                                                    job.getPlatform().getName()
-                                            ),
-                                    job.getTp(),
-                                    job.getWeightsPrecision(),
-                                    job.getKvPrecision()
-                            ),
-                            new StandJobResponseDto.LoadDto(
-                                    job.getInputTokens(),
-                                    job.getOutputTokens(),
-                                    job.getConcurrency(),
-                                    job.getRequestRate(),
-                                    job.getProfile(),
-                                    job.getContextTokens(),
-                                    job.getSessionsPerCopy(),
-                                    job.getTotalSessions(),
-                                    job.getTargetTtftSeconds(),
-                                    job.getTargetTpotMs(),
-                                    job.getTargetRps(),
-                                    job.getRpsReservePercent()
-                            )
-                    );
-                })
-                .orElse(null);
-    }
-    public void validateAgentToken(String authorization) {
-        checkAgentToken(authorization);
+        if (!stand.isAcceptingJobs() || stand.isCleanupRequired()) {
+            return null;
+        }
+
+        // 1. Сначала забираем заявку, уже назначенную планировщиком этому стенду с исполнителем AGENT
+        var preAssigned = jobRepository.lockNextAssignedForAgent(stand.getId());
+        if (preAssigned.isPresent()) {
+            return claimJob(preAssigned.get(), stand, StandExecutorType.AGENT, now);
+        }
+
+        // 2. Fallback для немедленного pull, если Scheduler ещё не успел сработать на тике
+        Map<Long, Long> activeCounts = loadActiveCounts();
+        if (activeCounts.getOrDefault(stand.getId(), 0L) >= 1L) {
+            return null;
+        }
+
+        List<StandJob> queuedBatch = jobRepository.findQueuedBatch();
+        if (queuedBatch == null || queuedBatch.isEmpty()) {
+            return null;
+        }
+
+        List<Stand> allStands = standRepository.findAllByOrderByCreatedAtDescIdDesc();
+        for (StandJob candidate : queuedBatch) {
+            StandRoutingEngine.RoutingDecision decision =
+                    routingEngine.evaluate(stand, candidate, allStands, activeCounts, now);
+            if (!decision.eligible()) {
+                continue;
+            }
+            if (decision.preferredExecutor() != null && decision.preferredExecutor() != StandExecutorType.AGENT) {
+                continue;
+            }
+
+            var locked = jobRepository.lockQueuedById(candidate.getId());
+            if (locked.isPresent()) {
+                return claimJob(locked.get(), stand, StandExecutorType.AGENT, now);
+            }
+        }
+
+        return null;
     }
 
     public StandJobResultResponseDto complete(Long id, String authorization, StandJobResultRequestDto dto) {
-
-        checkAgentToken(authorization);
+        StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
 
         StandJob job = findJob(id);
-        ensureRunning(job);
+        ensureOwnership(job, principal);
+        return completeInternal(job, dto);
+    }
 
+    public StandJobResultResponseDto completeByWorker(StandJob job, StandJobResultRequestDto dto) {
+        return completeInternal(job, dto);
+    }
+
+    private StandJobResultResponseDto completeInternal(StandJob job, StandJobResultRequestDto dto) {
+        ensureRunningOrCancelling(job);
         validateResult(dto);
-
-        BenchmarkTestRequestDto testDto = toBenchmarkTestRequest(job, dto);
 
         if (dto.getMetrics().getFailedRequests() == null) {
             dto.getMetrics().setFailedRequests(
@@ -219,6 +329,7 @@ public class StandJobService {
             );
         }
 
+        BenchmarkTestRequestDto testDto = toBenchmarkTestRequest(job, dto);
         var test = benchmarkTestService.createFromStandJob(testDto);
 
         try {
@@ -231,8 +342,13 @@ public class StandJobService {
             );
         }
 
+        if (dto.getTelemetry() != null && dto.getTelemetry().getNetworkRttMs() != null) {
+            job.setNetworkRttMs(dto.getTelemetry().getNetworkRttMs());
+        }
         job.setStatus(StandJobStatus.DONE);
         job.setFinishedAt(OffsetDateTime.now());
+        job.setProgressStage("Готово");
+        job.setProgressPct(100);
         job.setTestId(test.id());
 
         jobRepository.save(job);
@@ -245,18 +361,29 @@ public class StandJobService {
             String authorization,
             StandJobFailRequestDto dto) {
 
-        checkAgentToken(authorization);
+        StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
 
         StandJob job = findJob(id);
-        ensureRunning(job);
+        ensureOwnership(job, principal);
+        ensureRunningOrCancelling(job);
 
-        job.setStatus(StandJobStatus.FAILED);
+        if (job.getStatus() == StandJobStatus.CANCELLING) {
+            job.setStatus(StandJobStatus.CANCELLED);
+            job.setProgressStage("Отменена");
+        } else {
+            job.setStatus(StandJobStatus.FAILED);
+            job.setProgressStage("Ошибка");
+        }
         job.setFinishedAt(OffsetDateTime.now());
         job.setError(dto.getError().trim());
         job.setLog(dto.getLog());
 
         jobRepository.save(job);
     }
+
+    /** Предельное время выполнения заявки: больше, чем воркер ждёт загрузку модели (ENGINE_START_TIMEOUT_SECONDS). */
+    @org.springframework.beans.factory.annotation.Value("${stand.jobs.max-run-minutes:45}")
+    private long maxRunMinutes = 45;
 
     @Transactional
     public void failTimedOutJobs() {
@@ -265,10 +392,52 @@ public class StandJobService {
         jobRepository.failTimedOutJobs(
                 StandJobStatus.RUNNING,
                 StandJobStatus.FAILED,
-                now.minusMinutes(15),
+                now.minusMinutes(maxRunMinutes),
                 now,
                 "таймаут"
         );
+    }
+
+    private StandAgentJobResponseDto claimJob(
+            StandJob job,
+            Stand stand,
+            StandExecutorType executor,
+            OffsetDateTime now
+    ) {
+        job.setStand(stand);
+        job.setAssignedExecutor(executor);
+        if (job.getAssignedAt() == null) {
+            job.setAssignedAt(now);
+        }
+        job.setStatus(StandJobStatus.RUNNING);
+        job.setStartedAt(now);
+        job.setWorkerHeartbeatAt(now);
+        job.setProgressStage("Выполняется агентом");
+        job.setProgressPct(15);
+
+        jobRepository.save(job);
+
+        return new StandAgentJobResponseDto(
+                job.getId(),
+                job.getCreatedAt(),
+                job.getStartedAt(),
+                toVariantDto(job),
+                toLoadDto(job)
+        );
+    }
+
+    private void ensureOwnership(StandJob job, StandAgentAuthService.AgentPrincipal principal) {
+        if (principal.legacy()) {
+            return;
+        }
+        Long callerStandId = principal.stand() != null ? principal.stand().getId() : null;
+        Long jobStandId = job.getStand() != null ? job.getStand().getId() : null;
+        if (callerStandId == null || !Objects.equals(callerStandId, jobStandId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Заявка выполняется другим стендом"
+            );
+        }
     }
 
     private BenchmarkTestRequestDto toBenchmarkTestRequest(
@@ -299,15 +468,15 @@ public class StandJobService {
                 "unknown"
         ));
 
-        if (job.getInputTokens() == null){
+        if (job.getInputTokens() == null) {
             throw badRequest("Невозможно сохранить тест: в заявке отсутствуют inputTokens");
         }
 
-        if (job.getOutputTokens() == null){
+        if (job.getOutputTokens() == null) {
             throw badRequest("Невозможно сохранить тест: в заявке отсутствуют outputTokens");
         }
 
-        if (job.getConcurrency() == null){
+        if (job.getConcurrency() == null) {
             throw badRequest("Невозможно сохранить тест: в заявке отсутствует concurrency");
         }
 
@@ -332,30 +501,72 @@ public class StandJobService {
         test.setTpotP90Ms(metrics.getTpotMs().getP90());
         test.setTpotP99Ms(metrics.getTpotMs().getP99());
 
-        test.setItlP99Ms(metrics.getItlP99Ms());
-        test.setE2eP99Ms(metrics.getE2eP99Ms());
+        if (metrics.getItlMs() != null) {
+            test.setItlP50Ms(metrics.getItlMs().getP50());
+            test.setItlP90Ms(metrics.getItlMs().getP90());
+            test.setItlP99Ms(metrics.getItlMs().getP99() != null ? metrics.getItlMs().getP99() : metrics.getItlP99Ms());
+        } else {
+            test.setItlP99Ms(metrics.getItlP99Ms());
+        }
+
+        if (metrics.getE2eMs() != null) {
+            test.setE2eP50Ms(metrics.getE2eMs().getP50());
+            test.setE2eP90Ms(metrics.getE2eMs().getP90());
+            test.setE2eP99Ms(metrics.getE2eMs().getP99() != null ? metrics.getE2eMs().getP99() : metrics.getE2eP99Ms());
+        } else {
+            test.setE2eP99Ms(metrics.getE2eP99Ms());
+        }
 
         test.setOutputThroughput(metrics.getOutputThroughput());
         test.setRequestThroughput(metrics.getRequestThroughput());
 
-        test.setSourceType(TestSourceType.SIMULATOR);
+        if (metrics.getSuccessRate() != null) {
+            test.setSuccessRate(metrics.getSuccessRate());
+        } else {
+            int failed = metrics.getFailedRequests() != null ? metrics.getFailedRequests() : 0;
+            int total = metrics.getCompletedRequests() + failed;
+            if (total > 0) {
+                test.setSuccessRate((metrics.getCompletedRequests() * 100.0) / total);
+            }
+        }
+
+        if (dto.getTelemetry() != null) {
+            test.setPeakVramGb(dto.getTelemetry().getPeakVramGb());
+            test.setGpuUtilizationPct(dto.getTelemetry().getGpuUtilizationPct());
+            test.setGpuPowerWatts(dto.getTelemetry().getGpuPowerWatts());
+            test.setNetworkRttMs(dto.getTelemetry().getNetworkRttMs());
+        } else if (job.getNetworkRttMs() != null) {
+            test.setNetworkRttMs(job.getNetworkRttMs());
+        }
+
+        String executionMode = dto.getExecutionMode() != null && !dto.getExecutionMode().isBlank()
+                ? dto.getExecutionMode().trim()
+                : (job.getAssignedExecutor() != null ? job.getAssignedExecutor().name() : null);
+        test.setExecutionMode(executionMode);
+
+        test.setSourceType(resolveSourceTypeForStand(job.getStand()));
         test.setSourceUrl("stand://jobs/" + job.getId());
         test.setMeasuredAt(run.getFinishedAt());
 
         test.setRawJson(dto.getRaw());
 
-        String comment = "Инструмент: "
-                + firstNotBlank(run.getTool(), run.getRuntime(), "unknown")
-                + " "
-                + firstNotBlank(run.getToolVersion(), run.getRuntimeVersion(), "");
-
-        if (run.getCommand() != null && !run.getCommand().isBlank()) {
-            comment += ". Команда: " + run.getCommand();
+        if (job.getStand() != null && job.getStand().getName() != null && !job.getStand().getName().isBlank()) {
+            test.setComment("Стенд: " + job.getStand().getName().trim());
+        } else {
+            test.setComment(null);
         }
 
-        test.setComment(comment);
-
         return test;
+    }
+
+    private TestSourceType resolveSourceTypeForStand(Stand stand) {
+        if (stand == null || stand.isSimulator() || stand.getVerificationLevel() == StandVerificationLevel.SIMULATOR) {
+            return TestSourceType.SIMULATOR;
+        }
+        if (stand.getVerificationLevel() == StandVerificationLevel.UNVERIFIED_API) {
+            return TestSourceType.UNVERIFIED_API;
+        }
+        return TestSourceType.OUR_SERVICE;
     }
 
     private void validateResult(StandJobResultRequestDto dto) {
@@ -378,8 +589,8 @@ public class StandJobService {
         }
     }
 
-    private void ensureRunning(StandJob job) {
-        if (job.getStatus() != StandJobStatus.RUNNING) {
+    private void ensureRunningOrCancelling(StandJob job) {
+        if (job.getStatus() != StandJobStatus.RUNNING && job.getStatus() != StandJobStatus.CANCELLING) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Заявка не находится в статусе RUNNING"
@@ -400,33 +611,28 @@ public class StandJobService {
         }
     }
 
-    private void checkAgentToken(String authorization) {
-        if (agentToken == null || agentToken.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Токен агента не настроен на сервере"
-            );
-        }
-
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Отсутствует Bearer-токен"
-            );
-        }
-
-        String providedToken = authorization.substring(7);
-
-        boolean valid = MessageDigest.isEqual(
-                agentToken.getBytes(StandardCharsets.UTF_8),
-                providedToken.getBytes(StandardCharsets.UTF_8)
-        );
-
-        if (!valid) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Недействительный токен агента"
-            );
+    private String buildSnapshotJson(StandJob job) {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("trigger", job.getCalculation() != null ? "CALCULATION" : "MANUAL_STAND");
+        snapshot.put("calculationId", job.getCalculation() != null ? job.getCalculation().getId() : null);
+        snapshot.put("targetStandId", job.getTargetStand() != null ? job.getTargetStand().getId() : null);
+        snapshot.put("modelId", job.getModel().getId());
+        snapshot.put("modelName", job.getModel().getName());
+        snapshot.put("modelHfId", job.getModel().getHfId());
+        snapshot.put("gpuId", job.getGpu().getId());
+        snapshot.put("gpuName", job.getGpu().getName());
+        snapshot.put("gpuCount", job.getGpuCount());
+        snapshot.put("tp", job.getTp());
+        snapshot.put("weightsPrecision", job.getWeightsPrecision());
+        snapshot.put("kvPrecision", job.getKvPrecision());
+        snapshot.put("inputTokens", job.getInputTokens());
+        snapshot.put("outputTokens", job.getOutputTokens());
+        snapshot.put("concurrency", job.getConcurrency());
+        snapshot.put("requestRate", job.getRequestRate());
+        try {
+            return objectMapper.writeValueAsString(snapshot);
+        } catch (JacksonException e) {
+            return null;
         }
     }
 
@@ -439,7 +645,38 @@ public class StandJobService {
     }
 
     private StandJobResponseDto toResponse(StandJob job) {
-        var variant = new StandJobResponseDto.VariantDto(
+        return toResponse(job, Map.of());
+    }
+
+    private StandJobResponseDto toResponse(
+            StandJob job,
+            Map<Long, TestSourceType> sourceTypesByTestId
+    ) {
+        return new StandJobResponseDto(
+                job.getId(),
+                job.getCalculation() == null ? null : job.getCalculation().getId(),
+                job.getStatus(),
+                job.getAssignedExecutor(),
+                job.getProgressStage(),
+                job.getProgressPct(),
+                job.getRoutingReason(),
+                job.getNetworkRttMs(),
+                job.getCreatedAt(),
+                job.getAssignedAt(),
+                job.getStartedAt(),
+                job.getFinishedAt(),
+                job.getError(),
+                job.getTestId(),
+                toStandRef(job.getStand()),
+                toStandRef(job.getTargetStand()),
+                resolveSourceType(job, sourceTypesByTestId),
+                toVariantDto(job),
+                toLoadDto(job)
+        );
+    }
+
+    public StandJobResponseDto.VariantDto toVariantDto(StandJob job) {
+        return new StandJobResponseDto.VariantDto(
                 new StandJobResponseDto.ModelDto(
                         job.getModel().getId(),
                         job.getModel().getName(),
@@ -460,8 +697,10 @@ public class StandJobService {
                 job.getWeightsPrecision(),
                 job.getKvPrecision()
         );
+    }
 
-        var load = new StandJobResponseDto.LoadDto(
+    public StandJobResponseDto.LoadDto toLoadDto(StandJob job) {
+        return new StandJobResponseDto.LoadDto(
                 job.getInputTokens(),
                 job.getOutputTokens(),
                 job.getConcurrency(),
@@ -475,19 +714,64 @@ public class StandJobService {
                 job.getTargetRps(),
                 job.getRpsReservePercent()
         );
+    }
 
-        return new StandJobResponseDto(
-                job.getId(),
-                job.getCalculation().getId(),
-                job.getStatus(),
-                job.getCreatedAt(),
-                job.getStartedAt(),
-                job.getFinishedAt(),
-                job.getError(),
-                job.getTestId(),
-                variant,
-                load
-        );
+    private StandJobResponseDto.StandRefDto toStandRef(Stand stand) {
+        if (stand == null) {
+            return null;
+        }
+        return new StandJobResponseDto.StandRefDto(stand.getId(), stand.getName());
+    }
+
+    private Map<Long, TestSourceType> loadSourceTypesForDeletedStands(List<StandJob> jobs) {
+        List<Long> testIds = jobs.stream()
+                .filter(job -> job.getStand() == null && job.getTestId() != null)
+                .map(StandJob::getTestId)
+                .distinct()
+                .toList();
+        if (testIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, TestSourceType> sourceTypes = new HashMap<>();
+        Iterable<BenchmarkTest> tests = benchmarkTestRepository.findAllById(testIds);
+        if (tests != null) {
+            for (BenchmarkTest test : tests) {
+                if (test.getId() != null && test.getSourceType() != null) {
+                    sourceTypes.put(test.getId(), test.getSourceType());
+                }
+            }
+        }
+        return sourceTypes;
+    }
+
+    private TestSourceType resolveSourceType(
+            StandJob job,
+            Map<Long, TestSourceType> sourceTypesByTestId
+    ) {
+        if (job.getStand() != null) {
+            return resolveSourceTypeForStand(job.getStand());
+        }
+        if (job.getTestId() != null) {
+            return sourceTypesByTestId.getOrDefault(job.getTestId(), TestSourceType.SIMULATOR);
+        }
+        return null;
+    }
+
+    private Map<Long, Long> loadActiveCounts() {
+        Map<Long, Long> counts = new HashMap<>();
+        List<Object[]> rows = jobRepository.countGroupedByStandAndStatuses(StandService.ACTIVE_JOB_STATUSES);
+        if (rows == null || rows.isEmpty()) {
+            rows = jobRepository.countGroupedByStandAndStatus(StandJobStatus.RUNNING);
+        }
+        if (rows == null) {
+            return counts;
+        }
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+        }
+        return counts;
     }
 
     private String firstNotBlank(String first, String second, String fallback) {

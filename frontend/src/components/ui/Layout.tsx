@@ -118,6 +118,15 @@ export function Layout({ user }: { user: AuthUser }) {
             <Icon icon="solar:stopwatch-linear" className="text-[18px] shrink-0" />{' '}
             <span className="hidden lg:block">Тесты скорости</span>
           </NavLink>
+          <NavLink
+            to="/stands"
+            className={({ isActive }) =>
+              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
+            }
+          >
+            <Icon icon="solar:server-minimalistic-linear" className="text-[18px] shrink-0" />{' '}
+            <span className="hidden lg:block">Стенды</span>
+          </NavLink>
           {isAdmin && (
             <>
               <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">

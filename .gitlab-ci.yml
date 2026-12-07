@@ -47,6 +47,26 @@ test-frontend:
     - npm run lint
     - npm run build
 
+test-worker:
+  stage: test
+  image: python:3.12-slim
+  rules:
+    - changes:
+        - tools/**/*
+  script:
+    - cd tools/benchmark-worker
+    - python3 -m unittest test_worker -v
+
+test-price-feed:
+  stage: test
+  image: python:3.12-slim
+  rules:
+    - changes:
+        - tools/price-feed/**/*
+  script:
+    - cd tools/price-feed
+    - python3 -m unittest test_price_feed -v
+
 build-images:
   stage: build
   image: docker:29-cli
@@ -56,8 +76,14 @@ build-images:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build -t "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA" backend
     - docker build -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA" frontend
+    # Воркер собирается из tools/: ему нужен общий код stand_common
+    - docker build -f tools/benchmark-worker/Dockerfile -t "$CI_REGISTRY_IMAGE/benchmark-worker:$CI_COMMIT_SHORT_SHA" tools
+    # Сервис цен (Python + pdfplumber для PDF-прайса ServerFlow)
+    - docker build -t "$CI_REGISTRY_IMAGE/price-feed:$CI_COMMIT_SHORT_SHA" tools/price-feed
     - docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA"
     - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/benchmark-worker:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/price-feed:$CI_COMMIT_SHORT_SHA"
 
 build-agent:
   stage: build
@@ -66,9 +92,11 @@ build-agent:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes:
         - tools/stand-agent/**/*
+        - tools/stand_common/**/*
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker build -t "$CI_REGISTRY_IMAGE/stand-agent:$CI_COMMIT_SHORT_SHA" tools/stand-agent
+    # Контекст — tools/: агенту, как и воркеру, нужен общий код stand_common
+    - docker build -f tools/stand-agent/Dockerfile -t "$CI_REGISTRY_IMAGE/stand-agent:$CI_COMMIT_SHORT_SHA" tools
     - docker push "$CI_REGISTRY_IMAGE/stand-agent:$CI_COMMIT_SHORT_SHA"
 
 .deploy:

@@ -35,6 +35,17 @@ spec:
                   key: password
             - name: SPRING_DATASOURCE_DRIVERCLASSNAME
               value: org.postgresql.Driver
+            # Стенды: токен воркера и ключ шифрования SSH-ключей, паролей реестров и API-ключей
+            - name: STAND_WORKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: stands
+                  key: worker-token
+            - name: STAND_SECRETS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: stands
+                  key: secrets-key
             - name: BOOTSTRAP_ADMIN_USERNAME
               valueFrom:
                 secretKeyRef:

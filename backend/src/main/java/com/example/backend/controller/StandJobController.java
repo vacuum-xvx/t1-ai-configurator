@@ -2,6 +2,7 @@ package com.example.backend.controller;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.backend.dto.StandAgentJobResponseDto;
@@ -19,6 +21,8 @@ import com.example.backend.dto.StandJobFailRequestDto;
 import com.example.backend.dto.StandJobResponseDto;
 import com.example.backend.dto.StandJobResultRequestDto;
 import com.example.backend.dto.StandJobResultResponseDto;
+import com.example.backend.dto.StandJobRoutingResponseDto;
+import com.example.backend.service.StandJobScheduler;
 import com.example.backend.service.StandJobService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,11 +39,21 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/stand/jobs")
-@RequiredArgsConstructor
 @Tag(name = "Заявки на тестирование стенда")
 public class StandJobController {
 
     private final StandJobService jobService;
+    private final StandJobScheduler scheduler;
+
+    @Autowired
+    public StandJobController(StandJobService jobService, StandJobScheduler scheduler) {
+        this.jobService = jobService;
+        this.scheduler = scheduler;
+    }
+
+    public StandJobController(StandJobService jobService) {
+        this(jobService, null);
+    }
 
     @PostMapping
     @Operation(
@@ -134,15 +148,20 @@ public class StandJobController {
     public ResponseEntity<StandJobResponseDto> create(
             @Valid @RequestBody StandJobCreateRequestDto dto) {
 
+        StandJobResponseDto created = jobService.create(dto);
+        if (scheduler != null) {
+            scheduler.schedulePendingJobs();
+            created = jobService.getById(created.id());
+        }
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(jobService.create(dto));
+                .body(created);
     }
 
     @GetMapping
     @Operation(
             summary = "Получить список заявок стенда",
-            description = "Возвращает все заявки на тестирование."
+            description = "Возвращает все заявки на тестирование или фильтр по стенду (?standId=...)."
     )
     @ApiResponse(
             responseCode = "200",
@@ -192,8 +211,10 @@ public class StandJobController {
                     )
             )
     )
-    public ResponseEntity<List<StandJobResponseDto>> getAll() {
-        return ResponseEntity.ok(jobService.getAll());
+    public ResponseEntity<List<StandJobResponseDto>> getAll(
+            @RequestParam(required = false) Long standId,
+            @RequestParam(defaultValue = "" + StandJobService.DEFAULT_JOBS_LIMIT) int limit) {
+        return ResponseEntity.ok(jobService.getAll(standId, limit));
     }
 
     @GetMapping("/{id}")
@@ -254,6 +275,21 @@ public class StandJobController {
             @PathVariable Long id) {
 
         return ResponseEntity.ok(jobService.getById(id));
+    }
+
+    @GetMapping("/{id}/routing")
+    @Operation(
+            summary = "Диагностика маршрутизации заявки по стендам",
+            description = "Возвращает оценку совместимости и приоритета каждого стенда для выполнения заявки."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Диагностика маршрутизации"),
+            @ApiResponse(responseCode = "404", description = "Заявка не найдена")
+    })
+    public ResponseEntity<StandJobRoutingResponseDto> getRouting(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(jobService.getRouting(id));
     }
 
     @DeleteMapping("/{id}")
@@ -346,7 +382,7 @@ public class StandJobController {
     @PostMapping("/{id}/result")
     @Operation(
             summary = "Передать результат тестирования",
-            description = "Сохраняет результат тестирования и создаёт тест с источником SIMULATOR.",
+            description = "Сохраняет результат тестирования и создаёт тест с источником OUR_SERVICE или SIMULATOR.",
             security = @SecurityRequirement(name = "bearerAuth")
     )
     @Parameters({
@@ -420,6 +456,7 @@ public class StandJobController {
             ),
             @ApiResponse(responseCode = "400", description = "Некорректный результат тестирования"),
             @ApiResponse(responseCode = "401", description = "Неверный токен агента"),
+            @ApiResponse(responseCode = "403", description = "Заявка принадлежит другому стенду"),
             @ApiResponse(responseCode = "404", description = "Заявка не найдена"),
             @ApiResponse(responseCode = "409", description = "Заявка не находится в статусе RUNNING или истёк таймаут")
     })
@@ -467,6 +504,7 @@ public class StandJobController {
             @ApiResponse(responseCode = "200", description = "Ошибка выполнения сохранена"),
             @ApiResponse(responseCode = "400", description = "Некорректное описание ошибки"),
             @ApiResponse(responseCode = "401", description = "Неверный токен агента"),
+            @ApiResponse(responseCode = "403", description = "Заявка принадлежит другому стенду"),
             @ApiResponse(responseCode = "404", description = "Заявка не найдена"),
             @ApiResponse(responseCode = "409", description = "Заявка не находится в статусе RUNNING")
     })

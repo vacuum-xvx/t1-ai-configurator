@@ -60,6 +60,22 @@ springdoc:
 stand:
   agent:
     token: ${STAND_AGENT_TOKEN:}
+  worker:
+    token: ${STAND_WORKER_TOKEN:}
+  secrets:
+    key: ${STAND_SECRETS_KEY:}
+  security:
+    allowed-internal-hosts: ${STAND_ALLOWED_INTERNAL_HOSTS:sim-llama-8b.stand,sim-qwen3-30b.stand,llm-sim,ssh-mock-stand}
+  scheduler:
+    delay-ms: ${STAND_SCHEDULER_DELAY_MS:3000}
+  jobs:
+    # Должно быть больше, чем воркер ждёт загрузку модели (ENGINE_START_TIMEOUT_SECONDS, 20 мин)
+    max-run-minutes: ${STAND_JOB_MAX_RUN_MINUTES:45}
+  health:
+    # Фоновая проверка связи со стендами: адрес движка — каждую минуту, SSH — реже
+    enabled: ${STAND_HEALTH_ENABLED:true}
+    api-interval-seconds: ${STAND_HEALTH_API_INTERVAL_SECONDS:60}
+    ssh-interval-seconds: ${STAND_HEALTH_SSH_INTERVAL_SECONDS:300}
 
 app:
   security:

@@ -1,0 +1,74 @@
+# Сервис цен: раз в несколько часов скачивает прайс-листы поставщиков и обновляет
+# цены GPU и платформ в каталоге. Подробно – tools/price-feed/README.md
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: price-feed
+spec:
+  # Всегда один под: два писали бы одни и те же цены дважды
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: price-feed
+  template:
+    metadata:
+      labels:
+        app: price-feed
+    spec:
+      imagePullSecrets:
+        - name: registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: price-feed
+          image: "{{ .Values.image.repository }}/price-feed:{{ .Values.image.tag }}"
+          env:
+            - name: API_URL
+              value: http://backend:8080/api
+            # Ingress отдаёт сервису запросы /api/price-feed/... (под /api браузер шлёт куку сессии)
+            - name: PRICE_FEED_BASE_PATH
+              value: /api/price-feed
+            # Сервис входит в каталог как администратор, чтобы менять цены
+            - name: PRICE_FEED_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: bootstrap-admin
+                  key: username
+            - name: PRICE_FEED_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bootstrap-admin
+                  key: password
+            - name: PRICE_FEED_INTERVAL_HOURS
+              value: {{ .Values.priceFeed.intervalHours | quote }}
+            - name: PRICE_FEED_APPLY
+              value: {{ .Values.priceFeed.apply | quote }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+          volumeMounts:
+            # Кэш прайсов. После перезапуска пода пустой, сервис скачает прайсы заново
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: price-feed
+spec:
+  selector:
+    app: price-feed
+  ports:
+    - port: 8090
