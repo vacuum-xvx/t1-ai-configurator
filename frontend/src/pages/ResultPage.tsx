@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { downloadResultCsv } from '@/components/result/calculation-archive';
 import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
 import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
@@ -26,7 +27,6 @@ import StandTestButton from '@/components/result/StandTestButton';
 import {
   candidateColumns,
   displayCandidateValue,
-  downloadBlob,
   formatMoney,
   formatNumber,
   formatRejectionReason,
@@ -274,7 +274,7 @@ function ResultContent({ data }: { data: ResultState }) {
     setExporting(true);
     try {
       const file = await api.exportCalculationCsv(calculationId);
-      downloadBlob('calculation-' + calculationId + '.csv', file);
+      await downloadResultCsv('calculation-' + calculationId + '.csv', file);
     } catch (cause) {
       toast.error(getApiError(cause).message || 'Не удалось скачать CSV расчёта.');
     } finally {
@@ -472,7 +472,7 @@ function ResultContent({ data }: { data: ResultState }) {
               variant="outline"
               type="button"
               disabled={!canExport}
-              title="Скачать весь сохранённый расчёт"
+              title="Скачать сохранённый расчёт со всеми кандидатами"
               onClick={exportCalculation}
             >
               <Download aria-hidden="true" /> {exporting ? 'Скачиваем…' : 'Экспорт CSV'}

@@ -1,4 +1,13 @@
 import { api } from '@/api';
+import { csvNumber, downloadBlob, downloadCalculationCsv } from './result-data';
+
+const archiveHeader = 'Тип;Раздел;Показатель;Значение;Единица измерения';
+const resultSections = new Set([
+  'Выбранный вариант',
+  'Все подходящие кандидаты',
+  'Итоговые показатели',
+]);
+const unitlessResultMetrics = new Set(['throughput', 'rps', 'ttftK', 'tpotK']);
 
 export interface CalculationArchive {
   input: Map<string, string>;
@@ -55,13 +64,48 @@ function readCsv(text: string) {
   return rows;
 }
 
+export async function downloadResultCsv(fileName: string, file: Blob) {
+  const [header, ...records] = readCsv(await file.text());
+  if (header?.join(';') !== archiveHeader) {
+    downloadBlob(fileName, file);
+    return;
+  }
+
+  const formatted = records.map((record) => {
+    const [type, section, field, value, unit] = record;
+    if (!value) return record;
+
+    if (type === 'Метаданные' && section === 'Расчёт' && field === 'Дата создания') {
+      const date = value.replace(/(T\d{2}:\d{2}:\d{2})\.\d+(?=(?:Z|[+-]\d{2}:?\d{2})?$)/i, '$1');
+      return [type, section, field, date, unit];
+    }
+
+    const metric = field.split('.').at(-1) ?? '';
+    if (
+      type === 'Данные' &&
+      resultSections.has(section) &&
+      (unit || unitlessResultMetrics.has(metric)) &&
+      /^-?\d+(?:[.,]\d+(?:e[+-]?\d+)?|e[+-]?\d+)$/i.test(value)
+    ) {
+      const number = Number(value.replace(',', '.'));
+      if (Number.isFinite(number) && Math.abs(number) <= Number.MAX_SAFE_INTEGER) {
+        return [type, section, field, csvNumber(number, 2), unit];
+      }
+    }
+
+    return record;
+  });
+
+  downloadCalculationCsv(fileName, [header, ...formatted]);
+}
+
 export async function loadCalculationArchive(
   id: string | number,
   signal: AbortSignal
 ): Promise<CalculationArchive> {
   const file = await api.exportCalculationCsv(id, signal);
   const [header, ...rows] = readCsv(await file.text());
-  if (header?.join(';') !== 'Тип;Раздел;Показатель;Значение;Единица измерения') {
+  if (header?.join(';') !== archiveHeader) {
     throw new Error('Выгрузка расчёта имеет неизвестный формат.');
   }
 
