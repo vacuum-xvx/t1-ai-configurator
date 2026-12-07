@@ -1,9 +1,12 @@
 package com.example.backend.entity;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import com.example.backend.dto.CalculationRequestDto;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -94,4 +97,29 @@ public class StandJob {
 
     @Column(name = "test_id")
     private Long testId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "load_profile", length = 20)
+    private CalculationRequestDto.LoadProfile profile;
+
+    @Column(name = "context_tokens")
+    private Integer contextTokens;
+
+    @Column(name = "sessions_per_copy")
+    private Integer sessionsPerCopy;
+
+    @Column(name = "total_sessions")
+    private Integer totalSessions;
+
+    @Column(name = "target_ttft_seconds", precision = 12, scale = 4)
+    private BigDecimal targetTtftSeconds;
+
+    @Column(name = "target_tpot_ms", precision = 12, scale = 4)
+    private BigDecimal targetTpotMs;
+
+    @Column(name = "target_rps", precision = 14, scale = 4)
+    private BigDecimal targetRps;
+
+    @Column(name = "rps_reserve_percent", precision = 7, scale = 3)
+    private BigDecimal rpsReservePercent;
 }

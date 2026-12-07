@@ -1,5 +1,6 @@
 package com.example.backend.dto;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 import com.example.backend.entity.StandJobStatus;
@@ -46,6 +47,14 @@ public record StandJobResponseDto(
             Integer inputTokens,
             Integer outputTokens,
             Integer concurrency,
-            Double requestRate
+            Double requestRate,
+            CalculationRequestDto.LoadProfile profile,
+            Integer contextTokens,
+            Integer sessionsPerCopy,
+            Integer totalSessions,
+            BigDecimal targetTtftSeconds,
+            BigDecimal targetTpotMs,
+            BigDecimal targetRps,
+            BigDecimal rpsReservePercent
     ) {}
 }

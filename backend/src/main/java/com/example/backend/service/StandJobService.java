@@ -89,7 +89,22 @@ public class StandJobService {
         job.setInputTokens(dto.getLoad().getInputTokens());
         job.setOutputTokens(dto.getLoad().getOutputTokens());
         job.setConcurrency(dto.getLoad().getConcurrency());
-        job.setRequestRate(dto.getLoad().getRequestRate());
+        job.setRequestRate(
+                dto.getLoad().getRequestRate() != null
+                        ? dto.getLoad().getRequestRate()
+                        : dto.getLoad().getTargetRps() == null
+                                ? null
+                                : dto.getLoad().getTargetRps().doubleValue()
+        );
+
+        job.setProfile(dto.getLoad().getProfile());
+        job.setContextTokens(dto.getLoad().getContextTokens());
+        job.setSessionsPerCopy(dto.getLoad().getSessionsPerCopy());
+        job.setTotalSessions(dto.getLoad().getTotalSessions());
+        job.setTargetTtftSeconds(dto.getLoad().getTargetTtftSeconds());
+        job.setTargetTpotMs(dto.getLoad().getTargetTpotMs());
+        job.setTargetRps(dto.getLoad().getTargetRps());
+        job.setRpsReservePercent(dto.getLoad().getRpsReservePercent());
 
         job.setStatus(StandJobStatus.QUEUED);
         job.setCreatedAt(OffsetDateTime.now());
@@ -165,7 +180,15 @@ public class StandJobService {
                                     job.getInputTokens(),
                                     job.getOutputTokens(),
                                     job.getConcurrency(),
-                                    job.getRequestRate()
+                                    job.getRequestRate(),
+                                    job.getProfile(),
+                                    job.getContextTokens(),
+                                    job.getSessionsPerCopy(),
+                                    job.getTotalSessions(),
+                                    job.getTargetTtftSeconds(),
+                                    job.getTargetTpotMs(),
+                                    job.getTargetRps(),
+                                    job.getRpsReservePercent()
                             )
                     );
                 })
@@ -442,7 +465,15 @@ public class StandJobService {
                 job.getInputTokens(),
                 job.getOutputTokens(),
                 job.getConcurrency(),
-                job.getRequestRate()
+                job.getRequestRate(),
+                job.getProfile(),
+                job.getContextTokens(),
+                job.getSessionsPerCopy(),
+                job.getTotalSessions(),
+                job.getTargetTtftSeconds(),
+                job.getTargetTpotMs(),
+                job.getTargetRps(),
+                job.getRpsReservePercent()
         );
 
         return new StandJobResponseDto(

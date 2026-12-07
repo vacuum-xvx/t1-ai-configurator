@@ -144,8 +144,16 @@ public record CalculationRequestDto(
             );
         }
     }
+    public enum LoadProfile {
+        CHAT,
+        RAG,
+        BATCH,
+        MANUAL
+    }
 
     public record LoadInput(
+            @Schema(description = "Профиль нагрузки. Числовые параметры пользователь задаёт вручную", example = "CHAT")
+            LoadProfile profile,
 
             @NotNull
             @Positive
@@ -176,9 +184,28 @@ public record CalculationRequestDto(
             BigDecimal targetTpotMs,
 
             @DecimalMin("0")
-            BigDecimal targetRps
+            BigDecimal targetRps,
 
-    ) {}
+            @DecimalMin("0")
+            @jakarta.validation.constraints.DecimalMax("100")
+            @Schema(description = "Резерв RPS в процентах. Если не задан, используется резерв из настроек", example = "20")
+            BigDecimal rpsReservePercent
+
+    ) {
+        public LoadInput(
+                Integer inputTokens,
+                Integer outputTokens,
+                Integer contextTokens,
+                Integer sessionsPerCopy,
+                Integer totalSessions,
+                BigDecimal targetTtftSeconds,
+                BigDecimal targetTpotMs,
+                BigDecimal targetRps
+        ) {
+            this(null, inputTokens, outputTokens, contextTokens, sessionsPerCopy,
+                    totalSessions, targetTtftSeconds, targetTpotMs, targetRps, null);
+        }
+    }
 
     public record EquipmentInput(
 

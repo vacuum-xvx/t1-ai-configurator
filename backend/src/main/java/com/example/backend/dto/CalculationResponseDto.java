@@ -31,7 +31,10 @@ public record CalculationResponseDto(
         List<RejectedCandidateDto> rejectedCandidates,
 
         @Schema(description = "Итоговые показатели")
-        ResultDto result
+        ResultDto result,
+
+        @Schema(description = "Исходные параметры расчёта для повторного открытия и редактирования")
+        CalculationRequestDto request
 
 ) {
 
