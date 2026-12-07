@@ -229,13 +229,14 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
             <FieldLabel htmlFor="create-user-password">Пароль</FieldLabel>
             <Input
               id="create-user-password"
-              placeholder="От 12 до 128 символов"
               className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
               type="password"
               autoComplete="new-password"
               aria-invalid={!!errors.password}
               aria-describedby={
-                errors.password ? 'create-user-password-error' : 'create-user-password-hint'
+                errors.password
+                  ? 'create-user-password-hint create-user-password-error'
+                  : 'create-user-password-hint'
               }
               disabled={isSubmitting}
               {...register('password', {
@@ -245,12 +246,15 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
                   value: 128,
                   message: 'Пароль должен содержать не более 128 символов.',
                 },
-                validate: (value) =>
-                  value.trim().length > 0 || 'Пароль не может состоять из пробелов.',
+                validate: (value) => {
+                  const trimmed = value.trim();
+                  if (!trimmed) return 'Пароль не может состоять из пробелов.';
+                  return new Set(trimmed).size > 1 || 'Используйте хотя бы два разных символа.';
+                },
               })}
             />
-            <FieldDescription id="create-user-password-hint" className="sr-only">
-              От 12 до 128 символов.
+            <FieldDescription id="create-user-password-hint">
+              От 12 до 128 символов. Используйте хотя бы два разных символа.
             </FieldDescription>
             <FieldError id="create-user-password-error">{errors.password?.message}</FieldError>
           </Field>
