@@ -944,7 +944,11 @@ export default function CatalogPage() {
           >
             <Table
               role="table"
-              className={isGpuTable ? 'table-fixed @max-[860px]:block' : undefined}
+              className={
+                isGpuTable
+                  ? 'table-fixed @max-[860px]:block @min-[860px]:[&_tr>*:first-child]:pl-4 @min-[860px]:[&_tr>*:last-child]:pr-4'
+                  : '[&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4'
+              }
             >
               <TableHeader
                 role="rowgroup"
@@ -985,7 +989,7 @@ export default function CatalogPage() {
                       scope="col"
                       className={cn(
                         'px-3 text-right text-xs font-semibold text-muted-foreground',
-                        isGpuTable && 'w-[76px] px-2'
+                        isGpuTable && 'w-[84px] px-2'
                       )}
                     >
                       Действия
