@@ -275,7 +275,8 @@ public class CalculationExecutionService {
                 selected,
                 candidates,
                 rejected,
-                result
+                result,
+                calculationRequest
         );
     }
 
@@ -985,15 +986,21 @@ public class CalculationExecutionService {
 
         int copiesBySessions = divideCeiling(request.load().totalSessions(), request.load().sessionsPerCopy());
         int copiesByRps = 0;
-        BigDecimal reserveRate = setting(
-                settings,
-                new BigDecimal("0.20"),
-                "rps_reserve",
-                "rps_reserve_percent"
-        );
+        BigDecimal reserveRate;
 
-        if (reserveRate.compareTo(BigDecimal.ONE) > 0) {
-            reserveRate = reserveRate.divide(new BigDecimal("100"),6,RoundingMode.HALF_UP);
+        if (request.load().rpsReservePercent() != null) {
+            reserveRate = request.load().rpsReservePercent().divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
+        } else {
+            reserveRate = setting(
+                    settings,
+                    new BigDecimal("0.20"),
+                    "rps_reserve",
+                    "rps_reserve_percent"
+            );
+
+            if (reserveRate.compareTo(BigDecimal.ONE) > 0) {
+                reserveRate = reserveRate.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
+            }
         }
 
         if (targetRps != null && targetRps.signum() > 0) {

@@ -1,6 +1,9 @@
 package com.example.backend.dto;
 
+import java.math.BigDecimal;
+
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -92,5 +95,29 @@ public class StandJobCreateRequestDto {
 
         @Positive
         private Double requestRate;
+
+        private CalculationRequestDto.LoadProfile profile;
+
+        @Positive
+        private Integer contextTokens;
+
+        @Positive
+        private Integer sessionsPerCopy;
+
+        @Positive
+        private Integer totalSessions;
+
+        @DecimalMin("0.05")
+        private BigDecimal targetTtftSeconds;
+
+        @DecimalMin("5")
+        private BigDecimal targetTpotMs;
+
+        @DecimalMin("0")
+        private BigDecimal targetRps;
+
+        @DecimalMin("0")
+        @jakarta.validation.constraints.DecimalMax("100")
+        private BigDecimal rpsReservePercent;
     }
 }
