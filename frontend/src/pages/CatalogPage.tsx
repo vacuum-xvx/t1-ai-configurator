@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowUpRight } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
@@ -340,15 +340,16 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
           ['FP8', tflopsFp8],
           ['FP4', tflopsFp4],
         ] as const;
-        if (performance.every(([, value]) => value == null)) return 'нет данных';
+        const available = performance.filter(([, value]) => value != null);
+        if (!available.length) return 'нет данных';
 
         return (
-          <dl className="space-y-0.5 text-xs tabular-nums">
-            {performance.map(([label, value]) => (
-              <div key={label} className="flex flex-wrap justify-between gap-x-1">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 text-xs tabular-nums">
+            {available.map(([label, value]) => (
+              <Fragment key={label}>
                 <dt className="text-muted-foreground">{label}</dt>
-                <dd>{formatNumber(value)}</dd>
-              </div>
+                <dd className="text-right">{formatNumber(value)}</dd>
+              </Fragment>
             ))}
           </dl>
         );
