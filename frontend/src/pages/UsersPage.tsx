@@ -634,12 +634,12 @@ export default function UsersPage() {
                           </TableCell>
                           <TableCell className="px-3 py-2.5">
                             <Badge
-                              variant="outline"
+                              variant={user.enabled ? 'success' : 'outline'}
                               className={
-                                'rounded-md border px-2 py-0.5 text-[11px] font-medium ' +
+                                'rounded-md text-[11px]' +
                                 (user.enabled
-                                  ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
-                                  : 'border-red-200/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200')
+                                  ? ''
+                                  : ' border-red-200/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200')
                               }
                             >
                               {user.enabled ? 'активен' : 'заблокирован'}
