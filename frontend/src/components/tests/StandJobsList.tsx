@@ -34,6 +34,18 @@ function JobStatus({ status }: { status: StandJobStatus }) {
   );
 }
 
+function standJobError(message: string) {
+  const match = /^модель не разв[её]рнута на стенде(?:\s*:\s*(.*))?$/i.exec(message.trim());
+  if (!match) return message;
+
+  const hfId = match[1]?.trim();
+  if (hfId !== undefined && (!hfId || /^(none|null|undefined)$/i.test(hfId))) {
+    return 'У модели не указан ID на Hugging Face. После его добавления в каталог создайте заявку заново.';
+  }
+
+  return 'Модель не развёрнута на стенде.';
+}
+
 function JobResult({
   job,
   cancelling,
@@ -62,7 +74,7 @@ function JobResult({
       )}
       {job.status === 'FAILED' && job.error && (
         <p className="max-w-60 text-xs whitespace-normal text-destructive [overflow-wrap:anywhere]">
-          {job.error}
+          {standJobError(job.error)}
         </p>
       )}
       {job.status === 'QUEUED' && onCancel && (
