@@ -2,7 +2,7 @@
 import { BENCH_MODEL_CATALOG } from './utils';
 import { useMockup } from '../../store/MockupContext';
 
-// Разрядность по названию репозитория: AWQ/GPTQ — 4 бита, FP8 — 8 бит, иначе BF16
+// Разрядность по названию репозитория: AWQ/GPTQ – 4 бита, FP8 – 8 бит, иначе BF16
 export const quantOf = (id) => (/awq|gptq/i.test(id) ? 'awq' : /fp8/i.test(id) ? 'fp8' : 'bf16');
 export const BYTES = { awq: 0.5, fp8: 1, bf16: 2 };
 

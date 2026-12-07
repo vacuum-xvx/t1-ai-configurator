@@ -342,7 +342,7 @@ export default function SettingsPage() {
                               </td>
                               <td className="py-3 px-2">
                                 <Input
-                                  aria-label={`Источник — ${label}`}
+                                  aria-label={`Источник: ${label}`}
                                   className={`h-9 text-sm transition-colors ${
                                     isChanged
                                       ? 'bg-background'
@@ -442,7 +442,7 @@ export default function SettingsPage() {
                               onValueChange={(value) => form.setValue(typeField, value)}
                             >
                               <SelectTrigger
-                                aria-label={`Как считается — ${field.name}`}
+                                aria-label={`Как считается: ${field.name}`}
                                 className="h-9 min-w-40"
                               >
                                 <SelectValue placeholder="Выберите тип" />
@@ -510,7 +510,7 @@ export default function SettingsPage() {
                   aria-pressed={isSelected}
                   onClick={() => openVersion(v)}
                   disabled={isLoading}
-                  className={`flex flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${isSelected ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
+                  className={`flex flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${isCurrent ? (isSelected ? 'border-green-500 bg-green-50 ring-1 ring-green-500/30' : 'cursor-pointer border-green-300 bg-green-50/60 hover:bg-green-50') : isSelected ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
                 >
                   <div className="flex justify-between items-start gap-2">
                     <span className="font-bold leading-tight">
@@ -518,9 +518,13 @@ export default function SettingsPage() {
                       {v.author}
                     </span>
                     {isCurrent && (
-                      <span className="bg-success text-foreground text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap mt-0.5">
-                        текущая
-                      </span>
+                      // Только галочка: зелёная карточка и так показывает, что версия текущая
+                      <Icon
+                        icon="solar:check-circle-bold"
+                        role="img"
+                        aria-label="Текущая версия"
+                        className="mt-0.5 size-5 shrink-0 text-green-600"
+                      />
                     )}
                   </div>
                   <span className="text-muted-foreground text-xs leading-snug">{v.comment}</span>

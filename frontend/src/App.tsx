@@ -18,6 +18,7 @@ import ComparePage from './pages/ComparePage';
 import ComparisonHistoryPage from './pages/ComparisonHistoryPage';
 import HistoryPage from './pages/HistoryPage';
 import TestsPage from './pages/TestsPage';
+import StandsPage from './pages/StandsPage';
 import ResultPage from './pages/ResultPage';
 import LoginPage from './pages/LoginPage';
 import SettingsPage from './pages/SettingPage';
@@ -122,6 +123,7 @@ function App() {
             <Route path="history" element={<HistoryPage />} />
             <Route path="catalog" element={<CatalogPage />} />
             <Route path="tests/:testId?" element={<TestsPage />} />
+            <Route path="stands" element={<StandsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="users" element={<UsersPage />} />
           </Route>

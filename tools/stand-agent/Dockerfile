@@ -10,8 +10,10 @@ allow_patterns=['tokenizer*', 'vocab.json', 'merges.txt', 'config.json', 'genera
 # HF_HUB_OFFLINE — не обращаться к Hugging Face во время работы;
 # PYTHONUNBUFFERED — печать сразу в лог, без буфера.
 ENV HF_HUB_OFFLINE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
 
-COPY agent.py /app/agent.py
+COPY stand_common /app/stand_common
+COPY stand-agent/agent.py /app/agent.py
 
 ENTRYPOINT ["python3", "/app/agent.py"]

@@ -1,4 +1,4 @@
-// Бейджи статусов макета: без грязно-жёлтого цвета — только чистые emerald, rose, sky и slate оттенки.
+// Бейджи статусов макета: без грязно-жёлтого цвета – только чистые emerald, rose, sky и slate оттенки.
 import { Badge } from '@/components/ui/badge';
 import { Hint } from './Hint';
 import { terms } from '../data/terms';

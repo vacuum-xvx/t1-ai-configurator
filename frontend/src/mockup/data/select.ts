@@ -53,7 +53,7 @@ export function gpuOptions(gpus: string[], platform: string) {
   return gpus.map((g) =>
     !fits[g] || fits[g]?.includes(platform)
       ? g
-      : { value: g, disabled: true, note: `карта ${formFactor[g]} — не встанет` }
+      : { value: g, disabled: true, note: `карта ${formFactor[g]} – не встанет` }
   );
 }
 

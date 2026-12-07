@@ -26,7 +26,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import PaginationBar from '@/components/ui/pagination-bar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+const TESTS_PAGE_SIZE = 25;
 
 const importTypes = { tests: { label: 'Тесты скорости', importKey: 'tests' } };
 const emptyFilters = {
@@ -173,6 +176,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
     kvPrecision: normalizeTestPrecision(params.get('kvPrecision')),
   };
   const search = params.toString();
+  const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<{ test: BenchmarkTest | null } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -197,6 +201,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
 
   function setFilter(key: keyof typeof emptyFilters, value: string) {
     setLocalFilters((previous) => ({ ...previous, [key]: value }));
+    setPage(1);
   }
 
   function setUrlFilter(key: UrlFilter, value: string) {
@@ -204,6 +209,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next, { replace: true });
+    setPage(1);
   }
 
   function resetFilters() {
@@ -211,6 +217,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
     const next = new URLSearchParams(params);
     for (const key of urlFilterKeys) next.delete(key);
     setParams(next, { replace: true });
+    setPage(1);
   }
 
   function onSaved(saved: BenchmarkTest, edited: boolean) {
@@ -226,6 +233,13 @@ function TestsCatalog({ testId }: { testId?: string }) {
   const filtered = invalidPeriod
     ? []
     : tests.filter((test) => matchesFilters(test, filters, query));
+  // Тестов становится больше с каждым прогоном на стендах – показываем постранично
+  const pageCount = Math.max(1, Math.ceil(filtered.length / TESTS_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageTests = filtered.slice(
+    (currentPage - 1) * TESTS_PAGE_SIZE,
+    currentPage * TESTS_PAGE_SIZE
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -398,7 +412,7 @@ function TestsCatalog({ testId }: { testId?: string }) {
                 </TableCell>
               </TableRow>
             )}
-            {filtered.map((test) => (
+            {pageTests.map((test) => (
               <TableRow
                 key={test.id}
                 role="row"
@@ -429,6 +443,12 @@ function TestsCatalog({ testId }: { testId?: string }) {
           </TableBody>
         </Table>
       </div>
+      <PaginationBar
+        page={currentPage}
+        pageSize={TESTS_PAGE_SIZE}
+        total={filtered.length}
+        onPageChange={setPage}
+      />
 
       {testId && !(canEditTests && editor) && (
         <TestDetailsDialog

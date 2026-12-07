@@ -110,6 +110,11 @@ export interface BenchmarkTest {
   outputThroughput?: number | null;
   requestThroughput?: number | null;
   peakVramGb?: number | null;
+  successRate?: number | null;
+  networkRttMs?: number | null;
+  gpuUtilizationPct?: number | null;
+  gpuPowerWatts?: number | null;
+  executionMode?: string | null;
   sourceType?: string | null;
   sourceUrl?: string | null;
   measuredAt?: string | null;
@@ -474,7 +479,240 @@ export interface CalculationRerun {
   rerunResult: CalculationResponse;
 }
 
-export type StandJobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
+export type StandJobStatus =
+  | 'QUEUED'
+  | 'ASSIGNED'
+  | 'RUNNING'
+  | 'CANCELLING'
+  | 'DONE'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export type TestSourceType = 'OPEN_SOURCE' | 'OUR_SERVICE' | 'UNVERIFIED_API' | 'SIMULATOR';
+
+export type StandStatus = 'CONNECTING' | 'ONLINE' | 'OFFLINE';
+
+export type StandEngineImageKind = 'GPU' | 'SIMULATOR' | 'AGENT';
+
+export type StandOnboardingMode = 'SSH_HOST' | 'SSH_CONTAINER' | 'INFERENCE_API' | 'MANUAL';
+
+export type StandVerificationLevel = 'VERIFIED_GPU' | 'UNVERIFIED_API' | 'SIMULATOR';
+
+export type StandExecutorType = 'AGENT' | 'SSH' | 'HTTP_API';
+
+export type StandChannelStatus = 'UNCONFIGURED' | 'CHECKING' | 'READY' | 'ERROR';
+
+export type StandSshAuthType = 'KEY' | 'PASSWORD';
+
+export type StandTaskType = 'INSPECT_SSH' | 'PROVISION_SSH' | 'CHECK_TUNNEL_API' | 'CLEANUP_BENCH';
+
+export type StandTaskStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
+
+export interface StandSshConfig {
+  enabled: boolean;
+  host?: string | null;
+  port?: number | null;
+  user?: string | null;
+  authType?: StandSshAuthType | null;
+  hasSecret: boolean;
+  hasKnownHostKey: boolean;
+  hostFingerprint?: string | null;
+  isContainer: boolean;
+  hasDocker: boolean;
+  autoManage: boolean;
+  installAgent: boolean;
+  workDir?: string | null;
+  hfCacheDir?: string | null;
+  engineContainer?: string | null;
+  enginePort?: number | null;
+  status: StandChannelStatus;
+  checkedAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface StandApiConfig {
+  enabled: boolean;
+  url?: string | null;
+  hasApiKey: boolean;
+  viaSshTunnel: boolean;
+  remotePort?: number | null;
+  discoveredModels: string[];
+  status: StandChannelStatus;
+  checkedAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface StandTask {
+  id: number;
+  standId: number;
+  taskType: StandTaskType;
+  status: StandTaskStatus;
+  workerId?: string | null;
+  result?: Record<string, unknown> | null;
+  logs?: string | null;
+  error?: string | null;
+  createdAt: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+}
+
+export interface StandRegistry {
+  id: number;
+  name: string;
+  domain: string;
+  username?: string | null;
+  hasPassword: boolean;
+  createdAt: string;
+}
+
+export interface StandRegistryInput {
+  name: string;
+  domain: string;
+  username?: string | null;
+  password?: string | null;
+}
+
+export interface StandEngineImage {
+  id: number;
+  registryId: number;
+  registryName: string;
+  registryDomain: string;
+  name: string;
+  tag: string;
+  fullImage: string;
+  kind: StandEngineImageKind;
+  arch?: string | null;
+  summary?: string | null;
+  createdAt: string;
+}
+
+export interface StandEngineImageInput {
+  registryId: number;
+  name: string;
+  tag?: string | null;
+  kind?: StandEngineImageKind | null;
+  arch?: string | null;
+  summary?: string | null;
+}
+
+export interface StandRef {
+  id: number;
+  name: string;
+}
+
+export interface StandModelRef {
+  id: number;
+  name: string;
+  hfId?: string | null;
+}
+
+export interface Stand {
+  id: number;
+  name: string;
+  host: string;
+  status: StandStatus;
+  isSimulator: boolean;
+  onboardingMode?: StandOnboardingMode;
+  verificationLevel?: StandVerificationLevel;
+  acceptingJobs: boolean;
+  maxConcurrentJobs: number;
+  supportsAllModels: boolean;
+  modelFamilies?: string[];
+  readyForAutoTests?: boolean;
+  cleanupRequired?: boolean;
+  availableExecutors?: StandExecutorType[];
+  gpu?: StandRef | null;
+  gpuCount: number;
+  platform?: StandRef | null;
+  hardwareDescription?: string | null;
+  engineImage?: StandEngineImage | null;
+  engineImageRef?: string | null;
+  runtime?: string | null;
+  runtimeVersion?: string | null;
+  agentVersion?: string | null;
+  agentEnabled?: boolean;
+  models: StandModelRef[];
+  tokenPrefix?: string | null;
+  lastSeenAt: string | null;
+  ssh?: StandSshConfig | null;
+  api?: StandApiConfig | null;
+  runningJobsCount: number;
+  completedJobsCount: number;
+  comment?: string | null;
+  createdAt: string;
+}
+
+export interface StandCreated extends Stand {
+  agentToken?: string | null;
+}
+
+export interface StandInput {
+  name: string;
+  host: string;
+  isSimulator: boolean;
+  onboardingMode?: StandOnboardingMode;
+  verificationLevel?: StandVerificationLevel;
+  acceptingJobs?: boolean | null;
+  maxConcurrentJobs?: number | null;
+  supportsAllModels?: boolean;
+  modelFamilies?: string[] | null;
+  gpuId?: number | null;
+  gpuCount?: number | null;
+  platformId?: number | null;
+  hardwareDescription?: string | null;
+  engineImageId?: number | null;
+  engineImageRef?: string | null;
+  runtime?: string | null;
+  runtimeVersion?: string | null;
+  agentEnabled?: boolean;
+  sshEnabled?: boolean;
+  sshHost?: string | null;
+  sshPort?: number | null;
+  sshUser?: string | null;
+  sshAuthType?: StandSshAuthType | null;
+  sshSecret?: string | null;
+  sshKnownHostKey?: string | null;
+  sshIsContainer?: boolean;
+  sshAutoManage?: boolean;
+  sshInstallAgent?: boolean;
+  sshWorkDir?: string | null;
+  sshHfCacheDir?: string | null;
+  sshEngineContainer?: string | null;
+  sshEnginePort?: number | null;
+  apiEnabled?: boolean;
+  apiUrl?: string | null;
+  apiKey?: string | null;
+  apiViaSshTunnel?: boolean;
+  apiRemotePort?: number | null;
+  modelIds?: number[] | null;
+  comment?: string | null;
+}
+
+export interface StandTokenResponse {
+  standId: number;
+  tokenPrefix: string;
+  agentToken: string;
+}
+
+export interface StandRoutingCandidate {
+  standId: number;
+  standName: string;
+  status: StandStatus;
+  isSimulator: boolean;
+  acceptingJobs: boolean;
+  runningJobsCount: number;
+  maxConcurrentJobs: number;
+  eligible: boolean;
+  preferredExecutor?: StandExecutorType | null;
+  availableExecutors?: StandExecutorType[];
+  reason: string;
+}
+
+export interface StandJobRouting {
+  jobId: number;
+  status: StandJobStatus;
+  stands: StandRoutingCandidate[];
+}
 
 interface StandEquipment {
   id: number | null;
@@ -483,6 +721,7 @@ interface StandEquipment {
 
 export interface StandJobInput {
   calculationId: number | null;
+  targetStandId?: number | null;
   variant: {
     model: StandEquipment & { hfId?: string | null };
     gpu: StandEquipment;
@@ -504,9 +743,55 @@ export interface StandJob extends StandJobInput {
   author?: string | null;
   id: number;
   status: StandJobStatus;
+  assignedExecutor?: StandExecutorType | null;
+  progressStage?: string | null;
+  progressPct?: number | null;
+  routingReason?: string | null;
+  networkRttMs?: number | null;
   createdAt: string;
+  assignedAt?: string | null;
   startedAt: string | null;
   finishedAt: string | null;
   error: string | null;
   testId: number | null;
+  stand?: StandRef | null;
+  targetStand?: StandRef | null;
+  sourceType?: TestSourceType | null;
+}
+
+/** Тело POST /api/models – поля как в AiModelRequestDto. */
+export interface AiModelInput {
+  name: string;
+  developer: string;
+  paramsMrd: number;
+  maxContextTokens: number;
+  modality: string;
+  precisions: string;
+  quantizationMethod?: string | null;
+  layersCount?: number | null;
+  attentionHeads?: number | null;
+  kvHeads?: number | null;
+  headSize?: number | null;
+  source: string;
+  sourceDate: string;
+  activeParamsMrd?: number | null;
+  hfId?: string | null;
+}
+
+/** Тело POST /api/gpus – поля как в GpuRequestDto. */
+export interface GpuInput {
+  name: string;
+  vramGb: number;
+  memoryBandwidthTbS?: number | null;
+  tflopsFp16?: number | null;
+  tflopsFp8?: number | null;
+  tflopsFp4?: number | null;
+  powerW?: number | null;
+  formFactor: string;
+  priceRub?: number | null;
+  supportedPrecisions: string;
+  source: string;
+  sourceDate: string;
+  priceSource: string;
+  priceDate: string;
 }

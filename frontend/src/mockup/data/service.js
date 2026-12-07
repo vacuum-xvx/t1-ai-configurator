@@ -3,7 +3,7 @@
 // - очередь стенда: квоты и приоритеты;
 // - автоимпорт источников по расписанию с отчётом «что изменилось»;
 // - оповещения о проблемах стендов и очереди.
-// Подписки пользователей на появление тестов — тоже здесь, чтобы все сервисные данные были в одном месте.
+// Подписки пользователей на появление тестов – тоже здесь, чтобы все сервисные данные были в одном месте.
 
 export const AUDIT_AREAS = [
   'Каталог',
@@ -121,11 +121,11 @@ export const initialServiceSettings = {
       url: 'raw.githubusercontent.com/DarkStark9000/gpu-specs',
       schedule: { mode: 'days', days: [0], time: '03:00' }, // days: 0 = пн … 6 = вс
       enabled: true,
-      autoApply: false, // false — новые позиции ждут подтверждения админа
+      autoApply: false, // false – новые позиции ждут подтверждения админа
       lastRun: '01.12.2026 18:22',
       lastResult: { added: 2, changed: 1, skipped: 3, status: 'ok' },
       changes: [
-        // item — новая запись каталога, patch — какие поля меняются у существующей
+        // item – новая запись каталога, patch – какие поля меняются у существующей
         {
           name: 'B300 SXM',
           kind: 'new',
@@ -205,7 +205,7 @@ export const initialServiceSettings = {
       target: 'Тесты скорости',
       url: 'github.com/mlcommons/inference_results_v5.1',
       schedule: { mode: 'release', days: [0], time: '03:00' },
-      releaseAware: true, // источник выходит релизами (MLPerf — раунды v5.0, v5.1…) — можно импортировать по выходу нового
+      releaseAware: true, // источник выходит релизами (MLPerf – раунды v5.0, v5.1…) – можно импортировать по выходу нового
       enabled: true,
       autoApply: false,
       lastRun: '10.09.2026 12:00',
@@ -228,7 +228,7 @@ export function scheduleLabel(s) {
   return `${list[0].toUpperCase()}${list.slice(1)}${days.length > 1 ? ' ·' : ','} ${s.time}`;
 }
 
-// Ближайший запуск по расписанию от текущего момента: «пт, 05.12 в 03:00». null — если запусков по времени нет.
+// Ближайший запуск по расписанию от текущего момента: «пт, 05.12 в 03:00». null – если запусков по времени нет.
 export function nextRunLabel(s, now = new Date()) {
   if (s.mode !== 'days' || !s.days.length) return null;
   const [h, m] = s.time.split(':').map(Number);

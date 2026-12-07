@@ -95,8 +95,20 @@ public class BenchmarkTest {
     @Column(name = "tpot_p99_ms")
     private Double tpotP99Ms;
 
+    @Column(name = "itl_p50_ms")
+    private Double itlP50Ms;
+
+    @Column(name = "itl_p90_ms")
+    private Double itlP90Ms;
+
     @Column(name = "itl_p99_ms")
     private Double itlP99Ms;
+
+    @Column(name = "e2e_p50_ms")
+    private Double e2eP50Ms;
+
+    @Column(name = "e2e_p90_ms")
+    private Double e2eP90Ms;
 
     @Column(name = "e2e_p99_ms")
     private Double e2eP99Ms;
@@ -109,6 +121,21 @@ public class BenchmarkTest {
 
     @Column(name = "peak_vram_gb")
     private Double peakVramGb;
+
+    @Column(name = "success_rate")
+    private Double successRate;
+
+    @Column(name = "network_rtt_ms")
+    private Double networkRttMs;
+
+    @Column(name = "gpu_utilization_pct")
+    private Double gpuUtilizationPct;
+
+    @Column(name = "gpu_power_watts")
+    private Double gpuPowerWatts;
+
+    @Column(name = "execution_mode", length = 20)
+    private String executionMode;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "source_type", nullable = false, length = 30)

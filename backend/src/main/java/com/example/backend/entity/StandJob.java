@@ -32,9 +32,17 @@ public class StandJob {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "calculation_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "calculation_id")
     private Calculation calculation;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "stand_id")
+    private Stand stand;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_stand_id")
+    private Stand targetStand;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "model_id", nullable = false)
@@ -75,6 +83,38 @@ public class StandJob {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StandJobStatus status = StandJobStatus.QUEUED;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "assigned_executor", length = 20)
+    private StandExecutorType assignedExecutor;
+
+    @Column(name = "assigned_at")
+    private OffsetDateTime assignedAt;
+
+    @Column(name = "worker_id", length = 128)
+    private String workerId;
+
+    @Column(name = "worker_heartbeat_at")
+    private OffsetDateTime workerHeartbeatAt;
+
+    @Column(name = "cancel_requested_at")
+    private OffsetDateTime cancelRequestedAt;
+
+    @Column(name = "progress_stage", length = 120)
+    private String progressStage;
+
+    @Column(name = "progress_pct")
+    private Integer progressPct;
+
+    @Column(name = "routing_reason", columnDefinition = "TEXT")
+    private String routingReason;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "snapshot_json", columnDefinition = "jsonb")
+    private String snapshotJson;
+
+    @Column(name = "network_rtt_ms")
+    private Double networkRttMs;
 
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;

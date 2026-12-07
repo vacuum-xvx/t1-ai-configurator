@@ -3,6 +3,8 @@ package com.example.backend.dto;
 import java.time.OffsetDateTime;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -22,6 +24,11 @@ public class StandJobResultRequestDto {
     @Valid
     private RunDto run;
 
+    @Valid
+    private TelemetryDto telemetry;
+
+    private String executionMode;
+
     private JsonNode raw;
 
     @Getter
@@ -33,6 +40,12 @@ public class StandJobResultRequestDto {
 
         @NotNull @Valid
         private PercentilesDto tpotMs;
+
+        @Valid
+        private OptionalPercentilesDto itlMs;
+
+        @Valid
+        private OptionalPercentilesDto e2eMs;
 
         @Positive
         private Double itlP99Ms;
@@ -52,6 +65,10 @@ public class StandJobResultRequestDto {
         @PositiveOrZero
         private Integer failedRequests;
 
+        @DecimalMin("0.0")
+        @DecimalMax("100.0")
+        private Double successRate;
+
         @NotNull @Positive
         private Double durationS;
     }
@@ -68,6 +85,38 @@ public class StandJobResultRequestDto {
 
         @NotNull @Positive
         private Double p99;
+    }
+
+    @Getter
+    @Setter
+    public static class OptionalPercentilesDto {
+
+        @Positive
+        private Double p50;
+
+        @Positive
+        private Double p90;
+
+        @Positive
+        private Double p99;
+    }
+
+    @Getter
+    @Setter
+    public static class TelemetryDto {
+
+        @Positive
+        private Double peakVramGb;
+
+        @DecimalMin("0.0")
+        @DecimalMax("100.0")
+        private Double gpuUtilizationPct;
+
+        @Positive
+        private Double gpuPowerWatts;
+
+        @PositiveOrZero
+        private Double networkRttMs;
     }
 
     @Getter
