@@ -143,7 +143,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
         <DialogHeader>
           <DialogTitle>Новый пользователь</DialogTitle>
           <DialogDescription className="sr-only">
-            Укажите имя, email, отдел, пароль и роль новой учётной записи.
+            Укажите логин, email, отдел, пароль и роль новой учётной записи.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -153,31 +153,39 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
           onSubmit={handleSubmit(submit)}
         >
           <Field data-invalid={!!errors.username} className="gap-2">
-            <FieldLabel htmlFor="create-user-username">Имя и фамилия</FieldLabel>
+            <FieldLabel htmlFor="create-user-username">Логин</FieldLabel>
             <Input
               id="create-user-username"
-              placeholder="Иван Петров"
+              placeholder="ivan.petrov"
               className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
               autoComplete="off"
               aria-invalid={!!errors.username}
-              aria-describedby={errors.username ? 'create-user-username-error' : undefined}
+              aria-describedby={
+                errors.username
+                  ? 'create-user-username-hint create-user-username-error'
+                  : 'create-user-username-hint'
+              }
               disabled={isSubmitting}
               {...register('username', {
-                required: 'Введите имя и фамилию.',
+                required: 'Введите логин.',
                 minLength: {
                   value: 3,
-                  message: 'Имя и фамилия должны содержать не менее 3 символов.',
+                  message: 'Логин должен содержать не менее 3 символов.',
                 },
                 maxLength: {
                   value: 100,
-                  message: 'Имя и фамилия должны содержать не более 100 символов.',
+                  message: 'Логин должен содержать не более 100 символов.',
                 },
                 pattern: {
                   value: /^[A-Za-z0-9._-]+$/,
-                  message: 'Используйте латинские буквы, цифры, точку, дефис или подчёркивание.',
+                  message:
+                    'Используйте латинские буквы, цифры, точку, дефис или подчёркивание без пробелов.',
                 },
               })}
             />
+            <FieldDescription id="create-user-username-hint">
+              Для входа в приложение. Латинские буквы, цифры и символы . - _ без пробелов.
+            </FieldDescription>
             <FieldError id="create-user-username-error">{errors.username?.message}</FieldError>
           </Field>
           <Field data-invalid={!!errors.email} className="gap-2">
