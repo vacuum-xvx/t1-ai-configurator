@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import {
   CheckCircle2,
@@ -180,6 +180,11 @@ function ResultContent({ data }: { data: ResultState }) {
 
   const { formData, calculationInput } = data;
   const ownEquipment = (response.scenario ?? calculationInput?.scenario) === 'OWN_EQUIPMENT';
+
+  useLayoutEffect(() => {
+    if (ownEquipment && formData) window.scrollTo(0, 0);
+  }, [ownEquipment, formData]);
+
   const warnings = response.result?.warnings ?? [];
   const calculationId = response.calculationId ?? response.id;
   const canCompare = calculationId != null && matchesSavedResult && !rerunning && !savingComparison;
