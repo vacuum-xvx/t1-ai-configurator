@@ -2,25 +2,46 @@ import { useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { api } from '@/api';
 import type { Gpu } from '@/api-types';
+import GpuVendorLogo from '@/components/GpuVendorLogo';
 import { Input } from '@/components/ui/input';
 import { searchGpuSpecs } from '@/lib/catalogLookup';
 import CatalogLookup from '@/components/catalog/CatalogLookup';
 
 const norm = (value: string) => value.toLowerCase().replace(/[\s_-]+/g, '');
 
+/** Сколько карт показывать в списке: остальные – через поиск, как у моделей. */
+const LIST_LIMIT = 8;
+
 export interface GpuPickerProps {
   id: string;
   gpus: Gpu[];
   value: number | null;
-  onChange: (gpuId: number | null) => void;
+  /** Второй аргумент – сама карта (удобно, если форма хранит название). */
+  onChange: (gpuId: number | null, gpu: Gpu | null) => void;
   /** GPU добавлен в каталог из gpu-specs – родитель обновляет свой список. */
   onGpuAdded?: (gpu: Gpu) => void;
+  /** Пункт «без выбора» первым в списке, например «Любые из каталога»: выбирает null. */
+  emptyLabel?: string;
+  invalid?: boolean;
+  describedBy?: string;
 }
 
 /** Поле выбора GPU: поиск по каталогу, а если нужной карты нет – поиск в gpu-specs и добавление. */
-export default function GpuPicker({ id, gpus, value, onChange, onGpuAdded }: GpuPickerProps) {
+export default function GpuPicker({
+  id,
+  gpus,
+  value,
+  onChange,
+  onGpuAdded,
+  emptyLabel,
+  invalid,
+  describedBy,
+}: GpuPickerProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
+  // Стрелками выбрали строку – Enter её берёт; без этого Enter в пустом поле ничего не выбирает
+  const [navigated, setNavigated] = useState(false);
 
   const selected = gpus.find((gpu) => gpu.id === value) ?? null;
   const committed = selected
@@ -34,27 +55,54 @@ export default function GpuPicker({ id, gpus, value, onChange, onGpuAdded }: Gpu
     return gpus.filter((gpu) => norm(gpu.name).includes(q));
   }, [gpus, query]);
 
-  function pick(gpu: Gpu) {
-    onChange(gpu.id);
+  // Без запроса выбранная карта – первой, чтобы она не пряталась за лимитом
+  const shown = useMemo(() => {
+    const ordered =
+      selected && !query.trim()
+        ? [selected, ...matches.filter((gpu) => gpu.id !== selected.id)]
+        : matches;
+    return ordered.slice(0, LIST_LIMIT);
+  }, [matches, selected, query]);
+  const hidden = matches.length - shown.length;
+  const activeIndex = Math.min(active, Math.max(0, shown.length - 1));
+
+  function pick(gpu: Gpu | null) {
+    onChange(gpu?.id ?? null, gpu);
     setDraft(null);
     setOpen(false);
+    setActive(0);
+    setNavigated(false);
   }
 
   return (
     <div className="relative">
-      <Icon
-        icon="solar:magnifier-linear"
-        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-        aria-hidden="true"
-      />
+      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2">
+        {selected && draft == null ? (
+          <GpuVendorLogo name={selected.name} size={18} />
+        ) : (
+          <Icon
+            icon="solar:magnifier-linear"
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+        )}
+      </span>
       <Input
         id={id}
         role="combobox"
         aria-expanded={open}
         aria-autocomplete="list"
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         autoComplete="off"
         value={draft ?? committed}
-        placeholder={gpus.length ? 'H100, A100, RTX 4090…' : 'Начните вводить – найдём в gpu-specs'}
+        placeholder={
+          draft == null && emptyLabel
+            ? emptyLabel
+            : gpus.length
+              ? 'H100, A100, RTX 4090…'
+              : 'Введите название карты'
+        }
         onClick={() => {
           setDraft((prev) => prev ?? '');
           setOpen(true);
@@ -65,6 +113,7 @@ export default function GpuPicker({ id, gpus, value, onChange, onGpuAdded }: Gpu
         }}
         onChange={(event) => {
           setDraft(event.target.value);
+          setActive(0);
           setOpen(true);
         }}
         onKeyDown={(event) => {
@@ -72,31 +121,81 @@ export default function GpuPicker({ id, gpus, value, onChange, onGpuAdded }: Gpu
             setDraft(null);
             setOpen(false);
           }
-          if (event.key === 'Enter' && matches.length > 0 && query.trim()) {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
-            pick(matches[0]);
+            setOpen(true);
+            if (!shown.length) return;
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            setActive(navigated ? (activeIndex + step + shown.length) % shown.length : 0);
+            setNavigated(true);
+          }
+          if (event.key === 'Enter') {
+            // Enter в поле выбора не отправляет форму
+            event.preventDefault();
+            if (!open) setOpen(true);
+            else if ((query.trim() || navigated) && shown[activeIndex]) pick(shown[activeIndex]);
+            else {
+              setDraft(null);
+              setOpen(false);
+            }
           }
         }}
-        className="pl-8"
+        className="pl-9"
       />
       {open && (
-        <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
-          {matches.map((gpu) => (
+        <div className="absolute z-30 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md text-popover-foreground">
+          {emptyLabel && !query.trim() && (
             <button
-              key={gpu.id}
               type="button"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => pick(gpu)}
-              className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted/50 ${
-                gpu.id === value ? 'bg-primary/5 font-semibold' : ''
+              onClick={() => pick(null)}
+              className={`flex w-full items-center rounded-md px-3 py-2 text-left text-sm hover:bg-muted/50 ${
+                value == null ? 'bg-primary/5 font-semibold' : ''
               }`}
             >
-              <span className="truncate">{gpu.name}</span>
-              {gpu.vramGb != null && (
-                <span className="shrink-0 text-xs text-muted-foreground">{gpu.vramGb} ГБ</span>
-              )}
+              {emptyLabel}
             </button>
-          ))}
+          )}
+          {shown.map((gpu, index) => {
+            const details = [gpu.vramGb != null ? `${gpu.vramGb} ГБ` : null, gpu.formFactor]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <button
+                key={gpu.id}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => {
+                  setActive(index);
+                  setNavigated(true);
+                }}
+                onClick={() => pick(gpu)}
+                className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left ${
+                  (navigated || query.trim()) && index === activeIndex ? 'bg-muted' : ''
+                }`}
+              >
+                <GpuVendorLogo name={gpu.name} size={20} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{gpu.name}</span>
+                  {details && (
+                    <span className="block truncate text-xs text-muted-foreground">{details}</span>
+                  )}
+                </span>
+                {gpu.id === value && (
+                  <Icon
+                    icon="solar:check-read-linear"
+                    className="size-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
+          {hidden > 0 && (
+            <p className="px-3 py-1.5 text-xs text-muted-foreground">
+              Ещё {hidden} – уточните поиск
+            </p>
+          )}
           {query.trim() ? (
             <CatalogLookup
               key={query.trim()}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { api } from '@/api';
 import type { AiModel } from '@/api-types';
@@ -17,6 +17,11 @@ export interface ModelPickerProps {
   /** Модели, найденные или отмеченные на стенде (HF ID или название) – первым разделом списка. */
   suggestions?: string[];
   onModelAdded?: (model: AiModel) => void;
+  placeholder?: string;
+  /** Последний пункт списка, например «Ввести вручную». close закрывает список. */
+  footer?: (close: () => void) => ReactNode;
+  invalid?: boolean;
+  describedBy?: string;
 }
 
 /** Строка выпадающего списка: модель из каталога или подсказка стенда, которой в каталоге ещё нет. */
@@ -34,10 +39,16 @@ export default function ModelPicker({
   onChange,
   suggestions = [],
   onModelAdded,
+  placeholder = 'Qwen3-8B, Llama-3.3-70B…',
+  footer,
+  invalid,
+  describedBy,
 }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [active, setActive] = useState(0);
+  // Стрелками или мышью выбрали строку – Enter её берёт; в пустом поле Enter ничего не выбирает
+  const [navigated, setNavigated] = useState(false);
 
   const selected = models.find((m) => m.id === value) ?? null;
   const query = draft ?? '';
@@ -78,6 +89,7 @@ export default function ModelPicker({
   const activeIndex = Math.min(active, Math.max(0, options.length - 1));
 
   function close() {
+    setNavigated(false);
     setDraft(null);
     setOpen(false);
     setActive(0);
@@ -118,9 +130,11 @@ export default function ModelPicker({
         role="combobox"
         aria-expanded={open}
         aria-autocomplete="list"
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         autoComplete="off"
         value={draft ?? (selected ? (selected.hfId ?? selected.name) : '')}
-        placeholder="Любая модель: Qwen3-8B, Llama-3.3-70B…"
+        placeholder={placeholder}
         onFocus={(e) => {
           e.target.select();
           setOpen(true);
@@ -143,20 +157,23 @@ export default function ModelPicker({
             setOpen(true);
             if (!options.length) return;
             const step = e.key === 'ArrowDown' ? 1 : -1;
-            setActive((activeIndex + step + options.length) % options.length);
+            setActive(navigated ? (activeIndex + step + options.length) % options.length : 0);
+            setNavigated(true);
             return;
           }
           if (e.key === 'Enter') {
             // Enter в поле выбора модели не отправляет форму
             e.preventDefault();
-            if (open && options[activeIndex]) choose(options[activeIndex]);
+            if (open && (query.trim() || navigated) && options[activeIndex]) {
+              choose(options[activeIndex]);
+            } else if (open) close();
             else setOpen(true);
           }
         }}
         className="pl-9"
       />
       {open && (
-        <div className="absolute z-30 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
+        <div className="absolute z-30 mt-1 max-h-96 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md text-popover-foreground">
           {options.map((option, index) => {
             const header =
               index === 0 && hasStandSection
@@ -164,7 +181,7 @@ export default function ModelPicker({
                 : index === firstOtherIndex && hasStandSection
                   ? 'Каталог'
                   : null;
-            const isActive = index === activeIndex;
+            const isActive = (navigated || !!query.trim()) && index === activeIndex;
             const isSelected = option.kind === 'model' && option.model.id === value;
             return (
               <div key={option.kind === 'model' ? `m${option.model.id}` : `h${option.hint}`}>
@@ -176,7 +193,10 @@ export default function ModelPicker({
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setActive(index)}
+                  onMouseEnter={() => {
+                    setActive(index);
+                    setNavigated(true);
+                  }}
                   onClick={() => choose(option)}
                   className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left ${
                     isActive ? 'bg-muted' : ''
@@ -243,6 +263,7 @@ export default function ModelPicker({
               </p>
             )
           )}
+          {footer?.(close)}
         </div>
       )}
     </div>

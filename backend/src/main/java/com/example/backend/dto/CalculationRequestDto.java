@@ -189,9 +189,63 @@ public record CalculationRequestDto(
             @DecimalMin("0")
             @jakarta.validation.constraints.DecimalMax("100")
             @Schema(description = "Резерв RPS в процентах. Если не задан, используется резерв из настроек", example = "20")
-            BigDecimal rpsReservePercent
+            BigDecimal rpsReservePercent,
+
+            @Schema(description = "Запасной экземпляр (N+1). Если не задан, используется значение из настроек", example = "false")
+            Boolean nPlusOne,
+
+            @DecimalMin("8")
+            @jakarta.validation.constraints.DecimalMax("20")
+            @Schema(description = "Лимит мощности стойки, кВт. Если не задан, используется лимит из настроек", example = "8")
+            BigDecimal rackPowerLimitKw,
+
+            @Schema(description = "Подобрать батч (сессий на копию) самому: перебираются размеры от всех сессий до одной, "
+                    + "для каждой пары GPU и платформы берётся самый дешёвый вариант, укладывающийся в память и задержки. "
+                    + "sessionsPerCopy при этом – верхняя граница", example = "true")
+            Boolean autoBatch
 
     ) {
+        /** Без автоподбора батча. */
+        public LoadInput(
+                LoadProfile profile,
+                Integer inputTokens,
+                Integer outputTokens,
+                Integer contextTokens,
+                Integer sessionsPerCopy,
+                Integer totalSessions,
+                BigDecimal targetTtftSeconds,
+                BigDecimal targetTpotMs,
+                BigDecimal targetRps,
+                BigDecimal rpsReservePercent,
+                Boolean nPlusOne,
+                BigDecimal rackPowerLimitKw
+        ) {
+            this(profile, inputTokens, outputTokens, contextTokens, sessionsPerCopy, totalSessions,
+                    targetTtftSeconds, targetTpotMs, targetRps, rpsReservePercent, nPlusOne, rackPowerLimitKw, null);
+        }
+
+        /** Тот же запрос с другим батчем – для автоподбора. */
+        public LoadInput withSessionsPerCopy(int sessions) {
+            return new LoadInput(profile, inputTokens, outputTokens, contextTokens, sessions, totalSessions,
+                    targetTtftSeconds, targetTpotMs, targetRps, rpsReservePercent, nPlusOne, rackPowerLimitKw, false);
+        }
+        /** Без N+1 и лимита стойки – оба берутся из настроек. */
+        public LoadInput(
+                LoadProfile profile,
+                Integer inputTokens,
+                Integer outputTokens,
+                Integer contextTokens,
+                Integer sessionsPerCopy,
+                Integer totalSessions,
+                BigDecimal targetTtftSeconds,
+                BigDecimal targetTpotMs,
+                BigDecimal targetRps,
+                BigDecimal rpsReservePercent
+        ) {
+            this(profile, inputTokens, outputTokens, contextTokens, sessionsPerCopy, totalSessions,
+                    targetTtftSeconds, targetTpotMs, targetRps, rpsReservePercent, null, null, null);
+        }
+
         public LoadInput(
                 Integer inputTokens,
                 Integer outputTokens,
@@ -203,7 +257,7 @@ public record CalculationRequestDto(
                 BigDecimal targetRps
         ) {
             this(null, inputTokens, outputTokens, contextTokens, sessionsPerCopy,
-                    totalSessions, targetTtftSeconds, targetTpotMs, targetRps, null);
+                    totalSessions, targetTtftSeconds, targetTpotMs, targetRps, null, null, null, null);
         }
     }
 

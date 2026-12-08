@@ -295,6 +295,8 @@ export interface CalculationCandidate extends CalculationDetails {
   tpotMs?: number | null;
   weightsPrecision?: string | null;
   kvPrecision?: string | null;
+  /** Батч кандидата – сессий на одну копию модели. */
+  sessionsPerCopy?: number | null;
 }
 
 export interface CalculationTest {
@@ -462,6 +464,12 @@ export interface CalculationInput {
     targetTtftSeconds?: number;
     targetTpotMs?: number;
     targetRps?: number;
+    /** Переопределения настроек для этого расчёта; не заданы – берутся из «Настроек». */
+    rpsReservePercent?: number;
+    nPlusOne?: boolean;
+    rackPowerLimitKw?: number;
+    /** Батч «Авто»: сервис перебирает размеры батча и берёт самый дешёвый подходящий. */
+    autoBatch?: boolean;
   };
   equipment?: { cardsPerServer?: number; servers?: number; racks?: number } | null;
   gpuId?: number;
@@ -480,13 +488,7 @@ export interface CalculationRerun {
 }
 
 export type StandJobStatus =
-  | 'QUEUED'
-  | 'ASSIGNED'
-  | 'RUNNING'
-  | 'CANCELLING'
-  | 'DONE'
-  | 'FAILED'
-  | 'CANCELLED';
+  'QUEUED' | 'ASSIGNED' | 'RUNNING' | 'CANCELLING' | 'DONE' | 'FAILED' | 'CANCELLED';
 
 export type TestSourceType = 'OPEN_SOURCE' | 'OUR_SERVICE' | 'UNVERIFIED_API' | 'SIMULATOR';
 

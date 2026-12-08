@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Link2 } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
@@ -9,6 +9,7 @@ import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
 import { gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
 import CatalogApiImportDialog from '@/components/catalog/CatalogApiImportDialog';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
+import CatalogLookup from '@/components/catalog/CatalogLookup';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
 import { isMeasuredTestSource } from '@/components/tests/testFields';
@@ -42,7 +43,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
+import { parseWeightVariants, variantLabel } from '@/lib/weightVariants';
 import { cn } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
@@ -190,46 +194,37 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
   ];
 }
 
-function CatalogSource({ source }: { source?: string | null }) {
-  if (!source?.trim()) return 'нет данных';
-
-  const parts = source.split(/(https?:\/\/[^\s;<>"'«»]+)/gi);
-  return parts.map((part, index) => {
-    const url = index % 2 === 1 && URL.canParse(part) ? new URL(part) : null;
-    if (!url) {
+/** Ссылки и подписи из поля «Источник»: «https://a; https://b; паспорт производителя». */
+function parseSources(source?: string | null) {
+  const links: { url: string; host: string; resource?: string }[] = [];
+  const labels: string[] = [];
+  source?.split(/(https?:\/\/[^\s;<>"'«»]+)/gi).forEach((part, index) => {
+    if (index % 2 === 1 && URL.canParse(part)) {
+      const url = new URL(part);
+      links.push({
+        url: part,
+        host: url.host.replace(/^www\./, ''),
+        resource: url.pathname.split('/').filter(Boolean).at(-1),
+      });
+    } else {
       const label = part
         .trim()
         .replace(/^;+|;+$/g, '')
         .trim();
-      return label ? (
-        <span key={index} className="[overflow-wrap:anywhere]">
-          {label}
-        </span>
-      ) : null;
+      if (label) labels.push(label);
     }
-
-    const host = url.host.replace(/^www\./, '');
-    const resource = url.pathname.split('/').filter(Boolean).at(-1);
-
-    return (
-      <a
-        key={index}
-        href={part}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={part}
-        className="inline-flex max-w-full items-center gap-1 rounded-sm text-link underline-offset-2 hover:underline focus-visible:underline"
-      >
-        <span className="truncate">
-          <span className="font-medium">{host}</span>
-          {resource && <span className="text-muted-foreground"> / {resource}</span>}
-        </span>
-        <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
-      </a>
-    );
   });
+  return { links, labels };
 }
 
+const shortDate = (date: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.split('-').reverse().join('.') : date;
+
+/**
+ * Источник компактно: значок ссылки (с числом, если источников несколько), под ним дата.
+ * Один источник открывается сразу, несколько – списком по клику. Раньше каждая ссылка шла
+ * отдельной строкой, и ячейка вырастала в башню.
+ */
 function CatalogSourceDetails({
   source,
   date,
@@ -239,17 +234,77 @@ function CatalogSourceDetails({
   date?: string | null;
   className?: string;
 }) {
+  const { links, labels } = parseSources(source);
+  const total = links.length + labels.length;
+  const chip =
+    'inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border px-1.5 py-0.5 font-medium text-link hover:bg-muted';
+
   return (
     <div
       className={cn(
-        'mx-auto flex max-w-48 flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
+        'mx-auto flex flex-col items-center justify-center gap-0.5 text-xs whitespace-nowrap text-muted-foreground',
         className
       )}
     >
-      <CatalogSource source={source} />
+      {total === 0 ? (
+        <span>нет данных</span>
+      ) : total === 1 && links.length === 1 ? (
+        <a
+          href={links[0].url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={links[0].url}
+          aria-label={'Источник: ' + links[0].host}
+          className={chip}
+        >
+          <Link2 aria-hidden="true" className="size-3.5" />
+        </a>
+      ) : total === 1 ? (
+        <span className="max-w-32 truncate" title={labels[0]}>
+          {labels[0]}
+        </span>
+      ) : (
+        <Popover>
+          <PopoverTrigger
+            type="button"
+            aria-label={'Источники: ' + total}
+            title={links.map(({ host }) => host).join(', ')}
+            className={chip}
+          >
+            <Link2 aria-hidden="true" className="size-3.5" />
+            {total}
+          </PopoverTrigger>
+          <PopoverContent className="w-80 p-2">
+            <ul className="flex flex-col gap-1 text-sm">
+              {links.map(({ url, host, resource }) => (
+                <li key={url}>
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={url}
+                    className="flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted"
+                  >
+                    <span className="min-w-0 truncate">
+                      <span className="font-medium text-link">{host}</span>
+                      {resource && <span className="text-muted-foreground"> / {resource}</span>}
+                    </span>
+                    <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-link" />
+                  </a>
+                </li>
+              ))}
+              {labels.map((label) => (
+                <li key={label} className="px-2 py-1 text-muted-foreground">
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      )}
       {date && (
-        <time className="whitespace-nowrap" dateTime={date}>
-          {date}
+        <time dateTime={date} className="shrink-0">
+          {shortDate(date)}
         </time>
       )}
     </div>
@@ -264,7 +319,7 @@ const sourceColumn: CatalogColumn = [
 const gpuPriceColumn: CatalogColumn = [
   'Цена, млн ₽',
   ({ priceRub, priceSource, priceDate }) => {
-    if (priceRub == null) return <span className="text-muted-foreground">Цена - по запросу</span>;
+    if (priceRub == null) return <span className="text-muted-foreground">нет данных</span>;
 
     return (
       <div className="flex flex-col items-center gap-0.5">
@@ -272,11 +327,7 @@ const gpuPriceColumn: CatalogColumn = [
           {priceMillionsFormat.format(priceRub / 1_000_000)}
         </span>
         {(priceSource?.trim() || priceDate) && (
-          <CatalogSourceDetails
-            source={priceSource}
-            date={priceDate}
-            className="max-w-full whitespace-normal"
-          />
+          <CatalogSourceDetails source={priceSource} date={priceDate} className="max-w-full" />
         )}
       </div>
     );
@@ -312,20 +363,23 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     ['KV-голов', (item) => formatNumber(item.kvHeads), { numeric: true }],
     ['Контекст, ток.', (item) => formatNumber(item.maxContextTokens), { numeric: true }],
     [
-      'Точность весов',
+      'Варианты весов',
       (item) => {
-        const precisions = modelWeightPrecisions(item);
-        return precisions.length ? (
+        const variants = parseWeightVariants(item.precisions, item.quantizationMethod);
+        return variants.length ? (
           <div className="flex flex-wrap justify-center gap-1">
-            {precisions.map((precision) => (
-              <Badge key={precision} variant="outline">
-                {precision}
+            {variants.map((variant) => (
+              <Badge key={variantLabel(variant)} variant="outline">
+                {variantLabel(variant)}
               </Badge>
             ))}
           </div>
         ) : (
           'нет данных'
         );
+      },
+      {
+        hint: 'Разрядность весов (влияет на память и скорость) и метод квантования, если веса сжаты',
       },
     ],
     sourceColumn,
@@ -1101,6 +1155,58 @@ export default function CatalogPage() {
               </TableBody>
             </Table>
           </div>
+          {canEditCatalog &&
+            !loading &&
+            search.trim() &&
+            (activeTab === 'model' || activeTab === 'gpu') && (
+              // Нужной позиции нет – ищем прямо отсюда во внешнем источнике и добавляем в каталог
+              <div className="rounded-xl border border-dashed border-border p-1">
+                {activeTab === 'model' ? (
+                  <CatalogLookup
+                    key={'model:' + search.trim()}
+                    query={search}
+                    hasCatalogMatches={rows.length > 0}
+                    sourceLabel="Hugging Face"
+                    addLabel="Добавить в каталог"
+                    search={async (q) => {
+                      const items = await searchHuggingFaceModels(q);
+                      const known = new Set(
+                        (sections.model?.rows ?? []).map((row) =>
+                          String((row as { hfId?: string | null }).hfId ?? '').toLowerCase()
+                        )
+                      );
+                      return items.filter(
+                        (item) => !known.has(item.input.hfId?.toLowerCase() ?? '')
+                      );
+                    }}
+                    onAdd={async (item) => {
+                      await api.createModel(item.input);
+                      reload();
+                    }}
+                  />
+                ) : (
+                  <CatalogLookup
+                    key={'gpu:' + search.trim()}
+                    query={search}
+                    hasCatalogMatches={rows.length > 0}
+                    sourceLabel="gpu-specs"
+                    addLabel="Добавить в каталог"
+                    search={async (q) => {
+                      const items = await searchGpuSpecs(q);
+                      const norm = (value: string) => value.toLowerCase().replace(/[\s_-]+/g, '');
+                      const known = new Set(
+                        (sections.gpu?.rows ?? []).map((row) => norm(row.name))
+                      );
+                      return items.filter((item) => !known.has(norm(item.input.name)));
+                    }}
+                    onAdd={async (item) => {
+                      await api.createGpu(item.input);
+                      reload();
+                    }}
+                  />
+                )}
+              </div>
+            )}
           <CatalogPagination
             total={rows.length}
             page={currentPage}

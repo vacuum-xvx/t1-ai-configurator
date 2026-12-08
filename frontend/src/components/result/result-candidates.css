@@ -13,17 +13,19 @@
 }
 
 .result-candidates-table > thead [data-column='gpuName'] {
-  width: 11%;
+  width: 9%;
 }
 
 .result-candidates-table > thead [data-column='platformName'] {
-  width: 11%;
+  width: 10%;
 }
 
 .result-candidates-table > thead [data-column='tp'] {
   width: 3%;
 }
 
+/* «Батч» – сессий на копию; место взято у GPU и платформы, чтобы колонке действий хватало */
+.result-candidates-table > thead [data-column='sessionsPerCopy'],
 .result-candidates-table > thead [data-column='totalCards'],
 .result-candidates-table > thead [data-column='racks'] {
   width: 4%;
@@ -37,16 +39,16 @@
 .result-candidates-table > thead [data-column='ttftMs'],
 .result-candidates-table > thead [data-column='tpotMs'],
 .result-candidates-table > thead [data-column='totalPowerKw'] {
-  width: 6%;
+  width: 5%;
 }
 
 .result-candidates-table > thead [data-column='capexRub'],
 .result-candidates-table > thead [data-column='totalTcoRub'] {
-  width: 8%;
+  width: 7%;
 }
 
 .result-candidates-table > thead .candidate-speed {
-  width: 8%;
+  width: 10%;
 }
 
 .result-candidates-table .candidate-cell-label,

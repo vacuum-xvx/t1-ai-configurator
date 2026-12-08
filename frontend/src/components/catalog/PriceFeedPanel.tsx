@@ -21,7 +21,8 @@ const STATE_VIEW: Record<PriceState, { label: string; className: string }> = {
   held: { label: 'Ждёт проверки', className: 'border-amber-200 bg-amber-50 text-amber-900' },
   same: { label: 'Без изменений', className: 'border-border bg-muted text-muted-foreground' },
   'no-offers': {
-    label: 'Цена по запросу',
+    // У поставщиков позиция есть, но цены нет («по запросу» или пустая ячейка)
+    label: 'Нет цены у поставщиков',
     className: 'border-border bg-muted text-muted-foreground',
   },
   failed: { label: 'Не записано', className: 'border-red-200 bg-red-50 text-red-900' },
@@ -330,6 +331,13 @@ export default function PriceFeedPanel({
                                 </span>
                               )}
                             </>
+                          ) : p.state === 'no-offers' ? (
+                            // Новой цены нет, поэтому показываем ту, что сейчас в каталоге
+                            <span className="text-muted-foreground">
+                              {p.current_price != null
+                                ? `в каталоге ${rub(p.current_price)}`
+                                : 'в каталоге цены нет'}
+                            </span>
                           ) : (
                             <span className="text-foreground">{rub(p.current_price)}</span>
                           )}

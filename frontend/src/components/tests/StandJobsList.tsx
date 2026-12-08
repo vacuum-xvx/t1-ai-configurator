@@ -14,7 +14,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatTestDate, formatTestNumber as number, testSources } from './testFields';
-import StandRoutingDialog from '@/components/stands/StandRoutingDialog';
 import ErrorText from '@/components/stands/ErrorText';
 import { Input } from '@/components/ui/input';
 import PaginationBar from '@/components/ui/pagination-bar';
@@ -105,13 +104,11 @@ function JobOutcomeCell({
   job,
   cancelling,
   onCancel,
-  onInspectRouting,
 }: {
   job: StandJob;
   cancelling: boolean;
   /** Нет – отменять нельзя (заявки отменяет только администратор). */
   onCancel?: (id: number) => void;
-  onInspectRouting: (id: number) => void;
 }) {
   const source = testSources[job.sourceType ?? 'SIMULATOR'] ?? testSources.SIMULATOR;
   const active = job.status === 'QUEUED' || job.status === 'ASSIGNED' || job.status === 'RUNNING';
@@ -137,16 +134,6 @@ function JobOutcomeCell({
   if (active) {
     return (
       <div className="flex flex-wrap items-center gap-1.5">
-        {job.status === 'QUEUED' && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="xs"
-            onClick={() => onInspectRouting(job.id)}
-          >
-            Почему ждёт?
-          </Button>
-        )}
         {onCancel && (
           <Button
             type="button"
@@ -185,7 +172,6 @@ export default function StandJobsList() {
   const [list, setList] = useState<{ jobs?: StandJob[]; error?: string } | null>(null);
   const [authors, setAuthors] = useState(new Map<number, string | null | undefined>());
   const [cancelling, setCancelling] = useState<number[]>([]);
-  const [routingJobId, setRoutingJobId] = useState<number | null>(null);
   const [searchParams] = useSearchParams();
   // ?q= – переход из карточки стенда: «Все заявки стенда»
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
@@ -372,7 +358,6 @@ export default function StandJobsList() {
                         job={job}
                         cancelling={cancelling.includes(job.id)}
                         onCancel={canCancel ? cancel : undefined}
-                        onInspectRouting={setRoutingJobId}
                       />
                     </TableCell>
                     <TableCell className="px-3 py-3 tabular-nums">
@@ -407,7 +392,6 @@ export default function StandJobsList() {
         total={filteredJobs.length}
         onPageChange={setPage}
       />
-      <StandRoutingDialog jobId={routingJobId} onClose={() => setRoutingJobId(null)} />
     </section>
   );
 }

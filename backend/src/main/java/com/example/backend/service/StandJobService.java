@@ -110,6 +110,20 @@ public class StandJobService {
         Gpu gpu = gpuRepository.findById(dto.getVariant().getGpu().getId())
                 .orElseThrow(() -> badRequest("GPU с ID " + dto.getVariant().getGpu().getId() + " не найден"));
 
+        // Та же модель на той же карте с теми же TP и точностями уже ждёт или идёт – второй тест не нужен
+        List<Long> sameVariant = jobRepository.findActiveSameVariant(
+                model.getId(),
+                gpu.getId(),
+                dto.getVariant().getTp(),
+                dto.getVariant().getWeightsPrecision().trim(),
+                dto.getVariant().getKvPrecision().trim(),
+                List.of(StandJobStatus.QUEUED, StandJobStatus.ASSIGNED, StandJobStatus.RUNNING));
+        if (!sameVariant.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Эта конфигурация уже в очереди на тест: заявка №" + sameVariant.get(0));
+        }
+
         ServerPlatform platform = null;
         if (dto.getVariant().getPlatform() != null) {
             platform = platformRepository.findById(

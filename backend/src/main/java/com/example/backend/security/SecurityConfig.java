@@ -165,6 +165,13 @@ public class SecurityConfig {
                         .requestMatchers("/users", "/users/**")
                                 .hasRole("ADMIN")
 
+                        // Пользователь, не найдя модель или GPU в каталоге, находит их в открытом
+                        // источнике прямо в форме, и позиция добавляется. Только создание:
+                        // правка, удаление и импорт остаются у администратора
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/models", "/gpus"
+                        ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers(
                                 "/models", "/models/**",
                                 "/gpus", "/gpus/**",

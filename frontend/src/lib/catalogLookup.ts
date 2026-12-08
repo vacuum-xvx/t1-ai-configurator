@@ -149,9 +149,10 @@ export async function searchHuggingFaceModels(
   const url = `${HF_API}?${search}filter=text-generation&sort=downloads&direction=-1&limit=${Math.max(10, limit * 2)}&expand[]=safetensors`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Hugging Face: HTTP ${response.status}`);
-  // GGUF (llama.cpp) и MLX (Apple) vLLM не обслуживает – такие репозитории не показываем
+  // GGUF оставляем: стенд может быть любым OpenAI-совместимым сервером (llama.cpp, Ollama).
+  // Не показываем MLX (формат для Apple, не для GPU-серверов), эмбеддинги и реранкеры (не генерация)
   const list = ((await response.json()) as HfListItem[])
-    .filter((item) => !/gguf|mlx|embed|rerank/i.test(item.id))
+    .filter((item) => !/mlx|embed|rerank/i.test(item.id))
     .slice(0, limit);
   return Promise.all(list.map((item) => modelItem(item.id, item.safetensors?.total)));
 }
@@ -206,6 +207,7 @@ interface GpuSpecsEntry {
   segment?: string;
   name?: SpecValue;
   formFactor?: SpecValue;
+  architecture?: SpecValue;
   maxPowerW?: SpecValue;
   memory?: { capacity?: SpecValue; bandwidth?: SpecValue; type?: SpecValue };
   compute?: {
@@ -254,13 +256,24 @@ export async function searchGpuSpecs(
       const name = cleanGpuName(String(g.name?.value || g.id));
       const vram = num(g.memory?.capacity?.value);
       const bwGbs = num(g.memory?.bandwidth?.value);
-      const fp16 = num(g.compute?.bf16Tensor?.value) ?? num(g.compute?.fp16Tensor?.value);
+      const bf16 = num(g.compute?.bf16Tensor?.value);
+      const fp16 = bf16 ?? num(g.compute?.fp16Tensor?.value);
+      // BF16 аппаратно – с Ampere; у Volta, Turing и старше (V100, T4) только FP16.
+      // Даташиты рабочих станций и GeForce часто не пишут цифру BF16, поэтому смотрим на архитектуру
+      const arch = String(g.architecture?.value ?? '').toLowerCase();
+      const hasBf16 = arch ? !/volta|turing|pascal|maxwell|kepler/.test(arch) : bf16 != null;
       const fp8 = num(g.compute?.fp8Tensor?.value);
       const fp4 = num(g.compute?.fp4Tensor?.value);
       const tdp = num(g.maxPowerW?.value);
       const rawForm = String(g.formFactor?.value || 'PCIe');
       const form = rawForm.includes('SXM') ? 'SXM' : rawForm.includes('OAM') ? 'OAM' : 'PCIe';
-      const precisions = ['FP16', 'BF16', fp8 ? 'FP8' : null, fp4 ? 'FP4' : null, 'INT8']
+      const precisions = [
+        'FP16',
+        hasBf16 ? 'BF16' : null,
+        fp8 ? 'FP8' : null,
+        fp4 ? 'FP4' : null,
+        'INT8',
+      ]
         .filter(Boolean)
         .join(';');
       const missing = [

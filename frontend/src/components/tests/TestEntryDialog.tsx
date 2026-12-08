@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useForm, type FieldError as FormError, type UseFormRegister } from 'react-hook-form';
+import {
+  Controller,
+  useForm,
+  type Control,
+  type FieldError as FormError,
+  type UseFormRegister,
+} from 'react-hook-form';
 import { api, getApiError } from '@/api';
-import type { BenchmarkTest, BenchmarkTestPayload } from '@/api-types';
+import type { AiModel, BenchmarkTest, BenchmarkTestPayload, Gpu } from '@/api-types';
+import GpuPicker from '@/components/catalog/GpuPicker';
+import ModelPicker from '@/components/catalog/ModelPicker';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -77,6 +85,71 @@ function toPayload(fields: TestForm, test?: BenchmarkTest | null): BenchmarkTest
       }
       return [name, value];
     })
+  );
+}
+
+/** Модель или GPU: поиск по каталогу, а если нет – на Hugging Face или в gpu-specs с добавлением. */
+function TestCatalogPicker({
+  name,
+  field,
+  control,
+  catalogs,
+  onAdded,
+  error,
+}: {
+  name: string;
+  field: TestFieldDefinition;
+  control: Control<TestForm>;
+  catalogs: TestCatalogs;
+  onAdded: (kind: 'models' | 'gpus', item: AiModel | Gpu) => void;
+  error?: FormError;
+}) {
+  const id = 'test-' + name;
+  const describedBy = error ? 'test-error-' + name : undefined;
+  return (
+    <Field data-invalid={!!error}>
+      <FieldLabel htmlFor={id}>
+        {field.label}
+        {field.required && (
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        )}
+      </FieldLabel>
+      <Controller
+        name={name}
+        control={control}
+        rules={{ validate: (value) => validate(field, value) }}
+        render={({ field: selection }) => {
+          const value = selection.value ? Number(selection.value) : null;
+          const onChange = (itemId: number | null) =>
+            selection.onChange(itemId == null ? '' : String(itemId));
+          return field.options === 'gpus' ? (
+            <GpuPicker
+              id={id}
+              gpus={catalogs.gpus as Gpu[]}
+              value={value}
+              onChange={onChange}
+              onGpuAdded={(gpu) => onAdded('gpus', gpu)}
+              invalid={!!error}
+              describedBy={describedBy}
+            />
+          ) : (
+            <ModelPicker
+              id={id}
+              models={catalogs.models as AiModel[]}
+              value={value}
+              onChange={onChange}
+              onModelAdded={(model) => onAdded('models', model)}
+              placeholder="Выберите модель"
+              invalid={!!error}
+              describedBy={describedBy}
+            />
+          );
+        }}
+      />
+      {error && <FieldError id={describedBy}>{error.message}</FieldError>}
+    </Field>
   );
 }
 
@@ -171,6 +244,7 @@ export default function TestEntryDialog({
     numWarmups: String(test?.numWarmups ?? 0),
   }));
   const {
+    control,
     register,
     handleSubmit,
     setError,
@@ -245,16 +319,30 @@ export default function TestEntryDialog({
                 className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2"
               >
                 <legend className="px-1 font-semibold">{title}</legend>
-                {Object.entries(fields).map(([name, field]) => (
-                  <TestField
-                    key={name}
-                    name={name}
-                    field={field}
-                    register={register}
-                    options={field.options ? catalogs[field.options] : undefined}
-                    error={errors[name]}
-                  />
-                ))}
+                {Object.entries(fields).map(([name, field]) =>
+                  field.options === 'models' || field.options === 'gpus' ? (
+                    <TestCatalogPicker
+                      key={name}
+                      name={name}
+                      field={field}
+                      control={control}
+                      catalogs={catalogs}
+                      onAdded={(kind, added) =>
+                        setCatalogs((prev) => prev && { ...prev, [kind]: [...prev[kind], added] })
+                      }
+                      error={errors[name]}
+                    />
+                  ) : (
+                    <TestField
+                      key={name}
+                      name={name}
+                      field={field}
+                      register={register}
+                      options={field.options ? catalogs[field.options] : undefined}
+                      error={errors[name]}
+                    />
+                  )
+                )}
               </fieldset>
             ))}
             {errors.root && <FieldError>{errors.root.message}</FieldError>}

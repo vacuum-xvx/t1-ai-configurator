@@ -7,6 +7,7 @@ import {
   useForm,
   useWatch,
   type Control,
+  type FieldValues,
   type FieldError as FormError,
   type RegisterOptions,
   type UseFormRegister,
@@ -22,7 +23,17 @@ import type {
   GpuConfiguration,
   ServerPlatform,
 } from '@/api-types';
-import { cacheFormats, gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
+import { cacheFormats, weightFormats } from '@/components/catalog/catalogFormats';
+import {
+  decodeVariants,
+  encodeVariants,
+  parseWeightVariants,
+  serializeWeightVariants,
+} from '@/lib/weightVariants';
+import GpuPicker from '@/components/catalog/GpuPicker';
+import ModelPicker from '@/components/catalog/ModelPicker';
+import GpuFormatsField from '@/components/catalog/GpuFormatsField';
+import WeightVariantsField from '@/components/catalog/WeightVariantsField';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -44,6 +55,14 @@ interface CatalogFieldDefinition {
   maxLength?: number;
   options?: Record<string, string>;
   formats?: string[];
+  /** Варианты весов модели (разрядность + метод) – одно поле вместо двух колонок. */
+  variants?: boolean;
+  /** Форматы GPU и пиковые TFLOPS по разрядностям – одно поле. */
+  gpuFormats?: boolean;
+  /** Значение есть в форме и уходит при сохранении, но рисует его другое поле. */
+  hidden?: boolean;
+  /** Поле с поиском по каталогу и во внешнем источнике (gpu-specs, Hugging Face). */
+  picker?: 'gpu' | 'model';
   validate?: (value: FormValues[string], values: FormValues) => boolean | string;
 }
 
@@ -82,11 +101,19 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     }),
     maxContextTokens: number('Контекст (токенов)', { required: true }),
     modality: text('Модальность', { required: true, maxLength: 100 }),
-    precisions: text('Точность весов', { required: true, maxLength: 100, formats: weightFormats }),
-    quantizationMethod: text('Метод квантования', {
-      showOnCreate: true,
-      maxLength: 50,
-      options: { NONE: 'Без квантования', AWQ: 'AWQ', GPTQ: 'GPTQ' },
+    precisions: text('Варианты весов', {
+      required: true,
+      variants: true,
+      hint: 'Разрядность задаёт память и скорость в расчёте: BF16 и FP16 – 2 байта на параметр, FP8 и INT8 – 1, INT4 и FP4 – 0,5. Метод (AWQ, GPTQ, NVFP4) – чем сжаты веса, на память не влияет. Точность KV-кэша выбирается в самом расчёте.',
+      validate: (value) => {
+        const variants = decodeVariants(value);
+        if (!variants.length) return 'Добавьте хотя бы один вариант весов';
+        const { precisions, quantizationMethod } = serializeWeightVariants(variants);
+        return (
+          (precisions.length <= 100 && (quantizationMethod ?? '').length <= 50) ||
+          'Слишком много вариантов – уберите лишние'
+        );
+      },
     }),
     layersCount: number('Слои'),
     attentionHeads: number('Головы'),
@@ -99,15 +126,17 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
   gpu: {
     vramGb: number('Память (ГБ)', { required: true }),
     memoryBandwidthTbS: number('Пропускная способность (ТБ/с)', { step: 'any' }),
-    tflopsFp16: number('F FP16 (TFLOPS)', { step: 'any' }),
-    tflopsFp8: number('F FP8 (TFLOPS)', { step: 'any' }),
-    tflopsFp4: number('F FP4 (TFLOPS)', { step: 'any' }),
+    // Пиковые TFLOPS вводятся в поле «Форматы и производительность»
+    tflopsFp16: number('16 бит, TFLOPS', { step: 'any', hidden: true }),
+    tflopsFp8: number('8 бит, TFLOPS', { step: 'any', hidden: true }),
+    tflopsFp4: number('4 бита, TFLOPS', { step: 'any', hidden: true }),
     powerW: number('Мощность (Вт)'),
     formFactor: text('Форм-фактор', { required: true, maxLength: 50 }),
-    supportedPrecisions: text('Поддерживаемые форматы', {
+    supportedPrecisions: text('Форматы и производительность', {
       required: true,
       maxLength: 100,
-      formats: gpuFormats,
+      gpuFormats: true,
+      hint: 'Какие форматы карта считает аппаратно и её пиковые TFLOPS для каждой разрядности. Расчёт берёт TFLOPS по точности весов: без них скорость будет «нет данных». INT4 (AWQ, GPTQ) считается в 16 битах.',
     }),
     source,
     sourceDate,
@@ -248,6 +277,13 @@ function PrecisionSelect({
   );
 }
 
+interface CatalogLookupData {
+  gpus: Gpu[];
+  models: AiModel[];
+  onGpuAdded: (gpu: Gpu) => void;
+  onModelAdded: (model: AiModel) => void;
+}
+
 function CatalogField({
   name,
   field,
@@ -255,6 +291,7 @@ function CatalogField({
   control,
   register,
   error,
+  lookup,
 }: {
   name: string;
   field: CatalogFieldDefinition;
@@ -262,9 +299,15 @@ function CatalogField({
   control: Control<FormValues>;
   register: UseFormRegister<FormValues>;
   error?: FormError;
+  lookup?: CatalogLookupData;
 }) {
+  if (field.hidden) return null;
   const inputProps = {
-    ...(!field.formats && register(name, fieldRules(field))),
+    ...(!field.formats &&
+      !field.picker &&
+      !field.variants &&
+      !field.gpuFormats &&
+      register(name, fieldRules(field))),
     id: 'catalog-' + name,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? 'catalog-' + name + '-error' : undefined,
@@ -283,7 +326,12 @@ function CatalogField({
   }
 
   return (
-    <Field data-invalid={!!error} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
+    <Field
+      data-invalid={!!error}
+      className={
+        field.type === 'textarea' || field.variants || field.gpuFormats ? 'sm:col-span-2' : ''
+      }
+    >
       {field.hint ? (
         <div className="flex items-center gap-1">
           {label}
@@ -301,7 +349,67 @@ function CatalogField({
       ) : (
         label
       )}
-      {formats ? (
+      {field.gpuFormats ? (
+        <GpuFormatsField
+          control={control as unknown as Control<FieldValues>}
+          formatsRules={fieldRules(field) as RegisterOptions<FieldValues>}
+          tflopsRules={
+            fieldRules({
+              label: 'TFLOPS',
+              type: 'number',
+              step: 'any',
+            }) as RegisterOptions<FieldValues>
+          }
+        />
+      ) : field.variants ? (
+        <Controller
+          name={name}
+          control={control}
+          rules={fieldRules(field)}
+          defaultValue=""
+          render={({ field: selection }) => (
+            <WeightVariantsField
+              id={inputProps.id}
+              value={selection.value}
+              onChange={selection.onChange}
+              onBlur={selection.onBlur}
+              invalid={!!error}
+              describedBy={error ? inputProps.id + '-error' : undefined}
+            />
+          )}
+        />
+      ) : field.picker && lookup ? (
+        <Controller
+          name={name}
+          control={control}
+          rules={fieldRules(field)}
+          defaultValue=""
+          render={({ field: selection }) =>
+            field.picker === 'gpu' ? (
+              <GpuPicker
+                id={inputProps.id}
+                gpus={lookup.gpus}
+                value={lookup.gpus.find((gpu) => gpu.name === selection.value)?.id ?? null}
+                onChange={(_, gpu) => selection.onChange(gpu?.name ?? '')}
+                onGpuAdded={lookup.onGpuAdded}
+                invalid={!!error}
+                describedBy={error ? inputProps.id + '-error' : undefined}
+              />
+            ) : (
+              <ModelPicker
+                id={inputProps.id}
+                models={lookup.models}
+                value={selection.value ? Number(selection.value) : null}
+                onChange={(modelId) => selection.onChange(modelId == null ? '' : String(modelId))}
+                onModelAdded={lookup.onModelAdded}
+                placeholder="Выберите модель"
+                invalid={!!error}
+                describedBy={error ? inputProps.id + '-error' : undefined}
+              />
+            )
+          }
+        />
+      ) : formats ? (
         <Controller
           name={name}
           control={control}
@@ -373,7 +481,16 @@ export default function CatalogEntryDialog({
 }: CatalogEntryDialogProps) {
   const { control, handleSubmit, register, setError, setValue, formState } = useForm<FormValues>({
     defaultValues: item
-      ? { ...item, nvlink: item.nvlink == null ? '' : String(item.nvlink) }
+      ? {
+          ...item,
+          nvlink: item.nvlink == null ? '' : String(item.nvlink),
+          // Две колонки модели (разрядности и методы) – в одно поле «Варианты весов»
+          ...(item.type === 'model' && {
+            precisions: encodeVariants(
+              parseWeightVariants(item.precisions, item.quantizationMethod)
+            ),
+          }),
+        }
       : {
           sourceDate: new Date().toLocaleDateString('sv-SE'),
           configurationType: initialConfigurationKind,
@@ -382,7 +499,17 @@ export default function CatalogEntryDialog({
     mode: 'onTouched',
     shouldUnregister: true,
   });
-  const { errors, isSubmitting } = formState;
+  const { errors, isSubmitting, dirtyFields } = formState;
+  // Найденное в gpu-specs или на Hugging Face уже сохранено в каталог – сразу доступно в полях
+  const [addedGpus, setAddedGpus] = useState<Gpu[]>([]);
+  const [addedModels, setAddedModels] = useState<AiModel[]>([]);
+  const lookup: CatalogLookupData = {
+    // Каталог передаёт полные строки GPU и моделей, тип пропса уже ради пресетов без списков
+    gpus: [...(gpus as Gpu[]), ...addedGpus],
+    models: [...(models as AiModel[]), ...addedModels],
+    onGpuAdded: (gpu) => setAddedGpus((prev) => [...prev, gpu]),
+    onModelAdded: (model) => setAddedModels((prev) => [...prev, model]),
+  };
   const [configurationKind, modelId] = useWatch({
     control,
     name: ['configurationType', 'modelId'],
@@ -456,16 +583,10 @@ export default function CatalogEntryDialog({
       }),
     }),
     ...(addingConfiguration && {
-      gpuName: text('GPU', {
-        required: true,
-        options: Object.fromEntries(gpus.map(({ name }) => [name, name])),
-      }),
+      gpuName: text('GPU', { required: true, picker: 'gpu' }),
     }),
     ...(addingBuild && {
-      modelId: number('Модель', {
-        required: true,
-        options: Object.fromEntries(models.map(({ id, name }) => [String(id), name])),
-      }),
+      modelId: number('Модель', { required: true, picker: 'model' }),
       tp: number('TP', { required: true }),
     }),
     ...((addingBuild || editingBuild) && {
@@ -496,6 +617,17 @@ export default function CatalogEntryDialog({
         return [name, field.type === 'number' && value ? Number(value) : value || null];
       })
     );
+
+    if (fields.precisions?.variants) {
+      // Варианты не трогали – оставляем колонки как были, чтобы сохранение ничего не меняло молча
+      const untouched = item?.type === 'model' && !dirtyFields.precisions;
+      Object.assign(
+        payload,
+        untouched
+          ? { precisions: item.precisions, quantizationMethod: item.quantizationMethod ?? null }
+          : serializeWeightVariants(decodeVariants(values.precisions))
+      );
+    }
 
     if (type === 'config') {
       payload.configurationType = item?.configurationType ?? (addingBuild ? 'BUILD' : 'PRESET');
@@ -542,6 +674,7 @@ export default function CatalogEntryDialog({
                 control={control}
                 register={register}
                 error={errors[name]}
+                lookup={lookup}
               />
             ))}
           </fieldset>

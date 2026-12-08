@@ -6,7 +6,7 @@ import {
   type FieldPath,
   type UseFormReturn,
 } from 'react-hook-form';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
@@ -28,9 +28,15 @@ import {
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import OwnEquipmentFields from '@/components/calculation/OwnEquipmentFields';
+import GpuPicker from '@/components/catalog/GpuPicker';
+import ModelPicker from '@/components/catalog/ModelPicker';
+import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
 
 const MANUAL_MODEL = 'manual';
-const precisionOptions = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'];
+/** Разрядности весов, которые умеет расчёт (MemoryCalculationService). */
+const precisionOptions = ['FP16', 'BF16', 'FP8', 'INT8', 'INT4', 'FP4', 'NVFP4'];
+/** KV-кэш хранится не ниже 4 бит с плавающей точкой: INT4 для него не предлагаем. */
+const kvPrecisionOptions = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'];
 
 interface ModelField {
   name: ManualModelField;
@@ -213,6 +219,11 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
   const { resetField, setValue } = form;
 
+  // Найдено во внешнем источнике и уже сохранено в каталог – добавляем в списки формы
+  const addModel = (model: AiModel) =>
+    setCatalog((prev) => prev && { ...prev, models: [...prev.models, model] });
+  const addGpu = (gpu: Gpu) => setCatalog((prev) => prev && { ...prev, gpus: [...prev.gpus, gpu] });
+
   useEffect(() => {
     let active = true;
     Promise.allSettled([
@@ -272,7 +283,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     };
   }, [copiedForm, ownEquipment, resetField, setValue]);
 
-  const { errors, dirtyFields } = form.formState;
+  const { errors } = form.formState;
   const [
     modelChoice,
     batchMode,
@@ -299,6 +310,21 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   });
   const isManualModel = !ownEquipment && modelChoice === MANUAL_MODEL;
   const selectedModel = models.find((model) => String(model.id) === modelChoice);
+  // У модели из каталога – только её варианты весов («INT4 · AWQ, GPTQ»), иначе общий список
+  const weightChoices = selectedModel
+    ? precisionChoices(
+        parseWeightVariants(selectedModel.precisions, selectedModel.quantizationMethod)
+      ).filter(({ value }) => precisionOptions.includes(value))
+    : precisionOptions.map((value) => ({ value, label: value }));
+  const weightChoicesKey = weightChoices.map(({ value }) => value).join(';');
+
+  // Сменили модель, а выбранной разрядности у неё нет – возвращаем «Авто по модели»
+  useEffect(() => {
+    const current = form.getValues('weight_precision').toUpperCase();
+    if (current !== '16' && !weightChoicesKey.split(';').includes(current)) {
+      form.setValue('weight_precision', '16');
+    }
+  }, [form, weightChoicesKey]);
 
   const reqLen = Number(request) || 0;
   const resLen = Number(response) || 0;
@@ -348,7 +374,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       model?.precisions
         ?.toUpperCase()
         .split(/[;,/\s]+/)
-        .filter((p) => ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'].includes(p)) || [];
+        .filter((p) => precisionOptions.includes(p)) || [];
 
     const catalogPrecision = availablePrecisions.includes('BF16')
       ? 'BF16'
@@ -409,6 +435,12 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         targetTtftSeconds: Number(data.ttft_ms) / 1000,
         targetTpotMs: Number(data.tpot_ms),
         targetRps: Number(data.rps),
+        // Значения из «Дополнительно»; пустое поле – бэкенд возьмёт значение из «Настроек»
+        rpsReservePercent: data.reserve_percent === '' ? undefined : Number(data.reserve_percent),
+        nPlusOne: data.n_plus_one,
+        rackPowerLimitKw: data.rack_limit === '' ? undefined : Number(data.rack_limit),
+        // «Авто» – сервис сам перебирает батч; sessionsPerCopy выше – верхняя граница
+        autoBatch: data.batch_mode !== 'manual',
       },
 
       gpuId: selectedGpu?.id,
@@ -501,10 +533,11 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
             gpus={gpus}
             platforms={platforms}
             loading={settingsLoading}
+            onGpuAdded={addGpu}
           />
         )}
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
-          <Card className="p-5 rounded-xl border-border bg-background shadow-none">
+          <Card className="p-5 rounded-xl border-border bg-background shadow-none overflow-visible">
             <h3 className="font-bold text-lg">Модель</h3>
             <div className="grid grid-cols-2 gap-4">
               <Field className="col-span-2 md:col-span-1" data-invalid={!!errors.model}>
@@ -514,27 +547,42 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   control={form.control}
                   rules={{ required: 'Выберите модель' }}
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger
-                        id="model"
-                        ref={field.ref}
-                        onBlur={field.onBlur}
-                        aria-invalid={!!errors.model}
-                        aria-describedby={errors.model ? 'model-error' : undefined}
-                      >
-                        <SelectValue placeholder="Выберите модель" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {models.map((model) => (
-                          <SelectItem key={model.id} value={String(model.id)}>
-                            {model.name}
-                          </SelectItem>
-                        ))}
-                        {!ownEquipment && (
-                          <SelectItem value={MANUAL_MODEL}>Ввести вручную</SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
+                    <ModelPicker
+                      id="model"
+                      models={models}
+                      value={
+                        field.value && field.value !== MANUAL_MODEL ? Number(field.value) : null
+                      }
+                      onChange={(modelId) => field.onChange(modelId == null ? '' : String(modelId))}
+                      onModelAdded={addModel}
+                      placeholder={
+                        field.value === MANUAL_MODEL ? 'Вручную, ниже' : 'Выберите модель'
+                      }
+                      invalid={!!errors.model}
+                      describedBy={errors.model ? 'model-error' : undefined}
+                      footer={
+                        ownEquipment
+                          ? undefined
+                          : (close) => (
+                              <button
+                                type="button"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => {
+                                  field.onChange(MANUAL_MODEL);
+                                  close();
+                                }}
+                                className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-3 py-2 text-left text-sm hover:bg-muted/50"
+                              >
+                                <Icon
+                                  icon="solar:pen-linear"
+                                  className="size-4 text-muted-foreground"
+                                  aria-hidden="true"
+                                />
+                                Ввести параметры вручную
+                              </button>
+                            )
+                      }
+                    />
                   )}
                 />
                 <FieldError id="model-error">{errors.model?.message}</FieldError>
@@ -572,9 +620,9 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="16">Авто по модели</SelectItem>
-                    {precisionOptions.map((precision) => (
-                      <SelectItem key={precision} value={precision}>
-                        {precision}
+                    {weightChoices.map(({ value, label }) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -801,7 +849,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
             )}
           </div>
         </Card>
-        <Card className="p-5 rounded-xl border-border bg-background shadow-none">
+        <Card className="p-5 rounded-xl border-border bg-background shadow-none overflow-visible">
           <div
             className="flex items-center gap-2 cursor-pointer"
             onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
@@ -892,11 +940,22 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   </Tooltip>
                 </FieldLabel>
                 <div className="relative">
-                  <Input type="number" className="pr-8" {...form.register('reserve_percent')} />
+                  <Input
+                    type="number"
+                    className="pr-8"
+                    aria-invalid={!!errors.reserve_percent}
+                    {...form.register('reserve_percent', {
+                      validate: (value) =>
+                        value === '' ||
+                        (Number(value) >= 0 && Number(value) <= 100) ||
+                        'Запас – от 0 до 100%',
+                    })}
+                  />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
                     %
                   </span>
                 </div>
+                <FieldError>{errors.reserve_percent?.message}</FieldError>
               </Field>
 
               <Field data-invalid={!!errors.rack_limit}>
@@ -923,39 +982,24 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   </span>
                 </div>
                 <FieldError id="rack-limit-error">{errors.rack_limit?.message}</FieldError>
-                {!errors.rack_limit && dirtyFields.rack_limit && (
-                  <FieldDescription>
-                    Для расчёта применяется лимит из раздела «Настройки».
-                  </FieldDescription>
-                )}
               </Field>
               {!ownEquipment && (
                 <>
                   <Field data-invalid={!!errors.gpu}>
                     <FieldLabel htmlFor="selection-gpu">GPU</FieldLabel>
-                    <Select
-                      value={gpu}
-                      onValueChange={(v) => {
-                        form.setValue('gpu', v);
+                    <GpuPicker
+                      id="selection-gpu"
+                      gpus={gpus}
+                      value={gpu && gpu !== 'auto' ? Number(gpu) : null}
+                      onChange={(gpuId) => {
+                        form.setValue('gpu', gpuId == null ? 'auto' : String(gpuId));
                         form.clearErrors('gpu');
                       }}
-                    >
-                      <SelectTrigger
-                        id="selection-gpu"
-                        aria-invalid={!!errors.gpu}
-                        aria-describedby={errors.gpu ? 'selection-gpu-error' : undefined}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">Любые из каталога</SelectItem>
-                        {gpus.map((g) => (
-                          <SelectItem key={g.id} value={String(g.id)}>
-                            {g.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onGpuAdded={addGpu}
+                      emptyLabel="Любые из каталога"
+                      invalid={!!errors.gpu}
+                      describedBy={errors.gpu ? 'selection-gpu-error' : undefined}
+                    />
                     <FieldError id="selection-gpu-error">{errors.gpu?.message}</FieldError>
                   </Field>
                   <Field data-invalid={!!errors.server_platform}>
@@ -1008,7 +1052,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="16">16 бит (авто)</SelectItem>
-                    {precisionOptions.map((precision) => (
+                    {kvPrecisionOptions.map((precision) => (
                       <SelectItem key={precision} value={precision}>
                         {precision}
                       </SelectItem>
@@ -1035,11 +1079,6 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                     )}
                   />
                 </div>
-                {dirtyFields.n_plus_one && (
-                  <FieldDescription>
-                    Для расчёта применяется значение из раздела «Настройки».
-                  </FieldDescription>
-                )}
               </Field>
             </div>
           </div>

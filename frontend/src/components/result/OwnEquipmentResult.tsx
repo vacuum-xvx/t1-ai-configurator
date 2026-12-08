@@ -20,10 +20,13 @@ export default function OwnEquipmentResult({
       : null;
   const memoryDoesNotFit = rejectedForMemory || (memoryShortage ?? 0) > 0;
   const equipment = input?.equipment;
+  // Стойки необязательны: не указаны – не учитываем, докупать не предлагаем
   const additionalRacks =
-    placement?.racks != null && equipment != null
-      ? Math.max(0, placement.racks - (equipment.racks ?? 0))
-      : reportedAdditionalRacks(warnings);
+    equipment != null && equipment.racks == null
+      ? 0
+      : placement?.racks != null && equipment?.racks != null
+        ? Math.max(0, placement.racks - equipment.racks)
+        : reportedAdditionalRacks(warnings);
   const dataSufficient =
     hasCandidate &&
     !memoryDoesNotFit &&
