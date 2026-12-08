@@ -54,6 +54,14 @@ public class AiModelRequestDto {
     @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer layersCount;
 
+    @Positive(message = "Количество слоёв полного внимания должно быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    private Integer fullAttentionLayersCount;
+
+    @Positive(message = "Количество слоёв линейного внимания должно быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    private Integer linearAttentionLayersCount;
+
     @Positive(message = "Количество голов внимания должно быть больше 0")
     @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer attentionHeads;

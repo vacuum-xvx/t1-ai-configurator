@@ -1550,6 +1550,8 @@ public class CalculationExecutionService {
         value.put("precisions", model.getPrecisions());
         value.put("quantizationMethod", model.getQuantizationMethod());
         value.put("layersCount", model.getLayersCount());
+        value.put("fullAttentionLayersCount", model.getFullAttentionLayersCount());
+        value.put("linearAttentionLayersCount", model.getLinearAttentionLayersCount());
         value.put("attentionHeads", model.getAttentionHeads());
         value.put("kvHeads", model.getKvHeads());
         value.put("headSize", model.getHeadSize());

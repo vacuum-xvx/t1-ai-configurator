@@ -50,15 +50,7 @@ public class BenchmarkCalibrationService {
         }
     }
 
-    public CalibrationResult calibrate(
-            AiModel model,
-            Gpu gpu,
-            CalculationRequestDto request,
-            int tp,
-            List<BenchmarkTest> catalogTests,
-            BigDecimal formulaTtftMs,
-            BigDecimal formulaTpotMs
-    ) {
+    public CalibrationResult calibrate(AiModel model, Gpu gpu, CalculationRequestDto request, int tp, List<BenchmarkTest> catalogTests, BigDecimal formulaTtftMs, BigDecimal formulaTpotMs ) {
         List<BenchmarkTest> available = catalogTests == null
                 ? List.of()
                 : catalogTests.stream()
@@ -69,10 +61,6 @@ public class BenchmarkCalibrationService {
                         .filter(test -> test.getGpu() != null)
                         .toList();
 
-        /*
-         * По методике точный тест должен одновременно содержать
-         * TTFT p99 и TPOT p99.
-         */
         BenchmarkTest exact = available.stream()
                 .filter(test -> isExact(test, model, gpu, request, tp))
                 .filter(test -> test.getTtftP99Ms() != null)
@@ -103,80 +91,41 @@ public class BenchmarkCalibrationService {
             );
         }
 
-        List<BenchmarkTest> similar = available.stream()
-                .filter(test -> isSimilar(test, model, gpu, request))
-                .toList();
-
-        boolean coarseCorrection = available.stream()
-                .filter(test -> isComparableByLoad(test, gpu, request))
-                .anyMatch(test -> hasCoarseModelDifference(test.getModel(), model));
-
-        String coarseWarning = coarseCorrection
-                ? "Предупреждение: поправка грубая — тестовая модель отличается по архитектуре или размеру более чем в 2 раза."
-                : "";
-
-        List<BenchmarkTest> ttftTests = similar.stream()
-                .filter(test -> test.getTtftP99Ms() != null)
-                .filter(test -> formulaTtftForTest(test) != null)
-                .toList();
-
-        List<BenchmarkTest> tpotTests = similar.stream()
-                .filter(test -> test.getTpotP99Ms() != null)
-                .filter(test -> formulaTpotForTest(test) != null)
-                .toList();
-
+        List<BenchmarkTest> similar = available.stream().filter(test -> isSimilar(test, model, gpu, request)).toList();
+        boolean coarseCorrection = available.stream().filter(test -> isComparableByLoad(test, gpu, request)).anyMatch(test -> hasCoarseModelDifference(test.getModel(), model));
+        String coarseWarning = coarseCorrection ? "Предупреждение: поправка грубая — тестовая модель отличается по архитектуре или размеру более чем в 2 раза." : "";
+        List<BenchmarkTest> ttftTests = similar.stream().filter(test -> test.getTtftP99Ms() != null).filter(test -> formulaTtftForTest(test) != null).toList();
+        List<BenchmarkTest> tpotTests = similar.stream().filter(test -> test.getTpotP99Ms() != null).filter(test -> formulaTpotForTest(test) != null).toList();
         BigDecimal ttftK = DEFAULT_K;
         BigDecimal tpotK = DEFAULT_K;
-
         BigDecimal ttft = formulaTtftMs;
         BigDecimal tpot = formulaTpotMs;
-
         String ttftLevel = "Оценка";
         String tpotLevel = "Оценка";
-
         String ttftStatus = "Недостаточно похожих тестов; используется формула";
         String tpotStatus = "Недостаточно похожих тестов; используется формула";
 
         List<BenchmarkTest> usedTests = new ArrayList<>();
 
         if (ttftTests.size() >= 3 && formulaTtftMs != null) {
-            ttftK = median(ttftTests.stream()
-                    .map(test -> coefficient(
-                            decimal(test.getTtftP99Ms()),
-                            formulaTtftForTest(test)
-                    ))
-                    .toList());
-
+            ttftK = median(ttftTests.stream().map(test -> coefficient(decimal(test.getTtftP99Ms()),formulaTtftForTest(test))).toList());
             ttft = formulaTtftMs.multiply(ttftK);
             ttftLevel = "С поправкой";
-            ttftStatus = "Медиана k рассчитана по "
-                    + ttftTests.size() + " похожим тестам";
-
+            ttftStatus = "Медиана k рассчитана по " + ttftTests.size() + " похожим тестам";
             usedTests.addAll(ttftTests);
         }
 
         if (tpotTests.size() >= 3 && formulaTpotMs != null) {
-            tpotK = median(tpotTests.stream()
-                    .map(test -> coefficient(
-                            decimal(test.getTpotP99Ms()),
-                            formulaTpotForTest(test)
-                    ))
-                    .toList());
-
+            tpotK = median(tpotTests.stream().map(test -> coefficient(decimal(test.getTpotP99Ms()),formulaTpotForTest(test))).toList());
             tpot = formulaTpotMs.multiply(tpotK);
             tpotLevel = "С поправкой";
-            tpotStatus = "Медиана k рассчитана по "
-                    + tpotTests.size() + " похожим тестам";
-
+            tpotStatus = "Медиана k рассчитана по " + tpotTests.size() + " похожим тестам";
             usedTests.addAll(tpotTests);
         }
 
         List<CalculationResponseDto.TestDto> usedDtos = usedTests.stream()
                 .distinct()
-                .sorted(Comparator.comparing(
-                        BenchmarkTest::getId,
-                        Comparator.nullsLast(Comparator.naturalOrder())
-                ))
+                .sorted(Comparator.comparing(BenchmarkTest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(this::toDto)
                 .toList();
 
@@ -199,60 +148,29 @@ public class BenchmarkCalibrationService {
         );
     }
 
-    private boolean isExact(
-            BenchmarkTest test,
-            AiModel model,
-            Gpu gpu,
-            CalculationRequestDto request,
-            int tp
-    ) {
+    private boolean isExact(BenchmarkTest test, AiModel model, Gpu gpu, CalculationRequestDto request, int tp) {
         return Objects.equals(test.getModel().getId(), model.getId())
                 && Objects.equals(test.getGpu().getId(), gpu.getId())
                 && same(test.getWeightsPrecision(), request.weightsPrecision())
                 && same(test.getKvPrecision(), request.kvPrecision())
                 && Objects.equals(test.getTp(), tp)
-                && withinTenPercent(
-                        test.getInputTokens(),
-                        request.load().inputTokens()
-                )
-                && withinTenPercent(
-                        test.getOutputTokens(),
-                        request.load().outputTokens()
-                )
-                && withinTenPercent(
-                        test.getConcurrency(),
-                        request.load().sessionsPerCopy()
-                );
+                && withinTenPercent(test.getInputTokens(), request.load().inputTokens())
+                && withinTenPercent(test.getOutputTokens(), request.load().outputTokens())
+                && withinTenPercent(test.getConcurrency(), request.load().sessionsPerCopy());
     }
 
-    private boolean isSimilar(
-            BenchmarkTest test,
-            AiModel model,
-            Gpu gpu,
-            CalculationRequestDto request
-    ) {
+    private boolean isSimilar(BenchmarkTest test, AiModel model, Gpu gpu, CalculationRequestDto request) {
         return Objects.equals(test.getGpu().getId(), gpu.getId())
                 && same(test.getWeightsPrecision(), request.weightsPrecision())
                 && isMoe(test.getModel()) == isMoe(model)
                 && same(test.getKvPrecision(), request.kvPrecision())
-                && withinRange(
-                        test.getInputTokens(),
-                        request.load().inputTokens()
-                )
-                && withinRange(
-                        test.getOutputTokens(),
-                        request.load().outputTokens()
-                )
-                && withinRange(
-                        test.getConcurrency(),
-                        request.load().sessionsPerCopy()
-                );
+                && withinRange(test.getInputTokens(), request.load().inputTokens())
+                && withinRange(test.getOutputTokens(), request.load().outputTokens())
+                && withinRange(test.getConcurrency(), request.load().sessionsPerCopy());
     }
 
     private boolean isMoe(AiModel model) {
-        return model.getActiveParamsMrd() != null
-                && model.getParamsMrd() != null
-                && model.getActiveParamsMrd() < model.getParamsMrd();
+        return model.getActiveParamsMrd() != null && model.getParamsMrd() != null && model.getActiveParamsMrd() < model.getParamsMrd();
     }
 
     private boolean withinTenPercent(Integer actual, Integer expected) {
@@ -260,14 +178,9 @@ public class BenchmarkCalibrationService {
             return false;
         }
 
-        BigDecimal difference = BigDecimal.valueOf(actual)
-                .subtract(BigDecimal.valueOf(expected))
-                .abs();
+        BigDecimal difference = BigDecimal.valueOf(actual).subtract(BigDecimal.valueOf(expected)).abs();
 
-        return difference.compareTo(
-                BigDecimal.valueOf(expected)
-                        .multiply(new BigDecimal("0.10"))
-        ) <= 0;
+        return difference.compareTo(BigDecimal.valueOf(expected).multiply(new BigDecimal("0.10"))) <= 0;
     }
 
     private boolean withinRange(Integer actual, Integer expected) {
@@ -279,23 +192,14 @@ public class BenchmarkCalibrationService {
         BigDecimal min = BigDecimal.valueOf(expected).divide(TWO);
         BigDecimal max = BigDecimal.valueOf(expected).multiply(TWO);
 
-        return value.compareTo(min) >= 0
-                && value.compareTo(max) <= 0;
+        return value.compareTo(min) >= 0 && value.compareTo(max) <= 0;
     }
 
-    /*
-     * Формула TTFT для параметров конкретного теста.
-     * Результат возвращается в миллисекундах.
-     */
     private BigDecimal formulaTtftForTest(BenchmarkTest test) {
         AiModel model = test.getModel();
         Gpu gpu = test.getGpu();
-
         BigDecimal activeParams = activeParams(model);
-        BigDecimal tflops = performanceForPrecision(
-                gpu,
-                test.getWeightsPrecision()
-        );
+        BigDecimal tflops = performanceForPrecision(gpu, test.getWeightsPrecision());
 
         if (activeParams == null
                 || tflops == null
@@ -310,20 +214,10 @@ public class BenchmarkCalibrationService {
                 .multiply(activeParams)
                 .multiply(BILLION)
                 .multiply(BigDecimal.valueOf(test.getInputTokens()))
-                .divide(
-                        BigDecimal.valueOf(test.getTp())
-                                .multiply(tflops)
-                                .multiply(TRILLION),
-                        SCALE,
-                        RoundingMode.HALF_UP
-                )
+                .divide(BigDecimal.valueOf(test.getTp()).multiply(tflops).multiply(TRILLION), SCALE, RoundingMode.HALF_UP)
                 .multiply(THOUSAND);
     }
 
-    /*
-     * Формула TPOT для параметров конкретного теста.
-     * Результат возвращается в миллисекундах.
-     */
     private BigDecimal formulaTpotForTest(BenchmarkTest test) {
         AiModel model = test.getModel();
         Gpu gpu = test.getGpu();
@@ -332,6 +226,8 @@ public class BenchmarkCalibrationService {
         BigDecimal bandwidth = decimal(gpu.getMemoryBandwidthTbS());
         BigDecimal weightBytes = bytesPerElement(test.getWeightsPrecision());
         BigDecimal kvBytes = bytesPerElement(test.getKvPrecision());
+
+        Integer kvLayersCount = model.getFullAttentionLayersCount() != null ? model.getFullAttentionLayersCount() : model.getLayersCount();
 
         if (activeParams == null
                 || bandwidth == null
@@ -343,48 +239,29 @@ public class BenchmarkCalibrationService {
                 || test.getConcurrency() == null
                 || test.getInputTokens() == null
                 || test.getOutputTokens() == null
-                || model.getLayersCount() == null
+                || kvLayersCount == null
                 || model.getKvHeads() == null
                 || model.getHeadSize() == null) {
             return null;
         }
 
-        int effectiveKvHeads = Math.max(
-                model.getKvHeads(),
-                test.getTp()
-        );
+        int effectiveKvHeads = Math.max(model.getKvHeads(), test.getTp());
 
         BigDecimal kvPerToken = TWO
-                .multiply(BigDecimal.valueOf(model.getLayersCount()))
+                .multiply(BigDecimal.valueOf(kvLayersCount))
                 .multiply(BigDecimal.valueOf(effectiveKvHeads))
                 .multiply(BigDecimal.valueOf(model.getHeadSize()))
                 .multiply(kvBytes);
 
-        BigDecimal kvTotal = kvPerToken
-                .multiply(BigDecimal.valueOf(test.getConcurrency()))
-                .multiply(BigDecimal.valueOf(
-                        (long) test.getInputTokens()
-                                + test.getOutputTokens()
-                ));
+        BigDecimal kvTotal = kvPerToken.multiply(BigDecimal.valueOf(test.getConcurrency())).multiply(BigDecimal.valueOf((long) test.getInputTokens() + test.getOutputTokens()));
 
-        BigDecimal memoryWork = activeParams
-                .multiply(BILLION)
-                .multiply(weightBytes)
-                .add(kvTotal);
+        BigDecimal memoryWork = activeParams.multiply(BILLION).multiply(weightBytes).add(kvTotal);
 
-        return memoryWork.divide(
-                BigDecimal.valueOf(test.getTp())
-                        .multiply(bandwidth)
-                        .multiply(TRILLION),
-                SCALE,
-                RoundingMode.HALF_UP
-        ).multiply(THOUSAND);
+        return memoryWork.divide(BigDecimal.valueOf(test.getTp()).multiply(bandwidth).multiply(TRILLION), SCALE, RoundingMode.HALF_UP).multiply(THOUSAND);
     }
 
     private BigDecimal activeParams(AiModel model) {
-        Double active = model.getActiveParamsMrd() == null
-                ? model.getParamsMrd()
-                : model.getActiveParamsMrd();
+        Double active = model.getActiveParamsMrd() == null ? model.getParamsMrd() : model.getActiveParamsMrd();
 
         return active == null ? null : BigDecimal.valueOf(active);
     }
@@ -415,28 +292,15 @@ public class BenchmarkCalibrationService {
         };
     }
 
-    private BigDecimal coefficient(
-            BigDecimal measured,
-            BigDecimal formula
-    ) {
-        if (measured == null
-                || formula == null
-                || formula.signum() <= 0) {
+    private BigDecimal coefficient(BigDecimal measured, BigDecimal formula) {
+        if (measured == null || formula == null || formula.signum() <= 0) {
             return null;
         }
-
-        return measured.divide(
-                formula,
-                SCALE,
-                RoundingMode.HALF_UP
-        );
+        return measured.divide(formula, SCALE, RoundingMode.HALF_UP);
     }
 
     private BigDecimal median(List<BigDecimal> values) {
-        List<BigDecimal> sorted = values.stream()
-                .filter(Objects::nonNull)
-                .sorted()
-                .toList();
+        List<BigDecimal> sorted = values.stream().filter(Objects::nonNull).sorted().toList();
 
         if (sorted.isEmpty()) {
             return DEFAULT_K;
@@ -448,9 +312,7 @@ public class BenchmarkCalibrationService {
             return sorted.get(size / 2);
         }
 
-        return sorted.get(size / 2 - 1)
-                .add(sorted.get(size / 2))
-                .divide(TWO, SCALE, RoundingMode.HALF_UP);
+        return sorted.get(size / 2 - 1).add(sorted.get(size / 2)).divide(TWO, SCALE, RoundingMode.HALF_UP);
     }
 
     private BigDecimal decimal(Double value) {
@@ -458,9 +320,7 @@ public class BenchmarkCalibrationService {
     }
 
     private boolean same(String first, String second) {
-        return first != null
-                && second != null
-                && first.trim().equalsIgnoreCase(second.trim());
+        return first != null && second != null && first.trim().equalsIgnoreCase(second.trim());
     }
 
     private CalculationResponseDto.TestDto toDto(BenchmarkTest test) {
@@ -479,11 +339,7 @@ public class BenchmarkCalibrationService {
         );
     }
 
-    private boolean isComparableByLoad(
-            BenchmarkTest test,
-            Gpu gpu,
-            CalculationRequestDto request
-    ) {
+    private boolean isComparableByLoad(BenchmarkTest test, Gpu gpu, CalculationRequestDto request) {
         return Objects.equals(test.getGpu().getId(), gpu.getId())
                 && same(test.getWeightsPrecision(), request.weightsPrecision())
                 && same(test.getKvPrecision(), request.kvPrecision())
@@ -505,13 +361,8 @@ public class BenchmarkCalibrationService {
         BigDecimal testSize = BigDecimal.valueOf(testModel.getParamsMrd());
         BigDecimal targetSize = BigDecimal.valueOf(targetModel.getParamsMrd());
 
-        BigDecimal ratio = testSize.divide(
-                targetSize,
-                SCALE,
-                RoundingMode.HALF_UP
-        );
+        BigDecimal ratio = testSize.divide(targetSize, SCALE, RoundingMode.HALF_UP);
 
-        return ratio.compareTo(TWO) > 0
-                || ratio.compareTo(BigDecimal.ONE.divide(TWO, SCALE, RoundingMode.HALF_UP)) < 0;
+        return ratio.compareTo(TWO) > 0 || ratio.compareTo(BigDecimal.ONE.divide(TWO, SCALE, RoundingMode.HALF_UP)) < 0;
     }
 }
