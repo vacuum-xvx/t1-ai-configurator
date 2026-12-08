@@ -55,7 +55,7 @@ public class GpuModelCompatibilityService {
 
             if (!compatible) {
                 reasonCode = determineReasonCode(result);
-                reason = result.message();
+                reason = buildReason(result, reasonCode);
             }
 
             List<MemoryCalculationResult.GpuPlacementAttemptDto> attempts = result.attempts().stream().map(this::roundAttempt).toList();
@@ -85,6 +85,14 @@ public class GpuModelCompatibilityService {
         } catch (IllegalArgumentException exception) {
             return rejected(model, "CALCULATION_ERROR", exception.getMessage());
         }
+    }
+
+    private String buildReason(MemoryCalculationResult result, String reasonCode) {
+        if ("MEMORY_NOT_FIT".equals(reasonCode)) {
+            BigDecimal missingMemory = roundGb(result.missingMemoryGb());
+            return "Модель не помещается. Не хватает " + missingMemory.toPlainString() + " ГБ видеопамяти при размещении на " + result.selectedGpuCount() + " GPU.";
+        }
+        return result.message();
     }
 
     private MemoryCalculationResult.GpuPlacementAttemptDto roundAttempt(MemoryCalculationResult.GpuPlacementAttemptDto attempt) {
