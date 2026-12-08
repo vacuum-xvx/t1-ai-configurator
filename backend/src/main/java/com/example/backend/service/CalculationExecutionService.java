@@ -2,7 +2,7 @@ package com.example.backend.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -216,7 +216,7 @@ public class CalculationExecutionService {
         Gpu selectedGpu = selected == null ? null : findGpu(catalogGpus, selected.gpuName());
         Calculation calculation = new Calculation();
 
-        calculation.setCreatedAt(LocalDateTime.now());
+        calculation.setCreatedAt(Instant.now());
         calculation.setAuthor(
                 request.author() == null || request.author().isBlank()
                         ? "user"

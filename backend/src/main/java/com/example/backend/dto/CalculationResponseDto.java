@@ -1,24 +1,18 @@
 package com.example.backend.dto;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Результат расчёта конфигурации AI")
 public record CalculationResponseDto(
-
         Long id,
-
-        LocalDateTime createdAt,
-
+        Instant createdAt,
         String author,
-
         String scenario,
-
         Long settingsVersionId,
-
         String applicationVersion,
 
         @Schema(description = "Выбранный вариант конфигурации")
@@ -35,7 +29,6 @@ public record CalculationResponseDto(
 
         @Schema(description = "Исходные параметры расчёта для повторного открытия и редактирования")
         CalculationRequestDto request
-
 ) {
 
     public record CandidateDto(
@@ -61,7 +54,6 @@ public record CalculationResponseDto(
             BigDecimal totalTcoRub,
             MemoryDto memory,
             PerformanceDto performance,
-            /** Батч – сессий на одну копию модели (при автоподборе у каждого кандидата свой). */
             Integer sessionsPerCopy
     ) {}
 

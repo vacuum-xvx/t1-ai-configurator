@@ -1,7 +1,7 @@
 package com.example.backend.dto;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -20,7 +20,7 @@ public record CalculationHistoryResponseDto(
     @Schema(description = "Краткая информация о сохранённом расчёте")
     public record Item(
             Long id,
-            LocalDateTime createdAt,
+            Instant createdAt,
             String author,
             String scenario,
             Long settingsVersionId,
