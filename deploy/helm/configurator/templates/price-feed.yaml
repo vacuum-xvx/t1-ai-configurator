@@ -17,6 +17,9 @@ spec:
       labels:
         app: price-feed
     spec:
+      # Не класть в под переменные вида <SERVICE>_PORT: у Service price-feed это
+      # PRICE_FEED_PORT=tcp://..., и она перебивает порт сервиса цен
+      enableServiceLinks: false
       imagePullSecrets:
         - name: registry
       securityContext:
