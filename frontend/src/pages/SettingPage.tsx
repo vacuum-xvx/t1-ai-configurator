@@ -5,7 +5,9 @@ import type { CostItem, Setting, SettingsVersion, SettingsVersionSummary } from 
 import { toast } from 'sonner';
 import { Icon } from '@iconify/react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -51,9 +53,15 @@ function costNameKey(item: Pick<CostItem, 'name'>) {
   return item.name.trim().toLowerCase();
 }
 
+const defaultSource = 'по умолчанию';
+
+function sourceText(source?: string | null) {
+  return source?.trim() || defaultSource;
+}
+
 function settingSource(setting?: Pick<Setting, 'source' | 'sourceDate'>) {
   const date = setting?.sourceDate?.split('-').reverse().join('.');
-  return [setting?.source || 'по умолчанию', date].filter(Boolean).join(' · ');
+  return [sourceText(setting?.source), date].filter(Boolean).join(' · ');
 }
 
 function VersionDiffCell({
@@ -156,7 +164,11 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSave = async () => {
+  const currentCoefficients = new Map(
+    (currentSettings?.settings ?? []).map((setting) => [setting.settingKey, setting])
+  );
+
+  const handleSave = form.handleSubmit(async (data) => {
     if (!comment.trim()) {
       toast.error('Введите комментарий к изменению');
       return;
@@ -164,19 +176,23 @@ export default function SettingsPage() {
 
     setIsLoading(true);
     try {
-      const data = form.getValues();
-
+      const today = new Date().toLocaleDateString('sv-SE');
       const payload = {
         author: 'Вы',
         comment: comment,
-        settings: data.settings.map((s) => ({
-          settingKey: s.settingKey,
-          value: Number(s.value),
-          unit: s.unit,
-          source: s.source || 'по умолчанию',
-          sourceDate: s.sourceDate || new Date().toISOString().split('T')[0],
-          comment: s.comment || '',
-        })),
+        settings: data.settings.map((setting) => {
+          const source = sourceText(setting.source);
+          const previous = currentCoefficients.get(setting.settingKey);
+          return {
+            settingKey: setting.settingKey,
+            value: Number(setting.value),
+            unit: setting.unit,
+            source,
+            sourceDate:
+              source === sourceText(previous?.source) ? setting.sourceDate || today : today,
+            comment: setting.comment || '',
+          };
+        }),
         costItems: data.costItems.map((c) => ({
           name: c.name,
           calculationType: c.calculationType,
@@ -195,16 +211,13 @@ export default function SettingsPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  });
 
   if (!currentSettings) return <div className="p-6">Загрузка...</div>;
 
   const nextVersionNum = (currentSettings.versionNumber || 0) + 1;
   const snapshot = versionView?.snapshot;
   const hideTables = Boolean(versionView && !snapshot);
-  const currentCoefficients = new Map(
-    currentSettings.settings.map((setting) => [setting.settingKey, setting])
-  );
   const currentCosts = new Map(
     (currentSettings.costItems ?? []).map((item) => [costNameKey(item), item])
   );
@@ -309,6 +322,9 @@ export default function SettingsPage() {
 
                           const value = formSettings?.[index]?.value;
                           const isChanged = Number(value) !== Number(saved?.value);
+                          const sourceError =
+                            isChanged && form.formState.errors.settings?.[index]?.source;
+                          const sourceErrorId = `setting-source-error-${field.settingKey}`;
 
                           return (
                             <tr
@@ -348,10 +364,28 @@ export default function SettingsPage() {
                                       ? 'bg-background'
                                       : 'bg-muted/30 text-muted-foreground border-transparent shadow-none'
                                   }`}
-                                  placeholder="по умолчанию"
+                                  placeholder={defaultSource}
                                   readOnly={!isChanged}
-                                  {...form.register(`settings.${index}.source`)}
+                                  aria-invalid={Boolean(sourceError)}
+                                  aria-describedby={sourceError ? sourceErrorId : undefined}
+                                  {...form.register(`settings.${index}.source`, {
+                                    validate: (value, { settings }) => {
+                                      if (Number(settings[index]?.value) === Number(saved?.value)) {
+                                        return true;
+                                      }
+
+                                      const source = sourceText(value);
+                                      return (
+                                        (source.toLowerCase() !== defaultSource &&
+                                          source !== sourceText(saved?.source)) ||
+                                        'Укажите новый источник для изменённого значения'
+                                      );
+                                    },
+                                  })}
                                 />
+                                {sourceError && (
+                                  <FieldError id={sourceErrorId}>{sourceError.message}</FieldError>
+                                )}
                               </td>
                             </tr>
                           );
@@ -510,7 +544,7 @@ export default function SettingsPage() {
                   aria-pressed={isSelected}
                   onClick={() => openVersion(v)}
                   disabled={isLoading}
-                  className={`flex flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${isCurrent ? (isSelected ? 'border-green-500 bg-green-50 ring-1 ring-green-500/30' : 'cursor-pointer border-green-300 bg-green-50/60 hover:bg-green-50') : isSelected ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
+                  className={`flex flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${isCurrent ? (isSelected ? 'border-emerald-300 bg-emerald-50 ring-1 ring-emerald-300/30 dark:border-emerald-800 dark:bg-emerald-950' : 'cursor-pointer border-emerald-200/80 bg-emerald-50/60 hover:bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/50 dark:hover:bg-emerald-950') : isSelected ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
                 >
                   <div className="flex justify-between items-start gap-2">
                     <span className="font-bold leading-tight">
@@ -518,13 +552,9 @@ export default function SettingsPage() {
                       {v.author}
                     </span>
                     {isCurrent && (
-                      // Только галочка: зелёная карточка и так показывает, что версия текущая
-                      <Icon
-                        icon="solar:check-circle-bold"
-                        role="img"
-                        aria-label="Текущая версия"
-                        className="mt-0.5 size-5 shrink-0 text-green-600"
-                      />
+                      <Badge variant="success" className="mt-0.5 rounded-md text-[11px]">
+                        текущая
+                      </Badge>
                     )}
                   </div>
                   <span className="text-muted-foreground text-xs leading-snug">{v.comment}</span>

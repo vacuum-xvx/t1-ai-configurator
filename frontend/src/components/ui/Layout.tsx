@@ -1,17 +1,23 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
-import { pages } from '@/pages';
+import { ownEquipmentResultTitle, pages } from '@/pages';
 import { Icon } from '@iconify/react';
 import { Users } from 'lucide-react';
 import { Button } from './button';
 import ConfiguratorBrand from './ConfiguratorBrand';
 
+export type LayoutContext = AuthUser & {
+  setOwnEquipmentResult: (ownEquipment: boolean) => void;
+};
+
 export function Layout({ user }: { user: AuthUser }) {
   const navigate = useNavigate();
   const pendingLogout = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [ownEquipmentResult, setOwnEquipmentResult] = useState(false);
+  const outletContext = useMemo<LayoutContext>(() => ({ ...user, setOwnEquipmentResult }), [user]);
   const name = user.username;
   const initials = name
     .split(/\s+/, 2)
@@ -31,6 +37,9 @@ export function Layout({ user }: { user: AuthUser }) {
       : (adminPage ??
         pages[pathname] ??
         (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
+  const pageTitle =
+    pathname === '/result' && ownEquipmentResult ? ownEquipmentResultTitle : page.title;
+
   async function logout() {
     if (pendingLogout.current) return;
     pendingLogout.current = true;
@@ -53,7 +62,7 @@ export function Layout({ user }: { user: AuthUser }) {
   return (
     <div className="grid grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-[64px_1fr] md:grid-rows-1 lg:grid-cols-[240px_1fr] min-h-screen bg-background text-foreground">
       <aside className="flex flex-col gap-3 border-b border-border bg-sidebar px-4 py-2 md:border-r md:border-b-0 md:px-3 md:py-5">
-        <div className="hidden flex-col gap-1 md:flex">
+        <div className="hidden flex-col gap-1 text-sm md:flex">
           <ConfiguratorBrand className="px-2 pb-4" collapseText />
 
           <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">
@@ -199,7 +208,7 @@ export function Layout({ user }: { user: AuthUser }) {
         >
           <div className="text-muted-foreground flex items-center gap-1">
             {page.section} <Icon icon="solar:alt-arrow-right-linear" />{' '}
-            <b className="text-foreground">{page.title}</b>
+            <b className="text-foreground">{pageTitle}</b>
           </div>
         </header>
 
@@ -217,7 +226,7 @@ export function Layout({ user }: { user: AuthUser }) {
               </Button>
             </section>
           ) : (
-            <Outlet context={user} />
+            <Outlet context={outletContext} />
           )}
         </main>
       </div>

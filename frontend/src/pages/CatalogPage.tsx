@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowUpRight } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
@@ -73,6 +73,7 @@ const configurationTypes = {
   BUILD: 'Сборка',
 };
 
+const defaultCatalogTab: CatalogType = 'model';
 const catalogTypes = Object.keys(types) as CatalogType[];
 const gpuFp8Options: [string, string][] = [
   ['yes', 'С поддержкой FP8'],
@@ -116,7 +117,10 @@ function modelWeightPrecisions(item: CatalogRow) {
 const nameColumn: CatalogColumn = [
   'Название',
   (item) => (
-    <div className="max-w-[200px] whitespace-normal [overflow-wrap:anywhere]" title={item.name}>
+    <div
+      className="mx-auto max-w-[200px] whitespace-normal [overflow-wrap:anywhere]"
+      title={item.name}
+    >
       {item.name}
     </div>
   ),
@@ -149,7 +153,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
           <DialogTrigger asChild>
             <button
               type="button"
-              className="rounded-sm text-left font-semibold whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:text-link hover:underline focus-visible:underline"
+              className="rounded-sm text-center font-semibold whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:text-link hover:underline focus-visible:underline"
               aria-label={'Открыть карточку модели ' + name}
               title={name === model.name ? undefined : model.name}
             >
@@ -238,7 +242,7 @@ function CatalogSourceDetails({
   return (
     <div
       className={cn(
-        'flex max-w-48 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
+        'mx-auto flex max-w-48 flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
         className
       )}
     >
@@ -263,7 +267,7 @@ const gpuPriceColumn: CatalogColumn = [
     if (priceRub == null) return <span className="text-muted-foreground">Цена - по запросу</span>;
 
     return (
-      <div className="flex flex-col items-end gap-0.5 @max-[860px]:items-start">
+      <div className="flex flex-col items-center gap-0.5">
         <span title={formatNumber(priceRub) + ' ₽'}>
           {priceMillionsFormat.format(priceRub / 1_000_000)}
         </span>
@@ -271,7 +275,7 @@ const gpuPriceColumn: CatalogColumn = [
           <CatalogSourceDetails
             source={priceSource}
             date={priceDate}
-            className="max-w-full justify-end whitespace-normal @max-[860px]:justify-start"
+            className="max-w-full whitespace-normal"
           />
         )}
       </div>
@@ -312,7 +316,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
       (item) => {
         const precisions = modelWeightPrecisions(item);
         return precisions.length ? (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap justify-center gap-1">
             {precisions.map((precision) => (
               <Badge key={precision} variant="outline">
                 {precision}
@@ -327,7 +331,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     sourceColumn,
   ],
   gpu: [
-    ['Память, ГБ', (item) => formatNumber(item.vramGb), { numeric: true, width: 'w-[84px]' }],
+    ['Память, ГБ', (item) => formatNumber(item.vramGb), { numeric: true, width: 'w-[76px]' }],
     [
       'ПСП, ТБ/с',
       (item) => formatNumber(item.memoryBandwidthTbS),
@@ -341,15 +345,16 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
           ['FP8', tflopsFp8],
           ['FP4', tflopsFp4],
         ] as const;
-        if (performance.every(([, value]) => value == null)) return 'нет данных';
+        const available = performance.filter(([, value]) => value != null);
+        if (!available.length) return 'нет данных';
 
         return (
-          <dl className="space-y-0.5 text-xs tabular-nums">
-            {performance.map(([label, value]) => (
-              <div key={label} className="flex flex-wrap justify-between gap-x-1">
+          <dl className="mx-auto grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 text-left text-xs tabular-nums">
+            {available.map(([label, value]) => (
+              <Fragment key={label}>
                 <dt className="text-muted-foreground">{label}</dt>
-                <dd>{formatNumber(value)}</dd>
-              </div>
+                <dd className="text-right">{formatNumber(value)}</dd>
+              </Fragment>
             ))}
           </dl>
         );
@@ -374,7 +379,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
       'Тесты',
       (item) =>
         item.configurationType === 'BUILD' && item.testIds?.length ? (
-          <ul className="flex flex-wrap gap-x-3 gap-y-1">
+          <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1">
             {item.testIds.map((id) => (
               <li key={id}>
                 <Link to={'/tests/' + id} className="text-link hover:underline">
@@ -485,7 +490,7 @@ function gpuTestsColumn(
         </Link>
       );
     },
-    { width: 'w-[104px]' },
+    { width: 'w-[100px]' },
   ];
 }
 
@@ -514,7 +519,8 @@ export default function CatalogPage() {
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab');
-  const activeTab: CatalogType = tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : 'gpu';
+  const activeTab: CatalogType =
+    tab && Object.hasOwn(types, tab) ? (tab as CatalogType) : defaultCatalogTab;
   const focusedBuild = activeTab === 'config' ? searchParams.get('build') : null;
   const entryType = editingItem?.type ?? activeTab;
   const showEntryDialog =
@@ -539,7 +545,7 @@ export default function CatalogPage() {
   const changeTab = (nextTab: string) => {
     setPage(1);
     setSearchParams((params) => {
-      if (nextTab === 'gpu') params.delete('tab');
+      if (nextTab === defaultCatalogTab) params.delete('tab');
       else params.set('tab', nextTab);
       params.delete('build');
       return params;
@@ -958,7 +964,11 @@ export default function CatalogPage() {
           >
             <Table
               role="table"
-              className={isGpuTable ? 'table-fixed @max-[860px]:block' : undefined}
+              className={
+                isGpuTable
+                  ? 'table-fixed @max-[860px]:block @min-[860px]:[&_tr>*:first-child]:pl-4 @min-[860px]:[&_tr>*:last-child]:pr-4'
+                  : '[&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-4'
+              }
             >
               <TableHeader
                 role="rowgroup"
@@ -971,8 +981,7 @@ export default function CatalogPage() {
                       role="columnheader"
                       scope="col"
                       className={cn(
-                        'px-3 py-2 text-xs leading-tight font-semibold text-muted-foreground',
-                        options?.numeric && 'text-right',
+                        'px-3 py-2 text-center text-xs leading-tight font-semibold text-muted-foreground',
                         activeTab === 'model' && index === 0 && 'w-[26%]',
                         isGpuTable && 'px-2',
                         isGpuTable && options?.width
@@ -982,7 +991,7 @@ export default function CatalogPage() {
                         <Tooltip>
                           <TooltipTrigger
                             type="button"
-                            className="rounded-sm text-right whitespace-nowrap underline-offset-2 hover:underline focus-visible:underline"
+                            className="rounded-sm text-center whitespace-nowrap underline-offset-2 hover:underline focus-visible:underline"
                           >
                             {label}
                           </TooltipTrigger>
@@ -998,8 +1007,8 @@ export default function CatalogPage() {
                       role="columnheader"
                       scope="col"
                       className={cn(
-                        'px-3 text-right text-xs font-semibold text-muted-foreground',
-                        isGpuTable && 'w-[76px] px-2'
+                        'px-3 text-center text-xs font-semibold text-muted-foreground',
+                        isGpuTable && 'w-[84px] px-2'
                       )}
                     >
                       Действия
@@ -1037,10 +1046,10 @@ export default function CatalogPage() {
                         key={label}
                         role="cell"
                         className={cn(
-                          'px-3 py-2 whitespace-normal',
-                          options?.numeric && 'text-right whitespace-nowrap tabular-nums',
+                          'px-3 py-2 text-center whitespace-normal',
+                          options?.numeric && 'whitespace-nowrap tabular-nums',
                           isGpuTable &&
-                            'min-w-0 px-2 whitespace-normal [overflow-wrap:anywhere] @max-[860px]:block @max-[860px]:p-0 @max-[860px]:text-left',
+                            'min-w-0 px-2 whitespace-normal [overflow-wrap:anywhere] @max-[860px]:block @max-[860px]:p-0',
                           isGpuTable &&
                             index === 0 &&
                             '@max-[860px]:col-span-2 @max-[860px]:font-semibold'
@@ -1061,12 +1070,12 @@ export default function CatalogPage() {
                       <TableCell
                         role="cell"
                         className={cn(
-                          'px-3 py-2',
+                          'px-3 py-2 text-center',
                           isGpuTable &&
                             'px-2 @max-[860px]:col-span-2 @max-[860px]:block @max-[860px]:p-0'
                         )}
                       >
-                        <div className="flex justify-end gap-1">
+                        <div className="flex justify-center gap-1">
                           <Button
                             variant="ghost"
                             size="icon-sm"

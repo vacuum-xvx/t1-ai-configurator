@@ -1,3 +1,5 @@
+export const ownEquipmentResultTitle = 'Результат проверки оборудования';
+
 export const pages: Record<string, { section: string; title: string; text?: string }> = {
   '/': {
     section: 'Расчёты',

@@ -143,7 +143,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
         <DialogHeader>
           <DialogTitle>Новый пользователь</DialogTitle>
           <DialogDescription className="sr-only">
-            Укажите имя, email, отдел, пароль и роль новой учётной записи.
+            Укажите логин, email, отдел, пароль и роль новой учётной записи.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -153,31 +153,39 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
           onSubmit={handleSubmit(submit)}
         >
           <Field data-invalid={!!errors.username} className="gap-2">
-            <FieldLabel htmlFor="create-user-username">Имя и фамилия</FieldLabel>
+            <FieldLabel htmlFor="create-user-username">Логин</FieldLabel>
             <Input
               id="create-user-username"
-              placeholder="Иван Петров"
+              placeholder="ivan.petrov"
               className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
               autoComplete="off"
               aria-invalid={!!errors.username}
-              aria-describedby={errors.username ? 'create-user-username-error' : undefined}
+              aria-describedby={
+                errors.username
+                  ? 'create-user-username-hint create-user-username-error'
+                  : 'create-user-username-hint'
+              }
               disabled={isSubmitting}
               {...register('username', {
-                required: 'Введите имя и фамилию.',
+                required: 'Введите логин.',
                 minLength: {
                   value: 3,
-                  message: 'Имя и фамилия должны содержать не менее 3 символов.',
+                  message: 'Логин должен содержать не менее 3 символов.',
                 },
                 maxLength: {
                   value: 100,
-                  message: 'Имя и фамилия должны содержать не более 100 символов.',
+                  message: 'Логин должен содержать не более 100 символов.',
                 },
                 pattern: {
                   value: /^[A-Za-z0-9._-]+$/,
-                  message: 'Используйте латинские буквы, цифры, точку, дефис или подчёркивание.',
+                  message:
+                    'Используйте латинские буквы, цифры, точку, дефис или подчёркивание без пробелов.',
                 },
               })}
             />
+            <FieldDescription id="create-user-username-hint">
+              Для входа в приложение. Латинские буквы, цифры и символы . - _ без пробелов.
+            </FieldDescription>
             <FieldError id="create-user-username-error">{errors.username?.message}</FieldError>
           </Field>
           <Field data-invalid={!!errors.email} className="gap-2">
@@ -221,13 +229,14 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
             <FieldLabel htmlFor="create-user-password">Пароль</FieldLabel>
             <Input
               id="create-user-password"
-              placeholder="От 12 до 128 символов"
               className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
               type="password"
               autoComplete="new-password"
               aria-invalid={!!errors.password}
               aria-describedby={
-                errors.password ? 'create-user-password-error' : 'create-user-password-hint'
+                errors.password
+                  ? 'create-user-password-hint create-user-password-error'
+                  : 'create-user-password-hint'
               }
               disabled={isSubmitting}
               {...register('password', {
@@ -237,12 +246,15 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
                   value: 128,
                   message: 'Пароль должен содержать не более 128 символов.',
                 },
-                validate: (value) =>
-                  value.trim().length > 0 || 'Пароль не может состоять из пробелов.',
+                validate: (value) => {
+                  const trimmed = value.trim();
+                  if (!trimmed) return 'Пароль не может состоять из пробелов.';
+                  return new Set(trimmed).size > 1 || 'Используйте хотя бы два разных символа.';
+                },
               })}
             />
-            <FieldDescription id="create-user-password-hint" className="sr-only">
-              От 12 до 128 символов.
+            <FieldDescription id="create-user-password-hint">
+              От 12 до 128 символов. Используйте хотя бы два разных символа.
             </FieldDescription>
             <FieldError id="create-user-password-error">{errors.password?.message}</FieldError>
           </Field>
@@ -634,12 +646,12 @@ export default function UsersPage() {
                           </TableCell>
                           <TableCell className="px-3 py-2.5">
                             <Badge
-                              variant="outline"
+                              variant={user.enabled ? 'success' : 'outline'}
                               className={
-                                'rounded-md border px-2 py-0.5 text-[11px] font-medium ' +
+                                'rounded-md text-[11px]' +
                                 (user.enabled
-                                  ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
-                                  : 'border-red-200/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200')
+                                  ? ''
+                                  : ' border-red-200/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200')
                               }
                             >
                               {user.enabled ? 'активен' : 'заблокирован'}

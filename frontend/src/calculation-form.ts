@@ -32,7 +32,7 @@ export interface CalculationForm {
   existing_racks: string;
   kv_precision: string;
   n_plus_one: boolean;
-  manualModel: Record<ManualModelField, string>;
+  manualModel: Record<ManualModelField, string> & { modelName: string };
 }
 
 export interface ResultInput {
