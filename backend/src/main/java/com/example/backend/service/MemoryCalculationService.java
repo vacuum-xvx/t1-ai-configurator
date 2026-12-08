@@ -658,7 +658,8 @@ public class MemoryCalculationService {
         return switch (normalize(precision)) {
             case "FP16", "BF16" -> new BigDecimal("2");
             case "FP8", "INT8" -> BigDecimal.ONE;
-            case "FP4" -> new BigDecimal("0.5");
+            // INT4 – веса, сжатые AWQ или GPTQ; NVFP4 – 4-битный формат NVIDIA Blackwell
+            case "FP4", "NVFP4", "INT4" -> new BigDecimal("0.5");
 
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Неизвестная точность: " + precision);
         };
@@ -672,8 +673,12 @@ public class MemoryCalculationService {
             case "FP8", "INT8" ->
                     decimal(gpu.getTflopsFp8());
 
-            case "FP4" ->
+            case "FP4", "NVFP4" ->
                     decimal(gpu.getTflopsFp4());
+
+            // AWQ и GPTQ сжимают только веса: перед умножением они распаковываются, считается в FP16 (W4A16)
+            case "INT4" ->
+                    decimal(gpu.getTflopsFp16());
 
             default -> null;
         };

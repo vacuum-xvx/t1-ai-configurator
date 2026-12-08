@@ -3,9 +3,9 @@ import { FlaskConical } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
-import type { CalculationInput } from '@/api-types';
+import type { CalculationInput, StandJob } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
-import type { CandidateRow } from './result-data';
+import { isActiveStandJob, type CandidateRow } from './result-data';
 import { Button } from '@/components/ui/button';
 
 function positiveNumber(value: unknown) {
@@ -13,16 +13,44 @@ function positiveNumber(value: unknown) {
   return Number.isFinite(number) && number > 0 ? number : null;
 }
 
+const same = (a?: string | null, b?: string | null) =>
+  (a ?? '').trim().toUpperCase() === (b ?? '').trim().toUpperCase();
+
+/** Незавершённая заявка на ту же конфигурацию: модель, GPU, TP и точности. Бэкенд вторую такую не примет. */
+function activeJobFor(
+  row: CandidateRow,
+  calculationInput: CalculationInput | undefined,
+  jobs: StandJob[]
+) {
+  const modelId = positiveNumber(row.modelId ?? calculationInput?.model?.modelId);
+  const weights = row.weightsPrecision ?? calculationInput?.weightsPrecision;
+  const kv = row.kvPrecision ?? calculationInput?.kvPrecision;
+  return jobs.find(
+    (job) =>
+      isActiveStandJob(job) &&
+      job.variant.model.id === modelId &&
+      job.variant.gpu.id === positiveNumber(row.gpuId) &&
+      job.variant.tp === positiveNumber(row.tp) &&
+      same(job.variant.weightsPrecision, weights) &&
+      same(job.variant.kvPrecision, kv)
+  );
+}
+
 export default function StandTestButton({
   row,
   calculationId,
   calculationInput,
   formData,
+  jobs = [],
+  onCreated,
 }: {
   row: CandidateRow;
   calculationId?: number | null;
   calculationInput?: CalculationInput;
   formData?: Partial<CalculationForm>;
+  /** Заявки на тесты – чтобы не отправлять одну конфигурацию дважды. */
+  jobs?: StandJob[];
+  onCreated?: (job: StandJob) => void;
 }) {
   const navigate = useNavigate();
   const pending = useRef(false);
@@ -58,7 +86,8 @@ export default function StandTestButton({
       load: {
         inputTokens: positiveNumber(load?.inputTokens ?? formData?.request),
         outputTokens: positiveNumber(load?.outputTokens ?? formData?.response),
-        concurrency: positiveNumber(load?.sessionsPerCopy ?? concurrency),
+        // Батч кандидата: при «Авто» у каждого свой
+        concurrency: positiveNumber(row.sessionsPerCopy ?? load?.sessionsPerCopy ?? concurrency),
         requestRate: positiveNumber(load?.targetRps ?? formData?.rps),
       },
     };
@@ -80,6 +109,7 @@ export default function StandTestButton({
     setIsSending(true);
     try {
       const job = await api.createStandJob(payload);
+      onCreated?.(job);
       toast.success('Заявка №' + job.id + ' создана', {
         action: {
           label: 'К заявкам',
@@ -96,6 +126,21 @@ export default function StandTestButton({
       pending.current = false;
       setIsSending(false);
     }
+  }
+
+  const queued = activeJobFor(row, calculationInput, jobs);
+  if (queued) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        disabled
+        title={'Эта конфигурация уже ждёт теста: заявка №' + queued.id}
+      >
+        <FlaskConical aria-hidden="true" /> В очереди
+      </Button>
+    );
   }
 
   return (

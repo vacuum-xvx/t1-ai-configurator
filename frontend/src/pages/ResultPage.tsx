@@ -11,7 +11,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
-import type { CalculationDetails, CalculationInput, RejectedCandidate } from '@/api-types';
+import type {
+  CalculationDetails,
+  CalculationInput,
+  RejectedCandidate,
+  StandJob,
+} from '@/api-types';
 import type { CalculationForm, ResultState } from '@/calculation-form';
 import type { LayoutContext } from '@/components/ui/Layout';
 import { ownEquipmentResultTitle } from '@/pages';
@@ -19,12 +24,16 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { downloadResultCsv } from '@/components/result/calculation-archive';
 import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
 import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
+import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
+import { testSources } from '@/components/tests/testFields';
 import StandTestButton from '@/components/result/StandTestButton';
 import {
+  isActiveStandJob,
   candidateColumns,
   displayCandidateValue,
   formatMoney,
@@ -50,7 +59,11 @@ function candidateHeading(column: CandidateColumn) {
   return column.label + (column.money ? ', млн ₽' : '');
 }
 
-function SpeedBadge({ row }: { row: CandidateRow }) {
+/**
+ * Статус скорости в строке кандидата. Тесты, по которым посчитана поправка, – списком по клику
+ * на плашку (число тестов на ней), а не столбиком ссылок под ней.
+ */
+function SpeedBadge({ row, onOpenTest }: { row: CandidateRow; onOpenTest: (id: string) => void }) {
   const statuses =
     row.speed.ttft === row.speed.tpot
       ? [{ label: '', ...row.speed.ttft }]
@@ -58,41 +71,91 @@ function SpeedBadge({ row }: { row: CandidateRow }) {
           { label: 'TTFT', ...row.speed.ttft },
           { label: 'TPOT', ...row.speed.tpot },
         ];
+  const count = row.tests.length;
+  const badges = statuses.map(({ label, style, text }, index) => (
+    <Badge
+      key={label}
+      variant="outline"
+      className={
+        'h-auto min-h-5 gap-0.5 px-1.5 text-[11px] leading-tight whitespace-nowrap ' + style
+      }
+    >
+      {label ? label + ' · ' : ''}
+      {text}
+      {count > 0 && index === statuses.length - 1 && <span className="opacity-70"> · {count}</span>}
+    </Badge>
+  ));
+
+  if (count === 0) {
+    return <div className="flex flex-col items-start gap-1">{badges}</div>;
+  }
 
   return (
-    <div className="flex flex-col items-start gap-1">
-      {statuses.map(({ label, style, text }) => (
-        <Badge
-          key={label}
-          variant="outline"
-          className={'h-auto min-h-5 whitespace-normal leading-tight ' + style}
-        >
-          {label ? label + ' · ' : ''}
-          {text}
-        </Badge>
-      ))}
-      {row.tests.length > 0 && (
-        <ul className="space-y-1">
+    <Popover>
+      <PopoverTrigger
+        type="button"
+        aria-label={'Тесты для поправки: ' + count}
+        title={count + ' ' + testsWord(count) + ' – показать'}
+        className="flex items-center gap-0.5 rounded-md text-left focus-visible:outline-ring"
+      >
+        <span className="flex flex-col items-start gap-1">{badges}</span>
+        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-2">
+        <p className="px-2 pb-1 text-xs text-muted-foreground">
+          По этим тестам посчитана поправка к формуле
+        </p>
+        <ul className="flex flex-col gap-0.5 text-sm">
           {row.tests.map((test, index) => (
             <li key={test.id ?? index}>
               {test.id != null ? (
-                <Link
-                  to={'/tests/' + encodeURIComponent(test.id)}
-                  title={testLabel(test)}
-                  className="text-link hover:underline"
+                // Тест открывается поверх результата – со страницы расчёта не уходим
+                <button
+                  type="button"
+                  onClick={() => onOpenTest(String(test.id))}
+                  className="flex w-full flex-col rounded-md px-2 py-1 text-left hover:bg-muted"
                 >
-                  Тест № {test.id}
-                </Link>
+                  <span className="font-medium text-link">Тест № {test.id}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {usedTestDetails(test)}
+                  </span>
+                </button>
               ) : (
-                <span className="text-muted-foreground">{testLabel(test)}</span>
+                <span className="block px-2 py-1 text-muted-foreground">{testLabel(test)}</span>
               )}
             </li>
           ))}
         </ul>
-      )}
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 }
+
+/** Под номером теста: откуда замер, движок и его задержки (номер уже в заголовке строки). */
+function usedTestDetails(test: CandidateRow['tests'][number]) {
+  const ms = (value?: number | null) =>
+    value == null ? null : value.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' мс';
+  const latency = [
+    ms(test.ttftP99Ms) && 'TTFT ' + ms(test.ttftP99Ms),
+    ms(test.tpotP99Ms) && 'TPOT ' + ms(test.tpotP99Ms),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return [
+    test.sourceType ? (testSources[test.sourceType]?.label ?? test.sourceType) : null,
+    test.name,
+    latency,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+const testsWord = (n: number) =>
+  n % 10 === 1 && n % 100 !== 11
+    ? 'тест'
+    : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)
+      ? 'теста'
+      : 'тестов';
 
 function workloadLabel(
   form?: Partial<CalculationForm>,
@@ -174,6 +237,21 @@ function ResultContent({ data }: { data: ResultState }) {
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [presetCandidate, setPresetCandidate] = useState<CandidateRow | null>(null);
+  const [openTestId, setOpenTestId] = useState<string | null>(null);
+  // Заявки на тесты: кнопка «Тестировать» не даёт отправить одну конфигурацию дважды.
+  // Пока есть незавершённые заявки, список обновляется – кнопка вернётся, когда тест закончится
+  const [standJobs, setStandJobs] = useState<StandJob[]>([]);
+  const hasActiveJobs = standJobs.some(isActiveStandJob);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => api.getStandJobs(controller.signal).then(setStandJobs, () => {});
+    load();
+    const timer = hasActiveJobs ? window.setInterval(load, 15_000) : undefined;
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [hasActiveJobs]);
   const [rerunning, setRerunning] = useState(false);
   const [savingComparison, setSavingComparison] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -620,7 +698,7 @@ function ResultContent({ data }: { data: ResultState }) {
                           <span className="candidate-cell-label" aria-hidden="true">
                             Статус скорости
                           </span>
-                          <SpeedBadge row={row} />
+                          <SpeedBadge row={row} onOpenTest={setOpenTestId} />
                         </td>
                         <td role="cell" className="candidate-actions px-1 py-3">
                           <div className="flex flex-col items-start gap-1">
@@ -630,6 +708,8 @@ function ResultContent({ data }: { data: ResultState }) {
                                 calculationId={calculationId}
                                 calculationInput={calculationInput}
                                 formData={formData}
+                                jobs={standJobs}
+                                onCreated={(job) => setStandJobs((prev) => [job, ...prev])}
                               />
                             )}
                             {canSavePreset && (
@@ -670,6 +750,7 @@ function ResultContent({ data }: { data: ResultState }) {
       </section>
 
       <RejectedCandidates rows={rejected} />
+      {openTestId && <TestDetailsDialog id={openTestId} onClose={() => setOpenTestId(null)} />}
       {canSavePreset && presetCandidate && (
         <CandidatePresetDialog
           key={presetCandidate.key}

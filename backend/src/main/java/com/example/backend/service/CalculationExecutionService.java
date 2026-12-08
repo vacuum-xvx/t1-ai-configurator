@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.backend.calculator.PrecisionSupport;
 import com.example.backend.dto.BenchmarkTestSnapshot;
 import com.example.backend.dto.CalculationRequestDto;
 import com.example.backend.dto.CalculationResponseDto;
@@ -278,7 +279,82 @@ public class CalculationExecutionService {
         );
     }
 
+    /**
+     * Расчёт кандидатов. При автоподборе батча перебираются размеры батча (сессий на копию):
+     * для каждой пары GPU и платформы остаётся самый дешёвый по TCO вариант, который укладывается
+     * в память и задержки, а в «Не подошли» – только то, что не подошло ни при каком батче.
+     */
     public CalculationData calculate(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems,
+            List<BenchmarkTest> benchmarkTests
+    ) {
+        if (!Boolean.TRUE.equals(request.load().autoBatch())) {
+            return calculateForBatch(request, model, gpus, platforms, settings, costItems, benchmarkTests);
+        }
+
+        Map<String, CalculationResponseDto.CandidateDto> bestByPair = new LinkedHashMap<>();
+        CalculationData bestRun = null;
+        CalculationData smallestBatchRun = null;
+
+        for (int sessions : batchSizes(request.load().totalSessions())) {
+            CalculationRequestDto batchRequest = new CalculationRequestDto(
+                    request.scenario(), request.model(), request.weightsPrecision(), request.kvPrecision(),
+                    request.load().withSessionsPerCopy(sessions), request.equipment(),
+                    request.gpuId(), request.platformId(), request.configurationId(),
+                    request.author(), request.comment());
+            CalculationData run = calculateForBatch(batchRequest, model, gpus, platforms, settings, costItems, benchmarkTests);
+
+            for (CalculationResponseDto.CandidateDto candidate : run.candidates()) {
+                bestByPair.merge(pairKey(candidate.gpuId(), candidate.platformId()), candidate,
+                        (current, next) -> tco(next).compareTo(tco(current)) < 0 ? next : current);
+            }
+            if (run.selected() != null && (bestRun == null || tco(run.selected()).compareTo(tco(bestRun.selected())) < 0)) {
+                bestRun = run;
+            }
+            smallestBatchRun = run;
+        }
+
+        List<CalculationResponseDto.CandidateDto> candidates = bestByPair.values().stream()
+                .sorted(Comparator.comparing(this::tco))
+                .toList();
+        // Причина отказа – из прогона с самым маленьким батчем: там самые мягкие условия по памяти и задержкам
+        List<CalculationResponseDto.RejectedCandidateDto> rejected = smallestBatchRun.rejected().stream()
+                .filter(item -> !bestByPair.containsKey(pairKey(item.gpuId(), item.platformId())))
+                .toList();
+
+        return bestRun == null
+                ? new CalculationData(null, List.of(), rejected, smallestBatchRun.result())
+                : new CalculationData(bestRun.selected(), candidates, rejected, bestRun.result());
+    }
+
+    /** Размеры батча для перебора: все сессии, их половины до одной и степени двойки, по убыванию. */
+    static List<Integer> batchSizes(int totalSessions) {
+        java.util.TreeSet<Integer> sizes = new java.util.TreeSet<>(Comparator.reverseOrder());
+        for (int size = totalSessions; size > 1; size = (size + 1) / 2) {
+            sizes.add(size);
+        }
+        for (int size = 1; size <= totalSessions; size *= 2) {
+            sizes.add(size);
+        }
+        sizes.add(1);
+        return List.copyOf(sizes);
+    }
+
+    private static String pairKey(Long gpuId, Long platformId) {
+        return gpuId + ":" + platformId;
+    }
+
+    private BigDecimal tco(CalculationResponseDto.CandidateDto candidate) {
+        return candidate.totalTcoRub() == null ? BigDecimal.valueOf(Long.MAX_VALUE) : candidate.totalTcoRub();
+    }
+
+    /** Расчёт всех кандидатов при одном батче (request.load().sessionsPerCopy()). */
+    private CalculationData calculateForBatch(
             CalculationRequestDto request,
             AiModel model,
             List<Gpu> gpus,
@@ -502,7 +578,8 @@ public class CalculationExecutionService {
                                         gpu,
                                         platform,
                                         memoryResult,
-                                        candidateResult
+                                        candidateResult,
+                                        request.load().sessionsPerCopy()
                                 );
 
                         accepted.add(new EvaluatedConfiguration(
@@ -705,7 +782,7 @@ public class CalculationExecutionService {
         return gpus.stream().filter(gpu -> gpu.getName().equalsIgnoreCase(name)).findFirst().orElse(null);
     }
 
-    private CalculationResponseDto.CandidateDto toCandidate(AiModel model, Gpu gpu, ServerPlatform platform, MemoryCalculationResult result, CalculationResponseDto.ResultDto calculationResult) {
+    private CalculationResponseDto.CandidateDto toCandidate(AiModel model, Gpu gpu, ServerPlatform platform, MemoryCalculationResult result, CalculationResponseDto.ResultDto calculationResult, Integer sessionsPerCopy) {
         CalculationResponseDto.PerformanceDto performance = calculationResult.performance();
         CalculationResponseDto.PlacementDto placement = calculationResult.placement();
         CalculationResponseDto.CostDto cost = calculationResult.cost();
@@ -737,7 +814,8 @@ public class CalculationExecutionService {
                         result.requiredMemoryGb(),
                         result.availableMemoryGb()
                 ),
-                performance
+                performance,
+                sessionsPerCopy
         );
     }
 
@@ -975,15 +1053,11 @@ public class CalculationExecutionService {
 
         int baseCopies = Math.max(copiesBySessions, copiesByRps);
 
-        // N+1: 0 — выключен, 1 — включён.
-        BigDecimal nPlusOneSetting = setting(
-                settings,
-                BigDecimal.ZERO,
-                "n_plus_one",
-                "n_plus_one_enabled"
-        );
-
-        boolean nPlusOneEnabled = nPlusOneSetting.compareTo(BigDecimal.ZERO) != 0;
+        // N+1: значение из формы расчёта, а если не задано – из настроек (0 – выключен, 1 – включён)
+        boolean nPlusOneEnabled = request.load().nPlusOne() != null
+                ? request.load().nPlusOne()
+                : setting(settings, BigDecimal.ZERO, "n_plus_one", "n_plus_one_enabled")
+                        .compareTo(BigDecimal.ZERO) != 0;
         int reserveCopies = nPlusOneEnabled ? 1 : 0;
         // Все копии, включая резервную.
         int totalCopies = Math.addExact(baseCopies, reserveCopies);
@@ -1052,11 +1126,10 @@ public class CalculationExecutionService {
                 .add(otherPowerInServer)
                 .divide(new BigDecimal("1000"), 6, RoundingMode.HALF_UP);
 
-        BigDecimal rackPowerLimitKw = setting(
-                settings,
-                new BigDecimal("8"),
-                "rack_power_limit_kw"
-        );
+        // Лимит стойки из формы расчёта, а если не задан – из настроек
+        BigDecimal rackPowerLimitKw = request.load().rackPowerLimitKw() != null
+                ? request.load().rackPowerLimitKw()
+                : setting(settings, new BigDecimal("8"), "rack_power_limit_kw");
 
         if (serverPowerKw.compareTo(rackPowerLimitKw) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Мощность одного сервера (" + serverPowerKw + " кВт) превышает лимит стойки (" + rackPowerLimitKw + " кВт)");
@@ -1090,7 +1163,8 @@ public class CalculationExecutionService {
         int totalCards = Math.multiplyExact(totalCopies, cardsPerCopy);
         int additionalCards = Math.multiplyExact(additionalServers, cardsPerServer);
 
-        if (additionalServers > 0) {
+        // В новом подборе «имеющихся» серверов нет – докупать нечего, предупреждение только для своего оборудования
+        if (ownEquipment && additionalServers > 0) {
             warnings.add("Имеющегося оборудования недостаточно. Необходимо докупить серверов: " + additionalServers + ", GPU: " + additionalCards);
         }
 
@@ -1107,7 +1181,9 @@ public class CalculationExecutionService {
                 ? Math.max(existingRacks, calculatedRacks)
                 : calculatedRacks;
 
-        int additionalRacks = Math.max(0, calculatedRacks - existingRacks);
+        // Стойки – необязательное поле: не указаны – не учитываем и докупать не предлагаем
+        boolean racksGiven = ownEquipment && request.equipment() != null && request.equipment().racks() != null;
+        int additionalRacks = racksGiven ? Math.max(0, calculatedRacks - existingRacks) : 0;
 
         if (ownEquipment && additionalRacks > 0) {
             warnings.add("Имеющихся стоек недостаточно. Необходимо дополнительно " + additionalRacks + " стойки");
@@ -1675,19 +1751,22 @@ public class CalculationExecutionService {
             return "Не указаны поддерживаемые точности GPU";
         }
 
-        boolean precisionSupported = java.util.Arrays.stream(gpu.getSupportedPrecisions().split("[;,]"))
-                .map(String::trim)
-                .map(this::normalizePrecision)
-                .anyMatch(normalizePrecision(precision)::equals);
+        String requested = normalizePrecision(precision);
+        boolean precisionSupported = PrecisionSupport.supports(
+                java.util.Arrays.stream(gpu.getSupportedPrecisions().split("[;,]"))
+                        .map(String::trim)
+                        .map(this::normalizePrecision)
+                        .collect(java.util.stream.Collectors.toSet()),
+                requested);
 
         if (!precisionSupported) {
             return "GPU не поддерживает точность " + precision;
         }
 
-        boolean performanceAvailable = switch (normalizePrecision(precision)) {
-            case "FP16", "BF16" -> gpu.getTflopsFp16() != null;
-            case "FP8" -> gpu.getTflopsFp8() != null;
-            case "FP4" -> gpu.getTflopsFp4() != null;
+        boolean performanceAvailable = switch (requested) {
+            case "FP16", "BF16", "INT4" -> gpu.getTflopsFp16() != null;
+            case "FP8", "INT8" -> gpu.getTflopsFp8() != null;
+            case "FP4", "NVFP4" -> gpu.getTflopsFp4() != null;
             default -> false;
         };
 

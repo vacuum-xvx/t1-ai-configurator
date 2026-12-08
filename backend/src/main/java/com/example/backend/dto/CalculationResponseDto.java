@@ -60,7 +60,9 @@ public record CalculationResponseDto(
             BigDecimal capexRub,
             BigDecimal totalTcoRub,
             MemoryDto memory,
-            PerformanceDto performance
+            PerformanceDto performance,
+            /** Батч – сессий на одну копию модели (при автоподборе у каждого кандидата свой). */
+            Integer sessionsPerCopy
     ) {}
 
     public record TestDto(

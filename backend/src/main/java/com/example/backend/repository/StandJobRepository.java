@@ -19,6 +19,23 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
 
     List<StandJob> findAllByOrderByCreatedAtDescIdDesc();
 
+    /** Незавершённые заявки на ту же конфигурацию: вторую такую не создаём. */
+    @Query("""
+            SELECT j.id FROM StandJob j
+            WHERE j.model.id = :modelId AND j.gpu.id = :gpuId AND j.tp = :tp
+              AND UPPER(j.weightsPrecision) = UPPER(:weightsPrecision)
+              AND UPPER(j.kvPrecision) = UPPER(:kvPrecision)
+              AND j.status IN :statuses
+            ORDER BY j.id
+            """)
+    List<Long> findActiveSameVariant(
+            @Param("modelId") Long modelId,
+            @Param("gpuId") Long gpuId,
+            @Param("tp") Integer tp,
+            @Param("weightsPrecision") String weightsPrecision,
+            @Param("kvPrecision") String kvPrecision,
+            @Param("statuses") Collection<StandJobStatus> statuses);
+
     /** Последние заявки для списков: связи подгружаются одним запросом, а не по запросу на заявку. */
     @EntityGraph(attributePaths = {"calculation", "stand", "targetStand", "model", "gpu", "platform"})
     @Query("SELECT j FROM StandJob j ORDER BY j.createdAt DESC, j.id DESC")

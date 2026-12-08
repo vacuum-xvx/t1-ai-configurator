@@ -5,7 +5,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,7 +117,8 @@ class BenchmarkCalibrationServiceTest {
         assertEquals(1, result.usedTests().size());
         assertEquals(1L, result.usedTests().getFirst().id());
 
-        assertFalse(result.canSendToTest());
+        // Измеренную конфигурацию можно перепроверить: запрет только на вторую активную заявку
+        assertTrue(result.canSendToTest());
     }
 
     @Test
@@ -170,7 +170,7 @@ class BenchmarkCalibrationServiceTest {
                 result.tpotMs()
         );
 
-        assertFalse(result.canSendToTest());
+        assertTrue(result.canSendToTest());
     }
 
     @Test

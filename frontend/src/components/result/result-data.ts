@@ -124,6 +124,7 @@ export interface CandidateColumn {
     | 'gpuName'
     | 'platformName'
     | 'tp'
+    | 'sessionsPerCopy'
     | 'totalCards'
     | 'servers'
     | 'racks'
@@ -158,6 +159,7 @@ export function candidateColumns(horizon?: number | null): CandidateColumn[] {
     { field: 'gpuName', label: 'GPU' },
     { field: 'platformName', label: 'Платформа' },
     { field: 'tp', label: 'TP', digits: 0 },
+    { field: 'sessionsPerCopy', label: 'Батч', digits: 0 },
     { field: 'totalCards', label: 'Карт', digits: 0 },
     { field: 'servers', label: 'Серверов', digits: 0 },
     { field: 'racks', label: 'Стоек', digits: 0 },
@@ -274,3 +276,7 @@ export function testLabel(test: CalculationTest) {
       .join(' · ') || 'Тест без названия'
   );
 }
+
+/** Заявка на тест ещё не завершена: вторую на ту же конфигурацию не отправляем. */
+export const isActiveStandJob = ({ status }: { status: string }) =>
+  status === 'QUEUED' || status === 'ASSIGNED' || status === 'RUNNING';

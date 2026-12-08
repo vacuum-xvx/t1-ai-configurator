@@ -302,7 +302,7 @@ public class GpuMemoryCalculator {
         String kv =
                 normalizePrecision(input.kvPrecision());
 
-        if (!gpuPrecisions.contains(weights)) {
+        if (!PrecisionSupport.supports(gpuPrecisions, weights)) {
 
             throw new IllegalArgumentException(
                     "Карта не поддерживает точность весов "
@@ -310,7 +310,7 @@ public class GpuMemoryCalculator {
             );
         }
 
-        if (!gpuPrecisions.contains(kv)) {
+        if (!PrecisionSupport.supports(gpuPrecisions, kv)) {
 
             throw new IllegalArgumentException(
                     "Карта не поддерживает точность KV-кэша "
@@ -372,7 +372,7 @@ public class GpuMemoryCalculator {
             case "FP8", "INT8" ->
                     BigDecimal.ONE;
 
-            case "FP4" ->
+            case "FP4", "NVFP4", "INT4" ->
                     new BigDecimal("0.5");
 
             default ->

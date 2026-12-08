@@ -1,7 +1,8 @@
-import { useWatch, type UseFormReturn } from 'react-hook-form';
+import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import { Link } from 'react-router';
 import type { Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
+import GpuPicker from '@/components/catalog/GpuPicker';
 import { Card } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -15,23 +16,26 @@ export default function OwnEquipmentFields({
   gpus,
   platforms,
   loading,
+  onGpuAdded,
 }: {
   form: UseFormReturn<CalculationForm>;
   builds: GpuConfiguration[];
   gpus: Gpu[];
   platforms: ServerPlatform[];
   loading: boolean;
+  /** GPU найден в gpu-specs и добавлен в каталог. */
+  onGpuAdded?: (gpu: Gpu) => void;
 }) {
-  const [mode, configuration, gpu, platform] = useWatch({
+  const [mode, configuration, platform] = useWatch({
     control: form.control,
-    name: ['equipment_mode', 'configuration', 'gpu', 'server_platform'],
+    name: ['equipment_mode', 'configuration', 'server_platform'],
   });
   const { errors } = form.formState;
   const build = builds.find((item) => String(item.id) === configuration);
   const maxCards = platforms.find(({ id }) => String(id) === platform)?.gpuSlots ?? 4000;
 
   return (
-    <Card className="gap-4 rounded-xl border-border bg-background p-5 shadow-none">
+    <Card className="gap-4 overflow-visible rounded-xl border-border bg-background p-5 shadow-none">
       <h3 className="text-lg font-bold">Своё оборудование</h3>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field>
@@ -104,26 +108,27 @@ export default function OwnEquipmentFields({
           <>
             <Field data-invalid={!!errors.gpu}>
               <FieldLabel htmlFor="own-gpu">GPU</FieldLabel>
-              <select
-                id="own-gpu"
-                value={gpu}
-                className={selectClass}
-                aria-invalid={!!errors.gpu}
-                aria-describedby={errors.gpu ? 'own-gpu-error' : undefined}
-                {...form.register('gpu', {
+              <Controller
+                name="gpu"
+                control={form.control}
+                rules={{
                   validate: (value) =>
                     form.getValues('equipment_mode') !== 'manual' ||
                     gpus.some(({ id }) => String(id) === value) ||
                     'Выберите GPU',
-                })}
-              >
-                <option value="auto">Выберите GPU</option>
-                {gpus.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                }}
+                render={({ field }) => (
+                  <GpuPicker
+                    id="own-gpu"
+                    gpus={gpus}
+                    value={field.value && field.value !== 'auto' ? Number(field.value) : null}
+                    onChange={(gpuId) => field.onChange(gpuId == null ? 'auto' : String(gpuId))}
+                    onGpuAdded={onGpuAdded}
+                    invalid={!!errors.gpu}
+                    describedBy={errors.gpu ? 'own-gpu-error' : undefined}
+                  />
+                )}
+              />
               <FieldError id="own-gpu-error">{errors.gpu?.message}</FieldError>
             </Field>
             <Field data-invalid={!!errors.server_platform}>

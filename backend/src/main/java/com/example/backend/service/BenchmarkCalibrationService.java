@@ -87,7 +87,8 @@ public class BenchmarkCalibrationService {
                     List.of(toDto(exact)),
                     coefficient(decimal(exact.getTtftP99Ms()), formulaTtftMs),
                     coefficient(decimal(exact.getTpotP99Ms()), formulaTpotMs),
-                    false
+                    // Перепроверить можно и измеренную конфигурацию; не даём только второй заявки (StandJobService)
+                    true
             );
         }
 
@@ -144,7 +145,8 @@ public class BenchmarkCalibrationService {
                 usedDtos,
                 ttftK,
                 tpotK,
-                ttftLevel.equals("Оценка") || tpotLevel.equals("Оценка")
+                // Отправить на тест можно всегда; не даём только второй заявки на ту же конфигурацию (StandJobService)
+                true
         );
     }
 
@@ -273,8 +275,9 @@ public class BenchmarkCalibrationService {
 
         return switch (precision.trim().toUpperCase()) {
             case "FP8", "INT8" -> decimal(gpu.getTflopsFp8());
-            case "FP4" -> decimal(gpu.getTflopsFp4());
-            case "FP16", "BF16" -> decimal(gpu.getTflopsFp16());
+            case "FP4", "NVFP4" -> decimal(gpu.getTflopsFp4());
+            // AWQ и GPTQ сжимают только веса, умножение идёт в FP16
+            case "FP16", "BF16", "INT4" -> decimal(gpu.getTflopsFp16());
             default -> null;
         };
     }
@@ -287,7 +290,7 @@ public class BenchmarkCalibrationService {
         return switch (precision.trim().toUpperCase()) {
             case "FP16", "BF16" -> new BigDecimal("2");
             case "FP8", "INT8" -> BigDecimal.ONE;
-            case "FP4" -> new BigDecimal("0.5");
+            case "FP4", "NVFP4", "INT4" -> new BigDecimal("0.5");
             default -> null;
         };
     }
