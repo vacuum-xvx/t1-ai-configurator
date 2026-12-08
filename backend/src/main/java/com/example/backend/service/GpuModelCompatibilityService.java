@@ -1,5 +1,7 @@
 package com.example.backend.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -20,20 +22,18 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class GpuModelCompatibilityService {
 
+    private static final String PERFORMANCE_NOTE =
+            "Вердикт «помещается» означает только достаточность видеопамяти. "
+                    + "Достижение целевых показателей TTFT и TPOT не гарантируется "
+                    + "и требует отдельной оценки производительности.";
+
     private final AiModelRepository modelRepository;
     private final GpuRepository gpuRepository;
     private final MemoryCalculationService memoryCalculationService;
 
     public List<GpuModelCompatibilityDto> findModelsForGpu(Long gpuId, Integer cardsPerServer, Integer inputTokens, Integer outputTokens, Integer contextTokens, Integer sessions, String weightsPrecision, String kvPrecision) {
         Gpu gpu = gpuRepository.findById(gpuId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "GPU с ID " + gpuId + " не найдена"));
-        validateInput(
-                cardsPerServer,
-                inputTokens,
-                outputTokens,
-                contextTokens,
-                sessions
-        );
-
+        validateInput(cardsPerServer, inputTokens, outputTokens, contextTokens, sessions);
         MemoryCalculationRequest request = new MemoryCalculationRequest();
         request.setCardsPerServer(cardsPerServer);
         request.setInputTokens(inputTokens);
@@ -48,7 +48,7 @@ public class GpuModelCompatibilityService {
 
     private GpuModelCompatibilityDto evaluate(AiModel model, Gpu gpu, MemoryCalculationRequest request) {
         try {
-            MemoryCalculationResult result = memoryCalculationService.calculateForModelAndGpu(request, model, gpu);
+            MemoryCalculationResult result =memoryCalculationService.calculateForModelAndGpu(request, model, gpu);
             boolean compatible = result.fits();
             String reasonCode = null;
             String reason = null;
@@ -58,23 +58,26 @@ public class GpuModelCompatibilityService {
                 reason = result.message();
             }
 
+            List<MemoryCalculationResult.GpuPlacementAttemptDto> attempts = result.attempts().stream().map(this::roundAttempt).toList();
+
             return new GpuModelCompatibilityDto(
                     model.getId(),
                     model.getName(),
                     compatible,
                     result.placementVerdict(),
                     result.selectedGpuCount(),
-                    result.requiredMemoryGb(),
-                    result.availableMemoryGb(),
-                    result.missingMemoryGb(),
-                    result.weightsGb(),
-                    result.kvCacheGb(),
-                    result.ttftSeconds() == null ? null : result.ttftSeconds().multiply(new java.math.BigDecimal("1000")),
-                    result.tpotMs(),
+                    roundGb(result.requiredMemoryGb()),
+                    roundGb(result.availableMemoryGb()),
+                    roundGb(result.missingMemoryGb()),
+                    roundGb(result.weightsGb()),
+                    roundGb(result.kvCacheGb()),
+                    round(result.ttftSeconds() == null ? null : result.ttftSeconds().multiply(new BigDecimal("1000")), 3),
+                    round(result.tpotMs(), 3),
                     result.speedStatus(),
+                    PERFORMANCE_NOTE,
                     reasonCode,
                     reason,
-                    result.attempts()
+                    attempts
             );
 
         } catch (ResponseStatusException exception) {
@@ -84,17 +87,35 @@ public class GpuModelCompatibilityService {
         }
     }
 
+    private MemoryCalculationResult.GpuPlacementAttemptDto roundAttempt(MemoryCalculationResult.GpuPlacementAttemptDto attempt) {
+        return new MemoryCalculationResult.GpuPlacementAttemptDto(
+                attempt.gpuCount(),
+                attempt.divisible(),
+                attempt.divisionError(),
+                attempt.fits(),
+                roundGb(attempt.requiredMemoryGb()),
+                roundGb(attempt.availableMemoryGb()),
+                roundGb(attempt.missingMemoryGb()),
+                attempt.message()
+        );
+    }
+
+    private BigDecimal roundGb(BigDecimal value) {
+        return round(value, 1);
+    }
+
+    private BigDecimal round(BigDecimal value, int scale) {
+        return value == null ? null : value.setScale(scale, RoundingMode.HALF_UP);
+    }
+
     private String determineReasonCode(MemoryCalculationResult result) {
         String message = result.message() == null ? "" : result.message().toLowerCase();
-
         if (message.contains("не поддерживает точность") || message.contains("не указаны поддерживаемые точности")) {
             return "UNSUPPORTED_PRECISION";
         }
-
         if (message.contains("контекст")) {
             return "CONTEXT_LIMIT";
         }
-
         if (message.contains("видеопамят") || message.contains("памяти") || "не помещается".equalsIgnoreCase(result.placementVerdict())) {
             return "MEMORY_NOT_FIT";
         }
@@ -116,6 +137,7 @@ public class GpuModelCompatibilityService {
                 null,
                 null,
                 "не рассчитано",
+                PERFORMANCE_NOTE,
                 code,
                 reason,
                 List.of()
@@ -126,11 +148,9 @@ public class GpuModelCompatibilityService {
         if (cardsPerServer == null || cardsPerServer <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Количество GPU должно быть больше нуля");
         }
-
         if (inputTokens == null || inputTokens <= 0 || outputTokens == null || outputTokens <= 0 || contextTokens == null || contextTokens <= 0 || sessions == null || sessions <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Токены, контекст и количество сессий должны быть больше нуля");
         }
-
         if ((long) inputTokens + outputTokens > contextTokens) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Сумма входных и выходных токенов не должна превышать контекст");
         }
