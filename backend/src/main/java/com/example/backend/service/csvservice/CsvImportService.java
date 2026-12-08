@@ -61,13 +61,9 @@ public class CsvImportService {
         processFile(file, report, (record, headers) -> {
             AiModelRequestDto dto = mapModel(record, headers);
             validate(dto);
-
             checkDuplicateName(dto.getName(), importedNames);
-
             boolean exists = aiModelService.existsByName(dto.getName());
-
             aiModelService.saveOrUpdate(dto);
-
             return exists;
         }, Set.of(
                 "название", "название_модели", "name",
@@ -77,6 +73,12 @@ public class CsvImportService {
                 "модальность", "модальность_входа", "модальность_выхода",
                 "варианты_точности", "вариант_точности",
                 "число_слоёв", "число_слоев", "layersCount",
+                "число_слоёв_полным_вниманием",
+                "число_слоев_полным_вниманием",
+                "fullAttentionLayersCount",
+                "число_слоёв_линейным_вниманием",
+                "число_слоев_линейным_вниманием",
+                "linearAttentionLayersCount",
                 "число_голов_внимания", "attentionHeads",
                 "kv_голов", "число_kv_голов", "kvHeads",
                 "размер_головы", "headSize",
@@ -86,7 +88,6 @@ public class CsvImportService {
                 "активные_параметры_млрд", "activeParamsMrd",
                 "метод_квантования", "quantization_method", "quantizationMethod"
         ));
-
         return report;
     }
 
@@ -97,13 +98,9 @@ public class CsvImportService {
         processFile(file, report, (record, headers) -> {
             GpuRequestDto dto = mapGpu(record, headers);
             validate(dto);
-
             checkDuplicateName(dto.getName(), importedNames);
-
             boolean exists = gpuService.existsByName(dto.getName());
-
             gpuService.saveOrUpdate(dto);
-
             return exists;
         }, Set.of(
                 "название", "gpu", "название_gpu", "name",
@@ -133,14 +130,10 @@ public class CsvImportService {
 
         processFile(file, report, (record, headers) -> {
                 GpuConfigurationRequestDto dto = mapConfiguration(record, headers);
-
                 validate(dto);
                 checkDuplicateName(dto.getName(), importedNames);
-
                 boolean exists = configurationService.existsByName(dto.getName());
-
                 configurationService.saveOrUpdate(dto);
-
                 return exists;
         }, Set.of(
                 "название", "название_модели", "модель",
@@ -198,10 +191,8 @@ public class CsvImportService {
             ServerPlatformRequestDto dto = mapPlatform(record, headers);
             validate(dto);
             checkDuplicateName(dto.getName(), importedNames);
-
             boolean exists = platformService.existsByName(dto.getName());
             platformService.saveOrUpdate(dto);
-
             return exists;
         }, Set.of(
                 "название", "name",
@@ -217,7 +208,6 @@ public class CsvImportService {
                 "дата_источника", "sourceDate",
                 "комментарий", "comment"
         ));
-
         return report;
     }
 
@@ -226,11 +216,8 @@ public class CsvImportService {
 
         processFile(file, report, (record, headers) -> {
             BenchmarkTestRequestDto dto = mapTest(record, headers);
-
             validate(dto);
-
             benchmarkTestService.create(dto);
-
             return false;
         }, Set.of(
                 "название_модели",
@@ -477,107 +464,56 @@ public class CsvImportService {
 
         if (!sourceType.isBlank()) {
             try {
-                dto.setSourceType(TestSourceType.valueOf(
-                        sourceType.trim().toUpperCase(Locale.ROOT)
-                ));
+                dto.setSourceType(TestSourceType.valueOf(sourceType.trim().toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException exception) {
-                throw new IllegalArgumentException(
-                        "Неизвестный тип источника: " + sourceType
-                );
+                throw new IllegalArgumentException("Неизвестный тип источника: " + sourceType);
             }
         }
 
-        dto.setSourceUrl(value(
-                record, headers, "ссылка_на_источник", "sourceUrl"
-        ));
-
-        String measuredAt = value(
-                record, headers, "дата_замера", "measuredAt"
-        );
+        dto.setSourceUrl(value(record, headers, "ссылка_на_источник", "sourceUrl"));
+        String measuredAt = value(record, headers, "дата_замера", "measuredAt");
 
         if (!measuredAt.isBlank()) {
             try {
                 if (measuredAt.matches("\\d{4}-\\d{2}-\\d{2}")) {
-                    dto.setMeasuredAt(
-                            LocalDate.parse(measuredAt)
-                                    .atTime(12, 0)
-                                    .atOffset(ZoneOffset.UTC)
-                    );
+                    dto.setMeasuredAt(LocalDate.parse(measuredAt).atTime(12, 0).atOffset(ZoneOffset.UTC));
                 } else {
                     dto.setMeasuredAt(OffsetDateTime.parse(measuredAt));
                 }
             } catch (DateTimeParseException exception) {
-                throw new IllegalArgumentException(
-                        "Некорректная дата замера. Используйте YYYY-MM-DD или ISO 8601, например 2026-11-24"
-                );
+                throw new IllegalArgumentException("Некорректная дата замера. Используйте YYYY-MM-DD или ISO 8601, например 2026-11-24");
             }
         }
-
-        dto.setComment(value(
-                record, headers, "комментарий", "comment"
-        ));
+        dto.setComment(value(record, headers, "комментарий", "comment"));
 
         return dto;
     }
 
-    private ServerPlatformRequestDto mapPlatform(
-            CSVRecord record,
-            List<String> headers
-    ) {
+    private ServerPlatformRequestDto mapPlatform(CSVRecord record, List<String> headers) {
         ServerPlatformRequestDto dto = new ServerPlatformRequestDto();
 
         dto.setName(value(record, headers, "название", "name"));
         dto.setManufacturer(value(record, headers, "производитель", "manufacturer"));
-
-        dto.setGpuSlots(parseInteger(
-                value(record, headers, "слотов_gpu", "gpuSlots"),
-                "Количество слотов GPU"
-        ));
-
-        dto.setGpuFormFactor(value(
-                record, headers, "форм_фактор_gpu", "gpuFormFactor"
-        ));
+        dto.setGpuSlots(parseInteger(value(record, headers, "слотов_gpu", "gpuSlots"), "Количество слотов GPU"));
+        dto.setGpuFormFactor(value(record, headers, "форм_фактор_gpu", "gpuFormFactor"));
 
         String nvlink = value(record, headers, "nvlink");
         if (!nvlink.isBlank()) {
-            if (nvlink.equalsIgnoreCase("да")
-                    || nvlink.equalsIgnoreCase("true")) {
+            if (nvlink.equalsIgnoreCase("да") || nvlink.equalsIgnoreCase("true")) {
                 dto.setNvlink(true);
-            } else if (nvlink.equalsIgnoreCase("нет")
-                    || nvlink.equalsIgnoreCase("false")) {
+            } else if (nvlink.equalsIgnoreCase("нет") || nvlink.equalsIgnoreCase("false")) {
                 dto.setNvlink(false);
             } else {
-                throw new IllegalArgumentException(
-                        "NVLink должен иметь значение да/нет"
-                );
+                throw new IllegalArgumentException("NVLink должен иметь значение да/нет");
             }
         }
 
-        dto.setCpuCount(parseInteger(
-                value(record, headers, "число_cpu", "cpuCount"),
-                "Количество CPU"
-        ));
-
-        dto.setCpuTdpW(parseInteger(
-                value(record, headers, "tdp_cpu_вт", "cpuTdpW"),
-                "TDP CPU"
-        ));
-
-        dto.setOtherPowerW(parseInteger(
-                value(record, headers, "прочая_мощность_вт", "otherPowerW"),
-                "Прочая мощность"
-        ));
-
-        dto.setPriceWithoutGpuRub(parseBigDecimal(
-                value(record, headers, "цена_без_gpu_руб", "priceWithoutGpuRub")
-        ));
-
+        dto.setCpuCount(parseInteger(value(record, headers, "число_cpu", "cpuCount"), "Количество CPU"));
+        dto.setCpuTdpW(parseInteger(value(record, headers, "tdp_cpu_вт", "cpuTdpW"), "TDP CPU"));
+        dto.setOtherPowerW(parseInteger(value(record, headers, "прочая_мощность_вт", "otherPowerW"), "Прочая мощность"));
+        dto.setPriceWithoutGpuRub(parseBigDecimal(value(record, headers, "цена_без_gpu_руб", "priceWithoutGpuRub")));
         dto.setSource(value(record, headers, "источник", "source"));
-
-        dto.setSourceDate(parseDate(
-                value(record, headers, "дата_источника", "sourceDate")
-        ));
-
+        dto.setSourceDate(parseDate(value(record, headers, "дата_источника", "sourceDate")));
         dto.setComment(value(record, headers, "комментарий", "comment"));
 
         return dto;
@@ -586,21 +522,13 @@ public class CsvImportService {
     private AiModelRequestDto mapModel(CSVRecord record, List<String> headers) {
         AiModelRequestDto dto = new AiModelRequestDto();
 
-        dto.setName(value(record, headers,
-                "название", "название_модели", "name"));
-
-        dto.setDeveloper(value(record, headers,
-                "разработчик", "developer"));
-
-        dto.setParamsMrd(parseDouble(value(record, headers,
-                "параметры_млрд", "paramsMrd")));
-
-        dto.setMaxContextTokens(parseInteger(value(record, headers,
-                "макс_контекст_токенов", "maxContextTokens")));
+        dto.setName(value(record, headers, "название", "название_модели", "name"));
+        dto.setDeveloper(value(record, headers, "разработчик", "developer"));
+        dto.setParamsMrd(parseDouble(value(record, headers, "параметры_млрд", "paramsMrd")));
+        dto.setMaxContextTokens(parseInteger(value(record, headers, "макс_контекст_токенов", "maxContextTokens")));
 
         String input = value(record, headers, "модальность_входа");
         String output = value(record, headers, "модальность_выхода");
-
         String modality = joinValues(input, output);
 
         if (modality.isBlank()) {
@@ -608,52 +536,18 @@ public class CsvImportService {
         }
 
         dto.setModality(modality);
-
-        dto.setPrecisions(collectValues(
-                record,
-                headers,
-                "варианты_точности",
-                "вариант_точности"
-        ));
-
-        dto.setQuantizationMethod(value(
-                record,
-                headers,
-                "метод_квантования",
-                "quantization_method",
-                "quantizationMethod"
-        ));
-
-        dto.setLayersCount(parseInteger(
-                value(record, headers, "число_слоёв", "число_слоев", "layersCount"),
-                "Число слоёв"
-        ));
-
-        dto.setAttentionHeads(parseInteger(
-                value(record, headers, "число_голов_внимания", "attentionHeads"),
-                "Число голов внимания"
-        ));
-
-        dto.setKvHeads(parseInteger(
-                value(record, headers, "kv_голов", "число_kv_голов", "kvHeads"),
-                "Число KV-голов"
-        ));
-
-        dto.setHeadSize(parseInteger(
-                value(record, headers, "размер_головы", "headSize"),
-                "Размер головы"
-        ));
-
+        dto.setPrecisions(collectValues(record, headers, "варианты_точности", "вариант_точности"));
+        dto.setQuantizationMethod(value(record, headers, "метод_квантования", "quantization_method", "quantizationMethod"));
+        dto.setLayersCount(parseInteger(value(record, headers, "число_слоёв", "число_слоев", "layersCount"), "Число слоёв"));
+        dto.setFullAttentionLayersCount(parseInteger(value(record, headers, "число_слоёв_полным_вниманием", "число_слоев_полным_вниманием", "fullAttentionLayersCount"), "Число слоёв полного внимания"));
+        dto.setLinearAttentionLayersCount(parseInteger(value(record, headers, "число_слоёв_линейным_вниманием", "число_слоев_линейным_вниманием", "linearAttentionLayersCount"), "Число слоёв линейного внимания"));
+        dto.setAttentionHeads(parseInteger(value(record, headers, "число_голов_внимания", "attentionHeads"), "Число голов внимания"));
+        dto.setKvHeads(parseInteger(value(record, headers, "kv_голов", "число_kv_голов", "kvHeads"), "Число KV-голов"));
+        dto.setHeadSize(parseInteger(value(record, headers, "размер_головы", "headSize"), "Размер головы"));
         dto.setSource(collectSources(record, headers));
-
-        dto.setSourceDate(parseDate(value(record, headers,
-                "дата", "дата_проверки", "sourceDate")));
-
+        dto.setSourceDate(parseDate(value(record, headers, "дата", "дата_проверки", "sourceDate")));
         dto.setHfId(value(record, headers, "hfId", "hf_id"));
-
-        dto.setActiveParamsMrd(parseDouble(
-                value(record, headers, "активные_параметры_млрд", "activeParamsMrd")
-        ));
+        dto.setActiveParamsMrd(parseDouble(value(record, headers, "активные_параметры_млрд", "activeParamsMrd")));
 
         return dto;
     }
@@ -661,55 +555,21 @@ public class CsvImportService {
     private GpuRequestDto mapGpu(CSVRecord record, List<String> headers) {
         GpuRequestDto dto = new GpuRequestDto();
 
-        dto.setName(value(record, headers,
-                "название", "gpu", "название_gpu", "name"));
-
-        dto.setVramGb(parseInteger(
-                value(record, headers, "память_гб", "vramGb"),
-                "Объём видеопамяти"
-        ));
-
-        dto.setMemoryBandwidthTbS(parseDouble(value(record, headers,
-                "пропускная_способность_тб_с",
-                "пропускная_способность_памяти_тб_с",
-                "memoryBandwidthTbS")));
-
-        dto.setTflopsFp16(parseDouble(value(record, headers,
-                "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16")));
-
-        dto.setTflopsFp8(parseDouble(value(record, headers,
-                "tflops_fp8", "fp8_tflops", "tflopsFp8")));
-
-        dto.setTflopsFp4(parseDouble(value(record, headers,
-                "tflops_fp4", "fp4_tflops", "tflopsFp4")));
-
-        dto.setPowerW(parseInteger(
-                value(record, headers, "мощность_вт", "мощность_gpu_вт", "powerW"),
-                "Мощность GPU"
-        ));
-
-        dto.setFormFactor(value(record, headers,
-                "форм_фактор", "formFactor"));
-
-        dto.setPriceRub(parseBigDecimal(value(record, headers,
-                "цена_руб", "priceRub")));
-
-        dto.setSupportedPrecisions(value(record, headers,
-                "поддерживаемые_точности", "supportedPrecisions"));
-
-        dto.setSource(value(record, headers,
-                "источник", "источник_характеристик", "source"));
-
-        LocalDate date = parseDate(value(record, headers,
-                "дата", "дата_проверки", "sourceDate"));
-
+        dto.setName(value(record, headers,"название", "gpu", "название_gpu", "name"));
+        dto.setVramGb(parseInteger(value(record, headers, "память_гб", "vramGb"), "Объём видеопамяти"));
+        dto.setMemoryBandwidthTbS(parseDouble(value(record, headers,"пропускная_способность_тб_с", "пропускная_способность_памяти_тб_с", "memoryBandwidthTbS")));
+        dto.setTflopsFp16(parseDouble(value(record, headers, "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16")));
+        dto.setTflopsFp8(parseDouble(value(record, headers, "tflops_fp8", "fp8_tflops", "tflopsFp8")));
+        dto.setTflopsFp4(parseDouble(value(record, headers, "tflops_fp4", "fp4_tflops", "tflopsFp4")));
+        dto.setPowerW(parseInteger(value(record, headers, "мощность_вт", "мощность_gpu_вт", "powerW"), "Мощность GPU"));
+        dto.setFormFactor(value(record, headers, "форм_фактор", "formFactor"));
+        dto.setPriceRub(parseBigDecimal(value(record, headers, "цена_руб", "priceRub")));
+        dto.setSupportedPrecisions(value(record, headers, "поддерживаемые_точности", "supportedPrecisions"));
+        dto.setSource(value(record, headers, "источник", "источник_характеристик", "source"));
+        LocalDate date = parseDate(value(record, headers, "дата", "дата_проверки", "sourceDate"));
         dto.setSourceDate(date);
-        dto.setPriceSource(value(record, headers,
-                "источник_цены", "priceSource"));
-        dto.setPriceDate(parseDate(value(record, headers,
-                "дата_цены",
-                "дата_проверки_цены",
-                "priceDate")));
+        dto.setPriceSource(value(record, headers, "источник_цены", "priceSource"));
+        dto.setPriceDate(parseDate(value(record, headers, "дата_цены", "дата_проверки_цены", "priceDate")));
 
         return dto;
     }
@@ -717,94 +577,45 @@ public class CsvImportService {
     private GpuConfigurationRequestDto mapConfiguration(CSVRecord record, List<String> headers) {
         GpuConfigurationRequestDto dto = new GpuConfigurationRequestDto();
 
-        dto.setName(value(record, headers,
-                "название", "название_конфигурации", "name"));
-
-        dto.setLoadType(value(record, headers,
-                "тип_нагрузки", "сценарий", "loadType"));
-
-        dto.setGpuName(value(record, headers,
-                "gpu", "gpu_или_система", "gpuName"));
-
-        dto.setCardsPerServer(parseInteger(
-                value(record, headers,
-                        "карт_в_сервере", "gpu_в_сервере", "cardsPerServer"),
-                "Количество GPU в сервере"
-        ));
-
-        dto.setServers(parseInteger(
-                value(record, headers, "серверов", "servers"),
-                "Количество серверов"
-        ));
-
-        dto.setRackLimitKw(parseDouble(value(record, headers,
-                "лимит_стойки_квт", "rackLimitKw")));
-
-        String configurationType = value(record, headers,
-                "тип_конфигурации", "configurationType");
-
+        dto.setName(value(record, headers, "название", "название_конфигурации", "name"));
+        dto.setLoadType(value(record, headers, "тип_нагрузки", "сценарий", "loadType"));
+        dto.setGpuName(value(record, headers, "gpu", "gpu_или_система", "gpuName"));
+        dto.setCardsPerServer(parseInteger(value(record, headers, "карт_в_сервере", "gpu_в_сервере", "cardsPerServer"), "Количество GPU в сервере"));
+        dto.setServers(parseInteger(value(record, headers, "серверов", "servers"), "Количество серверов"));
+        dto.setRackLimitKw(parseDouble(value(record, headers, "лимит_стойки_квт", "rackLimitKw")));
+        String configurationType = value(record, headers, "тип_конфигурации", "configurationType");
         if (!configurationType.isBlank()) {
                 try {
-                dto.setConfigurationType(ConfigurationType.valueOf(
-                        configurationType.trim().toUpperCase(Locale.ROOT)
-                ));
+                    dto.setConfigurationType(ConfigurationType.valueOf(configurationType.trim().toUpperCase(Locale.ROOT)));
                 } catch (IllegalArgumentException exception) {
-                throw new IllegalArgumentException(
-                        "Неизвестный тип конфигурации: " + configurationType
-                                + ". Допустимые значения: PRESET, BUILD"
-                );
+                    throw new IllegalArgumentException( "Неизвестный тип конфигурации: " + configurationType + ". Допустимые значения: PRESET, BUILD");
                 }
         } else {
                 dto.setConfigurationType(ConfigurationType.PRESET);
         }
 
-        String platformId = value(record, headers,
-                "платформа_id", "platformId");
-
-        String platformName = value(record, headers,
-                "платформа", "серверная_платформа", "platformName");
+        String platformId = value(record, headers , "платформа_id", "platformId");
+        String platformName = value(record, headers, "платформа", "серверная_платформа", "platformName");
 
         if (!platformId.isBlank()) {
-                dto.setPlatformId(parseLong(platformId));
+            dto.setPlatformId(parseLong(platformId));
         } else if (!platformName.isBlank()) {
-                dto.setPlatformId(
-                        platformService.getByName(platformName).getId()
-                );
+            dto.setPlatformId(platformService.getByName(platformName).getId());
         }
 
         String modelId = value (record, headers, "модель_id", "modelId");
-
         String modelName = value (record, headers, "модель", "название_модели");
 
         if (!modelId.isBlank()) {
-                dto.setModelId(parseLong(modelId));
+            dto.setModelId(parseLong(modelId));
         } else if (!modelName.isBlank()) {
-                dto.setModelId(
-                        modelService.getByName(modelName).getId()
-                );
+            dto.setModelId(modelService.getByName(modelName).getId());
         }
 
-        // dto.setModelId(parseLong(value(record, headers,
-        //         "модель_id", "modelId")));
-
-        dto.setTp(parseInteger(
-                value(record, headers, "tp"),
-                "TP"
-        ));
-
-        dto.setWeightsPrecision(value(record, headers,
-                "точность_весов", "weightsPrecision"));
-
-        dto.setKvPrecision(value(record, headers,
-                "точность_kv", "kvPrecision"));
-
-        dto.setQuantizationMethod(value(
-                record,
-                headers,
-                "метод_квантования",
-                "quantization_method",
-                "quantizationMethod"
-        ));
+        dto.setTp(parseInteger(value(record, headers, "tp"), "TP"));
+        dto.setWeightsPrecision(value(record, headers, "точность_весов", "weightsPrecision"));
+        dto.setKvPrecision(value(record, headers, "точность_kv", "kvPrecision"));
+        dto.setQuantizationMethod(value(record, headers, "метод_квантования", "quantization_method", "quantizationMethod"));
 
         if (hasHeader(headers, "тесты_id", "testIds")) {
             dto.setTestIds(parseLongList(value(record, headers, "тесты_id", "testIds")));
@@ -1100,24 +911,18 @@ public class CsvImportService {
 
     private String getErrorMessage(Exception exception) {
         Throwable current = exception;
-
         while (current != null) {
-
             if (current instanceof ResponseStatusException statusException) {
                 if (statusException.getReason() != null) {
                     return statusException.getReason();
                 }
             }
 
-            if (current instanceof IllegalArgumentException
-                    && current.getMessage() != null
-                    && !current.getMessage().isBlank()) {
+            if (current instanceof IllegalArgumentException && current.getMessage() != null && !current.getMessage().isBlank()) {
                 return current.getMessage();
             }
-
             current = current.getCause();
         }
-
         return "Не удалось обработать строку CSV. Проверьте корректность данных.";
     }
 

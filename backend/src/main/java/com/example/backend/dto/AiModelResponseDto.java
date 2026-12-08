@@ -22,6 +22,8 @@ public class AiModelResponseDto {
     private String precisions;
     private String quantizationMethod;
     private Integer layersCount;
+    private Integer fullAttentionLayersCount;
+    private Integer linearAttentionLayersCount;
     private Integer attentionHeads;
     private Integer kvHeads;
     private Integer headSize;

@@ -44,6 +44,12 @@ public class AiModel {
     @Column(name = "layers_count")
     private Integer layersCount;
 
+    @Column(name = "full_attention_layers_count")
+    private Integer fullAttentionLayersCount;
+
+    @Column(name = "linear_attention_layers_count")
+    private Integer linearAttentionLayersCount;
+
     @Column(name = "attention_heads")
     private Integer attentionHeads;
 

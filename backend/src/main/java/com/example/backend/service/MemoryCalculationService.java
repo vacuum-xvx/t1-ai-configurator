@@ -397,7 +397,7 @@ public class MemoryCalculationService {
                                         .multiply(BILLION)
                                 : BigDecimal.valueOf(model.getActiveParamsMrd())
                                         .multiply(BILLION),
-                        model.getLayersCount(),
+                        kvLayersCount(model),
                         model.getAttentionHeads(),
                         model.getKvHeads(),
                         model.getHeadSize(),
@@ -492,7 +492,7 @@ public class MemoryCalculationService {
                                     .multiply(BILLION)
                             : BigDecimal.valueOf(model.getActiveParamsMrd())
                                     .multiply(BILLION),
-                    model.getLayersCount(),
+                    kvLayersCount(model),
                     model.getAttentionHeads(),
                     model.getKvHeads(),
                     model.getHeadSize(),
@@ -592,7 +592,7 @@ public class MemoryCalculationService {
                                 .multiply(BILLION)
                         : BigDecimal.valueOf(model.getActiveParamsMrd())
                                 .multiply(BILLION),
-                model.getLayersCount(),
+                kvLayersCount(model),
                 model.getAttentionHeads(),
                 model.getKvHeads(),
                 model.getHeadSize(),
@@ -733,13 +733,17 @@ public class MemoryCalculationService {
                 model.getActiveParamsMrd() == null
                         ? BigDecimal.valueOf(model.getParamsMrd()).multiply(BILLION)
                         : BigDecimal.valueOf(model.getActiveParamsMrd()).multiply(BILLION),
-                model.getLayersCount(),
+                kvLayersCount(model),
                 model.getAttentionHeads(),
                 model.getKvHeads(),
                 model.getHeadSize(),
                 model.getMaxContextTokens()
         );
         return calculateForGpu(request, parameters, gpu, null);
+    }
+
+    private int kvLayersCount(AiModel model) {
+        return model.getFullAttentionLayersCount() != null ? model.getFullAttentionLayersCount() : model.getLayersCount();
     }
 
     private record ModelParameters(

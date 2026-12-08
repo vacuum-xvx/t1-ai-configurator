@@ -52,6 +52,8 @@ public class AiModelService {
         model.setPrecisions(dto.getPrecisions());
         model.setQuantizationMethod(dto.getQuantizationMethod() == null || dto.getQuantizationMethod().isBlank() ? null : dto.getQuantizationMethod().trim());
         model.setLayersCount(dto.getLayersCount());
+        model.setFullAttentionLayersCount(dto.getFullAttentionLayersCount());
+        model.setLinearAttentionLayersCount(dto.getLinearAttentionLayersCount());
         model.setAttentionHeads(dto.getAttentionHeads());
         model.setKvHeads(dto.getKvHeads());
         model.setHeadSize(dto.getHeadSize());
@@ -85,6 +87,8 @@ public class AiModelService {
         model.setQuantizationMethod(
         dto.getQuantizationMethod() == null || dto.getQuantizationMethod().isBlank() ? null : dto.getQuantizationMethod().trim());
         model.setLayersCount(dto.getLayersCount());
+        model.setFullAttentionLayersCount(dto.getFullAttentionLayersCount());
+        model.setLinearAttentionLayersCount(dto.getLinearAttentionLayersCount());
         model.setAttentionHeads(dto.getAttentionHeads());
         model.setKvHeads(dto.getKvHeads());
         model.setHeadSize(dto.getHeadSize());
@@ -121,6 +125,8 @@ public class AiModelService {
         model.setPrecisions(dto.getPrecisions());
         model.setQuantizationMethod(dto.getQuantizationMethod() == null || dto.getQuantizationMethod().isBlank() ? null : dto.getQuantizationMethod().trim());
         model.setLayersCount(dto.getLayersCount());
+        model.setFullAttentionLayersCount(dto.getFullAttentionLayersCount());
+        model.setLinearAttentionLayersCount(dto.getLinearAttentionLayersCount());
         model.setAttentionHeads(dto.getAttentionHeads());
         model.setKvHeads(dto.getKvHeads());
         model.setHeadSize(dto.getHeadSize());

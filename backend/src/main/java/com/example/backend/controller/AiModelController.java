@@ -37,24 +37,15 @@ public class AiModelController {
 
     @GetMapping
     @Operation(summary = "Получить список моделей")
-    public ResponseEntity<List<AiModelResponseDto>> getAll(
-            @RequestParam(required = false) String search
-    ) {
-        List<AiModelResponseDto> result = aiModelService.getAll(search)
-                .stream()
-                .map(this::toDto)
-                .toList();
-
+    public ResponseEntity<List<AiModelResponseDto>> getAll(@RequestParam(required = false) String search) {
+        List<AiModelResponseDto> result = aiModelService.getAll(search).stream().map(this::toDto).toList();
         return ResponseEntity.ok(result);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Получить модель по ID")
-    public ResponseEntity<AiModelResponseDto> getById(
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<AiModelResponseDto> getById(@PathVariable Long id) {
         AiModel model = aiModelService.getById(id);
-
         return ResponseEntity.ok(toDto(model));
     }
 
@@ -87,18 +78,13 @@ public class AiModelController {
                   "hfId": "meta-llama/Llama-3.1-8B-Instruct"
                 }
                 """
+                )
             )
         )
     )
-)
-    public ResponseEntity<AiModelResponseDto> create(
-            @Valid @RequestBody AiModelRequestDto dto
-    ) {
+    public ResponseEntity<AiModelResponseDto> create(@Valid @RequestBody AiModelRequestDto dto) {
         AiModel model = aiModelService.create(dto);
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(toDto(model));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(model));
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -134,22 +120,15 @@ public class AiModelController {
         )
     )
 )
-    public ResponseEntity<AiModelResponseDto> update(
-            @PathVariable Long id,
-            @Valid @RequestBody AiModelRequestDto dto
-    ) {
+    public ResponseEntity<AiModelResponseDto> update(@PathVariable Long id, @Valid @RequestBody AiModelRequestDto dto) {
         AiModel model = aiModelService.update(id, dto);
-
         return ResponseEntity.ok(toDto(model));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Удалить модель")
-    public ResponseEntity<Void> delete(
-            @PathVariable Long id
-    ) {
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
         aiModelService.delete(id);
-
         return ResponseEntity.noContent().build();
     }
 
@@ -165,6 +144,8 @@ public class AiModelController {
                 model.getPrecisions(),
                 model.getQuantizationMethod(),
                 model.getLayersCount(),
+                model.getFullAttentionLayersCount(),
+                model.getLinearAttentionLayersCount(),
                 model.getAttentionHeads(),
                 model.getKvHeads(),
                 model.getHeadSize(),
