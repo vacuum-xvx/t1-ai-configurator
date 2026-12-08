@@ -83,25 +83,40 @@ public class CalculationExecutionService {
     ) {
     }
 
+    public CalculationResponseDto create(CalculationRequestDto request, String authenticatedUsername) {
+        if (authenticatedUsername == null || authenticatedUsername.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не удалось определить авторизованного пользователя");
+        }
+
+        CalculationRequestDto authenticatedRequest = new CalculationRequestDto(
+                        request.scenario(),
+                        request.model(),
+                        request.weightsPrecision(),
+                        request.kvPrecision(),
+                        request.load(),
+                        request.equipment(),
+                        request.gpuId(),
+                        request.platformId(),
+                        request.configurationId(),
+                        authenticatedUsername,
+                        request.comment()
+                );
+        return create(authenticatedRequest);
+    }
+
     public CalculationResponseDto create(CalculationRequestDto request) {
 
         CalculationRequestDto calculationRequest = request;
 
         SettingsVersion settingsVersion = settingsVersionRepository
                 .findTopByOrderByVersionNumberDesc()
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.INTERNAL_SERVER_ERROR,
-                        "В базе данных отсутствуют версии настроек"
-                ));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "В базе данных отсутствуют версии настроек"));
 
         AiModel model = resolveModel(request);
-
         GpuConfiguration ownConfiguration = null;
 
         if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT) {
-
             if (request.configurationId() != null) {
-
                 ownConfiguration = gpuConfigurationRepository
                         .findDetailedById(request.configurationId())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Сборка с ID " + request.configurationId() + " не найдена"));
@@ -140,22 +155,16 @@ public class CalculationExecutionService {
                 if (request.gpuId() == null) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для ручного оборудования необходимо указать GPU");
                 }
-
-                if (request.equipment() == null
-                        || request.equipment().cardsPerServer() == null
-                        || request.equipment().servers() == null) {
+                if (request.equipment() == null || request.equipment().cardsPerServer() == null || request.equipment().servers() == null) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для ручного оборудования необходимо указать количество GPU в сервере и количество серверов");
                 }
             }
         }
-
         List<Gpu> catalogGpus = gpuRepository.findAll();
 
         if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT) {
             Long selectedGpuId = calculationRequest.gpuId();
-            catalogGpus = catalogGpus.stream()
-                    .filter(gpu -> selectedGpuId.equals(gpu.getId()))
-                    .toList();
+            catalogGpus = catalogGpus.stream().filter(gpu -> selectedGpuId.equals(gpu.getId())).toList();
 
             if (catalogGpus.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Видеокарта собственного оборудования не найдена");
@@ -180,10 +189,6 @@ public class CalculationExecutionService {
             benchmarkTests = benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc();
         }
 
-        // Для собственного оборудования оставляем только тесты
-        // на выбранной видеокарте.
-        // Тесты на других GPU не участвуют в калибровке,
-        // поскольку BenchmarkCalibrationService требует совпадения gpuId.
         if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT) {
             Long selectedGpuId = calculationRequest.gpuId();
             benchmarkTests = benchmarkTests.stream()
@@ -207,11 +212,7 @@ public class CalculationExecutionService {
         List<CalculationResponseDto.CandidateDto> candidates = calculationData.candidates();
         List<CalculationResponseDto.RejectedCandidateDto> rejected = calculationData.rejected();
         CalculationResponseDto.ResultDto result = calculationData.result();
-
-        Gpu selectedGpu = selected == null
-                ? null
-                : findGpu(catalogGpus, selected.gpuName());
-
+        Gpu selectedGpu = selected == null ? null : findGpu(catalogGpus, selected.gpuName());
         Calculation calculation = new Calculation();
 
         calculation.setCreatedAt(LocalDateTime.now());
@@ -257,10 +258,7 @@ public class CalculationExecutionService {
             );
 
         } catch (Exception exception) {
-            throw new IllegalStateException(
-                    "Не удалось сохранить снимок расчёта",
-                    exception
-            );
+            throw new IllegalStateException("Не удалось сохранить снимок расчёта", exception);
         }
 
         Calculation saved = calculationRepository.save(calculation);
@@ -290,17 +288,9 @@ public class CalculationExecutionService {
             List<BenchmarkTest> benchmarkTests
     ) {
         validateModelForCalculation(model);
-
-        List<Gpu> selectedGpus = gpus.stream()
-                .filter(gpu -> request.gpuId() == null
-                        || request.gpuId().equals(gpu.getId()))
-                .toList();
-
+        List<Gpu> selectedGpus = gpus.stream().filter(gpu -> request.gpuId() == null || request.gpuId().equals(gpu.getId())).toList();
         if (request.gpuId() != null && selectedGpus.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Указанная GPU не найдена"
-            );
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Указанная GPU не найдена");
         }
 
         List<CalculationResponseDto.RejectedCandidateDto> rejected = new ArrayList<>();
@@ -312,9 +302,7 @@ public class CalculationExecutionService {
             String error = getGpuDataError(gpu, request.weightsPrecision());
 
             if (error != null) {
-                String code = error.contains("не поддерживает точность")
-                        ? "UNSUPPORTED_PRECISION"
-                        : "MISSING_GPU_DATA";
+                String code = error.contains("не поддерживает точность") ? "UNSUPPORTED_PRECISION" : "MISSING_GPU_DATA";
 
                 rejected.add(new CalculationResponseDto.RejectedCandidateDto(
                         gpu.getId(),
@@ -325,7 +313,6 @@ public class CalculationExecutionService {
                         code,
                         error
                 ));
-
                 continue;
             }
 
@@ -334,21 +321,14 @@ public class CalculationExecutionService {
 
         List<ServerPlatform> selectedPlatforms;
 
-        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
-                && request.platformId() == null) {
+        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT && request.platformId() == null) {
             selectedPlatforms = List.of();
         } else {
-            selectedPlatforms = platforms.stream()
-                    .filter(platform -> request.platformId() == null
-                            || request.platformId().equals(platform.getId()))
-                    .toList();
+            selectedPlatforms = platforms.stream().filter(platform -> request.platformId() == null || request.platformId().equals(platform.getId())).toList();
         }
 
         if (request.platformId() != null && selectedPlatforms.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Указанная серверная платформа не найдена"
-            );
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Указанная серверная платформа не найдена");
         }
 
         List<ServerPlatform> filteredPlatforms = new ArrayList<>();
@@ -403,15 +383,8 @@ public class CalculationExecutionService {
                     continue;
                 }
 
-                if (!memoryResult.fits()
-                        && memoryResult.requiredMemoryGb() != null
-                        && memoryResult.availableMemoryGb() != null) {
-
-                    if (bestMemoryDiagnostic == null
-                            || memoryResult.missingMemoryGb().compareTo(
-                                    bestMemoryDiagnostic.missingMemoryGb()
-                            ) < 0) {
-
+                if (!memoryResult.fits() && memoryResult.requiredMemoryGb() != null && memoryResult.availableMemoryGb() != null) {
+                    if (bestMemoryDiagnostic == null || memoryResult.missingMemoryGb().compareTo( bestMemoryDiagnostic.missingMemoryGb()) < 0) {
                         bestMemoryDiagnostic = memoryResult;
                         diagnosticGpu = gpu;
                     }
@@ -419,18 +392,11 @@ public class CalculationExecutionService {
 
                 List<ServerPlatform> compatiblePlatforms;
 
-                if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
-                        && request.platformId() == null) {
-
+                if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT && request.platformId() == null) {
                     compatiblePlatforms = new ArrayList<>();
                     compatiblePlatforms.add(null);
-
                 } else {
-                    compatiblePlatforms = findCompatiblePlatforms(
-                            gpu,
-                            memoryResult.selectedGpuCount(),
-                            filteredPlatforms
-                    );
+                    compatiblePlatforms = findCompatiblePlatforms(gpu, memoryResult.selectedGpuCount(), filteredPlatforms);
                 }
 
                 if (compatiblePlatforms.isEmpty()) {
@@ -448,10 +414,7 @@ public class CalculationExecutionService {
 
                 for (ServerPlatform platform : compatiblePlatforms) {
 
-                    if (memoryResult.message() != null
-                            && (memoryResult.message().contains("не поддерживает точность")
-                            || memoryResult.message().contains("не указаны поддерживаемые точности"))) {
-
+                    if (memoryResult.message() != null && (memoryResult.message().contains("не поддерживает точность") || memoryResult.message().contains("не указаны поддерживаемые точности"))) {
                         rejected.add(toRejectedCandidate(
                                 gpu,
                                 platform,
@@ -462,7 +425,6 @@ public class CalculationExecutionService {
 
                         continue;
                     }
-
                     if (!memoryResult.fits()) {
                         rejected.add(toRejectedCandidate(
                                 gpu,
@@ -472,13 +434,7 @@ public class CalculationExecutionService {
                                 memoryResult.message()
                         ));
 
-                        if (memoryResult.selectedGpuCount() != null
-                                && memoryResult.selectedGpuCount() > 0
-                                && (diagnosticResult == null
-                                    || memoryResult.missingMemoryGb().compareTo(
-                                            bestMemoryDiagnostic.missingMemoryGb()
-                                    ) <= 0)) {
-
+                        if (memoryResult.selectedGpuCount() != null && memoryResult.selectedGpuCount() > 0 && (diagnosticResult == null || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) <= 0)) {
                             BenchmarkCalibrationService.CalibrationResult diagnosticCalibration =
                                     calibratePerformance(
                                             model,
@@ -505,7 +461,6 @@ public class CalculationExecutionService {
                                 diagnosticResult = null;
                             }
                         }
-
                         continue;
                     }
 
