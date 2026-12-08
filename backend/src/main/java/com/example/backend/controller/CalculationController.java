@@ -48,33 +48,124 @@ public class CalculationController {
                             schema = @Schema(
                                     implementation = CalculationRequestDto.class
                             ),
-                            examples = @ExampleObject(
-                                    name = "Новый подбор",
-                                    value = """
-                                            {
-                                            "scenario": "NEW_SELECTION",
-                                            "model": {
-                                                "modelId": 11,
-                                                "maxContextTokens": 131072
-                                            },
-                                            "weightsPrecision": "FP16",
-                                            "kvPrecision": "FP16",
-                                            "load": {
-                                                "inputTokens": 2000,
-                                                "outputTokens": 500,
-                                                "contextTokens": 4096,
-                                                "sessionsPerCopy": 16,
-                                                "totalSessions": 16,
-                                                "targetTtftSeconds": 0.45,
-                                                "targetTpotMs": 40,
-                                                "targetRps": 5
-                                            },
-                                            "equipment": null,
-                                            "author": "user",
-                                            "comment": "Первичный подбор"
-                                            }
-                                            """
-                            )
+                            examples = {
+                                    @ExampleObject(
+                                            name = "CHAT — диалоговая нагрузка",
+                                            value = """
+                                                    {
+                                                    "scenario": "NEW_SELECTION",
+                                                    "model": {
+                                                        "modelId": 11,
+                                                        "maxContextTokens": 131072
+                                                    },
+                                                    "weightsPrecision": "FP16",
+                                                    "kvPrecision": "FP16",
+                                                    "load": {
+                                                        "profile": "CHAT",
+                                                        "inputTokens": 2000,
+                                                        "outputTokens": 500,
+                                                        "contextTokens": 4096,
+                                                        "sessionsPerCopy": 16,
+                                                        "totalSessions": 16,
+                                                        "targetTtftSeconds": 0.45,
+                                                        "targetTpotMs": 40,
+                                                        "targetRps": 5,
+                                                        "rpsReservePercent": 20
+                                                    },
+                                                    "equipment": null,
+                                                    "author": "user",
+                                                    "comment": "Расчёт с профилем CHAT"
+                                                    }
+                                                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "RAG — нагрузка с поиском",
+                                            value = """
+                                                    {
+                                                    "scenario": "NEW_SELECTION",
+                                                    "model": {
+                                                        "modelId": 11,
+                                                        "maxContextTokens": 131072
+                                                    },
+                                                    "weightsPrecision": "FP16",
+                                                    "kvPrecision": "FP16",
+                                                    "load": {
+                                                        "profile": "RAG",
+                                                        "inputTokens": 4000,
+                                                        "outputTokens": 500,
+                                                        "contextTokens": 8192,
+                                                        "sessionsPerCopy": 16,
+                                                        "totalSessions": 32,
+                                                        "targetTtftSeconds": 0.8,
+                                                        "targetTpotMs": 50,
+                                                        "targetRps": 5,
+                                                        "rpsReservePercent": 20
+                                                    },
+                                                    "equipment": null,
+                                                    "author": "user",
+                                                    "comment": "Расчёт с профилем RAG"
+                                                    }
+                                                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "BATCH — пакетная нагрузка",
+                                            value = """
+                                                    {
+                                                    "scenario": "NEW_SELECTION",
+                                                    "model": {
+                                                        "modelId": 11,
+                                                        "maxContextTokens": 131072
+                                                    },
+                                                    "weightsPrecision": "FP16",
+                                                    "kvPrecision": "FP16",
+                                                    "load": {
+                                                        "profile": "BATCH",
+                                                        "inputTokens": 4000,
+                                                        "outputTokens": 2000,
+                                                        "contextTokens": 8192,
+                                                        "sessionsPerCopy": 32,
+                                                        "totalSessions": 128,
+                                                        "targetTtftSeconds": 2.0,
+                                                        "targetTpotMs": 100,
+                                                        "targetRps": 0,
+                                                        "rpsReservePercent": 20
+                                                    },
+                                                    "equipment": null,
+                                                    "author": "user",
+                                                    "comment": "Расчёт с профилем BATCH"
+                                                    }
+                                                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "MANUAL — ручной ввод нагрузки",
+                                            value = """
+                                                    {
+                                                    "scenario": "NEW_SELECTION",
+                                                    "model": {
+                                                        "modelId": 11,
+                                                        "maxContextTokens": 131072
+                                                    },
+                                                    "weightsPrecision": "FP16",
+                                                    "kvPrecision": "FP16",
+                                                    "load": {
+                                                        "profile": "MANUAL",
+                                                        "inputTokens": 2000,
+                                                        "outputTokens": 500,
+                                                        "contextTokens": 4096,
+                                                        "sessionsPerCopy": 16,
+                                                        "totalSessions": 16,
+                                                        "targetTtftSeconds": 0.45,
+                                                        "targetTpotMs": 40,
+                                                        "targetRps": 5,
+                                                        "rpsReservePercent": 20
+                                                    },
+                                                    "equipment": null,
+                                                    "author": "user",
+                                                    "comment": "Расчёт с ручными параметрами нагрузки"
+                                                    }
+                                                    """
+                                    )
+                            }
                     )
             ),
             responses = {
