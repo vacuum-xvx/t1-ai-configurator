@@ -17,6 +17,7 @@ public record GpuModelCompatibilityDto(
         BigDecimal ttftMs,
         BigDecimal tpotMs,
         String performanceStatus,
+        String performanceNote,
         String reasonCode,
         String reason,
         List<MemoryCalculationResult.GpuPlacementAttemptDto> attempts

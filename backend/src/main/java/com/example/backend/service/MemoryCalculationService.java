@@ -153,6 +153,38 @@ public class MemoryCalculationService {
         }
 
         int gpuCount = selected.gpuCount();
+        boolean memoryFits = selected.fits();
+        String placementVerdict = memoryFits ? "помещается" : "не помещается";
+
+        if (!memoryFits) {
+            BigDecimal shortage = selected.freeBytes().abs();
+            return new MemoryCalculationResult(
+                    model.name(),
+                    gpu.getName(),
+                    false,
+                    gpuCount,
+                    placementVerdict,
+                    placement.message(),
+                    gb(selected.weightBytes()),
+                    selected.kvBytesPerToken(),
+                    gb(selected.totalKvBytes()),
+                    gb(selected.requiredBytes()),
+                    gb(selected.availableBytes()),
+                    gb(selected.freeBytes()),
+                    gb(shortage),
+                    null,
+                    "не рассчитывается",
+                    null,
+                    "не рассчитывается",
+                    null,
+                    "не рассчитывается",
+                    null,
+                    rackLimitKw,
+                    "не рассчитывается",
+                    attempts
+            );
+        }
+
         BigDecimal weightBytesPerElement = bytesPerElement(request.getWeightsPrecision());
         BigDecimal tflops = performanceForPrecision(gpu, request.getWeightsPrecision());
 
@@ -226,8 +258,6 @@ public class MemoryCalculationService {
             rackPowerStatus = serverPowerKw.compareTo(rackLimitKw) <= 0 ? "в пределах" : "превышает";
         }
 
-        boolean memoryFits = selected.fits();
-        String placementVerdict = memoryFits ? "помещается" : "не помещается";
         String message = placement.message();
 
         if (memoryFits && selected.freeBytes().compareTo(BILLION) < 0) {
@@ -720,7 +750,6 @@ public class MemoryCalculationService {
         if (model == null || gpu == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Модель и GPU должны быть указаны");
         }
-
         if (model.getParamsMrd() == null
                 || model.getLayersCount() == null
                 || model.getAttentionHeads() == null
@@ -729,8 +758,8 @@ public class MemoryCalculationService {
                 || model.getMaxContextTokens() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В каталоге модели заполнены не все необходимые характеристики");
         }
-
-        ensureModelPrecision(model, request.getWeightsPrecision());
+        String effectivePrecision = resolveModelPrecision(model, request.getWeightsPrecision());
+        MemoryCalculationRequest calculationRequest = copyRequestWithWeightsPrecision(request, effectivePrecision);
 
         ModelParameters parameters = new ModelParameters(
                 model.getName(),
@@ -744,7 +773,54 @@ public class MemoryCalculationService {
                 model.getHeadSize(),
                 model.getMaxContextTokens()
         );
-        return calculateForGpu(request, parameters, gpu, null);
+        return calculateForGpu(calculationRequest, parameters, gpu, null);
+    }
+
+    private String resolveModelPrecision(AiModel model, String requested) {
+        if (requested == null || requested.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Не указана точность весов");
+        }
+        if (model.getPrecisions() == null || model.getPrecisions().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В каталоге не указаны поддерживаемые точности модели");
+        }
+
+        Set<String> available = Arrays.stream(model.getPrecisions().split("[,;/|\\s]+")).map(this::normalize).filter(value -> !value.isBlank()).collect(Collectors.toSet());
+        String normalizedRequested = normalize(requested);
+
+        if (available.contains(normalizedRequested)) {
+            return normalizedRequested;
+        }
+        if ("FP16".equals(normalizedRequested) && available.contains("BF16")) {
+            return "BF16";
+        }
+        if ("BF16".equals(normalizedRequested) && available.contains("FP16")) {
+            return "FP16";
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Модель не поддерживает точность весов " + requested + ". Доступные точности: " + String.join(", ", available));
+    }
+
+    private MemoryCalculationRequest copyRequestWithWeightsPrecision(MemoryCalculationRequest source, String weightsPrecision) {
+        MemoryCalculationRequest copy = new MemoryCalculationRequest();
+
+        copy.setModelId(source.getModelId());
+        copy.setModelName(source.getModelName());
+        copy.setParamsMrd(source.getParamsMrd());
+        copy.setLayersCount(source.getLayersCount());
+        copy.setAttentionHeads(source.getAttentionHeads());
+        copy.setKvHeads(source.getKvHeads());
+        copy.setHeadSize(source.getHeadSize());
+        copy.setMaxContextTokens(source.getMaxContextTokens());
+        copy.setCardsPerServer(source.getCardsPerServer());
+        copy.setSessions(source.getSessions());
+        copy.setInputTokens(source.getInputTokens());
+        copy.setOutputTokens(source.getOutputTokens());
+        copy.setContextTokens(source.getContextTokens());
+        copy.setWeightsPrecision(weightsPrecision);
+        copy.setKvPrecision(source.getKvPrecision());
+        copy.setTargetTtftSeconds(source.getTargetTtftSeconds());
+        copy.setTargetTpotMs(source.getTargetTpotMs());
+
+        return copy;
     }
 
     private int kvLayersCount(AiModel model) {
