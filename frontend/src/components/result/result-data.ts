@@ -6,7 +6,7 @@ const exactNumber = (value: unknown) =>
 export function formatNumber(value: unknown, digits = 0) {
   const number = exactNumber(value);
   return number == null
-    ? '—'
+    ? '–'
     : number.toLocaleString('ru-RU', {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
@@ -32,7 +32,7 @@ function formatMillions(value: unknown) {
 
 export function formatMoney(value: unknown) {
   const millions = formatMillions(value);
-  return millions == null ? '—' : millions + ' млн ₽';
+  return millions == null ? '–' : millions + ' млн ₽';
 }
 
 const speedStatuses = {
@@ -175,9 +175,9 @@ export function displayCandidateValue(row: CandidateRow, column: CandidateColumn
   if (column.field === 'totalCards' && value == null && row.gpuCount != null) {
     return formatNumber(row.gpuCount) + ' на копию';
   }
-  if (column.money) return formatMillions(value) ?? '—';
+  if (column.money) return formatMillions(value) ?? '–';
   if (column.digits != null) return formatNumber(value, column.digits);
-  return value ?? '—';
+  return value ?? '–';
 }
 
 const additionalRacksWarning =

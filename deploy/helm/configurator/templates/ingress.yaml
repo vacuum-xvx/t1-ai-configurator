@@ -20,6 +20,13 @@ spec:
                 name: backend
                 port:
                   number: 8080
+          - path: /api/price-feed
+            pathType: Prefix
+            backend:
+              service:
+                name: price-feed
+                port:
+                  number: 8090
           - path: /
             pathType: Prefix
             backend:

@@ -5,3 +5,13 @@ db:
   host: 10.10.144.105
   name: configurator
 host: it-camp-5
+worker:
+  replicas: 1
+  # Сколько тестов один воркер гонит параллельно (на разных стендах)
+  maxConcurrentJobs: 2
+# Сервис цен (tools/price-feed)
+priceFeed:
+  # Как часто скачивать прайс-листы, часов
+  intervalHours: 6
+  # false – цены только считаются и видны в каталоге, сами не записываются
+  apply: true

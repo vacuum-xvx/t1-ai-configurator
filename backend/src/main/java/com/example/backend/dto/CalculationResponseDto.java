@@ -31,7 +31,10 @@ public record CalculationResponseDto(
         List<RejectedCandidateDto> rejectedCandidates,
 
         @Schema(description = "Итоговые показатели")
-        ResultDto result
+        ResultDto result,
+
+        @Schema(description = "Исходные параметры расчёта для повторного открытия и редактирования")
+        CalculationRequestDto request
 
 ) {
 
@@ -55,7 +58,9 @@ public record CalculationResponseDto(
             String speedLevel,
             String speedStatus,
             BigDecimal capexRub,
-            BigDecimal totalTcoRub
+            BigDecimal totalTcoRub,
+            MemoryDto memory,
+            PerformanceDto performance
     ) {}
 
     public record TestDto(

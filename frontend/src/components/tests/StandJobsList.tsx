@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useOutletContext } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import type { StandJob, StandJobStatus } from '@/api-types';
@@ -14,23 +14,78 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatTestDate, formatTestNumber as number, testSources } from './testFields';
+import StandRoutingDialog from '@/components/stands/StandRoutingDialog';
+import ErrorText from '@/components/stands/ErrorText';
+import { Input } from '@/components/ui/input';
+import PaginationBar from '@/components/ui/pagination-bar';
+
+const PAGE_SIZE = 20;
 
 const pollIntervalMs = 10_000;
-const statuses = {
+const statuses: Record<StandJobStatus, { label: string; style: string }> = {
   QUEUED: { label: 'В очереди', style: 'bg-secondary text-secondary-foreground' },
+  ASSIGNED: { label: 'Назначена', style: 'bg-indigo-100 text-indigo-900' },
   RUNNING: { label: 'Выполняется', style: 'bg-blue-100 text-blue-900' },
+  CANCELLING: { label: 'Остановка…', style: 'bg-amber-100 text-amber-900' },
   DONE: { label: 'Готово', style: 'bg-green-100 text-green-900' },
   FAILED: { label: 'Ошибка', style: 'bg-red-100 text-red-900' },
   CANCELLED: { label: 'Отменена', style: 'bg-secondary text-secondary-foreground' },
 };
-const headings = ['№', 'Модель', 'GPU', 'Нагрузка', 'Статус', 'Создана', 'Автор'];
+const headings = [
+  '№',
+  'Модель',
+  'GPU',
+  'Нагрузка',
+  'Стенд',
+  'Статус',
+  'Результат',
+  'Создана',
+  'Автор',
+];
+
+function standLabel(job: StandJob) {
+  if (job.stand?.name) return job.stand.name;
+  if (job.status === 'QUEUED' && job.targetStand?.name) return 'цель: ' + job.targetStand.name;
+  return 'Общий пул';
+}
 
 function JobStatus({ status }: { status: StandJobStatus }) {
   const view = statuses[status];
   return (
     <Badge variant="secondary" className={view?.style}>
-      {view?.label ?? status ?? '—'}
+      {view?.label ?? status ?? '–'}
     </Badge>
+  );
+}
+
+function JobStatusCell({ job }: { job: StandJob }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <JobStatus status={job.status} />
+        {job.assignedExecutor && (
+          <Badge variant="outline" className="text-[11px]">
+            {job.assignedExecutor === 'HTTP_API'
+              ? 'API'
+              : job.assignedExecutor === 'SSH'
+                ? 'SSH'
+                : 'Агент'}
+          </Badge>
+        )}
+      </div>
+      {(job.status === 'ASSIGNED' || job.status === 'RUNNING' || job.status === 'CANCELLING') &&
+        job.progressStage && (
+          <span className="text-xs text-muted-foreground">
+            {job.progressStage}
+            {job.progressPct != null ? ` · ${job.progressPct}%` : ''}
+          </span>
+        )}
+      {job.status === 'QUEUED' && job.routingReason && (
+        <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">
+          {job.routingReason}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -46,50 +101,68 @@ function standJobError(message: string) {
   return 'Модель не развёрнута на стенде.';
 }
 
-function JobResult({
+function JobOutcomeCell({
   job,
   cancelling,
   onCancel,
+  onInspectRouting,
 }: {
   job: StandJob;
   cancelling: boolean;
+  /** Нет – отменять нельзя (заявки отменяет только администратор). */
   onCancel?: (id: number) => void;
+  onInspectRouting: (id: number) => void;
 }) {
-  const simulator = testSources.SIMULATOR;
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <JobStatus status={job.status} />
-      {job.status === 'DONE' && job.testId != null && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Link
-            to={'/tests/' + encodeURIComponent(job.testId) + '?tab=jobs'}
-            className="text-xs font-medium text-link hover:underline"
-          >
-            Тест №{job.testId}
-          </Link>
-          <Badge variant="outline" className={simulator.color}>
-            {simulator.label}
-          </Badge>
-        </div>
-      )}
-      {job.status === 'FAILED' && job.error && (
-        <p className="max-w-60 text-xs whitespace-normal text-destructive [overflow-wrap:anywhere]">
-          {standJobError(job.error)}
-        </p>
-      )}
-      {job.status === 'QUEUED' && onCancel && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onCancel(job.id)}
-          disabled={cancelling}
+  const source = testSources[job.sourceType ?? 'SIMULATOR'] ?? testSources.SIMULATOR;
+  const active = job.status === 'QUEUED' || job.status === 'ASSIGNED' || job.status === 'RUNNING';
+
+  if (job.status === 'DONE' && job.testId != null) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <Link
+          to={'/tests/' + encodeURIComponent(job.testId) + '?tab=jobs'}
+          className="inline-flex items-center gap-1 font-semibold text-link hover:underline"
         >
-          {cancelling ? 'Отменяем…' : 'Отменить'}
-        </Button>
-      )}
-    </div>
-  );
+          Тест №{job.testId}
+        </Link>
+        <span className="text-muted-foreground">· {source.label}</span>
+      </div>
+    );
+  }
+
+  if (job.status === 'FAILED' && job.error) {
+    return <ErrorText error={standJobError(job.error)} className="max-w-60 whitespace-normal" />;
+  }
+
+  if (active) {
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {job.status === 'QUEUED' && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            onClick={() => onInspectRouting(job.id)}
+          >
+            Почему ждёт?
+          </Button>
+        )}
+        {onCancel && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => onCancel(job.id)}
+            disabled={cancelling}
+          >
+            {cancelling ? 'Отменяем…' : 'Отменить'}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  return <span className="text-xs text-muted-foreground">–</span>;
 }
 
 function loadLabel(load?: StandJob['load']) {
@@ -97,13 +170,13 @@ function loadLabel(load?: StandJob['load']) {
   return (
     [
       inputTokens != null || outputTokens != null
-        ? number(inputTokens) + ' → ' + number(outputTokens) + ' токенов'
+        ? number(inputTokens) + ' / ' + number(outputTokens) + ' ток.'
         : null,
       concurrency != null ? number(concurrency) + ' сессий' : null,
       requestRate != null ? number(requestRate) + ' RPS' : null,
     ]
       .filter(Boolean)
-      .join(' · ') || '—'
+      .join(' · ') || '–'
   );
 }
 
@@ -112,6 +185,11 @@ export default function StandJobsList() {
   const [list, setList] = useState<{ jobs?: StandJob[]; error?: string } | null>(null);
   const [authors, setAuthors] = useState(new Map<number, string | null | undefined>());
   const [cancelling, setCancelling] = useState<number[]>([]);
+  const [routingJobId, setRoutingJobId] = useState<number | null>(null);
+  const [searchParams] = useSearchParams();
+  // ?q= – переход из карточки стенда: «Все заявки стенда»
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  const [page, setPage] = useState(1);
   const pendingCancellations = useRef(new Set<number>());
   const revision = useRef(0);
 
@@ -179,7 +257,14 @@ export default function StandJobsList() {
       revision.current += 1;
       setList((previous) => ({
         ...previous,
-        jobs: previous?.jobs?.map((job) => (job.id === id ? { ...job, status: 'CANCELLED' } : job)),
+        jobs: previous?.jobs?.map((job) =>
+          job.id === id
+            ? {
+                ...job,
+                status: job.status === 'RUNNING' ? 'CANCELLING' : 'CANCELLED',
+              }
+            : job
+        ),
       }));
       toast.success('Заявка №' + id + ' отменена');
     } catch (cause) {
@@ -191,11 +276,49 @@ export default function StandJobsList() {
     }
   }
 
+  const filteredJobs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const jobs = list?.jobs ?? [];
+    if (!q) return jobs;
+    return jobs.filter((job) =>
+      [
+        String(job.id),
+        job.variant?.model?.name,
+        job.variant?.gpu?.name,
+        job.stand?.name,
+        job.targetStand?.name,
+        job.author,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [list, query]);
+  const pageCount = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageJobs = filteredJobs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
   return (
     <section aria-labelledby="stand-jobs-title" className="grid min-w-0 grid-cols-1 gap-4">
-      <h1 id="stand-jobs-title" className="text-xl font-bold">
-        Заявки на тест
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 id="stand-jobs-title" className="text-xl font-bold">
+          Заявки на тест
+        </h1>
+        {((list?.jobs?.length ?? 0) > PAGE_SIZE || query !== '') && (
+          <Input
+            type="search"
+            aria-label="Поиск заявок"
+            placeholder="№, модель, GPU, стенд или автор"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+            className="w-full sm:max-w-xs"
+          />
+        )}
+      </div>
       {list?.error && (
         <p
           role="alert"
@@ -216,8 +339,8 @@ export default function StandJobsList() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {list?.jobs?.length ? (
-              list.jobs.map((job) => {
+            {pageJobs.length ? (
+              pageJobs.map((job) => {
                 const { variant, load, createdAt, calculationId } = job;
                 const gpu = [
                   variant?.gpu?.name,
@@ -225,24 +348,31 @@ export default function StandJobsList() {
                 ]
                   .filter(Boolean)
                   .join(' ');
-                const author = job.author || authors.get(calculationId ?? 0) || '—';
+                const author = job.author || authors.get(calculationId ?? 0) || '–';
                 return (
                   <TableRow key={job.id}>
                     <TableCell className="px-3 py-3 font-medium tabular-nums">{job.id}</TableCell>
                     <TableCell className="min-w-32 px-3 py-3 whitespace-normal">
-                      {variant?.model?.name || '—'}
+                      {variant?.model?.name || '–'}
                     </TableCell>
                     <TableCell className="min-w-32 px-3 py-3 whitespace-normal">
-                      {gpu || '—'}
+                      {gpu || '–'}
                     </TableCell>
-                    <TableCell className="min-w-36 px-3 py-3 whitespace-normal">
+                    <TableCell className="min-w-36 px-3 py-3 whitespace-normal tabular-nums">
                       {loadLabel(load)}
                     </TableCell>
+                    <TableCell className="min-w-32 px-3 py-3 whitespace-normal">
+                      {standLabel(job)}
+                    </TableCell>
                     <TableCell className="px-3 py-3">
-                      <JobResult
+                      <JobStatusCell job={job} />
+                    </TableCell>
+                    <TableCell className="px-3 py-3">
+                      <JobOutcomeCell
                         job={job}
                         cancelling={cancelling.includes(job.id)}
                         onCancel={canCancel ? cancel : undefined}
+                        onInspectRouting={setRoutingJobId}
                       />
                     </TableCell>
                     <TableCell className="px-3 py-3 tabular-nums">
@@ -262,13 +392,22 @@ export default function StandJobsList() {
                     ? 'Загрузка…'
                     : list.error
                       ? 'Список заявок недоступен'
-                      : 'Заявок пока нет'}
+                      : query.trim()
+                        ? 'По запросу ничего не найдено'
+                        : 'Заявок пока нет'}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
+      <PaginationBar
+        page={currentPage}
+        pageSize={PAGE_SIZE}
+        total={filteredJobs.length}
+        onPageChange={setPage}
+      />
+      <StandRoutingDialog jobId={routingJobId} onClose={() => setRoutingJobId(null)} />
     </section>
   );
 }

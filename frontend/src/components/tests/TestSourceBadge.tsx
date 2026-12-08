@@ -10,8 +10,8 @@ export default function TestSourceBadge({ source }: { source?: string | null }) 
       <Badge variant="outline" className={type.color}>
         {type.label}
       </Badge>
-      {source === 'SIMULATOR' && (
-        <span className="text-xs text-muted-foreground">не участвует в расчёте</span>
+      {(source === 'SIMULATOR' || source === 'UNVERIFIED_API') && (
+        <span className="text-xs text-muted-foreground">не участвует в эталонном расчёте</span>
       )}
     </div>
   );

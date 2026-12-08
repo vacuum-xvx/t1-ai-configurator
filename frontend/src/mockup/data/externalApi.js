@@ -1,8 +1,8 @@
 // Открытые API для пополнения каталога. Каждый источник пополняет свой раздел:
-//   GPU            ← gpu-specs (github.com/DarkStark9000/gpu-specs): паспорта ускорителей, у каждого значения —
-//                    ссылка на документ производителя и цитата. Где в даташите пусто — «TBD», показываем «нет данных».
+//   GPU            ← gpu-specs (github.com/DarkStark9000/gpu-specs): паспорта ускорителей, у каждого значения –
+//                    ссылка на документ производителя и цитата. Где в даташите пусто – «TBD», показываем «нет данных».
 //   Модели         ← Hugging Face Hub (/api/models + config.json): слои, KV-головы, размер головы, контекст.
-//                    OpenRouter — только список популярных моделей; архитектуру всё равно берём из config.json на HF.
+//                    OpenRouter – только список популярных моделей; архитектуру всё равно берём из config.json на HF.
 //   Тесты скорости ← MLCommons, официальные результаты MLPerf Inference v5.1 (summary_results.json):
 //                    токены/с системы при порогах TTFT/TPOT p99 из правил MLPerf.
 //   Свой источник  ← любой JSON по ссылке (массив объектов с полями каталога).
@@ -100,7 +100,7 @@ export async function fetchHuggingFaceModels(searchQuery = 'Qwen2.5') {
   const listUrl = `${API_ENDPOINTS.huggingface}?search=${encodeURIComponent(q)}&filter=text-generation&sort=downloads&direction=-1&limit=10`;
   const listResp = await fetch(listUrl);
   if (!listResp.ok) throw new Error(`HTTP ${listResp.status}`);
-  // GGUF (llama.cpp) и MLX (Apple) vLLM на стенде не обслуживает — такие репозитории не показываем
+  // GGUF (llama.cpp) и MLX (Apple) vLLM на стенде не обслуживает – такие репозитории не показываем
   const models = (await listResp.json()).filter((m) => !/gguf|mlx/i.test(m.id));
   return Promise.all(
     models.map(async (m) => {
@@ -121,8 +121,8 @@ export async function fetchHuggingFaceModels(searchQuery = 'Qwen2.5') {
 // 2. Живой запрос к Datacenter GPU Specs API (GitHub JSON) + платформы и сборки Т1
 let cachedGpuSpecsJson = null;
 
-// Импорт каталога — серверные и рабочие станции от 24 ГБ (по умолчанию).
-// Мастер стенда — ещё и настольные GeForce (RTX 4090/5090 на тестах) без порога памяти; ноутбучные — никогда.
+// Импорт каталога – серверные и рабочие станции от 24 ГБ (по умолчанию).
+// Мастер стенда – ещё и настольные GeForce (RTX 4090/5090 на тестах) без порога памяти; ноутбучные – никогда.
 export async function fetchHardwareCatalog(
   searchQuery = '',
   { segments = ['datacenter', 'workstation'], minMemoryGb = 24 } = {}
@@ -242,7 +242,7 @@ export async function fetchOpenRouterModels(searchQuery = '') {
       )
     : allModels;
 
-  // OpenRouter не знает архитектуру модели — читаем config.json с Hugging Face по hugging_face_id
+  // OpenRouter не знает архитектуру модели – читаем config.json с Hugging Face по hugging_face_id
   return Promise.all(
     filtered.slice(0, 10).map(async (m) => {
       const cfg = await readHfConfig(m.hugging_face_id);
@@ -325,7 +325,7 @@ export async function fetchMlperfResults(searchQuery = '') {
             .slice(0, 32),
           precision: String(x.weight_data_types || '').toUpperCase() || 'нет данных',
           tokens: 'датасет MLPerf',
-          s: '—',
+          s: '–',
           ttft: `≤ ${ttft}`,
           tpot: `≤ ${tpot}`,
           throughput: tps,

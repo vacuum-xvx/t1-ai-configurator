@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -21,7 +20,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.BenchmarkTestRequestDto;
@@ -34,8 +32,11 @@ import com.example.backend.entity.StandJob;
 import com.example.backend.entity.StandJobStatus;
 import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.StandJobRepository;
+import com.example.backend.repository.StandRepository;
 import com.example.backend.service.BenchmarkTestService;
+import com.example.backend.service.StandAgentAuthService;
 import com.example.backend.service.StandJobService;
+import com.example.backend.service.StandRoutingEngine;
 
 @ExtendWith(MockitoExtension.class)
 class StandJobServiceTest {
@@ -59,18 +60,25 @@ class StandJobServiceTest {
     private com.example.backend.repository.ServerPlatformRepository platformRepository;
 
     @Mock
+    private StandRepository standRepository;
+
+    @Mock
+    private com.example.backend.repository.BenchmarkTestRepository benchmarkTestRepository;
+
+    @Mock
     private BenchmarkTestService benchmarkTestService;
+
+    @Mock
+    private StandAgentAuthService authService;
+
+    @Mock
+    private StandRoutingEngine routingEngine;
 
     @Mock
     private tools.jackson.databind.ObjectMapper objectMapper;
 
     @InjectMocks
     private StandJobService jobService;
-
-    @BeforeEach
-    void setUp() {
-        ReflectionTestUtils.setField(jobService, "agentToken", TOKEN);
-    }
 
     @Test
     void cancelChangesQueuedJobToCancelled() {
@@ -89,8 +97,8 @@ class StandJobServiceTest {
     }
 
     @Test
-    void cancelRunningJobThrowsConflict() {
-        StandJob job = createJob(StandJobStatus.RUNNING);
+    void cancelDoneJobThrowsConflict() {
+        StandJob job = createJob(StandJobStatus.DONE);
 
         when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
 
@@ -100,7 +108,7 @@ class StandJobServiceTest {
         );
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-        assertEquals(StandJobStatus.RUNNING, job.getStatus());
+        assertEquals(StandJobStatus.DONE, job.getStatus());
 
         verify(jobRepository, never()).save(any());
     }
@@ -122,7 +130,9 @@ class StandJobServiceTest {
         job.setModel(model);
         job.setGpu(gpu);
 
-        when(jobRepository.lockNextQueued())
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
+        when(jobRepository.lockNextQueuedWithoutTarget())
                 .thenReturn(java.util.Optional.of(job));
 
         when(jobRepository.save(any(StandJob.class)))
@@ -134,13 +144,15 @@ class StandJobServiceTest {
         assertEquals(StandJobStatus.RUNNING, job.getStatus());
         assertNotNull(job.getStartedAt());
 
-        verify(jobRepository).lockNextQueued();
+        verify(jobRepository).lockNextQueuedWithoutTarget();
         verify(jobRepository).save(job);
     }
 
     @Test
     void getNextReturnsNullWhenQueueIsEmpty() {
-        when(jobRepository.lockNextQueued())
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
+        when(jobRepository.lockNextQueuedWithoutTarget())
                 .thenReturn(java.util.Optional.empty());
 
         var response = jobService.getNext(AUTHORIZATION);
@@ -157,6 +169,8 @@ class StandJobServiceTest {
         dto.setError("  Ошибка запуска  ");
         dto.setLog("Test log");
 
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
         when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
 
         jobService.fail(1L, AUTHORIZATION, dto);
@@ -176,6 +190,8 @@ class StandJobServiceTest {
         StandJobFailRequestDto dto = new StandJobFailRequestDto();
         dto.setError("Ошибка");
 
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
         when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
 
         ResponseStatusException exception = assertThrows(
@@ -194,6 +210,8 @@ class StandJobServiceTest {
         StandJob job = createJob(StandJobStatus.RUNNING);
         job.setStartedAt(OffsetDateTime.now().minusMinutes(16));
 
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
         when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
 
         ResponseStatusException exception = assertThrows(
@@ -222,6 +240,8 @@ class StandJobServiceTest {
         StandJobFailRequestDto dto = new StandJobFailRequestDto();
         dto.setError("Ошибка агента");
 
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
         when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
 
         ResponseStatusException exception = assertThrows(
@@ -237,7 +257,7 @@ class StandJobServiceTest {
     }
 
     @Test
-    void failTimedOutJobsDelegatesToRepositoryWithFifteenMinuteThreshold() {
+    void failTimedOutJobsDelegatesToRepositoryWithDefaultMaxRunThreshold() {
         jobService.failTimedOutJobs();
 
         var timeoutCaptor =
@@ -256,7 +276,8 @@ class StandJobServiceTest {
         OffsetDateTime timeout = timeoutCaptor.getValue();
         OffsetDateTime finishedAt = finishedCaptor.getValue();
 
-        assertEquals(15, java.time.Duration.between(
+        // По умолчанию stand.jobs.max-run-minutes = 45: больше, чем воркер ждёт загрузку модели (20 мин)
+        assertEquals(45, java.time.Duration.between(
                 timeout,
                 finishedAt
         ).toMinutes());
@@ -345,6 +366,8 @@ class StandJobServiceTest {
 
         when(test.id()).thenReturn(123L);
 
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
         when(jobRepository.findById(1L))
                 .thenReturn(java.util.Optional.of(job));
 

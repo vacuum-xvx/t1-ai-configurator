@@ -75,7 +75,7 @@ export const candidates: MockCandidate[] = [
         value: '1,31 RPS',
         sub: 'батч 16',
         formula:
-          '16 запросов ÷ (0,214 с + 499 × 0,024 с). Батч 16 — самый большой, при котором TPOT в норме',
+          '16 запросов ÷ (0,214 с + 499 × 0,024 с). Батч 16 – самый большой, при котором TPOT в норме',
         src: ['auto'],
       },
       {
@@ -83,7 +83,7 @@ export const candidates: MockCandidate[] = [
         value: '214 / 24 мс',
         sub: 'по тесту № 2, k 1,5',
         formula:
-          'Тест № 2: Llama 3.1 70B на 2 картах H200 — 205 / 23 мс. Пересчитан на 2 000 → 500 ток.',
+          'Тест № 2: Llama 3.1 70B на 2 картах H200 – 205 / 23 мс. Пересчитан на 2 000 → 500 ток.',
         src: ['test', 'settings'],
       },
       {
@@ -135,7 +135,7 @@ export const candidates: MockCandidate[] = [
     speed: 'estimate',
     testKey: 'Llama 3.3 70B · 4 карты MetaX C500',
     tune: { gpu: 'MetaX C500', w: 'BF16', kv: '16 бит', tp: 4, instances: 14, margin: 20 },
-    speedNote: 'Похожих тестов нет — по формуле, k по умолчанию 1,5',
+    speedNote: 'Похожих тестов нет – по формуле, k по умолчанию 1,5',
   },
   {
     id: 'h100',
@@ -168,14 +168,14 @@ export const rejected: {
     id: 'rtx4090',
     name: 'RTX 4090 24 ГБ в PCIe-сервере на 8 карт',
     reason: 'не хватает 9,7 ГБ видеопамяти даже на 8 картах',
-    fix: 'веса в INT4 — поместится на 8 картах',
+    fix: 'веса в INT4 – поместится на 8 картах',
     tune: { gpu: 'RTX 4090', w: 'BF16', kv: '16 бит', tp: 8, instances: 4, margin: 20 },
   },
   {
     id: 'mi300x',
     name: 'MI300X 192 ГБ в HGX на 8 карт SXM',
     reason: 'карта OAM не ставится в HGX',
-    fix: 'нужен сервер под OAM — добавить в каталог',
+    fix: 'нужен сервер под OAM – добавить в каталог',
     tune: { gpu: 'MI300X', w: 'BF16', kv: '16 бит', tp: 1, instances: 11, margin: 20 },
   },
 ];

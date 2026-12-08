@@ -1,21 +1,59 @@
 package com.example.backend.dto;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
+import com.example.backend.entity.StandExecutorType;
 import com.example.backend.entity.StandJobStatus;
+import com.example.backend.entity.TestSourceType;
 
 public record StandJobResponseDto(
         Long id,
         Long calculationId,
         StandJobStatus status,
+        StandExecutorType assignedExecutor,
+        String progressStage,
+        Integer progressPct,
+        String routingReason,
+        Double networkRttMs,
         OffsetDateTime createdAt,
+        OffsetDateTime assignedAt,
         OffsetDateTime startedAt,
         OffsetDateTime finishedAt,
         String error,
         Long testId,
+        StandRefDto stand,
+        StandRefDto targetStand,
+        TestSourceType sourceType,
         VariantDto variant,
         LoadDto load
 ) {
+    public StandJobResponseDto(
+            Long id,
+            Long calculationId,
+            StandJobStatus status,
+            OffsetDateTime createdAt,
+            OffsetDateTime startedAt,
+            OffsetDateTime finishedAt,
+            String error,
+            Long testId,
+            StandRefDto stand,
+            StandRefDto targetStand,
+            TestSourceType sourceType,
+            VariantDto variant,
+            LoadDto load
+    ) {
+        this(
+                id, calculationId, status, null, null, null, null, null,
+                createdAt, null, startedAt, finishedAt, error, testId,
+                stand, targetStand, sourceType, variant, load
+        );
+    }
+
+    public record StandRefDto(
+            Long id,
+            String name
+    ) {}
     public record VariantDto(
             ModelDto model,
             GpuDto gpu,
@@ -46,6 +84,14 @@ public record StandJobResponseDto(
             Integer inputTokens,
             Integer outputTokens,
             Integer concurrency,
-            Double requestRate
+            Double requestRate,
+            CalculationRequestDto.LoadProfile profile,
+            Integer contextTokens,
+            Integer sessionsPerCopy,
+            Integer totalSessions,
+            BigDecimal targetTtftSeconds,
+            BigDecimal targetTpotMs,
+            BigDecimal targetRps,
+            BigDecimal rpsReservePercent
     ) {}
 }

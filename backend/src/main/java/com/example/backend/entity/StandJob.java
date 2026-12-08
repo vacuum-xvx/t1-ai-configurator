@@ -1,9 +1,12 @@
 package com.example.backend.entity;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import com.example.backend.dto.CalculationRequestDto;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,9 +32,17 @@ public class StandJob {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "calculation_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "calculation_id")
     private Calculation calculation;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "stand_id")
+    private Stand stand;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_stand_id")
+    private Stand targetStand;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "model_id", nullable = false)
@@ -73,6 +84,38 @@ public class StandJob {
     @Column(nullable = false, length = 20)
     private StandJobStatus status = StandJobStatus.QUEUED;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "assigned_executor", length = 20)
+    private StandExecutorType assignedExecutor;
+
+    @Column(name = "assigned_at")
+    private OffsetDateTime assignedAt;
+
+    @Column(name = "worker_id", length = 128)
+    private String workerId;
+
+    @Column(name = "worker_heartbeat_at")
+    private OffsetDateTime workerHeartbeatAt;
+
+    @Column(name = "cancel_requested_at")
+    private OffsetDateTime cancelRequestedAt;
+
+    @Column(name = "progress_stage", length = 120)
+    private String progressStage;
+
+    @Column(name = "progress_pct")
+    private Integer progressPct;
+
+    @Column(name = "routing_reason", columnDefinition = "TEXT")
+    private String routingReason;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "snapshot_json", columnDefinition = "jsonb")
+    private String snapshotJson;
+
+    @Column(name = "network_rtt_ms")
+    private Double networkRttMs;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -94,4 +137,29 @@ public class StandJob {
 
     @Column(name = "test_id")
     private Long testId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "load_profile", length = 20)
+    private CalculationRequestDto.LoadProfile profile;
+
+    @Column(name = "context_tokens")
+    private Integer contextTokens;
+
+    @Column(name = "sessions_per_copy")
+    private Integer sessionsPerCopy;
+
+    @Column(name = "total_sessions")
+    private Integer totalSessions;
+
+    @Column(name = "target_ttft_seconds", precision = 12, scale = 4)
+    private BigDecimal targetTtftSeconds;
+
+    @Column(name = "target_tpot_ms", precision = 12, scale = 4)
+    private BigDecimal targetTpotMs;
+
+    @Column(name = "target_rps", precision = 14, scale = 4)
+    private BigDecimal targetRps;
+
+    @Column(name = "rps_reserve_percent", precision = 7, scale = 3)
+    private BigDecimal rpsReservePercent;
 }

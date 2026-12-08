@@ -1,0 +1,414 @@
+"""Юнит-тесты для stand_common и tools/benchmark-worker."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import time
+import unittest
+from unittest.mock import MagicMock, patch
+
+_WORKER_DIR = Path(__file__).resolve().parent
+_TOOLS_DIR = _WORKER_DIR.parent
+for _p in (str(_WORKER_DIR), str(_TOOLS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from http_executor import execute_http_job
+from ssh_executor import execute_stand_task
+from stand_common.bench_core import (
+    bench_json_to_result_payload,
+    parse_nvidia_smi_csv,
+    redact_secrets,
+)
+from stand_common.ssh_client import SshConfig, prepare_ssh_material, validate_ssh_config
+from stand_common.tunnel_manager import TunnelManager
+import worker
+
+
+class BenchCoreTests(unittest.TestCase):
+    def test_redact_secrets_masks_tokens(self):
+        out = redact_secrets("Bearer supersecret123 failed", ["supersecret123", None, "ab"])
+        self.assertNotIn("supersecret123", out)
+        self.assertIn("***REDACTED***", out)
+
+    def test_parse_nvidia_smi_csv_aggregates_multi_gpu(self):
+        csv_text = "10240, 80, 300.5\n10240, 90, 310.5\n"
+        parsed = parse_nvidia_smi_csv(csv_text)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["peakVramGb"], 20.0)
+        self.assertEqual(parsed["gpuUtilizationPct"], 85.0)
+        self.assertEqual(parsed["gpuPowerWatts"], 611.0)
+
+    def test_result_payload_does_not_substitute_missing_telemetry_with_zeros(self):
+        bench = {
+            "p50_ttft_ms": 40.0,
+            "p90_ttft_ms": 50.0,
+            "p99_ttft_ms": 60.0,
+            "p50_tpot_ms": 5.0,
+            "p90_tpot_ms": 6.0,
+            "p99_tpot_ms": 7.0,
+            "p50_itl_ms": 4.5,
+            "p99_itl_ms": 7.5,
+            "p99_e2el_ms": 2100.0,
+            "output_throughput": 1200.0,
+            "request_throughput": 4.2,
+            "completed": 190,
+            "failed": 10,
+            "num_prompts": 200,
+            "duration": 45.0,
+        }
+        payload = bench_json_to_result_payload(
+            bench=bench,
+            command=["vllm", "bench", "serve"],
+            started_at="2026-12-07T10:00:00Z",
+            finished_at="2026-12-07T10:00:45Z",
+            runtime="vLLM",
+            runtime_version="0.11.0",
+            num_warmups=16,
+            execution_mode="HTTP_API",
+            network_rtt_ms=12.4,
+            telemetry=None,
+        )
+        self.assertEqual(payload["metrics"]["successRate"], 95.0)
+        self.assertEqual(payload["metrics"]["itlMs"]["p50"], 4.5)
+        self.assertEqual(payload["telemetry"]["networkRttMs"], 12.4)
+        self.assertNotIn("peakVramGb", payload["telemetry"])
+        self.assertNotIn("gpuPowerWatts", payload["telemetry"])
+
+
+class SshClientSecurityTests(unittest.TestCase):
+    def test_validate_rejects_option_injection(self):
+        with self.assertRaises(ValueError):
+            validate_ssh_config(SshConfig(host="-oProxyCommand=id", user="root"))
+        with self.assertRaises(ValueError):
+            validate_ssh_config(SshConfig(host="10.0.0.5", user="-root"))
+        with self.assertRaises(ValueError):
+            validate_ssh_config(SshConfig(host="10.0.0.5", user="root", port=70000))
+
+    def test_prepare_ssh_material_requires_known_host_key_and_uses_askpass_for_password(self):
+        with self.assertRaises(ValueError):
+            with prepare_ssh_material(SshConfig(host="10.0.0.5", user="root", auth_type="KEY")):
+                pass
+
+        cfg = SshConfig(
+            host="10.0.0.5",
+            port=2222,
+            user="gpuuser",
+            auth_type="PASSWORD",
+            secret="my-secret-pass",
+            known_host_key="10.0.0.5 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey",
+        )
+        with prepare_ssh_material(cfg) as (opts, env):
+            joined = " ".join(opts)
+            self.assertIn("StrictHostKeyChecking=yes", joined)
+            self.assertNotIn("my-secret-pass", joined)
+            self.assertEqual(env["SSH_ASKPASS_REQUIRE"], "force")
+            self.assertEqual(env["STAND_SSH_PASS"], "my-secret-pass")
+            self.assertTrue(os.path.exists(env["SSH_ASKPASS"]))
+
+
+class WorkerExecutorTests(unittest.TestCase):
+    def test_inspect_ssh_requests_host_key_confirmation_when_untrusted(self):
+        task = {
+            "id": 1,
+            "taskType": "INSPECT_SSH",
+            "payload": {"trustHostKey": False},
+            "stand": {"sshHost": "10.0.0.10", "sshPort": 22, "sshUser": "root", "sshKnownHostKey": None},
+        }
+        with patch("ssh_executor.scan_ssh_host_key", return_value=("10.0.0.10 ssh-ed25519 AAAA...", "256 SHA256:abc")):
+            result, _ = execute_stand_task(task, TunnelManager())
+        self.assertTrue(result["hostKeyTrustRequired"])
+        self.assertEqual(result["hostFingerprint"], "256 SHA256:abc")
+
+    def test_provision_ssh_skips_docker_inside_gpu_container_without_dind(self):
+        task = {
+            "id": 2,
+            "taskType": "PROVISION_SSH",
+            "payload": {},
+            "stand": {
+                "sshHost": "10.0.0.11",
+                "sshPort": 2222,
+                "sshUser": "root",
+                "sshKnownHostKey": "10.0.0.11 ssh-ed25519 AAAA",
+            },
+        }
+        fake_env = {
+            "isContainer": True,
+            "hasDocker": False,
+            "hasVllmCli": True,
+            "gpus": [{"vendor": "NVIDIA", "name": "H100", "vramGb": 80}],
+            "hardwareDescription": "1× H100 80 ГБ · NVIDIA",
+            "localEngineModels": [],
+        }
+        with patch("ssh_executor.inspect_remote_environment", return_value=fake_env):
+            result, logs = execute_stand_task(task, TunnelManager())
+        self.assertTrue(result["isContainer"])
+        self.assertFalse(result["hasDocker"])
+        self.assertIn("без Docker daemon", logs)
+
+    def test_http_executor_fails_cleanly_if_model_missing_on_api(self):
+        job = {
+            "id": 77,
+            "executor": "HTTP_API",
+            "variant": {"model": {"hfId": "meta-llama/Llama-3.3-70B-Instruct"}},
+            "load": {"inputTokens": 512, "outputTokens": 128, "concurrency": 4, "requestRate": None},
+            "stand": {"apiUrl": "http://example-vllm:8000", "apiViaSshTunnel": False, "isSimulator": False},
+        }
+        with patch("http_executor.discover_openai_models", return_value=["Qwen/Qwen3-30B-A3B"]):
+            result, fail = execute_http_job(
+                job=job,
+                tunnel_manager=TunnelManager(),
+                report_progress=lambda *a: False,
+            )
+        self.assertIsNone(result)
+        self.assertIsNotNone(fail)
+        self.assertIn("не запущена на API", fail["error"])
+
+    def test_worker_load_config_and_graceful_shutdown(self):
+        cfg = worker.load_config({
+            "API_URL": "http://backend:8080/api/",
+            "WORKER_TOKEN": "tok-123",
+            "WORKER_MAX_CONCURRENT_JOBS": "3",
+        })
+        self.assertEqual(cfg.api_url, "http://backend:8080/api")
+        self.assertEqual(cfg.max_concurrent_jobs, 3)
+        runtime = worker.WorkerRuntime(cfg)
+        self.assertTrue(runtime.has_free_slot())
+        runtime.request_shutdown(signum=15)
+        self.assertTrue(runtime.shutdown_event.is_set())
+
+
+class RunSshCommandStdinTest(unittest.TestCase):
+    """Регрессия: команда со stdin не должна падать «I/O operation on closed file»."""
+
+    def test_stdin_payload_round_trip(self):
+        import subprocess as real_subprocess
+        from stand_common import ssh_client
+
+        real_popen = real_subprocess.Popen
+
+        def fake_popen(cmd, **kwargs):
+            # Вместо ssh — cat: возвращает stdin в stdout
+            return real_popen(["cat"], **kwargs)
+
+        cfg = SshConfig(host="example.com", user="root", auth_type="KEY", known_host_key="example.com ssh-ed25519 AAAA")
+        with patch.object(ssh_client.subprocess, "Popen", side_effect=fake_popen):
+            rc, out, err = ssh_client.run_ssh_command(cfg, "python3 -", stdin_data="print(1)\n", timeout=10)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out, "print(1)\n")
+
+
+class BenchProgressTest(unittest.TestCase):
+    def test_parses_last_tqdm_progress(self):
+        from stand_common.bench_core import bench_num_prompts, parse_bench_progress
+
+        line = " 45%|####     | 9/20 [00:30<00:40,  3.1s/it]\r 50%|#####    | 10/20 [00:33<00:37]"
+        self.assertEqual(parse_bench_progress(line), (10, 20))
+        self.assertIsNone(parse_bench_progress("no progress here"))
+        self.assertEqual([bench_num_prompts(c) for c in (1, 8, 32)], [20, 40, 160])
+
+
+class EngineFailureSummaryTest(unittest.TestCase):
+    def test_memory_error_gets_clear_hint(self):
+        from ssh_executor import summarize_engine_failure
+
+        log = (
+            "INFO starting\n"
+            "(EngineCore pid=5520) ERROR 12-07 17:39:15 [core.py:1510] ValueError: Free memory on device cuda:0 "
+            "(2.07/23.52 GiB) on startup is less than desired GPU memory utilization (0.92, 21.64 GiB).\n"
+            "RuntimeError: Engine core initialization failed.\n"
+        )
+        message = summarize_engine_failure(log)
+        self.assertIn("Не хватает памяти GPU", message)
+        self.assertIn("RuntimeError: Engine core initialization failed", message)
+
+    def test_generic_failure_uses_last_error_line(self):
+        from ssh_executor import summarize_engine_failure
+
+        message = summarize_engine_failure("loading\nOSError: model not found\n")
+        self.assertEqual(message, "Движок на стенде упал при запуске: OSError: model not found")
+
+
+class ModelCacheProbeTest(unittest.TestCase):
+    def test_probe_finds_existing_model_dir(self):
+        import subprocess, tempfile
+        from ssh_executor import model_cache_probe_command, remote_path_arg
+
+        self.assertEqual(remote_path_arg("$HOME/.cache/huggingface"), '"$HOME/.cache/huggingface"')
+        self.assertEqual(remote_path_arg("/a b"), "'/a b'")
+        with tempfile.TemporaryDirectory() as root:
+            snap = os.path.join(root, "models--Qwen--Qwen3.5-9B", "snapshots", "abc")
+            os.makedirs(snap)
+            open(os.path.join(snap, "model.safetensors"), "w").close()
+            # Обрывок без весов в другом каталоге не должен выигрывать
+            partial = os.path.join(root, "partial")
+            os.makedirs(os.path.join(partial, "models--Qwen--Qwen3.5-9B"))
+            cmd = model_cache_probe_command("Qwen/Qwen3.5-9B", preferred=partial).replace(
+                "/workspace/models", root
+            )
+            out = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, env={"HOME": "/nonexistent"})
+            self.assertEqual(out.stdout.strip(), root)
+            miss = subprocess.run(
+                ["sh", "-c", model_cache_probe_command("org/absent")], capture_output=True, text=True,
+                env={"HOME": "/nonexistent"},
+            )
+            self.assertEqual(miss.stdout.strip(), "")
+
+
+class EngineSizingTest(unittest.TestCase):
+    def test_sizing_follows_job_load(self):
+        from ssh_executor import engine_sizing_args
+
+        job = {"load": {"inputTokens": 1024, "outputTokens": 256, "concurrency": 8}}
+        self.assertEqual(engine_sizing_args(job), ["--max-model-len", "4096", "--max-num-seqs", "8"])
+        big = {"load": {"inputTokens": 30000, "outputTokens": 2000, "concurrency": 32}}
+        self.assertEqual(engine_sizing_args(big), ["--max-model-len", "32768", "--max-num-seqs", "32"])
+
+
+class DockerPullCommandTest(unittest.TestCase):
+    def test_login_uses_temp_config_and_stdin(self):
+        from ssh_executor import docker_pull_command
+
+        cmd = docker_pull_command("registry.example.com/team/vllm:1.0", "registry.example.com", "bot")
+        self.assertIn("--password-stdin", cmd)
+        self.assertIn('cfg=$(mktemp -d)', cmd)
+        self.assertIn('rm -rf "$cfg"', cmd)
+        self.assertNotIn("-p ", cmd)
+        self.assertTrue(cmd.startswith("docker image inspect registry.example.com/team/vllm:1.0"))
+
+    def test_public_image_skips_login(self):
+        from ssh_executor import docker_pull_command
+
+        cmd = docker_pull_command("vllm/vllm-openai:latest", None, None)
+        self.assertNotIn("login", cmd)
+        self.assertIn("pull -q vllm/vllm-openai:latest", cmd)
+
+
+class GpuVendorDockerTest(unittest.TestCase):
+    def test_vendor_specific_docker_args(self):
+        from ssh_executor import gpu_docker_args
+
+        self.assertEqual(gpu_docker_args({"gpus": [{"vendor": "NVIDIA"}]}), "--gpus all")
+        self.assertIn("/dev/kfd", gpu_docker_args({"gpus": [{"vendor": "AMD"}]}))
+        self.assertIn("/dev/mxcd", gpu_docker_args({"gpus": [{"vendor": "MetaX"}]}))
+        self.assertEqual(gpu_docker_args({}), "--gpus all")
+
+    def test_toolkit_install_respects_settings_and_rights(self):
+        from ssh_executor import _prepare_docker_gpu
+
+        cfg = SshConfig(host="h", user="root", known_host_key="h ssh-ed25519 AAAA")
+        nv_missing = {"gpus": [{"vendor": "NVIDIA"}], "dockerGpuReady": False, "isRoot": False, "hasPasswordlessSudo": False}
+        noop = lambda *a: False
+        self.assertIn("выключена", _prepare_docker_gpu(cfg, {"sshAutoManage": False}, nv_missing, noop))
+        self.assertIn("root или sudo", _prepare_docker_gpu(cfg, {"sshAutoManage": True}, nv_missing, noop))
+        ready = dict(nv_missing, dockerGpuReady=True)
+        self.assertIsNone(_prepare_docker_gpu(cfg, {"sshAutoManage": True}, ready, noop))
+        amd = {"gpus": [{"vendor": "AMD"}], "dockerGpuReady": True}
+        self.assertIsNone(_prepare_docker_gpu(cfg, {"sshAutoManage": True}, amd, noop))
+
+
+class HeartbeatCheckTest(unittest.TestCase):
+    def test_heartbeat_is_throttled_and_propagates_cancel(self):
+        from ssh_executor import heartbeat_check
+
+        calls = []
+        check = heartbeat_check(lambda *a: calls.append(a) or len(calls) >= 2, "Скачивание", 20, every_s=0.05)
+        self.assertFalse(check())          # первый пульс
+        self.assertFalse(check())          # слишком рано — без запроса
+        self.assertEqual(len(calls), 1)
+        time.sleep(0.06)
+        self.assertTrue(check())           # второй пульс вернул «отменить»
+        self.assertEqual(calls[0][0], "Скачивание")
+
+
+class PortWaitTest(unittest.TestCase):
+    def test_reports_free_and_busy_port(self):
+        import socket, subprocess
+        from ssh_executor import port_wait_command
+
+        holder = socket.socket()
+        holder.bind(("0.0.0.0", 0))
+        holder.listen(1)
+        busy_port = holder.getsockname()[1]
+        try:
+            out = subprocess.run(["sh", "-c", port_wait_command(busy_port, timeout_s=1)], capture_output=True, text=True)
+            self.assertTrue(out.stdout.strip().splitlines()[-1].startswith("BUSY"))
+        finally:
+            holder.close()
+        out = subprocess.run(["sh", "-c", port_wait_command(busy_port, timeout_s=1)], capture_output=True, text=True)
+        self.assertEqual(out.stdout.strip().splitlines()[-1], "FREE")
+
+
+class WorkerDeliveryTest(unittest.TestCase):
+    def _config(self):
+        return worker.load_config({"API_URL": "http://backend/api", "WORKER_TOKEN": "t", "POLL_SECONDS": "1"})
+
+    def test_result_retried_until_backend_answers(self):
+        import urllib.error
+
+        calls = []
+
+        def flaky(config, method, path, body=None, timeout=30):
+            calls.append(path)
+            if len(calls) < 3:
+                raise urllib.error.URLError("connection refused")
+            return 200, {"testId": 7}
+
+        with patch.object(worker, "api_call", side_effect=flaky), patch.object(worker.time, "sleep"):
+            code, body = worker.api_call_with_retry(self._config(), "POST", "/worker/jobs/1/result", {})
+        self.assertEqual((code, body, len(calls)), (200, {"testId": 7}, 3))
+
+    def test_client_error_not_retried(self):
+        with patch.object(worker, "api_call", return_value=(409, None)) as call, patch.object(worker.time, "sleep"):
+            code, _ = worker.api_call_with_retry(self._config(), "POST", "/x", {})
+        self.assertEqual((code, call.call_count), (409, 1))
+
+    def test_shutdown_requeues_instead_of_cancelling(self):
+        runtime = worker.WorkerRuntime(self._config())
+        runtime.shutdown_event.set()
+        sent = {}
+
+        def capture(config, method, path, body=None, attempts=6):
+            sent[path] = body
+            return 200, None
+
+        job = {"id": 5, "executor": "HTTP_API"}
+        with patch.object(worker, "execute_http_job", return_value=(None, {"error": "Отменена", "cancelled": True})), \
+                patch.object(worker, "api_call_with_retry", side_effect=capture):
+            runtime.process_job(job)
+        body = sent["/worker/jobs/5/fail"]
+        self.assertTrue(body["requeue"])
+        self.assertFalse(body["cancelled"])
+        runtime.executor.shutdown(wait=False)
+        runtime.task_executor.shutdown(wait=False)
+
+
+class NvidiaDriverMismatchTest(unittest.TestCase):
+    def test_mismatch_respects_settings_and_rights(self):
+        from ssh_executor import _fix_nvidia_driver_mismatch
+
+        cfg = SshConfig(host="h", user="root", known_host_key="h ssh-ed25519 AAAA")
+        noop = lambda *a: False
+        ok_env = {"nvidiaDriverMismatch": False}
+        self.assertIsNone(_fix_nvidia_driver_mismatch(cfg, {"sshAutoManage": True}, ok_env, noop))
+        env = {"nvidiaDriverMismatch": True, "isRoot": False, "hasPasswordlessSudo": False}
+        self.assertIn("Перезагрузите стенд", _fix_nvidia_driver_mismatch(cfg, {"sshAutoManage": False}, env, noop))
+        self.assertIn("root или sudo", _fix_nvidia_driver_mismatch(cfg, {"sshAutoManage": True}, env, noop))
+
+
+class HfTokenTest(unittest.TestCase):
+    def test_token_never_in_command_line(self):
+        from ssh_executor import hf_token, summarize_engine_failure
+
+        with patch.dict(os.environ, {"HF_TOKEN": " hf_secret "}):
+            self.assertEqual(hf_token(), "hf_secret")
+        with patch.dict(os.environ, {"HF_TOKEN": ""}):
+            self.assertIsNone(hf_token())
+        msg = summarize_engine_failure("OSError: You are trying to access a gated repo.\n401 Client Error")
+        self.assertIn("токен Hugging Face", msg)
+
+
+if __name__ == "__main__":
+    unittest.main()

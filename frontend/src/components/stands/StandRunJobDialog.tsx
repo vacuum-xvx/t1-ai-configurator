@@ -1,0 +1,408 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { Icon } from '@iconify/react';
+import { toast } from 'sonner';
+import { api, getApiError } from '@/api';
+import type { AiModel, Gpu, Stand, StandJobInput } from '@/api-types';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { InfoHint } from '@/components/ui/info-hint';
+import GpuPicker from '@/components/catalog/GpuPicker';
+import ModelPicker from '@/components/catalog/ModelPicker';
+
+const PRECISIONS = ['FP16', 'BF16', 'FP8'] as const;
+
+export interface StandRunJobDialogProps {
+  stand: Stand | null;
+  models: AiModel[];
+  gpus: Gpu[];
+  onClose: () => void;
+  onCreated: () => void;
+  onModelAdded?: (model: AiModel) => void;
+  onGpuAdded?: (gpu: Gpu) => void;
+}
+
+function parsePositiveInt(raw: string): number | null {
+  const num = Number(raw.trim());
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
+function parsePositiveDecimal(raw: string): number | null {
+  const normalized = raw.trim().replace(',', '.');
+  if (!normalized) return null;
+  const num = Number(normalized);
+  return Number.isFinite(num) && num > 0 ? num : NaN;
+}
+
+function StandRunJobForm({
+  stand,
+  models,
+  gpus,
+  onClose,
+  onCreated,
+  onModelAdded,
+  onGpuAdded,
+}: Omit<StandRunJobDialogProps, 'stand'> & { stand: Stand }) {
+  const defaultGpuId =
+    stand.gpu?.id != null ? String(stand.gpu.id) : gpus[0]?.id != null ? String(gpus[0].id) : '';
+  const initialGpuCount = stand.gpuCount > 0 ? stand.gpuCount : 1;
+
+  const suggestions = useMemo(() => {
+    const names = [
+      ...(stand.api?.discoveredModels ?? []),
+      ...stand.models.map((item) => item.hfId ?? item.name),
+    ];
+    return [...new Set(names)].slice(0, 6);
+  }, [stand]);
+
+  const defaultModel = stand.models[0]
+    ? (models.find((m) => m.id === stand.models[0].id) ?? null)
+    : (models.find((m) => stand.api?.discoveredModels.includes(m.hfId ?? '')) ?? null);
+
+  const [modelId, setModelId] = useState<number | null>(defaultModel?.id ?? null);
+  const [gpuId, setGpuId] = useState<number | null>(defaultGpuId ? Number(defaultGpuId) : null);
+  const [gpuCount, setGpuCount] = useState(String(initialGpuCount));
+  const [tp, setTp] = useState(String(initialGpuCount));
+  const [weightsPrecision, setWeightsPrecision] = useState<string>('BF16');
+  const [kvPrecision, setKvPrecision] = useState<string>('BF16');
+  const [inputTokens, setInputTokens] = useState('1024');
+  const [outputTokens, setOutputTokens] = useState('256');
+  const [concurrency, setConcurrency] = useState('8');
+  const [requestRate, setRequestRate] = useState('');
+  const [targetOnly, setTargetOnly] = useState(true);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  function handleGpuCountChange(raw: string) {
+    setGpuCount(raw);
+    const parsedCount = parsePositiveInt(raw);
+    const parsedTp = parsePositiveInt(tp);
+    if (parsedCount != null && parsedTp != null && parsedTp > parsedCount) {
+      setTp(String(parsedCount));
+    }
+  }
+
+  function handleTpChange(raw: string) {
+    const parsedCount = parsePositiveInt(gpuCount);
+    const parsedTp = parsePositiveInt(raw);
+    if (parsedCount != null && parsedTp != null && parsedTp > parsedCount) {
+      setTp(String(parsedCount));
+      return;
+    }
+    setTp(raw);
+  }
+
+  // Грубая оценка, как в мокапе: веса × байт на параметр (+ ~7% на служебное) против 90% VRAM
+  const memoryRisk = useMemo(() => {
+    const model = models.find((m) => m.id === modelId);
+    const gpu = gpus.find((g) => g.id === gpuId);
+    const count = parsePositiveInt(gpuCount) ?? 1;
+    if (!model?.paramsMrd || !gpu?.vramGb) return null;
+    const needGb = Math.ceil(model.paramsMrd * (weightsPrecision === 'FP8' ? 1.15 : 2.15));
+    const haveGb = Math.round(gpu.vramGb * count * 0.9);
+    return needGb > haveGb ? { needGb, haveGb } : null;
+  }, [models, gpus, modelId, gpuId, gpuCount, weightsPrecision]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (submitting) return;
+
+    const parsedModelId = modelId;
+    const parsedGpuId = gpuId;
+    const parsedGpuCount = parsePositiveInt(gpuCount);
+    const parsedTp = parsePositiveInt(tp);
+    const parsedInput = parsePositiveInt(inputTokens);
+    const parsedOutput = parsePositiveInt(outputTokens);
+    const parsedConcurrency = parsePositiveInt(concurrency);
+    const parsedRate = parsePositiveDecimal(requestRate);
+
+    if (!parsedModelId) {
+      setError('Выберите модель для тестирования');
+      return;
+    }
+    if (!parsedGpuId) {
+      setError('Выберите GPU для заявки');
+      return;
+    }
+    if (!parsedGpuCount) {
+      setError('Количество GPU должно быть целым числом больше 0');
+      return;
+    }
+    if (!parsedTp || parsedTp > parsedGpuCount) {
+      setError('TP должен быть целым числом от 1 до количества GPU');
+      return;
+    }
+    if (!parsedInput || !parsedOutput || !parsedConcurrency) {
+      setError('Параметры нагрузки (T_in, T_out, concurrency) должны быть целыми числами больше 0');
+      return;
+    }
+    if (Number.isNaN(parsedRate)) {
+      setError('Частота запросов (RPS) должна быть числом больше 0');
+      return;
+    }
+
+    const payload: StandJobInput = {
+      calculationId: null,
+      targetStandId: targetOnly ? stand.id : null,
+      variant: {
+        model: { id: parsedModelId },
+        gpu: { id: parsedGpuId },
+        platform: stand.platform?.id ? { id: stand.platform.id } : null,
+        gpuCount: parsedGpuCount,
+        tp: parsedTp,
+        weightsPrecision,
+        kvPrecision,
+      },
+      load: {
+        inputTokens: parsedInput,
+        outputTokens: parsedOutput,
+        concurrency: parsedConcurrency,
+        requestRate: parsedRate,
+      },
+    };
+
+    setError('');
+    setSubmitting(true);
+    try {
+      const created = await api.createStandJob(payload);
+      toast.success(`Заявка №${created.id} создана`, {
+        description: targetOnly
+          ? `Направлена на стенд «${stand.name}»`
+          : 'Отправлена в общий пул маршрутизации',
+      });
+      onCreated();
+    } catch (cause) {
+      const apiError = getApiError(cause);
+      const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
+      const message = apiError.message || 'Не удалось создать заявку на тест';
+      setError(details ? `${message}: ${details}` : message);
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <Field>
+        <FieldLabel htmlFor="job-model">Модель</FieldLabel>
+        <ModelPicker
+          id="job-model"
+          models={models}
+          value={modelId}
+          onChange={setModelId}
+          suggestions={suggestions}
+          onModelAdded={onModelAdded}
+        />
+      </Field>
+
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
+        <Field>
+          <FieldLabel htmlFor="job-input-tokens">Запрос, токенов</FieldLabel>
+          <Input
+            id="job-input-tokens"
+            type="number"
+            min={1}
+            step={1}
+            value={inputTokens}
+            onChange={(event) => setInputTokens(event.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="job-output-tokens">Ответ, токенов</FieldLabel>
+          <Input
+            id="job-output-tokens"
+            type="number"
+            min={1}
+            step={1}
+            value={outputTokens}
+            onChange={(event) => setOutputTokens(event.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="job-concurrency">Параллельных запросов</FieldLabel>
+          <Input
+            id="job-concurrency"
+            type="number"
+            min={1}
+            step={1}
+            value={concurrency}
+            onChange={(event) => setConcurrency(event.target.value)}
+          />
+        </Field>
+      </div>
+
+      <label className="flex items-center gap-2.5 text-sm text-foreground">
+        <Switch id="job-target-only" checked={targetOnly} onCheckedChange={setTargetOnly} />
+        Только на этом стенде
+        <InfoHint>
+          Выключите, и сервис сам выберет любой свободный подходящий стенд. Если стенд сейчас не на
+          связи, заявка подождёт в очереди.
+        </InfoHint>
+      </label>
+
+      <details className="rounded-xl border border-border px-3.5 py-2.5">
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+          Дополнительно: GPU, точность, RPS
+        </summary>
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+            <Field>
+              <FieldLabel htmlFor="job-gpu">GPU</FieldLabel>
+              <GpuPicker
+                id="job-gpu"
+                gpus={gpus}
+                value={gpuId}
+                onChange={setGpuId}
+                onGpuAdded={onGpuAdded}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="job-gpu-count">Карт GPU</FieldLabel>
+              <Input
+                id="job-gpu-count"
+                type="number"
+                min={1}
+                step={1}
+                value={gpuCount}
+                onChange={(event) => handleGpuCountChange(event.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="job-tp">Tensor Parallel (TP)</FieldLabel>
+              <Input
+                id="job-tp"
+                type="number"
+                min={1}
+                max={parsePositiveInt(gpuCount) ?? undefined}
+                step={1}
+                value={tp}
+                onChange={(event) => handleTpChange(event.target.value)}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
+            <Field>
+              <FieldLabel htmlFor="job-weights-precision">Точность весов</FieldLabel>
+              <Select value={weightsPrecision} onValueChange={setWeightsPrecision}>
+                <SelectTrigger id="job-weights-precision">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRECISIONS.map((precision) => (
+                    <SelectItem key={precision} value={precision}>
+                      {precision}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="job-kv-precision">Точность KV-кэша</FieldLabel>
+              <Select value={kvPrecision} onValueChange={setKvPrecision}>
+                <SelectTrigger id="job-kv-precision">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRECISIONS.map((precision) => (
+                    <SelectItem key={precision} value={precision}>
+                      {precision}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="job-rps">Ограничение RPS</FieldLabel>
+              <Input
+                id="job-rps"
+                type="number"
+                min={0.1}
+                step="any"
+                placeholder="Авто"
+                value={requestRate}
+                onChange={(event) => setRequestRate(event.target.value)}
+              />
+            </Field>
+          </div>
+        </div>
+      </details>
+
+      {memoryRisk && (
+        <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
+          <Icon
+            icon="solar:danger-triangle-linear"
+            className="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            Может не влезть в память: веса ≈ {memoryRisk.needGb} ГБ, а доступно ≈{' '}
+            {memoryRisk.haveGb} ГБ. Возьмите FP8, больше GPU или модель поменьше.
+          </span>
+        </p>
+      )}
+
+      {error && <FieldError>{error}</FieldError>}
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
+          Отмена
+        </Button>
+        <Button type="submit" disabled={submitting}>
+          <Icon icon="solar:bolt-linear" aria-hidden="true" />
+          {submitting ? 'Отправка…' : 'Запустить тест'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+export default function StandRunJobDialog({
+  stand,
+  models,
+  gpus,
+  onClose,
+  onCreated,
+  onModelAdded,
+  onGpuAdded,
+}: StandRunJobDialogProps) {
+  return (
+    <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle className="text-xl">Тест на стенде {stand?.name}</DialogTitle>
+          <DialogDescription>Результат появится в «Тестах скорости».</DialogDescription>
+        </DialogHeader>
+        {stand && (
+          <StandRunJobForm
+            key={stand.id}
+            stand={stand}
+            models={models}
+            gpus={gpus}
+            onClose={onClose}
+            onCreated={onCreated}
+            onModelAdded={onModelAdded}
+            onGpuAdded={onGpuAdded}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

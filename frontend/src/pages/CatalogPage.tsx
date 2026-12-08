@@ -7,6 +7,7 @@ import { api, getApiError, type AuthUser } from '@/api';
 import type { BenchmarkTest, CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
 import { gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
+import CatalogApiImportDialog from '@/components/catalog/CatalogApiImportDialog';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
@@ -612,9 +613,11 @@ export default function CatalogPage() {
     setRevision((value) => value + 1);
   }
 
-  function openCatalogAction(action: 'add' | 'import') {
+  function openCatalogAction(action: 'add' | 'import' | 'apiImport') {
     setSearchParams((params) => {
-      params.delete(action === 'add' ? 'import' : 'add');
+      params.delete('add');
+      params.delete('import');
+      params.delete('apiImport');
       params.set(action, 'true');
       return params;
     });
@@ -624,6 +627,7 @@ export default function CatalogPage() {
     setSearchParams((params) => {
       params.delete('add');
       params.delete('import');
+      params.delete('apiImport');
       return params;
     });
     setEditingItem(null);
@@ -783,6 +787,16 @@ export default function CatalogPage() {
                   >
                     <Icon icon="solar:upload-linear" aria-hidden="true" />
                     CSV
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-xl px-3"
+                    onClick={() => openCatalogAction('apiImport')}
+                  >
+                    <Icon icon="solar:cloud-download-linear" aria-hidden="true" />
+                    Импорт по API
                   </Button>
                   <Button
                     type="button"
@@ -1121,6 +1135,26 @@ export default function CatalogPage() {
             </DialogContent>
           </Dialog>
         ))}
+
+      {canEditCatalog && (
+        <CatalogApiImportDialog
+          open={searchParams.get('apiImport') === 'true'}
+          onClose={closeModal}
+          onImported={(target, done) => {
+            reload();
+            if (!done) return;
+            // Закрыть окно и открыть пополненную вкладку одним обновлением адреса
+            setSearchParams((params) => {
+              params.delete('apiImport');
+              params.delete('build');
+              // Вкладка по умолчанию у каталога – GPU
+              if (target === 'gpu') params.delete('tab');
+              else params.set('tab', target);
+              return params;
+            });
+          }}
+        />
+      )}
 
       {canEditCatalog && searchParams.get('import') === 'true' && (
         <CatalogImportDialog

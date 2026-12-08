@@ -1,4 +1,6 @@
 import type {
+  AiModelInput,
+  GpuInput,
   AiModel,
   BenchmarkTest,
   BenchmarkTestPayload,
@@ -19,8 +21,18 @@ import type {
   SettingsPayload,
   SettingsVersion,
   SettingsVersionSummary,
+  Stand,
+  StandCreated,
+  StandEngineImage,
+  StandEngineImageInput,
+  StandInput,
   StandJob,
   StandJobInput,
+  StandJobRouting,
+  StandRegistry,
+  StandRegistryInput,
+  StandTask,
+  StandTokenResponse,
 } from './api-types';
 
 export type AuthRole = 'USER' | 'ADMIN';
@@ -219,7 +231,91 @@ export const api = {
 
     return type;
   },
-  getStandJobs: (signal?: AbortSignal) => request<StandJob[]>('/stand/jobs', { signal }),
+  getStands: (signal?: AbortSignal) => request<Stand[]>('/stands', { signal }),
+  getStand: (id: Id, signal?: AbortSignal) =>
+    request<Stand>('/stands/' + encodeURIComponent(id), { signal }),
+  createStand: (payload: StandInput) =>
+    request<StandCreated>('/stands', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateStand: (id: Id, payload: StandInput) =>
+    request<Stand>('/stands/' + encodeURIComponent(id), {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  setStandAccepting: (id: Id, acceptingJobs: boolean) =>
+    request<Stand>('/stands/' + encodeURIComponent(id) + '/accepting', {
+      method: 'PATCH',
+      body: JSON.stringify({ acceptingJobs }),
+    }),
+  rotateStandToken: (id: Id) =>
+    request<StandTokenResponse>('/stands/' + encodeURIComponent(id) + '/rotate-token', {
+      method: 'POST',
+    }),
+  checkStandApi: (id: Id) =>
+    request<Stand>('/stands/' + encodeURIComponent(id) + '/check-api', {
+      method: 'POST',
+    }),
+  trustStandHostKey: (id: Id, knownHostKey: string, fingerprint?: string | null) =>
+    request<Stand>('/stands/' + encodeURIComponent(id) + '/trust-host-key', {
+      method: 'POST',
+      body: JSON.stringify({ knownHostKey, fingerprint }),
+    }),
+  inspectStandSsh: (id: Id, trustHostKey = false) =>
+    request<StandTask>(
+      '/stands/' +
+        encodeURIComponent(id) +
+        '/inspect-ssh?trustHostKey=' +
+        (trustHostKey ? 'true' : 'false'),
+      { method: 'POST' }
+    ),
+  provisionStandSsh: (id: Id, options?: Record<string, unknown>) =>
+    request<StandTask>('/stands/' + encodeURIComponent(id) + '/provision-ssh', {
+      method: 'POST',
+      body: JSON.stringify(options ?? {}),
+    }),
+  checkStandTunnelApi: (id: Id) =>
+    request<StandTask>('/stands/' + encodeURIComponent(id) + '/check-tunnel-api', {
+      method: 'POST',
+    }),
+  getStandTasks: (id: Id, signal?: AbortSignal) =>
+    request<StandTask[]>('/stands/' + encodeURIComponent(id) + '/tasks', { signal }),
+  getStandTask: (taskId: Id, signal?: AbortSignal) =>
+    request<StandTask>('/stands/tasks/' + encodeURIComponent(taskId), { signal }),
+  deleteStand: (id: Id) =>
+    request<void>('/stands/' + encodeURIComponent(id), {
+      method: 'DELETE',
+    }),
+  getStandRegistries: (signal?: AbortSignal) =>
+    request<StandRegistry[]>('/stands/registries', { signal }),
+  createStandRegistry: (payload: StandRegistryInput) =>
+    request<StandRegistry>('/stands/registries', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteStandRegistry: (id: Id) =>
+    request<void>('/stands/registries/' + encodeURIComponent(id), {
+      method: 'DELETE',
+    }),
+  getStandImages: (signal?: AbortSignal) =>
+    request<StandEngineImage[]>('/stands/images', { signal }),
+  createStandImage: (payload: StandEngineImageInput) =>
+    request<StandEngineImage>('/stands/images', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteStandImage: (id: Id) =>
+    request<void>('/stands/images/' + encodeURIComponent(id), {
+      method: 'DELETE',
+    }),
+  getStandJobs: (signal?: AbortSignal, standId?: Id | null) =>
+    request<StandJob[]>(
+      standId != null ? '/stand/jobs?standId=' + encodeURIComponent(standId) : '/stand/jobs',
+      { signal }
+    ),
+  getStandJobRouting: (id: Id, signal?: AbortSignal) =>
+    request<StandJobRouting>('/stand/jobs/' + encodeURIComponent(id) + '/routing', { signal }),
   cancelStandJob: (id: Id) =>
     request<void>('/stand/jobs/' + encodeURIComponent(id), { method: 'DELETE' }),
   createStandJob: (payload: StandJobInput) =>
@@ -235,6 +331,10 @@ export const api = {
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
   getModels: () => request<AiModel[]>('/models'),
   getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
+  createModel: (payload: AiModelInput) =>
+    request<AiModel>('/models', { method: 'POST', body: JSON.stringify(payload) }),
+  createGpu: (payload: GpuInput) =>
+    request<Gpu>('/gpus', { method: 'POST', body: JSON.stringify(payload) }),
   getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
   getBuilds: (signal?: AbortSignal) =>
     request<GpuConfiguration[]>('/configurations?type=BUILD', { signal }),

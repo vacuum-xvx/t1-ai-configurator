@@ -100,7 +100,7 @@ export default function StandTestButton({
 
   return (
     <Button variant="outline" size="sm" type="button" disabled={isSending} onClick={submit}>
-      <FlaskConical aria-hidden="true" /> {isSending ? 'Отправляем…' : 'На тест'}
+      <FlaskConical aria-hidden="true" /> {isSending ? 'Отправляем…' : 'Тестировать'}
     </Button>
   );
 }

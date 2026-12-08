@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import jakarta.persistence.criteria.Predicate;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -34,6 +33,7 @@ import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.CalculationRepository;
 
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -171,6 +171,8 @@ public class CalculationQueryService {
                 }
             }
 
+            CalculationRequestDto request = objectMapper.readValue(calculation.getInputData(), CalculationRequestDto.class);
+
             CalculationResponseDto.ResultDto result = objectMapper.treeToValue(resultNode, CalculationResponseDto.ResultDto.class);
             CalculationResponseDto.RejectedCandidateDto[] rejected = objectMapper.treeToValue(savedResult.get("rejectedCandidates"), CalculationResponseDto.RejectedCandidateDto[].class);
             return new CalculationResponseDto(
@@ -183,7 +185,8 @@ public class CalculationQueryService {
                     selected,
                     candidates == null ? List.of() : List.of(candidates),
                     rejected == null ? List.of() : List.of(rejected),
-                    result
+                    result,
+                    request
             );
 
         } catch (Exception ex) {

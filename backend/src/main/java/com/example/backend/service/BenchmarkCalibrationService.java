@@ -63,7 +63,8 @@ public class BenchmarkCalibrationService {
                 ? List.of()
                 : catalogTests.stream()
                         .filter(Objects::nonNull)
-                        .filter(test -> test.getSourceType() != TestSourceType.SIMULATOR)
+                        .filter(test -> test.getSourceType() != TestSourceType.SIMULATOR
+                                && test.getSourceType() != TestSourceType.UNVERIFIED_API)
                         .filter(test -> test.getModel() != null)
                         .filter(test -> test.getGpu() != null)
                         .toList();

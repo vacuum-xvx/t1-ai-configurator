@@ -20,6 +20,8 @@ public interface AiModelRepository extends JpaRepository<AiModel, Long>{
 
     Optional<AiModel> findByNameIgnoreCase(String name);
 
+    List<AiModel> findAllByHfIdIgnoreCase(String hfId);
+
     boolean existsByNameIgnoreCase(String name);
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);

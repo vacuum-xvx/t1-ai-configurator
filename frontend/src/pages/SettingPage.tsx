@@ -358,7 +358,7 @@ export default function SettingsPage() {
                               </td>
                               <td className="py-3 px-2">
                                 <Input
-                                  aria-label={`Источник — ${label}`}
+                                  aria-label={`Источник: ${label}`}
                                   className={`h-9 text-sm transition-colors ${
                                     isChanged
                                       ? 'bg-background'
@@ -476,7 +476,7 @@ export default function SettingsPage() {
                               onValueChange={(value) => form.setValue(typeField, value)}
                             >
                               <SelectTrigger
-                                aria-label={`Как считается — ${field.name}`}
+                                aria-label={`Как считается: ${field.name}`}
                                 className="h-9 min-w-40"
                               >
                                 <SelectValue placeholder="Выберите тип" />
@@ -544,7 +544,7 @@ export default function SettingsPage() {
                   aria-pressed={isSelected}
                   onClick={() => openVersion(v)}
                   disabled={isLoading}
-                  className={`flex flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${isSelected ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
+                  className={`flex flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${isCurrent ? (isSelected ? 'border-emerald-300 bg-emerald-50 ring-1 ring-emerald-300/30 dark:border-emerald-800 dark:bg-emerald-950' : 'cursor-pointer border-emerald-200/80 bg-emerald-50/60 hover:bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/50 dark:hover:bg-emerald-950') : isSelected ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50 cursor-pointer'}`}
                 >
                   <div className="flex justify-between items-start gap-2">
                     <span className="font-bold leading-tight">

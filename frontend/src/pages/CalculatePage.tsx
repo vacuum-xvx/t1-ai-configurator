@@ -475,7 +475,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
           <ul>
             {fieldErrors.map(([field, message]) => (
               <li key={field}>
-                {calculationFieldLabels[field] ?? field} — {message}
+                {calculationFieldLabels[field] ?? field}: {message}
               </li>
             ))}
           </ul>
@@ -826,7 +826,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                     </TooltipTrigger>
                     <TooltipContent>
                       <p>
-                        Сколько запросов один экземпляр модели обрабатывает одновременно. «Авто» —
+                        Сколько запросов один экземпляр модели обрабатывает одновременно. «Авто» –
                         самый большой батч, при котором TPOT укладывается в норму и хватает
                         видеопамяти
                       </p>
