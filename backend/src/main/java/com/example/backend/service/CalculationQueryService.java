@@ -1,7 +1,7 @@
 package com.example.backend.service;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -43,12 +43,11 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 @Transactional
 public class CalculationQueryService {
-
     private final CalculationRepository calculationRepository;
     private final CalculationExecutionService calculationExecutionService;
     private final ObjectMapper objectMapper;
 
-    public CalculationHistoryResponseDto getHistory(String author, String scenario, Long settingsVersionId, LocalDateTime fromDate, LocalDateTime toDate, int page, int size) {
+    public CalculationHistoryResponseDto getHistory(String author, String scenario, Long settingsVersionId, Instant fromDate, Instant toDate, int page, int size) {
         if (page < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Номер страницы не может быть отрицательным");
         }

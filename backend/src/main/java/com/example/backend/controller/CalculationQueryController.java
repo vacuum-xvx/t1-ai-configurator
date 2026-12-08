@@ -1,6 +1,6 @@
 package com.example.backend.controller;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -61,15 +61,15 @@ public class CalculationQueryController {
             @RequestParam(required = false)
             Long settingsVersionId,
 
-            @Parameter(description = "Начальная дата и время")
+            @Parameter(description = "Начальная дата и время с часовым поясом")
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime from,
+            Instant from,
 
-            @Parameter(description = "Конечная дата и время")
+            @Parameter(description = "Конечная дата и время с часовым поясом")
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            LocalDateTime to,
+            Instant to,
 
             @Parameter(description = "Номер страницы, начиная с 0")
             @RequestParam(defaultValue = "0")
