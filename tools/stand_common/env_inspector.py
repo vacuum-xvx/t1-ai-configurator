@@ -225,6 +225,19 @@ elif shutil.which("mx-smi"):
     if r.returncode != 0:
         problems.append("mx-smi не отвечает – возможно, карта зависла: "
                         + (r.stderr or r.stdout).strip()[:200])
+    else:
+        # Строки таблицы Process: | GPU  PID  имя  память(МиБ) |
+        import re
+        apps, in_processes = [], False
+        for line in r.stdout.splitlines():
+            if "Process:" in line:
+                in_processes = True
+                continue
+            m = re.match(r"^\|\s+(\d+)\s+(\d+)\s+([^|]+?)\s+(\d+)\s*\|\s*$", line) if in_processes else None
+            if m:
+                apps.append(f"{m.group(3).strip()} (PID {m.group(2)}, {m.group(4)} МБ)")
+        if apps:
+            problems.append("на GPU остались процессы: " + "; ".join(apps[:5]))
 
 print(json.dumps({"killed": killed, "problems": problems, "gpuTool": gpu_tool}, ensure_ascii=False))
 """
@@ -245,12 +258,13 @@ def inspect_remote_environment(cfg: SshConfig, engine_port: int = 8000) -> dict:
 _OCCUPANCY_SCRIPT = r"""
 # Занята ли карта чужой задачей. Наш движок и бенчмарк – по PID-файлам и контейнеру,
 # всё остальное на GPU – чужое. Последняя строка вывода – JSON.
-import json, os, shutil, subprocess, tempfile, time
+import json, os, re, shutil, subprocess, tempfile, time
 from pathlib import Path
 
 mode = os.environ.get("OCCUPANCY_MODE", "idle")
 HEAVY_MB = 1024      # чужой процесс с памятью карты больше этого – уже не фон
-BUSY_UTIL = 20       # загрузка карты в %, которую держит не наш движок, – уже не фон  # idle – наш движок простаивает; running – идёт тест
+BUSY_UTIL = 20       # загрузка карты в %, которую держит не наш движок, – уже не фон
+IDLE_MEM_MB = 2048   # пустая карта тоже держит память: у MetaX C550 около 860 МБ без процессов  # idle – наш движок простаивает; running – идёт тест
 tmp = Path(tempfile.gettempdir())
 
 def run(cmd, timeout=20):
@@ -279,20 +293,71 @@ if shutil.which("docker"):
         ours.update(int(x) for x in out.split()[1:] if x.isdigit())
 
 result = {"checked": False, "busy": False, "reason": None, "apps": [], "tool": None}
-if shutil.which("nvidia-smi"):
-    result["tool"] = "nvidia-smi"
-    rc, out = run(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
-                   "--format=csv,noheader,nounits"])
-    if rc == 0:
-        result["checked"] = True
+
+
+def parse_mx_smi(text):
+    # Вывод mx-smi: процессы из таблицы Process, загрузка и память по картам
+    apps, utils, mems = [], [], []
+    in_processes = False
+    for line in text.splitlines():
+        if "Process:" in line:
+            in_processes = True
+            continue
+        if in_processes:
+            m = re.match(r"^\|\s+(\d+)\s+(\d+)\s+([^|]+?)\s+(\d+)\s*\|\s*$", line)
+            if m:
+                apps.append({"pid": int(m.group(2)), "name": m.group(3).strip(), "memoryMb": int(m.group(4))})
+            continue
+        u = re.search(r"\|\s*(\d+)%\s", line)
+        if u:
+            utils.append(int(u.group(1)))
+        mm = re.search(r"(\d+)\s*/\s*(\d+)\s*MiB", line)
+        if mm:
+            mems.append(int(mm.group(1)))
+    return apps, utils, mems
+
+
+def snapshot():
+    # Процессы, загрузка и занятая память карт; None – утилита не ответила
+    if result["tool"] == "nvidia-smi":
+        rc, out = run(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
+                       "--format=csv,noheader,nounits"])
+        if rc != 0:
+            return None
+        apps = []
         for line in out.splitlines():
             parts = [p.strip() for p in line.split(",")]
-            if len(parts) >= 3 and parts[0].isdigit() and int(parts[0]) not in ours:
+            if len(parts) >= 3 and parts[0].isdigit():
                 try:
                     mem = int(float(parts[2]))
                 except ValueError:
                     mem = 0
-                result["apps"].append({"pid": int(parts[0]), "name": parts[1], "memoryMb": mem})
+                apps.append({"pid": int(parts[0]), "name": parts[1], "memoryMb": mem})
+        rc, out = run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used",
+                       "--format=csv,noheader,nounits"])
+        rows = [[c.strip() for c in l.split(",")] for l in out.splitlines() if l.strip()]
+        utils = [int(float(r[0])) for r in rows if len(r) >= 2] if rc == 0 else []
+        mems = [int(float(r[1])) for r in rows if len(r) >= 2] if rc == 0 else []
+        return apps, utils, mems
+    rc, out = run(["mx-smi"])
+    if rc != 0:
+        return None
+    return parse_mx_smi(out)
+
+
+if shutil.which("nvidia-smi"):
+    result["tool"] = "nvidia-smi"
+elif shutil.which("mx-smi"):
+    result["tool"] = "mx-smi"
+
+if result["tool"]:
+    snap = snapshot()
+    if snap is None:
+        result["reason"] = f"{result['tool']} не ответил"
+    else:
+        result["checked"] = True
+        apps, utils, mems = snap
+        result["apps"] = [a for a in apps if a["pid"] not in ours]
         # Мелкие фоновые процессы (агент мониторинга, простаивающий ноутбук) замер не портят –
         # мешает только тот, кто держит заметный объём памяти карты
         heavy = [a for a in result["apps"] if a["memoryMb"] >= HEAVY_MB]
@@ -301,31 +366,21 @@ if shutil.which("nvidia-smi"):
             result["reason"] = "; ".join(
                 f"{a['name'] or 'процесс'} (PID {a['pid']}, {a['memoryMb']} МБ)" for a in heavy[:3])
         elif mode == "idle":
-            # Внутри контейнера чужие процессы не видны – смотрим загрузку карты, пока наш движок простаивает
-            utils, mem_used = [], 0
-            for _ in range(3):
-                rc, out = run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used",
-                               "--format=csv,noheader,nounits"])
-                rows = [[c.strip() for c in l.split(",")] for l in out.splitlines() if l.strip()]
-                if rc == 0 and rows:
-                    utils.append(max(int(float(r[0])) for r in rows))
-                    mem_used = max(mem_used, max(int(float(r[1])) for r in rows))
+            # Внутри контейнера чужие процессы не видны – смотрим загрузку, пока наш движок простаивает.
+            # Минимум из трёх замеров за 3 с: короткий всплеск фона не считается
+            samples, mem_used = ([max(utils)] if utils else []), max(mems) if mems else 0
+            for _ in range(2):
                 time.sleep(1)
-            # Берём минимум из трёх замеров за 3 с: короткий всплеск фона не считается
-            if utils and min(utils) >= BUSY_UTIL:
+                again = snapshot()
+                if again and again[1]:
+                    samples.append(max(again[1]))
+                    mem_used = max(mem_used, max(again[2]) if again[2] else 0)
+            if samples and min(samples) >= BUSY_UTIL:
                 result["busy"] = True
-                result["reason"] = f"карта загружена на {min(utils)}% до начала теста"
-            elif not ours and mem_used > 2048:
+                result["reason"] = f"карта загружена на {min(samples)}% до начала теста"
+            elif not ours and mem_used > IDLE_MEM_MB:
                 result["busy"] = True
                 result["reason"] = f"занято {mem_used} МБ памяти карты, а наш движок не запущен"
-    else:
-        result["reason"] = "nvidia-smi не ответил"
-elif shutil.which("mx-smi"):
-    # Формат вывода mx-smi ещё не разобран – проверяем только, что карта отвечает
-    result["tool"] = "mx-smi"
-    rc, out = run(["mx-smi"])
-    if rc != 0:
-        result["reason"] = "mx-smi не ответил"
 
 print(json.dumps(result, ensure_ascii=False))
 """
