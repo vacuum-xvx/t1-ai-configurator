@@ -147,16 +147,22 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     fp8Kv &&
     (input.weightsPrecision !== fp8Weights || input.kvPrecision !== fp8Kv);
   if (suggestFp8) {
+    // Карту бэкенд уже проверил; FP8-версии весов может не быть у модели в каталоге
+    const fp8Available = formats.includes(fp8Weights);
+    const placementText =
+      fp8.totalGb != null
+        ? `Для размещения модели нужно ${formatNumber(fp8.totalGb, 1)} ГБ видеопамяти`
+        : 'Модель помещается в видеопамять';
     options.push({
-      title: 'Веса и KV-кэш в FP8',
-      detail:
-        fp8.totalGb != null
-          ? `Для размещения модели нужно ${formatNumber(fp8.totalGb, 1)} ГБ видеопамяти`
-          : 'Модель помещается в видеопамять',
-      capex: 0,
-      changes: formats.includes(fp8Weights)
-        ? { weight_precision: fp8Weights, kv_precision: fp8Kv }
-        : undefined,
+      title: fp8Available
+        ? 'Веса и KV-кэш в FP8'
+        : 'Веса и KV-кэш в FP8 – варианта весов нет в каталоге',
+      detail: fp8Available
+        ? placementText
+        : `${placementText}. Сейчас доступны только ${knownWeightFormats(formats)}`,
+      capex: fp8Available ? 0 : undefined,
+      needsModelVariant: !fp8Available,
+      changes: fp8Available ? { weight_precision: fp8Weights, kv_precision: fp8Kv } : undefined,
     });
   }
   for (const option of fittingQuantizationOptions(alternatives)) {
