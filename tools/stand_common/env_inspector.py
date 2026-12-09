@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from typing import Optional
 
 from .bench_core import parse_nvidia_smi_csv
@@ -239,6 +240,116 @@ def inspect_remote_environment(cfg: SshConfig, engine_port: int = 8000) -> dict:
     if not lines:
         raise RuntimeError("SSH-инспекция не вернула данных")
     return json.loads(lines[-1])
+
+
+_OCCUPANCY_SCRIPT = r"""
+# Занята ли карта чужой задачей. Наш движок и бенчмарк – по PID-файлам и контейнеру,
+# всё остальное на GPU – чужое. Последняя строка вывода – JSON.
+import json, os, shutil, subprocess, tempfile, time
+from pathlib import Path
+
+mode = os.environ.get("OCCUPANCY_MODE", "idle")
+HEAVY_MB = 1024      # чужой процесс с памятью карты больше этого – уже не фон
+BUSY_UTIL = 20       # загрузка карты в %, которую держит не наш движок, – уже не фон  # idle – наш движок простаивает; running – идёт тест
+tmp = Path(tempfile.gettempdir())
+
+def run(cmd, timeout=20):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout
+    except Exception:
+        return 1, ""
+
+ours = set()
+groups = set()
+for name in ("ai-configurator-engine.pid", "ai-configurator-bench.pid"):
+    try:
+        groups.add(int((tmp / name).read_text(encoding="utf-8").strip()))
+    except Exception:
+        pass
+if groups:
+    rc, out = run(["ps", "-eo", "pid=,pgid="])
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].isdigit() and int(parts[1]) in groups:
+            ours.add(int(parts[0]))
+if shutil.which("docker"):
+    rc, out = run(["docker", "top", os.environ.get("ENGINE_CONTAINER", "ai-configurator-engine"), "-eo", "pid"])
+    if rc == 0:
+        ours.update(int(x) for x in out.split()[1:] if x.isdigit())
+
+result = {"checked": False, "busy": False, "reason": None, "apps": [], "tool": None}
+if shutil.which("nvidia-smi"):
+    result["tool"] = "nvidia-smi"
+    rc, out = run(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
+                   "--format=csv,noheader,nounits"])
+    if rc == 0:
+        result["checked"] = True
+        for line in out.splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 3 and parts[0].isdigit() and int(parts[0]) not in ours:
+                try:
+                    mem = int(float(parts[2]))
+                except ValueError:
+                    mem = 0
+                result["apps"].append({"pid": int(parts[0]), "name": parts[1], "memoryMb": mem})
+        # Мелкие фоновые процессы (агент мониторинга, простаивающий ноутбук) замер не портят –
+        # мешает только тот, кто держит заметный объём памяти карты
+        heavy = [a for a in result["apps"] if a["memoryMb"] >= HEAVY_MB]
+        if heavy:
+            result["busy"] = True
+            result["reason"] = "; ".join(
+                f"{a['name'] or 'процесс'} (PID {a['pid']}, {a['memoryMb']} МБ)" for a in heavy[:3])
+        elif mode == "idle":
+            # Внутри контейнера чужие процессы не видны – смотрим загрузку карты, пока наш движок простаивает
+            utils, mem_used = [], 0
+            for _ in range(3):
+                rc, out = run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used",
+                               "--format=csv,noheader,nounits"])
+                rows = [[c.strip() for c in l.split(",")] for l in out.splitlines() if l.strip()]
+                if rc == 0 and rows:
+                    utils.append(max(int(float(r[0])) for r in rows))
+                    mem_used = max(mem_used, max(int(float(r[1])) for r in rows))
+                time.sleep(1)
+            # Берём минимум из трёх замеров за 3 с: короткий всплеск фона не считается
+            if utils and min(utils) >= BUSY_UTIL:
+                result["busy"] = True
+                result["reason"] = f"карта загружена на {min(utils)}% до начала теста"
+            elif not ours and mem_used > 2048:
+                result["busy"] = True
+                result["reason"] = f"занято {mem_used} МБ памяти карты, а наш движок не запущен"
+    else:
+        result["reason"] = "nvidia-smi не ответил"
+elif shutil.which("mx-smi"):
+    # Формат вывода mx-smi ещё не разобран – проверяем только, что карта отвечает
+    result["tool"] = "mx-smi"
+    rc, out = run(["mx-smi"])
+    if rc != 0:
+        result["reason"] = "mx-smi не ответил"
+
+print(json.dumps(result, ensure_ascii=False))
+"""
+
+
+def gpu_occupancy(cfg: SshConfig, mode: str = "idle", engine_container: Optional[str] = None) -> dict:
+    """Занята ли карта чужой задачей. mode=idle – перед тестом, running – во время теста.
+
+    Ошибку связи не считаем занятостью: вернём checked=False, тест решит сам.
+    """
+    env = f"OCCUPANCY_MODE={'running' if mode == 'running' else 'idle'} "
+    if engine_container:
+        env += f"ENGINE_CONTAINER={shlex.quote(engine_container)} "
+    try:
+        rc, stdout, _ = run_ssh_command(cfg, f"{env}python3 -", stdin_data=_OCCUPANCY_SCRIPT, timeout=40)
+    except Exception:
+        return {"checked": False, "busy": False, "reason": None, "apps": [], "tool": None}
+    lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+    if rc != 0 or not lines:
+        return {"checked": False, "busy": False, "reason": None, "apps": [], "tool": None}
+    try:
+        return json.loads(lines[-1])
+    except ValueError:
+        return {"checked": False, "busy": False, "reason": None, "apps": [], "tool": None}
 
 
 def sample_remote_gpu_telemetry(cfg: SshConfig) -> Optional[dict[str, float]]:

@@ -27,6 +27,7 @@ from stand_common.bench_core import (
 )
 from stand_common.env_inspector import (
     cleanup_remote_benchmark,
+    gpu_occupancy,
     inspect_remote_environment,
     sample_remote_gpu_telemetry,
 )
@@ -825,6 +826,19 @@ def execute_ssh_job(
         return None, {"error": "Отменена пользователем", "log": None, "cancelled": True}
 
     env_info = inspect_remote_environment(ssh_cfg, engine_port=engine_port)
+
+    # Карта занята чужой задачей – замер был бы занижен: не запускаем, заявка подождёт в очереди
+    engine_container = stand.get("sshEngineContainer") or "ai-configurator-engine"
+    occupancy = gpu_occupancy(ssh_cfg, "idle", engine_container)
+    if occupancy.get("busy"):
+        return None, {
+            "error": f"Карта занята другой задачей: {occupancy.get('reason')}",
+            "log": None,
+            "cancelled": False,
+            "requeue": True,
+            "standBusy": True,
+        }
+
     ok, err_msg = _ensure_engine_running_over_ssh(
         ssh_cfg=ssh_cfg,
         stand=stand,
@@ -839,12 +853,20 @@ def execute_ssh_job(
 
     telemetry_samples: list[dict[str, float]] = []
     stop_telemetry = threading.Event()
+    # Чужая задача, появившаяся на карте посреди теста: результат тогда ненадёжен
+    foreign_during_test: list[str] = []
 
     def _telemetry_loop() -> None:
+        tick = 0
         while not stop_telemetry.is_set():
             sample = sample_remote_gpu_telemetry(ssh_cfg)
             if sample:
                 telemetry_samples.append(sample)
+            tick += 1
+            if tick % 3 == 0 and not foreign_during_test:
+                seen = gpu_occupancy(ssh_cfg, "running", engine_container)
+                if seen.get("busy") and seen.get("reason"):
+                    foreign_during_test.append(str(seen["reason"]))
             stop_telemetry.wait(5.0)
 
     telemetry_thread = threading.Thread(target=_telemetry_loop, daemon=True)
@@ -913,6 +935,16 @@ def execute_ssh_job(
     finally:
         stop_telemetry.set()
         telemetry_thread.join(timeout=2.0)
+
+    if foreign_during_test:
+        return None, {
+            "error": "Во время теста на карте появилась другая задача – результат отброшен: "
+            + foreign_during_test[0],
+            "log": None,
+            "cancelled": False,
+            "requeue": True,
+            "standBusy": True,
+        }
 
     if bench.get("completed", 0) == 0:
         return None, {
