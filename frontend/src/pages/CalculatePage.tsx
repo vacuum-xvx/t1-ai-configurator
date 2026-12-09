@@ -28,6 +28,11 @@ import {
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import OwnEquipmentFields from '@/components/calculation/OwnEquipmentFields';
+import SelectionModelGrid from '@/components/calculation/SelectionModelGrid';
+import SelectionWizard, {
+  WeightPrecisionOptions,
+  type SelectionStep,
+} from '@/components/calculation/SelectionWizard';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
 import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
@@ -69,6 +74,31 @@ const manualModelFields: ModelField[] = [
 
 const manualModelFieldNames = ['modelName', ...manualModelFields.map(({ name }) => name)] as const;
 
+const modelFields: FieldPath<CalculationForm>[] = [
+  'model',
+  'weight_precision',
+  ...manualModelFieldNames.map((name) => `manualModel.${name}` as const),
+];
+const workloadFields = ['rps', 'sessions', 'request', 'response'] as const;
+const advancedFields: FieldPath<CalculationForm>[] = [
+  'batch_size',
+  'reserve_percent',
+  'gpu',
+  'server_platform',
+  'kv_precision',
+];
+
+const validationOrder: FieldPath<CalculationForm>[] = [
+  ...modelFields,
+  ...workloadFields,
+  'ttft_ms',
+  'tpot_ms',
+  'rack_limit',
+  ...advancedFields,
+];
+
+const contextError = 'Запрос и ответ вместе превышают максимальный контекст модели';
+
 const inlineFields: Partial<Record<string, FieldPath<CalculationForm>>> = {
   model: 'model',
   'model.modelId': 'model',
@@ -88,6 +118,8 @@ const inlineFields: Partial<Record<string, FieldPath<CalculationForm>>> = {
   'load.targetTtftSeconds': 'ttft_ms',
   'load.targetTpotMs': 'tpot_ms',
   'load.targetRps': 'rps',
+  'load.rackPowerLimitKw': 'rack_limit',
+  'load.rpsReservePercent': 'reserve_percent',
   weightsPrecision: 'weight_precision',
   kvPrecision: 'kv_precision',
 };
@@ -168,9 +200,10 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     builds: GpuConfiguration[];
     loadFailed: boolean;
     platformsLoaded: boolean;
+    weightsReserve: number;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
+  const [step, setStep] = useState<SelectionStep>(1);
   const navigate = useNavigate();
   const { username } = useOutletContext<AuthUser>();
   const location = useLocation();
@@ -178,12 +211,18 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     copiedForm?: Partial<CalculationForm>;
   } | null;
   const copiedForm = state?.copiedForm;
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(
+    ownEquipment ||
+      (copiedForm?.gpu != null && copiedForm.gpu !== 'auto') ||
+      (copiedForm?.server_platform != null && copiedForm.server_platform !== 'auto')
+  );
   const settingsLoading = catalog == null;
   const models = catalog?.models ?? [];
   const gpus = catalog?.gpus ?? [];
   const platforms = catalog?.platforms ?? [];
   const builds = catalog?.builds ?? [];
-  const missingPlatforms = !ownEquipment && catalog?.platformsLoaded && platforms.length === 0;
+  const missingPlatforms =
+    !ownEquipment && catalog?.platformsLoaded === true && platforms.length === 0;
 
   const form = useForm<CalculationForm>({
     defaultValues: {
@@ -215,6 +254,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       },
     },
     mode: 'onTouched',
+    shouldFocusError: ownEquipment,
   });
 
   const { resetField, setValue } = form;
@@ -258,6 +298,9 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
           }
         }
 
+        const weightsReserve = settings.find(
+          (setting) => setting.settingKey === 'activation_runtime_reserve'
+        );
         const builds =
           buildsResponse.status === 'fulfilled'
             ? (buildsResponse.value ?? []).filter(
@@ -274,6 +317,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
           builds,
           loadFailed,
           platformsLoaded: platformsResponse.status === 'fulfilled',
+          weightsReserve: Number(weightsReserve?.value ?? 1.2),
         });
       }
     );
@@ -294,6 +338,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     platform,
     kvPrecision,
     manualMaxContext,
+    manualParams,
   ] = useWatch({
     control: form.control,
     name: [
@@ -306,6 +351,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       'server_platform',
       'kv_precision',
       'manualModel.maxContextTokens',
+      'manualModel.paramsMrd',
     ],
   });
   const isManualModel = !ownEquipment && modelChoice === MANUAL_MODEL;
@@ -331,13 +377,80 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   const currentCtx = reqLen + resLen;
   const maxCtx = isManualModel ? Number(manualMaxContext) : (selectedModel?.maxContextTokens ?? 0);
 
+  const availablePrecisions = ownEquipment
+    ? (selectedModel?.precisions
+        ?.toUpperCase()
+        .split(/[;,/\s]+/)
+        .filter((precision) => precisionOptions.includes(precision)) ?? [])
+    : weightChoices.map(({ value }) => value);
+  const catalogPrecision = availablePrecisions.includes('BF16')
+    ? 'BF16'
+    : availablePrecisions.includes('FP16')
+      ? 'FP16'
+      : availablePrecisions[0];
+
+  function revealErrors(names: FieldPath<CalculationForm>[]) {
+    if (
+      names.some((name) => advancedFields.includes(name) || (ownEquipment && name === 'rack_limit'))
+    ) {
+      setIsAdvancedOpen(true);
+    }
+    if (ownEquipment) return;
+
+    const first = validationOrder.find((name) => names.includes(name));
+    if (!first) return;
+    if (modelFields.includes(first)) setStep(1);
+    else if (workloadFields.some((name) => name === first)) setStep(2);
+    else setStep(3);
+  }
+
+  function onInvalid() {
+    revealErrors(validationOrder.filter((name) => form.getFieldState(name).invalid));
+  }
+
+  async function goToStep(next: SelectionStep) {
+    if (isLoading) return;
+    if (next > step) {
+      const names = isManualModel ? modelFields : (['model', 'weight_precision'] as const);
+      if (!(await form.trigger([...names], { shouldFocus: step === 1 }))) {
+        setStep(1);
+        return;
+      }
+      if (!isManualModel && weightPrecision === '16' && !catalogPrecision) {
+        form.setError('weight_precision', {
+          message: 'У модели нет поддерживаемых форматов весов. Выберите точность.',
+        });
+        setStep(1);
+        return;
+      }
+      if (next === 3) {
+        const loadValid = await form.trigger([...workloadFields], { shouldFocus: step === 2 });
+        if (maxCtx > 0 && currentCtx > maxCtx) {
+          form.setError('response', { message: contextError });
+          setStep(2);
+          return;
+        }
+        if (!loadValid) {
+          setStep(2);
+          return;
+        }
+      }
+    }
+    setStep(next);
+  }
+
   const onSubmit = async (data: CalculationForm) => {
     const manual = !ownEquipment && data.model === MANUAL_MODEL;
 
     const model = models.find((item) => String(item.id) === data.model);
 
     if (!manual && !model) {
-      form.setError('model', { message: 'Выберите модель' }, { shouldFocus: true });
+      form.setError(
+        'model',
+        { message: 'Выберите модель' },
+        { shouldFocus: ownEquipment || step === 1 }
+      );
+      revealErrors(['model']);
       return;
     }
 
@@ -363,24 +476,14 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       form.setError(
         'response',
         {
-          message: 'Запрос и ответ вместе превышают максимальный контекст модели',
+          message: contextError,
         },
-        { shouldFocus: true }
+        { shouldFocus: ownEquipment }
       );
+      revealErrors(['response']);
       return;
     }
 
-    const availablePrecisions =
-      model?.precisions
-        ?.toUpperCase()
-        .split(/[;,/\s]+/)
-        .filter((p) => precisionOptions.includes(p)) || [];
-
-    const catalogPrecision = availablePrecisions.includes('BF16')
-      ? 'BF16'
-      : availablePrecisions.includes('FP16')
-        ? 'FP16'
-        : availablePrecisions[0];
     const weightsPrecision =
       data.weight_precision === '16'
         ? manual
@@ -391,6 +494,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       form.setError('weight_precision', {
         message: 'У модели нет поддерживаемых форматов весов. Выберите точность.',
       });
+      revealErrors(['weight_precision']);
       return;
     }
 
@@ -476,6 +580,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       const error = getApiError(cause);
       console.error(error);
       const apiFieldErrors = Object.entries(error.fieldErrors ?? {});
+      const inlineErrors: FieldPath<CalculationForm>[] = [];
       const fieldErrors = apiFieldErrors.filter(([field, message]) => {
         const manualField = manual
           ? manualModelFieldNames.find((name) => field === 'model.' + name || field === name)
@@ -490,17 +595,11 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
         if (!name) return true;
 
-        if (
-          name === 'rack_limit' ||
-          name === 'batch_size' ||
-          name === 'kv_precision' ||
-          name === 'gpu' ||
-          name === 'server_platform'
-        )
-          setIsAdvancedOpen(true);
+        inlineErrors.push(name);
         form.setError(name, { message });
         return false;
       });
+      revealErrors(inlineErrors);
       if (!fieldErrors.length && apiFieldErrors.length) return;
       toast.error(error.message || 'Сервер недоступен или ошибка в данных', {
         description: fieldErrors.length ? (
@@ -518,76 +617,606 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     }
   };
 
+  const tokenRules = {
+    required: 'Укажите число токенов',
+    validate: (value: string) =>
+      (Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 2147483647) ||
+      'Введите целое число от 1 до 2147483647',
+  };
+
+  const modelField = (
+    <Field
+      className={ownEquipment ? 'col-span-2 md:col-span-1' : 'col-span-2'}
+      data-invalid={!!errors.model}
+    >
+      <FieldLabel htmlFor="model" className={ownEquipment ? undefined : 'sr-only'}>
+        {ownEquipment ? 'Модель' : 'Поиск модели'}
+      </FieldLabel>
+      <Controller
+        name="model"
+        control={form.control}
+        rules={{
+          required: 'Выберите модель',
+          validate: (value) =>
+            ownEquipment ||
+            value === MANUAL_MODEL ||
+            models.some(({ id }) => String(id) === value) ||
+            'Выберите модель',
+        }}
+        render={({ field }) => {
+          const selectedId =
+            field.value && field.value !== MANUAL_MODEL ? Number(field.value) : null;
+          const describedBy = errors.model ? 'model-error' : undefined;
+          if (ownEquipment) {
+            return (
+              <ModelPicker
+                id="model"
+                models={models}
+                value={selectedId}
+                onChange={(modelId) => field.onChange(modelId == null ? '' : String(modelId))}
+                onModelAdded={addModel}
+                placeholder={field.value === MANUAL_MODEL ? 'Вручную, ниже' : 'Выберите модель'}
+                invalid={!!errors.model}
+                describedBy={describedBy}
+              />
+            );
+          }
+
+          return (
+            <SelectionModelGrid
+              models={models}
+              selectedId={selectedId}
+              manual={isManualModel}
+              loading={settingsLoading}
+              invalid={!!errors.model}
+              describedBy={describedBy}
+              inputRef={field.ref}
+              onBlur={field.onBlur}
+              onSelect={(modelId) => field.onChange(String(modelId))}
+              onManual={() => field.onChange(MANUAL_MODEL)}
+              onModelAdded={addModel}
+            />
+          );
+        }}
+      />
+      <FieldError id="model-error">{errors.model?.message}</FieldError>
+    </Field>
+  );
+
+  const latencyFields = (
+    <>
+      <Field data-invalid={!!errors.ttft_ms}>
+        <FieldLabel htmlFor="ttft_ms">
+          {ownEquipment ? 'TTFT' : 'TTFT p99'}{' '}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Icon icon="solar:question-circle-linear" className="inline text-muted-foreground" />
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Время до первого токена</p>
+            </TooltipContent>
+          </Tooltip>
+        </FieldLabel>
+        <div className="relative">
+          <Input
+            id="ttft_ms"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            className="pr-10"
+            aria-invalid={!!errors.ttft_ms}
+            aria-describedby={errors.ttft_ms ? 'ttft_ms-error' : undefined}
+            {...form.register('ttft_ms', {
+              required: 'Укажите TTFT',
+              validate: (value) =>
+                (Number.isFinite(Number(value)) && Number(value) >= 50) || 'Введите число от 50 мс',
+            })}
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
+            мс
+          </span>
+        </div>
+        <FieldError id="ttft_ms-error">{errors.ttft_ms?.message}</FieldError>
+      </Field>
+      <Field data-invalid={!!errors.tpot_ms}>
+        <FieldLabel htmlFor="tpot_ms">
+          {ownEquipment ? 'TPOT' : 'TPOT p99'}{' '}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Icon icon="solar:question-circle-linear" className="inline text-muted-foreground" />
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Задержка следующего токена</p>
+            </TooltipContent>
+          </Tooltip>
+        </FieldLabel>
+        <div className="relative">
+          <Input
+            id="tpot_ms"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            className="pr-10"
+            aria-invalid={!!errors.tpot_ms}
+            aria-describedby={errors.tpot_ms ? 'tpot_ms-error' : undefined}
+            {...form.register('tpot_ms', {
+              required: 'Укажите TPOT',
+              validate: (value) =>
+                (Number.isFinite(Number(value)) && Number(value) >= 5) || 'Введите число от 5 мс',
+            })}
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
+            мс
+          </span>
+        </div>
+        <FieldError id="tpot_ms-error">{errors.tpot_ms?.message}</FieldError>
+      </Field>
+    </>
+  );
+
+  const workloadControls = (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <Field>
+        <FieldLabel htmlFor="target-rps">Целевой RPS</FieldLabel>
+        <div className="relative">
+          <Input
+            id="target-rps"
+            type="text"
+            inputMode="decimal"
+            className="pr-14"
+            aria-invalid={!!errors.rps}
+            aria-describedby={errors.rps ? 'target-rps-error' : undefined}
+            {...form.register('rps', {
+              setValueAs: (value) => value.trim().replace(',', '.'),
+              required: 'Введите целевой RPS',
+              validate: (value) =>
+                (/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) &&
+                  Number.isFinite(Number(value))) ||
+                'Введите целевой RPS числом, например 2,5',
+            })}
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
+            запр/с
+          </span>
+        </div>
+        <FieldError id="target-rps-error">{errors.rps?.message}</FieldError>
+      </Field>
+      <Field data-invalid={!!errors.sessions}>
+        <FieldLabel htmlFor="sessions">Сессий одновременно</FieldLabel>
+        <Input
+          id="sessions"
+          type="number"
+          step="any"
+          inputMode="numeric"
+          aria-invalid={!!errors.sessions}
+          aria-describedby={errors.sessions ? 'sessions-error' : undefined}
+          {...form.register('sessions', {
+            required: 'Укажите число сессий',
+            validate: {
+              positive: (value) => Number(value) > 0 || 'Число сессий должно быть больше нуля',
+              integer: (value) =>
+                (Number.isInteger(Number(value)) && Number(value) <= 2147483647) ||
+                'Введите целое число от 1 до 2147483647',
+            },
+          })}
+        />
+        <FieldError id="sessions-error">{errors.sessions?.message}</FieldError>
+      </Field>
+      <Field data-invalid={!!errors.request}>
+        <FieldLabel htmlFor="request">Запрос</FieldLabel>
+        <div className="relative">
+          <Input
+            id="request"
+            type="number"
+            className="pr-10"
+            aria-invalid={!!errors.request}
+            aria-describedby={errors.request ? 'request-error' : undefined}
+            {...form.register('request', ownEquipment ? undefined : tokenRules)}
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
+            ток.
+          </span>
+        </div>
+        <FieldError id="request-error">{errors.request?.message}</FieldError>
+      </Field>
+      <Field data-invalid={!!errors.response}>
+        <FieldLabel htmlFor="response">Ответ</FieldLabel>
+        <div className="relative">
+          <Input
+            id="response"
+            type="number"
+            className="pr-10"
+            aria-invalid={!!errors.response}
+            aria-describedby={errors.response ? 'response-error' : undefined}
+            {...form.register('response', ownEquipment ? undefined : tokenRules)}
+          />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
+            ток.
+          </span>
+        </div>
+        <FieldError id="response-error">{errors.response?.message}</FieldError>
+      </Field>
+    </div>
+  );
+
+  const contextSummary = (
+    <div className="mt-3 text-sm text-muted-foreground">
+      Контекст {currentCtx}
+      {maxCtx > 0 && ` из ${maxCtx}`} токенов
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Icon icon="solar:question-circle-linear" className="inline ml-1" />
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>Сумма токенов запроса и ответа</p>
+        </TooltipContent>
+      </Tooltip>
+      {maxCtx > 0 && currentCtx > maxCtx && (
+        <span className="text-destructive-text font-bold ml-2">Превышает максимум!</span>
+      )}
+    </div>
+  );
+
+  const batchField = (
+    <Field>
+      <FieldLabel>
+        Батч на экземпляр
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Icon icon="solar:question-circle-linear" className="inline text-muted-foreground" />
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>
+              Сколько запросов один экземпляр модели обрабатывает одновременно. «Авто» – самый
+              большой батч, при котором TPOT укладывается в норму и хватает видеопамяти
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      </FieldLabel>
+      <ToggleGroup
+        type="single"
+        aria-label="Батч на экземпляр"
+        value={batchMode}
+        onValueChange={(v) => v && form.setValue('batch_mode', v)}
+        className="bg-muted p-1 rounded-lg w-fit justify-center"
+      >
+        <ToggleGroupItem
+          value="auto"
+          className="flex-1 justify-center rounded-md px-6 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+        >
+          Авто
+        </ToggleGroupItem>
+        <ToggleGroupItem
+          value="manual"
+          className="flex-1 justify-center rounded-md px-6 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+        >
+          Вручную
+        </ToggleGroupItem>
+      </ToggleGroup>
+      {batchMode === 'manual' && (
+        <div className="flex flex-col gap-2">
+          <FieldLabel htmlFor="batch-size">Запросов одновременно</FieldLabel>
+          <Input
+            id="batch-size"
+            type="number"
+            step="any"
+            inputMode="numeric"
+            aria-invalid={!!errors.batch_size}
+            aria-describedby={errors.batch_size ? 'batch-size-error' : undefined}
+            {...form.register('batch_size', {
+              required: 'Укажите размер батча',
+              validate: (value) => {
+                const size = Number(value);
+                return (
+                  (Number.isInteger(size) && size >= 1 && size <= 2147483647) ||
+                  'Введите целое число от 1 до 2147483647'
+                );
+              },
+            })}
+          />
+          <FieldError id="batch-size-error">{errors.batch_size?.message}</FieldError>
+        </div>
+      )}
+    </Field>
+  );
+
+  const reserveField = (
+    <Field>
+      <FieldLabel>
+        Запас по RPS{' '}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Icon icon="solar:question-circle-linear" className="inline text-muted-foreground" />
+          </TooltipTrigger>
+          {!ownEquipment && (
+            <TooltipContent>Запас пропускной способности сверх целевого RPS</TooltipContent>
+          )}
+        </Tooltip>
+      </FieldLabel>
+      <div className="relative">
+        <Input
+          type="number"
+          className="pr-8"
+          aria-invalid={!!errors.reserve_percent}
+          {...form.register('reserve_percent', {
+            validate: (value) =>
+              value === '' ||
+              (Number(value) >= 0 && Number(value) <= 100) ||
+              'Запас – от 0 до 100%',
+          })}
+        />
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
+          %
+        </span>
+      </div>
+      <FieldError>{errors.reserve_percent?.message}</FieldError>
+    </Field>
+  );
+
+  const rackLimitField = (
+    <Field data-invalid={!!errors.rack_limit}>
+      <FieldLabel htmlFor="rack-limit">Лимит стойки</FieldLabel>
+      <div className="relative">
+        <Input
+          id="rack-limit"
+          readOnly={settingsLoading}
+          type="number"
+          step="any"
+          inputMode="decimal"
+          className="pr-10"
+          aria-invalid={!!errors.rack_limit}
+          aria-describedby={errors.rack_limit ? 'rack-limit-error' : undefined}
+          {...form.register('rack_limit', {
+            required: 'Укажите лимит стойки',
+            validate: (value) =>
+              (Number(value) >= 8 && Number(value) <= 20) ||
+              'Лимит стойки должен быть от 8 до 20 кВт',
+          })}
+        />
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
+          кВт
+        </span>
+      </div>
+      <FieldError id="rack-limit-error">{errors.rack_limit?.message}</FieldError>
+    </Field>
+  );
+
+  const selectionFilters = (
+    <>
+      <Field data-invalid={!!errors.gpu}>
+        <FieldLabel htmlFor="selection-gpu">GPU</FieldLabel>
+        <GpuPicker
+          id="selection-gpu"
+          gpus={gpus}
+          value={gpu && gpu !== 'auto' ? Number(gpu) : null}
+          onChange={(gpuId) => {
+            form.setValue('gpu', gpuId == null ? 'auto' : String(gpuId));
+            form.clearErrors('gpu');
+          }}
+          onGpuAdded={addGpu}
+          emptyLabel="Любые из каталога"
+          invalid={!!errors.gpu}
+          describedBy={errors.gpu ? 'selection-gpu-error' : undefined}
+        />
+        <FieldError id="selection-gpu-error">{errors.gpu?.message}</FieldError>
+      </Field>
+      <Field data-invalid={!!errors.server_platform}>
+        <FieldLabel htmlFor="selection-platform">Серверная платформа</FieldLabel>
+        <Select
+          value={platform}
+          onValueChange={(v) => {
+            form.setValue('server_platform', v);
+            form.clearErrors('server_platform');
+          }}
+        >
+          <SelectTrigger
+            id="selection-platform"
+            aria-invalid={!!errors.server_platform}
+            aria-describedby={errors.server_platform ? 'selection-platform-error' : undefined}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">Любые из каталога</SelectItem>
+            {platforms.map(({ id, name }) => (
+              <SelectItem key={id} value={String(id)}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldError id="selection-platform-error">{errors.server_platform?.message}</FieldError>
+      </Field>
+    </>
+  );
+
+  const kvField = (
+    <Field data-invalid={!!errors.kv_precision}>
+      <FieldLabel htmlFor="kv-precision">Точность KV-кэша</FieldLabel>
+      <Select
+        value={kvPrecision.toUpperCase()}
+        onValueChange={(value) => form.setValue('kv_precision', value, { shouldValidate: true })}
+      >
+        <SelectTrigger
+          id="kv-precision"
+          aria-invalid={!!errors.kv_precision}
+          aria-describedby={errors.kv_precision ? 'kv-precision-error' : undefined}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="16">16 бит (авто)</SelectItem>
+          {kvPrecisionOptions.map((precision) => (
+            <SelectItem key={precision} value={precision}>
+              {precision}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <FieldError id="kv-precision-error">{errors.kv_precision?.message}</FieldError>
+    </Field>
+  );
+
+  const redundancyField = (
+    <Field className="pt-8">
+      <div className="flex items-center justify-between gap-3">
+        <FieldLabel htmlFor="n-plus-one" className="font-normal mb-0">
+          Запасной экземпляр (N+1)
+        </FieldLabel>
+        <Controller
+          name="n_plus_one"
+          control={form.control}
+          render={({ field }) => (
+            <Switch
+              id="n-plus-one"
+              checked={field.value}
+              disabled={settingsLoading}
+              onCheckedChange={field.onChange}
+            />
+          )}
+        />
+      </div>
+    </Field>
+  );
+
+  const notices = (
+    <>
+      {missingPlatforms && (
+        <p role="status" className="text-sm">
+          Для подбора нужна серверная платформа. В каталоге пока нет ни одной.{' '}
+          <Link to="/catalog?tab=platform" className="text-link underline">
+            Открыть каталог платформ
+          </Link>
+        </p>
+      )}
+      {catalog?.loadFailed && (
+        <p role="alert" className="text-sm text-destructive">
+          Не удалось загрузить часть данных каталога.
+        </p>
+      )}
+    </>
+  );
+
+  const calculationDisabled = settingsLoading || isLoading || missingPlatforms;
+  const submit = form.handleSubmit(onSubmit, onInvalid);
+
+  if (!ownEquipment) {
+    return (
+      <div className="mx-auto w-full max-w-[908px] p-4 sm:p-6">
+        <form
+          className="flex flex-col gap-5"
+          noValidate
+          onSubmit={(event) => {
+            if (step < 3) {
+              event.preventDefault();
+              void goToStep(step === 1 ? 2 : 3);
+            } else if (!calculationDisabled) {
+              void submit(event);
+            } else {
+              event.preventDefault();
+            }
+          }}
+        >
+          <SelectionWizard
+            step={step}
+            onStep={goToStep}
+            form={form}
+            model={
+              <div className="flex flex-col gap-5">
+                {modelField}
+                {isManualModel && (
+                  <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
+                    <Field className="col-span-full" data-invalid={!!errors.manualModel?.modelName}>
+                      <FieldLabel htmlFor="manual-model-name">Название модели</FieldLabel>
+                      <Input
+                        id="manual-model-name"
+                        aria-invalid={!!errors.manualModel?.modelName}
+                        aria-describedby={
+                          errors.manualModel?.modelName ? 'manual-model-name-error' : undefined
+                        }
+                        {...form.register('manualModel.modelName', {
+                          required: 'Введите название модели',
+                          validate: (value) => !!value.trim() || 'Введите название модели',
+                        })}
+                      />
+                      <FieldError id="manual-model-name-error">
+                        {errors.manualModel?.modelName?.message}
+                      </FieldError>
+                    </Field>
+                    {manualModelFields.map((field) => (
+                      <ModelParameterField
+                        key={field.name}
+                        field={field}
+                        form={form}
+                        error={errors.manualModel?.[field.name]}
+                      />
+                    ))}
+                  </div>
+                )}
+                <Field
+                  className="border-t border-border pt-4"
+                  data-invalid={!!errors.weight_precision}
+                >
+                  <WeightPrecisionOptions
+                    options={weightChoices}
+                    selected={weightPrecision.toUpperCase()}
+                    autoPrecision={isManualModel ? 'FP16' : catalogPrecision}
+                    params={isManualModel ? Number(manualParams) : selectedModel?.paramsMrd}
+                    reserve={catalog?.weightsReserve ?? 1.2}
+                    errorId={errors.weight_precision ? 'weight-precision-error' : undefined}
+                    onChange={(value) => {
+                      form.setValue('weight_precision', value, { shouldDirty: true });
+                      form.clearErrors('weight_precision');
+                    }}
+                  />
+                  <FieldError id="weight-precision-error">
+                    {errors.weight_precision?.message}
+                  </FieldError>
+                </Field>
+              </div>
+            }
+            workload={workloadControls}
+            context={maxCtx > 0 && currentCtx > maxCtx ? contextSummary : undefined}
+            latency={latencyFields}
+            rackLimit={rackLimitField}
+            advanced={
+              <>
+                {selectionFilters}
+                {kvField}
+                {reserveField}
+                {batchField}
+                {redundancyField}
+              </>
+            }
+            advancedOpen={isAdvancedOpen}
+            onAdvancedChange={() => setIsAdvancedOpen(!isAdvancedOpen)}
+            gpuName={gpus.find(({ id }) => String(id) === gpu)?.name}
+            platformName={platforms.find(({ id }) => String(id) === platform)?.name}
+            notices={notices}
+            busy={isLoading}
+            disabled={calculationDisabled}
+          />
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6 p-6 max-w-[1200px] mx-auto">
-      <form
-        onSubmit={form.handleSubmit(onSubmit, (invalidFields) => {
-          if (invalidFields.rack_limit || invalidFields.batch_size) setIsAdvancedOpen(true);
-        })}
-        className="flex flex-col gap-4"
-      >
-        {ownEquipment && (
-          <OwnEquipmentFields
-            form={form}
-            builds={builds}
-            gpus={gpus}
-            platforms={platforms}
-            loading={settingsLoading}
-            onGpuAdded={addGpu}
-          />
-        )}
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <OwnEquipmentFields
+          form={form}
+          builds={builds}
+          gpus={gpus}
+          platforms={platforms}
+          loading={settingsLoading}
+          onGpuAdded={addGpu}
+        />
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
           <Card className="p-5 rounded-xl border-border bg-background shadow-none overflow-visible">
             <h3 className="font-bold text-lg">Модель</h3>
             <div className="grid grid-cols-2 gap-4">
-              <Field className="col-span-2 md:col-span-1" data-invalid={!!errors.model}>
-                <FieldLabel htmlFor="model">Модель</FieldLabel>
-                <Controller
-                  name="model"
-                  control={form.control}
-                  rules={{ required: 'Выберите модель' }}
-                  render={({ field }) => (
-                    <ModelPicker
-                      id="model"
-                      models={models}
-                      value={
-                        field.value && field.value !== MANUAL_MODEL ? Number(field.value) : null
-                      }
-                      onChange={(modelId) => field.onChange(modelId == null ? '' : String(modelId))}
-                      onModelAdded={addModel}
-                      placeholder={
-                        field.value === MANUAL_MODEL ? 'Вручную, ниже' : 'Выберите модель'
-                      }
-                      invalid={!!errors.model}
-                      describedBy={errors.model ? 'model-error' : undefined}
-                      footer={
-                        ownEquipment
-                          ? undefined
-                          : (close) => (
-                              <button
-                                type="button"
-                                onMouseDown={(event) => event.preventDefault()}
-                                onClick={() => {
-                                  field.onChange(MANUAL_MODEL);
-                                  close();
-                                }}
-                                className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-3 py-2 text-left text-sm hover:bg-muted/50"
-                              >
-                                <Icon
-                                  icon="solar:pen-linear"
-                                  className="size-4 text-muted-foreground"
-                                  aria-hidden="true"
-                                />
-                                Ввести параметры вручную
-                              </button>
-                            )
-                      }
-                    />
-                  )}
-                />
-                <FieldError id="model-error">{errors.model?.message}</FieldError>
-              </Field>
-
+              {modelField}
               <Field className="col-span-2 md:col-span-1" data-invalid={!!errors.weight_precision}>
                 <FieldLabel htmlFor="weight-precision">
                   Точность весов{' '}
@@ -631,37 +1260,6 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   {errors.weight_precision?.message}
                 </FieldError>
               </Field>
-
-              {isManualModel && (
-                <div className="col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field className="col-span-full" data-invalid={!!errors.manualModel?.modelName}>
-                    <FieldLabel htmlFor="manual-model-name">Название модели</FieldLabel>
-                    <Input
-                      id="manual-model-name"
-                      aria-invalid={!!errors.manualModel?.modelName}
-                      aria-describedby={
-                        errors.manualModel?.modelName ? 'manual-model-name-error' : undefined
-                      }
-                      {...form.register('manualModel.modelName', {
-                        required: 'Введите название модели',
-                        validate: (value) => !!value.trim() || 'Введите название модели',
-                      })}
-                    />
-                    <FieldError id="manual-model-name-error">
-                      {errors.manualModel?.modelName?.message}
-                    </FieldError>
-                  </Field>
-                  {manualModelFields.map((field) => (
-                    <ModelParameterField
-                      key={field.name}
-                      field={field}
-                      form={form}
-                      error={errors.manualModel?.[field.name]}
-                    />
-                  ))}
-                </div>
-              )}
-
               <div className="col-span-2 text-sm text-muted-foreground flex items-center gap-1 mt-1">
                 Тип нагрузки: инференс
                 <Tooltip>
@@ -675,179 +1273,15 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
               </div>
             </div>
           </Card>
-
           <Card className="p-5 rounded-xl border-border bg-background shadow-none">
             <h3 className="font-bold text-lg">Нормы задержки, p99</h3>
-            <div className="grid grid-cols-2 gap-4">
-              <Field data-invalid={!!errors.ttft_ms}>
-                <FieldLabel htmlFor="ttft_ms">
-                  TTFT{' '}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Icon
-                        icon="solar:question-circle-linear"
-                        className="inline text-muted-foreground"
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Время до первого токена</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </FieldLabel>
-                <div className="relative">
-                  <Input
-                    id="ttft_ms"
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    className="pr-10"
-                    aria-invalid={!!errors.ttft_ms}
-                    aria-describedby={errors.ttft_ms ? 'ttft_ms-error' : undefined}
-                    {...form.register('ttft_ms', {
-                      required: 'Укажите TTFT',
-                      validate: (value) =>
-                        (Number.isFinite(Number(value)) && Number(value) >= 50) ||
-                        'Введите число от 50 мс',
-                    })}
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                    мс
-                  </span>
-                </div>
-                <FieldError id="ttft_ms-error">{errors.ttft_ms?.message}</FieldError>
-              </Field>
-              <Field data-invalid={!!errors.tpot_ms}>
-                <FieldLabel htmlFor="tpot_ms">
-                  TPOT{' '}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Icon
-                        icon="solar:question-circle-linear"
-                        className="inline text-muted-foreground"
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Задержка следующего токена</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </FieldLabel>
-                <div className="relative">
-                  <Input
-                    id="tpot_ms"
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    className="pr-10"
-                    aria-invalid={!!errors.tpot_ms}
-                    aria-describedby={errors.tpot_ms ? 'tpot_ms-error' : undefined}
-                    {...form.register('tpot_ms', {
-                      required: 'Укажите TPOT',
-                      validate: (value) =>
-                        (Number.isFinite(Number(value)) && Number(value) >= 5) ||
-                        'Введите число от 5 мс',
-                    })}
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                    мс
-                  </span>
-                </div>
-                <FieldError id="tpot_ms-error">{errors.tpot_ms?.message}</FieldError>
-              </Field>
-            </div>
+            <div className="grid grid-cols-2 gap-4">{latencyFields}</div>
           </Card>
         </div>
         <Card className="p-5 rounded-xl border-border bg-background shadow-none">
           <h3 className="font-bold text-lg">Нагрузка</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Field>
-              <FieldLabel htmlFor="target-rps">Целевой RPS</FieldLabel>
-              <div className="relative">
-                <Input
-                  id="target-rps"
-                  type="text"
-                  inputMode="decimal"
-                  className="pr-14"
-                  aria-invalid={!!errors.rps}
-                  aria-describedby={errors.rps ? 'target-rps-error' : undefined}
-                  {...form.register('rps', {
-                    setValueAs: (value) => value.trim().replace(',', '.'),
-                    required: 'Введите целевой RPS',
-                    validate: (value) =>
-                      (/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) &&
-                        Number.isFinite(Number(value))) ||
-                      'Введите целевой RPS числом, например 2,5',
-                  })}
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                  запр/с
-                </span>
-              </div>
-              <FieldError id="target-rps-error">{errors.rps?.message}</FieldError>
-            </Field>
-            <Field data-invalid={!!errors.sessions}>
-              <FieldLabel htmlFor="sessions">Сессий одновременно</FieldLabel>
-              <Input
-                id="sessions"
-                type="number"
-                step="any"
-                inputMode="numeric"
-                aria-invalid={!!errors.sessions}
-                aria-describedby={errors.sessions ? 'sessions-error' : undefined}
-                {...form.register('sessions', {
-                  required: 'Укажите число сессий',
-                  validate: {
-                    positive: (value) =>
-                      Number(value) > 0 || 'Число сессий должно быть больше нуля',
-                    integer: (value) =>
-                      (Number.isInteger(Number(value)) && Number(value) <= 2147483647) ||
-                      'Введите целое число от 1 до 2147483647',
-                  },
-                })}
-              />
-              <FieldError id="sessions-error">{errors.sessions?.message}</FieldError>
-            </Field>
-            <Field>
-              <FieldLabel>Запрос</FieldLabel>
-              <div className="relative">
-                <Input type="number" className="pr-10" {...form.register('request')} />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                  ток.
-                </span>
-              </div>
-            </Field>
-            <Field data-invalid={!!errors.response}>
-              <FieldLabel htmlFor="response">Ответ</FieldLabel>
-              <div className="relative">
-                <Input
-                  id="response"
-                  type="number"
-                  className="pr-10"
-                  aria-invalid={!!errors.response}
-                  aria-describedby={errors.response ? 'response-error' : undefined}
-                  {...form.register('response')}
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                  ток.
-                </span>
-              </div>
-              <FieldError id="response-error">{errors.response?.message}</FieldError>
-            </Field>
-          </div>
-          <div className="mt-3 text-sm text-muted-foreground">
-            Контекст {currentCtx}
-            {maxCtx > 0 && ` из ${maxCtx}`} токенов
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Icon icon="solar:question-circle-linear" className="inline ml-1" />
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>Сумма токенов запроса и ответа</p>
-              </TooltipContent>
-            </Tooltip>
-            {maxCtx > 0 && currentCtx > maxCtx && (
-              <span className="text-destructive-text font-bold ml-2">Превышает максимум!</span>
-            )}
-          </div>
+          {workloadControls}
+          {contextSummary}
         </Card>
         <Card className="p-5 rounded-xl border-border bg-background shadow-none overflow-visible">
           <div
@@ -862,249 +1296,23 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
           <div hidden={!isAdvancedOpen}>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <Field>
-                <FieldLabel>
-                  Батч на экземпляр
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Icon
-                        icon="solar:question-circle-linear"
-                        className="inline text-muted-foreground"
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>
-                        Сколько запросов один экземпляр модели обрабатывает одновременно. «Авто» –
-                        самый большой батч, при котором TPOT укладывается в норму и хватает
-                        видеопамяти
-                      </p>
-                    </TooltipContent>
-                  </Tooltip>
-                </FieldLabel>
-                <ToggleGroup
-                  type="single"
-                  aria-label="Батч на экземпляр"
-                  value={batchMode}
-                  onValueChange={(v) => v && form.setValue('batch_mode', v)}
-                  className="bg-muted p-1 rounded-lg w-fit justify-center"
-                >
-                  <ToggleGroupItem
-                    value="auto"
-                    className="flex-1 justify-center rounded-md px-6 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                  >
-                    Авто
-                  </ToggleGroupItem>
-                  <ToggleGroupItem
-                    value="manual"
-                    className="flex-1 justify-center rounded-md px-6 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                  >
-                    Вручную
-                  </ToggleGroupItem>
-                </ToggleGroup>
-                {batchMode === 'manual' && (
-                  <div className="flex flex-col gap-2">
-                    <FieldLabel htmlFor="batch-size">Запросов одновременно</FieldLabel>
-                    <Input
-                      id="batch-size"
-                      type="number"
-                      step="any"
-                      inputMode="numeric"
-                      aria-invalid={!!errors.batch_size}
-                      aria-describedby={errors.batch_size ? 'batch-size-error' : undefined}
-                      {...form.register('batch_size', {
-                        required: 'Укажите размер батча',
-                        validate: (value) => {
-                          const size = Number(value);
-                          return (
-                            (Number.isInteger(size) && size >= 1 && size <= 2147483647) ||
-                            'Введите целое число от 1 до 2147483647'
-                          );
-                        },
-                      })}
-                    />
-                    <FieldError id="batch-size-error">{errors.batch_size?.message}</FieldError>
-                  </div>
-                )}
-              </Field>
-
-              <Field>
-                <FieldLabel>
-                  Запас по RPS{' '}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Icon
-                        icon="solar:question-circle-linear"
-                        className="inline text-muted-foreground"
-                      />
-                    </TooltipTrigger>
-                  </Tooltip>
-                </FieldLabel>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    className="pr-8"
-                    aria-invalid={!!errors.reserve_percent}
-                    {...form.register('reserve_percent', {
-                      validate: (value) =>
-                        value === '' ||
-                        (Number(value) >= 0 && Number(value) <= 100) ||
-                        'Запас – от 0 до 100%',
-                    })}
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                    %
-                  </span>
-                </div>
-                <FieldError>{errors.reserve_percent?.message}</FieldError>
-              </Field>
-
-              <Field data-invalid={!!errors.rack_limit}>
-                <FieldLabel htmlFor="rack-limit">Лимит стойки</FieldLabel>
-                <div className="relative">
-                  <Input
-                    id="rack-limit"
-                    readOnly={settingsLoading}
-                    type="number"
-                    step="any"
-                    inputMode="decimal"
-                    className="pr-10"
-                    aria-invalid={!!errors.rack_limit}
-                    aria-describedby={errors.rack_limit ? 'rack-limit-error' : undefined}
-                    {...form.register('rack_limit', {
-                      required: 'Укажите лимит стойки',
-                      validate: (value) =>
-                        (Number(value) >= 8 && Number(value) <= 20) ||
-                        'Лимит стойки должен быть от 8 до 20 кВт',
-                    })}
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">
-                    кВт
-                  </span>
-                </div>
-                <FieldError id="rack-limit-error">{errors.rack_limit?.message}</FieldError>
-              </Field>
-              {!ownEquipment && (
-                <>
-                  <Field data-invalid={!!errors.gpu}>
-                    <FieldLabel htmlFor="selection-gpu">GPU</FieldLabel>
-                    <GpuPicker
-                      id="selection-gpu"
-                      gpus={gpus}
-                      value={gpu && gpu !== 'auto' ? Number(gpu) : null}
-                      onChange={(gpuId) => {
-                        form.setValue('gpu', gpuId == null ? 'auto' : String(gpuId));
-                        form.clearErrors('gpu');
-                      }}
-                      onGpuAdded={addGpu}
-                      emptyLabel="Любые из каталога"
-                      invalid={!!errors.gpu}
-                      describedBy={errors.gpu ? 'selection-gpu-error' : undefined}
-                    />
-                    <FieldError id="selection-gpu-error">{errors.gpu?.message}</FieldError>
-                  </Field>
-                  <Field data-invalid={!!errors.server_platform}>
-                    <FieldLabel htmlFor="selection-platform">Серверная платформа</FieldLabel>
-                    <Select
-                      value={platform}
-                      onValueChange={(v) => {
-                        form.setValue('server_platform', v);
-                        form.clearErrors('server_platform');
-                      }}
-                    >
-                      <SelectTrigger
-                        id="selection-platform"
-                        aria-invalid={!!errors.server_platform}
-                        aria-describedby={
-                          errors.server_platform ? 'selection-platform-error' : undefined
-                        }
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">Любые из каталога</SelectItem>
-                        {platforms.map(({ id, name }) => (
-                          <SelectItem key={id} value={String(id)}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FieldError id="selection-platform-error">
-                      {errors.server_platform?.message}
-                    </FieldError>
-                  </Field>
-                </>
-              )}
-              <Field data-invalid={!!errors.kv_precision}>
-                <FieldLabel htmlFor="kv-precision">Точность KV-кэша</FieldLabel>
-                <Select
-                  value={kvPrecision.toUpperCase()}
-                  onValueChange={(value) =>
-                    form.setValue('kv_precision', value, { shouldValidate: true })
-                  }
-                >
-                  <SelectTrigger
-                    id="kv-precision"
-                    aria-invalid={!!errors.kv_precision}
-                    aria-describedby={errors.kv_precision ? 'kv-precision-error' : undefined}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="16">16 бит (авто)</SelectItem>
-                    {kvPrecisionOptions.map((precision) => (
-                      <SelectItem key={precision} value={precision}>
-                        {precision}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldError id="kv-precision-error">{errors.kv_precision?.message}</FieldError>
-              </Field>
-              <Field className="pt-8">
-                <div className="flex items-center justify-between gap-3">
-                  <FieldLabel htmlFor="n-plus-one" className="font-normal mb-0">
-                    Запасной экземпляр (N+1)
-                  </FieldLabel>
-                  <Controller
-                    name="n_plus_one"
-                    control={form.control}
-                    render={({ field }) => (
-                      <Switch
-                        id="n-plus-one"
-                        checked={field.value}
-                        disabled={settingsLoading}
-                        onCheckedChange={field.onChange}
-                      />
-                    )}
-                  />
-                </div>
-              </Field>
+              {batchField}
+              {reserveField}
+              {rackLimitField}
+              {kvField}
+              {redundancyField}
             </div>
           </div>
         </Card>
-
-        {missingPlatforms && (
-          <p role="status" className="text-sm">
-            Для подбора нужна серверная платформа. В каталоге пока нет ни одной.{' '}
-            <Link to="/catalog?tab=platform" className="text-link underline">
-              Открыть каталог платформ
-            </Link>
-          </p>
-        )}
-        {catalog?.loadFailed && (
-          <p role="alert" className="text-sm text-destructive">
-            Не удалось загрузить часть данных каталога.
-          </p>
-        )}
+        {notices}
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button
             type="submit"
             size="lg"
             className="px-8 bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
-            disabled={settingsLoading || isLoading || missingPlatforms}
+            disabled={calculationDisabled}
           >
-            {isLoading ? 'Считаем…' : ownEquipment ? 'Проверить оборудование' : 'Подобрать'}
+            {isLoading ? 'Считаем…' : 'Проверить оборудование'}
           </Button>
         </div>
       </form>

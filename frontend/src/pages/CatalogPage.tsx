@@ -205,7 +205,6 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
   ];
 }
 
-/** Ссылки и подписи из поля «Источник»: «https://a; https://b; паспорт производителя». */
 function parseSources(source?: string | null) {
   const links: { url: string; host: string; resource?: string }[] = [];
   const labels: string[] = [];
@@ -1190,7 +1189,6 @@ export default function CatalogPage() {
             !loading &&
             search.trim() &&
             (activeTab === 'model' || activeTab === 'gpu') && (
-              // Нужной позиции нет – ищем прямо отсюда во внешнем источнике и добавляем в каталог
               <div className="rounded-xl border border-dashed border-border p-1">
                 {activeTab === 'model' ? (
                   <CatalogLookup
@@ -1280,11 +1278,10 @@ export default function CatalogPage() {
           onImported={(target, done) => {
             reload();
             if (!done) return;
-            // Закрыть окно и открыть пополненную вкладку одним обновлением адреса
             setSearchParams((params) => {
               params.delete('apiImport');
               params.delete('build');
-              // Вкладка по умолчанию у каталога – GPU
+
               if (target === 'gpu') params.delete('tab');
               else params.set('tab', target);
               return params;
