@@ -26,6 +26,7 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 import { useState, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import OwnEquipmentFields, {
   OwnEquipmentOptions,
@@ -1230,7 +1231,8 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     </>
   );
 
-  const calculationDisabled = settingsLoading || isLoading || missingPlatforms;
+  const calculationDisabled =
+    settingsLoading || isLoading || missingPlatforms || form.formState.isSubmitting;
   const submit = form.handleSubmit(onSubmit, onInvalid);
 
   if (!ownEquipment) {
@@ -1346,13 +1348,19 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     ownCheckFields.some((name, index) => ownCheck.formData[name] !== ownValues[index]);
 
   function applyOwnChanges(changes: Partial<CalculationForm>) {
-    for (const name of ownCheckFields) {
-      const value = changes[name];
-      if (value == null) continue;
-      setValue(name, value, { shouldDirty: true });
-      form.clearErrors(name);
-    }
-    ownSubmit.current?.focus();
+    const submitButton = ownSubmit.current;
+    if (calculationDisabled || !submitButton?.form) return;
+
+    // При переходе в ручной режим поля должны зарегистрироваться до валидации.
+    flushSync(() => {
+      for (const name of ownCheckFields) {
+        const value = changes[name];
+        if (value == null) continue;
+        setValue(name, value, { shouldDirty: true });
+        form.clearErrors(name);
+      }
+    });
+    submitButton.form.requestSubmit(submitButton);
   }
 
   return (

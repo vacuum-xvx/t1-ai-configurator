@@ -383,7 +383,9 @@ export default function OwnEquipmentResultPanel({
           role="status"
           className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-sm text-muted-foreground"
         >
-          Параметры изменились. Запустите проверку ещё раз.
+          {loading
+            ? 'Проверяем оборудование…'
+            : 'Параметры изменились. Запустите проверку ещё раз.'}
         </p>
       )}
       <div
