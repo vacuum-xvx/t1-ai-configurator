@@ -111,6 +111,7 @@ public class CsvImportService {
                 "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16",
                 "tflops_fp8", "fp8_tflops", "tflopsFp8",
                 "tflops_fp4", "fp4_tflops", "tflopsFp4",
+                "tops_int8", "int8_tops", "topsInt8",
                 "мощность_вт", "мощность_gpu_вт", "powerW",
                 "форм_фактор", "formFactor",
                 "цена_руб", "priceRub",
@@ -561,6 +562,7 @@ public class CsvImportService {
         dto.setTflopsFp16(parseDouble(value(record, headers, "tflops_fp16", "fp16_bf16_tflops", "tflopsFp16")));
         dto.setTflopsFp8(parseDouble(value(record, headers, "tflops_fp8", "fp8_tflops", "tflopsFp8")));
         dto.setTflopsFp4(parseDouble(value(record, headers, "tflops_fp4", "fp4_tflops", "tflopsFp4")));
+        dto.setTopsInt8(parseDouble(value(record, headers, "tops_int8", "int8_tops", "topsInt8")));
         dto.setPowerW(parseInteger(value(record, headers, "мощность_вт", "мощность_gpu_вт", "powerW"), "Мощность GPU"));
         dto.setFormFactor(value(record, headers, "форм_фактор", "formFactor"));
         dto.setPriceRub(parseBigDecimal(value(record, headers, "цена_руб", "priceRub")));
@@ -807,6 +809,9 @@ public class CsvImportService {
 
         addPrecision(record, headers, precisions,
                 "fp4_tflops", "FP4");
+
+        addPrecision(record, headers, precisions,
+                "int8_tops", "INT8");
 
         return String.join(";", precisions);
     }

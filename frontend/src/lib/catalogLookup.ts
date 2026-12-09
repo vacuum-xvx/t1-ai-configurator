@@ -4,7 +4,7 @@
 //   GPU    ← gpu-specs (паспорта ускорителей со ссылками на даташиты).
 // Значений, которых нет в источнике, не придумываем: оставляем null и помечаем позицию как неполную.
 // Запросы идут из браузера пользователя: у сервера в закрытом контуре может не быть выхода в интернет.
-import type { AiModelInput, GpuInput } from '@/api-types';
+import type { AiModel, AiModelInput, Gpu, GpuInput } from '@/api-types';
 
 const HF_API = 'https://huggingface.co/api/models';
 const GPU_SPECS_URL =
@@ -39,13 +39,29 @@ export interface LookupItem<T> {
   input: T;
 }
 
+/** fetch с ограничением по времени: без него зависший источник держал «Получаем данные…» бесконечно. */
+async function fetchTimed(url: string, seconds: number, label: string): Promise<Response> {
+  try {
+    return await fetch(url, { signal: AbortSignal.timeout(seconds * 1000) });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'TimeoutError') {
+      throw new Error(`${label} не ответил за ${seconds} с`);
+    }
+    throw cause;
+  }
+}
+
 // ---------- Модели: Hugging Face ----------
 
 type HfConfig = Record<string, unknown> & { text_config?: Record<string, unknown> };
 
 async function readHfConfig(repoId: string): Promise<{ cfg: HfConfig; gated: boolean }> {
   try {
-    const response = await fetch(`https://huggingface.co/${repoId}/raw/main/config.json`);
+    const response = await fetchTimed(
+      `https://huggingface.co/${repoId}/raw/main/config.json`,
+      15,
+      'Hugging Face'
+    );
     if (response.status === 401 || response.status === 403) return { cfg: {}, gated: true };
     if (!response.ok) return { cfg: {}, gated: false };
     return { cfg: (await response.json()) as HfConfig, gated: false };
@@ -147,7 +163,7 @@ export async function searchHuggingFaceModels(
   // Пустой запрос – самые скачиваемые модели для генерации текста
   const search = q ? `search=${encodeURIComponent(q)}&` : '';
   const url = `${HF_API}?${search}filter=text-generation&sort=downloads&direction=-1&limit=${Math.max(10, limit * 2)}&expand[]=safetensors`;
-  const response = await fetch(url);
+  const response = await fetchTimed(url, 30, 'Hugging Face');
   if (!response.ok) throw new Error(`Hugging Face: HTTP ${response.status}`);
   // GGUF оставляем: стенд может быть любым OpenAI-совместимым сервером (llama.cpp, Ollama).
   // Не показываем MLX (формат для Apple, не для GPU-серверов), эмбеддинги и реранкеры (не генерация)
@@ -173,7 +189,8 @@ export async function searchOpenRouterModels(
   limit = 12
 ): Promise<LookupItem<AiModelInput>[]> {
   if (!openRouterCache) {
-    const response = await fetch(OPENROUTER_MODELS);
+    // Список большой (около 1 МБ), отдаётся за 10–15 с
+    const response = await fetchTimed(OPENROUTER_MODELS, 45, 'OpenRouter');
     if (!response.ok) throw new Error(`OpenRouter: HTTP ${response.status}`);
     openRouterCache = await response.json();
   }
@@ -215,6 +232,7 @@ interface GpuSpecsEntry {
     bf16Tensor?: SpecValue;
     fp8Tensor?: SpecValue;
     fp4Tensor?: SpecValue;
+    int8Tensor?: SpecValue;
   };
 }
 
@@ -240,7 +258,7 @@ export async function searchGpuSpecs(
   const q = query.trim().toLowerCase();
   if (!q && !browse) return [];
   if (!gpuSpecsCache) {
-    const response = await fetch(GPU_SPECS_URL);
+    const response = await fetchTimed(GPU_SPECS_URL, 30, 'gpu-specs');
     if (!response.ok) throw new Error(`gpu-specs: HTTP ${response.status}`);
     gpuSpecsCache = await response.json();
   }
@@ -264,6 +282,8 @@ export async function searchGpuSpecs(
       const hasBf16 = arch ? !/volta|turing|pascal|maxwell|kepler/.test(arch) : bf16 != null;
       const fp8 = num(g.compute?.fp8Tensor?.value);
       const fp4 = num(g.compute?.fp4Tensor?.value);
+      // INT8 – отдельная цифра: у A100 FP8 нет, а INT8 есть; у Blackwell Ultra INT8 в разы меньше FP8
+      const int8 = num(g.compute?.int8Tensor?.value);
       const tdp = num(g.maxPowerW?.value);
       const rawForm = String(g.formFactor?.value || 'PCIe');
       const form = rawForm.includes('SXM') ? 'SXM' : rawForm.includes('OAM') ? 'OAM' : 'PCIe';
@@ -272,7 +292,7 @@ export async function searchGpuSpecs(
         hasBf16 ? 'BF16' : null,
         fp8 ? 'FP8' : null,
         fp4 ? 'FP4' : null,
-        'INT8',
+        int8 ? 'INT8' : null,
       ]
         .filter(Boolean)
         .join(';');
@@ -311,6 +331,7 @@ export async function searchGpuSpecs(
           tflopsFp16: fp16 && fp16 > 0 ? fp16 : null,
           tflopsFp8: fp8 && fp8 > 0 ? fp8 : null,
           tflopsFp4: fp4 && fp4 > 0 ? fp4 : null,
+          topsInt8: int8 && int8 > 0 ? int8 : null,
           powerW: tdp && tdp > 0 ? Math.round(tdp) : null,
           formFactor: form,
           priceRub: null,
@@ -351,7 +372,7 @@ export async function fetchCustomCatalogJson(
   url: string,
   target: 'gpus' | 'models'
 ): Promise<LookupItem<GpuInput | AiModelInput>[]> {
-  const response = await fetch(url);
+  const response = await fetchTimed(url, 30, 'Источник');
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const json = (await response.json()) as unknown;
   const list = Array.isArray(json)
@@ -368,20 +389,34 @@ export async function fetchCustomCatalogJson(
     const name = String(pick(row, 'name', 'title', 'id') ?? `запись ${index + 1}`).trim();
     if (target === 'gpus') {
       const vram = num(pick(row, 'vramGb', 'memory', 'memoryGb', 'vram'));
+      const fp8 = num(pick(row, 'tflopsFp8', 'fp8Tflops'));
+      const fp4 = num(pick(row, 'tflopsFp4', 'fp4Tflops'));
+      const int8 = num(pick(row, 'topsInt8', 'int8Tops'));
+      const price = num(pick(row, 'priceRub', 'price'));
+      // Форматов в выгрузке нет – берём те, для которых есть цифра производительности
+      const derivedPrecisions = ['FP16', 'BF16', fp8 && 'FP8', int8 && 'INT8', fp4 && 'FP4']
+        .filter(Boolean)
+        .join(';');
       const input: GpuInput = {
         name,
         vramGb: vram ?? 0,
         memoryBandwidthTbS: num(pick(row, 'memoryBandwidthTbS', 'bandwidthTbs', 'bandwidth')),
         tflopsFp16: num(pick(row, 'tflopsFp16', 'fp16', 'tflops')),
-        tflopsFp8: num(pick(row, 'tflopsFp8', 'fp8Tflops')),
-        tflopsFp4: num(pick(row, 'tflopsFp4', 'fp4Tflops')),
+        tflopsFp8: fp8,
+        tflopsFp4: fp4,
+        topsInt8: int8,
         powerW: num(pick(row, 'powerW', 'tdp')),
         formFactor: String(pick(row, 'formFactor', 'form') ?? 'PCIe'),
-        priceRub: num(pick(row, 'priceRub', 'price')),
-        supportedPrecisions: String(pick(row, 'supportedPrecisions', 'precisions') ?? 'FP16;BF16'),
+        priceRub: price,
+        supportedPrecisions: String(
+          pick(row, 'supportedPrecisions', 'precisions') ?? derivedPrecisions
+        ),
         source: String(pick(row, 'source') ?? url),
         sourceDate: today(),
-        priceSource: String(pick(row, 'priceSource') ?? `нет данных (импорт из ${host})`),
+        // Цена из выгрузки – источник цены та же выгрузка
+        priceSource: String(
+          pick(row, 'priceSource') ?? (price != null ? url : `нет данных (импорт из ${host})`)
+        ),
         priceDate: today(),
       };
       const missing = [vram == null && 'память'].filter(Boolean) as string[];
@@ -430,4 +465,146 @@ export async function fetchCustomCatalogJson(
       input,
     };
   });
+}
+
+/** Одно расхождение с источником: пустое поле, которое можно дописать, или значение, которое изменилось. */
+export interface SourceChange {
+  field: string;
+  label: string;
+  from: number | null;
+  to: number;
+  kind: 'fill' | 'change';
+}
+
+/** Поля карты для сверки и формат, который подтверждает цифра. */
+const GPU_FIELDS = [
+  ['vramGb', 'Память, ГБ', null],
+  ['memoryBandwidthTbS', 'ПСП, ТБ/с', null],
+  ['tflopsFp16', 'FP16, TFLOPS', null],
+  ['tflopsFp8', 'FP8, TFLOPS', 'FP8'],
+  ['topsInt8', 'INT8, TOPS', 'INT8'],
+  ['tflopsFp4', 'FP4, TFLOPS', 'FP4'],
+  ['powerW', 'TDP, Вт', null],
+] as const;
+
+const MODEL_FIELDS = [
+  ['paramsMrd', 'Параметры, млрд'],
+  ['activeParamsMrd', 'Активные параметры, млрд'],
+  ['layersCount', 'Слоёв'],
+  ['attentionHeads', 'Головы внимания'],
+  ['kvHeads', 'KV-головы'],
+  ['headSize', 'Размер головы'],
+  ['maxContextTokens', 'Контекст, ток.'],
+] as const;
+
+/**
+ * Расхождение меньше 3 % – округление в разных документах (2,04 и 2,0 ТБ/с), а не изменение.
+ * Такие не показываем, чтобы не тянуть в каталог шум.
+ */
+const CHANGE_TOLERANCE = 0.03;
+
+function sourceChanges(
+  current: Record<string, unknown>,
+  found: Record<string, unknown>,
+  fields: readonly (readonly [string, string, ...unknown[]])[]
+): SourceChange[] {
+  const changes: SourceChange[] = [];
+  for (const [field, label] of fields) {
+    const to = num(found[field]);
+    if (to == null || to <= 0) continue;
+    const from = num(current[field]);
+    if (from == null || from <= 0) {
+      changes.push({ field, label, from: null, to, kind: 'fill' });
+    } else if (Math.abs(to - from) / Math.max(Math.abs(from), 1e-9) > CHANGE_TOLERANCE) {
+      changes.push({ field, label, from, to, kind: 'change' });
+    }
+  }
+  return changes;
+}
+
+export const gpuSourceChanges = (current: Gpu, found: GpuInput) =>
+  sourceChanges(
+    current as unknown as Record<string, unknown>,
+    found as unknown as Record<string, unknown>,
+    GPU_FIELDS
+  );
+
+export const modelSourceChanges = (current: AiModel, found: AiModelInput) =>
+  sourceChanges(
+    current as unknown as Record<string, unknown>,
+    found as unknown as Record<string, unknown>,
+    MODEL_FIELDS
+  );
+
+function withSource(currentSource: string | null | undefined, foundSource: string | undefined) {
+  const sources = (currentSource ?? '')
+    .split(';')
+    .map((source) => source.trim())
+    .filter(Boolean);
+  if (foundSource && !sources.includes(foundSource)) sources.push(foundSource);
+  return sources.join('; ');
+}
+
+/**
+ * Карта из каталога с принятыми изменениями. Меняются только отмеченные поля; источник
+ * добавляется к списку источников, формат с новой цифрой – к поддерживаемым форматам.
+ */
+export function applyGpuChanges(current: Gpu, found: GpuInput, accepted: SourceChange[]): GpuInput {
+  const formats = (current.supportedPrecisions ?? '')
+    .split(/[;,/\s]+/)
+    .map((format) => format.trim().toUpperCase())
+    .filter(Boolean);
+  const patch: Record<string, number> = {};
+  for (const change of accepted) {
+    patch[change.field] = change.to;
+    const format = GPU_FIELDS.find(([field]) => field === change.field)?.[2];
+    if (format && !formats.includes(format)) formats.push(format);
+  }
+  return {
+    name: current.name,
+    vramGb: current.vramGb ?? found.vramGb,
+    memoryBandwidthTbS: current.memoryBandwidthTbS,
+    tflopsFp16: current.tflopsFp16,
+    tflopsFp8: current.tflopsFp8,
+    tflopsFp4: current.tflopsFp4,
+    topsInt8: current.topsInt8,
+    powerW: current.powerW,
+    formFactor: current.formFactor || found.formFactor,
+    priceRub: current.priceRub,
+    supportedPrecisions: formats.join(';'),
+    source: withSource(current.source, found.source),
+    // Дата сверки – сегодня: часть полей только что сверили с источником
+    sourceDate: found.sourceDate,
+    priceSource: current.priceSource ?? found.priceSource,
+    priceDate: current.priceDate ?? found.priceDate,
+    ...patch,
+  };
+}
+
+export function applyModelChanges(
+  current: AiModel,
+  found: AiModelInput,
+  accepted: SourceChange[]
+): AiModelInput {
+  const patch: Record<string, number> = {};
+  for (const change of accepted) patch[change.field] = change.to;
+  return {
+    name: current.name,
+    developer: current.developer ?? found.developer,
+    paramsMrd: current.paramsMrd ?? found.paramsMrd,
+    maxContextTokens: current.maxContextTokens ?? found.maxContextTokens,
+    modality: current.modality ?? found.modality,
+    // Варианты весов и метод квантования – ручные, источник их не трогает
+    precisions: current.precisions ?? found.precisions,
+    quantizationMethod: current.quantizationMethod,
+    layersCount: current.layersCount,
+    attentionHeads: current.attentionHeads,
+    kvHeads: current.kvHeads,
+    headSize: current.headSize,
+    source: withSource(current.source, found.source),
+    sourceDate: found.sourceDate,
+    activeParamsMrd: current.activeParamsMrd,
+    hfId: current.hfId ?? found.hfId,
+    ...patch,
+  };
 }

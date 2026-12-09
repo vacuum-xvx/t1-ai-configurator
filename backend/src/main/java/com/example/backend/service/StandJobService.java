@@ -157,6 +157,9 @@ public class StandJobService {
         );
 
         job.setProfile(dto.getLoad().getProfile());
+        if (dto.getBenchTool() != null) {
+            job.setBenchTool(dto.getBenchTool());
+        }
         job.setContextTokens(dto.getLoad().getContextTokens());
         job.setSessionsPerCopy(dto.getLoad().getSessionsPerCopy());
         job.setTotalSessions(dto.getLoad().getTotalSessions());

@@ -286,6 +286,161 @@ class DockerPullCommandTest(unittest.TestCase):
         self.assertIn("pull -q vllm/vllm-openai:latest", cmd)
 
 
+class ProvisionOnDockerHostTest(unittest.TestCase):
+    """Раньше PROVISION_SSH на сервере с Docker падал с NameError (env_info, report_progress)."""
+
+    def test_provision_pulls_pinned_image_without_persistent_login(self):
+        task = {
+            "id": 3,
+            "taskType": "PROVISION_SSH",
+            "payload": {},
+            "stand": {
+                "sshHost": "10.0.0.12",
+                "sshUser": "root",
+                "sshKnownHostKey": "10.0.0.12 ssh-ed25519 AAAA",
+                "registryDomain": "registry.example.com",
+                "registryUsername": "bot",
+                "registryPassword": "s3cret",
+            },
+        }
+        fake_env = {
+            "isContainer": False,
+            "hasDocker": True,
+            "dockerGpuReady": True,
+            "gpus": [{"vendor": "NVIDIA", "name": "H100", "vramGb": 80}],
+        }
+        calls = []
+
+        def fake_ssh(cfg, command, stdin_data=None, timeout=None, **_):
+            calls.append((command, stdin_data))
+            return 0, "", ""
+
+        with patch("ssh_executor.inspect_remote_environment", return_value=fake_env), patch(
+            "ssh_executor.run_ssh_command", side_effect=fake_ssh
+        ):
+            result, logs = execute_stand_task(task, TunnelManager())
+
+        self.assertTrue(result["hasDocker"])
+        command, stdin = calls[-1]
+        self.assertIn("vllm/vllm-openai:v0.33.0", command)
+        self.assertIn('--config "$cfg"', command)
+        self.assertEqual(stdin, "s3cret\n")
+        self.assertNotIn("s3cret", logs)
+
+    def test_provision_fails_clearly_without_image_for_metax(self):
+        task = {
+            "id": 4,
+            "taskType": "PROVISION_SSH",
+            "payload": {},
+            "stand": {"sshHost": "10.0.0.13", "sshUser": "root", "sshKnownHostKey": "k"},
+        }
+        fake_env = {"isContainer": False, "hasDocker": True, "gpus": [{"vendor": "MetaX"}]}
+        with patch("ssh_executor.inspect_remote_environment", return_value=fake_env):
+            with self.assertRaisesRegex(RuntimeError, "нет образа движка"):
+                execute_stand_task(task, TunnelManager())
+
+
+class EngineChoiceTest(unittest.TestCase):
+    def test_default_image_per_vendor(self):
+        from ssh_executor import default_engine_image
+
+        self.assertEqual(default_engine_image({"gpus": [{"vendor": "NVIDIA"}]}), "vllm/vllm-openai:v0.33.0")
+        self.assertEqual(default_engine_image({"gpus": [{"vendor": "AMD"}]}), "vllm/vllm-openai-rocm:v0.33.0")
+        self.assertIsNone(default_engine_image({"gpus": [{"vendor": "MetaX"}]}))
+
+    def test_engine_kind_from_image_runtime_or_installed(self):
+        from ssh_executor import engine_kind
+
+        self.assertEqual(engine_kind({}, "lmsysorg/sglang:v0.5", {}, False), "sglang")
+        self.assertEqual(engine_kind({"runtime": "SGLang"}, None, {}, True), "sglang")
+        self.assertEqual(engine_kind({}, "vllm/vllm-openai:v0.33.0", {}, False), "vllm")
+        self.assertEqual(engine_kind({}, None, {"hasSglang": True}, True), "sglang")
+        self.assertEqual(engine_kind({}, None, {"hasVllmCli": True, "hasSglang": True}, True), "vllm")
+
+    def test_sglang_command_uses_its_own_flags(self):
+        from ssh_executor import engine_command
+
+        cmd = engine_command(
+            "sglang", "Qwen/Qwen3-8B", "0.0.0.0", 8000, "bfloat16", 2, "fp8",
+            ["--max-model-len", "4096", "--max-num-seqs", "16"], None,
+        )
+        self.assertEqual(cmd[:3], ["python3", "-m", "sglang.launch_server"])
+        self.assertIn("--model-path", cmd)
+        self.assertEqual(cmd[cmd.index("--context-length") + 1], "4096")
+        self.assertEqual(cmd[cmd.index("--max-running-requests") + 1], "16")
+        self.assertNotIn("--max-model-len", cmd)
+
+
+class GuideLlmTest(unittest.TestCase):
+    JOB = {
+        "id": 7,
+        "benchTool": "GUIDELLM",
+        "variant": {"model": {"hfId": "Qwen/Qwen3-8B"}},
+        "load": {"inputTokens": 1000, "outputTokens": 200, "concurrency": 8, "requestRate": None},
+    }
+
+    def test_command_matches_job_and_hides_api_key(self):
+        import tempfile
+        from stand_common.bench_core import build_bench_command
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = build_bench_command(self.JOB, "http://127.0.0.1:9000", "/tok", tmp, num_warmups=4, api_key="sk-1")
+            joined = " ".join(cmd)
+            self.assertNotIn("sk-1", joined)
+            backend = json.loads(cmd[cmd.index("--backend") + 1])
+            self.assertEqual(backend["model"], "Qwen/Qwen3-8B")
+            with open(backend["api_key_file"], encoding="utf-8") as f:
+                self.assertEqual(f.read(), "sk-1")
+            profile = json.loads(cmd[cmd.index("--profile") + 1])
+            self.assertEqual(profile["streams"], [8])
+            self.assertEqual(profile["warmup"], {"value": 4, "mode": "requests"})
+            data = json.loads(cmd[cmd.index("--data") + 1])
+            self.assertEqual((data["prompt_tokens"], data["output_tokens"]), (1000, 200))
+
+    def test_rate_uses_constant_profile_with_concurrency_cap(self):
+        import tempfile
+        from stand_common.bench_core import build_bench_command
+
+        job = {**self.JOB, "load": {**self.JOB["load"], "requestRate": 2.5}}
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd = build_bench_command(job, "http://x", "/tok", tmp, num_warmups=0)
+        profile = json.loads(cmd[cmd.index("--profile") + 1])
+        self.assertEqual((profile["kind"], profile["rate"], profile["max_concurrency"]), ("constant", [2.5], 8))
+
+    def test_report_converted_to_vllm_bench_shape(self):
+        from stand_common.guidellm_core import guidellm_report_to_bench
+        from stand_common.bench_core import bench_json_to_result_payload
+
+        def dist(p50, p90, p99):
+            return {"successful": {"percentiles": {"p50": p50, "p90": p90, "p95": p99, "p99": p99}}}
+
+        report = {"benchmarks": [{
+            "scheduler_metrics": {"measure_start_time": 100.0, "measure_end_time": 110.0},
+            "metrics": {
+                "request_totals": {"successful": 40, "errored": 1, "incomplete": 1, "total": 42},
+                "output_token_count": {"successful": {"total_sum": 8000}},
+                "time_to_first_token_ms": dist(50, 80, 120),
+                "time_per_output_token_ms": dist(10, 12, 15),
+                "inter_token_latency_ms": dist(9, 11, 14),
+                "request_latency": dist(2.0, 2.5, 3.0),
+            },
+        }]}
+        bench = guidellm_report_to_bench(report, num_prompts=40)
+        self.assertEqual((bench["completed"], bench["failed"]), (40, 2))
+        # В тест пишется фактическое число замеренных запросов, а не расчётное
+        self.assertEqual(bench["num_prompts"], 42)
+        self.assertAlmostEqual(bench["output_throughput"], 800.0)
+        self.assertAlmostEqual(bench["request_throughput"], 4.0)
+        self.assertEqual(bench["p99_e2el_ms"], 3000.0)
+        payload = bench_json_to_result_payload(
+            bench=bench, command=["guidellm", "run"], started_at="a", finished_at="b",
+            runtime="vLLM", runtime_version="0.33.0", num_warmups=4, tool="guidellm", tool_version="0.9.0",
+        )
+        self.assertEqual(payload["metrics"]["ttftMs"]["p99"], 120)
+        self.assertEqual(payload["run"]["tool"], "guidellm")
+        self.assertEqual(payload["run"]["toolVersion"], "0.9.0")
+
+
 class GpuVendorDockerTest(unittest.TestCase):
     def test_vendor_specific_docker_args(self):
         from ssh_executor import gpu_docker_args

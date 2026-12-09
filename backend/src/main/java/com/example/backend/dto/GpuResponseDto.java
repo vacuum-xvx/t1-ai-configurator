@@ -21,6 +21,7 @@ public class GpuResponseDto {
     private Double tflopsFp16;
     private Double tflopsFp8;
     private Double tflopsFp4;
+    private Double topsInt8;
     private Integer powerW;
     private String formFactor;
     private BigDecimal priceRub;

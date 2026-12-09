@@ -46,6 +46,10 @@ public class GpuRequestDto {
     @JsonDeserialize(using = StrictDoubleDeserializer.class)
     private Double tflopsFp4;
 
+    @Positive(message = "Производительность INT8 должна быть больше 0")
+    @JsonDeserialize(using = StrictDoubleDeserializer.class)
+    private Double topsInt8;
+
     @Positive(message = "Мощность должна быть больше 0")
     @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer powerW;

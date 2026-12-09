@@ -15,6 +15,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssh-client 
 RUN printf '#!/bin/sh\nprintf "%%s\\n" "$STAND_SSH_PASS"\n' > /usr/local/bin/stand-ssh-askpass \
     && chmod 0755 /usr/local/bin/stand-ssh-askpass
 
+# GuideLLM – второй инструмент замера. Отдельный venv поверх системных пакетов: torch и transformers
+# берутся из образа vLLM, а свои зависимости GuideLLM (click, datasets…) не меняют версии vllm bench
+RUN python3 -m venv --system-site-packages /opt/guidellm \
+    && /opt/guidellm/bin/pip install --no-cache-dir guidellm==0.9.0
+
 WORKDIR /app
 COPY stand_common /app/stand_common
 COPY benchmark-worker/worker.py benchmark-worker/http_executor.py benchmark-worker/ssh_executor.py /app/
@@ -32,6 +37,7 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HUB_OFFLINE=0 \
     HF_HUB_DOWNLOAD_TIMEOUT=20 \
     DEFAULT_TOKENIZER=/tokenizers/qwen3 \
+    GUIDELLM_BIN=/opt/guidellm/bin/guidellm \
     METRICS_PORT=9101
 
 USER 10001:10001

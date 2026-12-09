@@ -13,7 +13,9 @@ from typing import Callable, Optional
 
 from stand_common.bench_core import (
     bench_json_to_result_payload,
-    build_vllm_bench_command,
+    bench_tool_info,
+    build_bench_command,
+    read_bench_result,
     discover_openai_models,
     measure_http_rtt_ms,
     now_iso,
@@ -116,31 +118,30 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
                 "На сервере отсутствует Docker daemon. Установите Docker вручную или переключитесь на прямой запуск."
             )
 
-        image_ref = stand.get("engineImageRef")
-        gpu_error = _prepare_docker_gpu(ssh_cfg, stand, env_info, report_progress)
+        # Служебная задача без прогресса: отменять её некому
+        gpu_error = _prepare_docker_gpu(ssh_cfg, stand, info, lambda *_: False)
         if gpu_error:
-            return False, gpu_error
+            raise RuntimeError(gpu_error)
+
+        image_ref = stand.get("engineImageRef") or default_engine_image(info)
+        if not image_ref:
+            raise RuntimeError(
+                f"Для GPU {gpu_vendor(info) or 'стенда'} нет образа движка по умолчанию: укажите образ в настройках стенда"
+            )
         reg_domain = stand.get("registryDomain")
         reg_user = stand.get("registryUsername")
         reg_pass = stand.get("registryPassword")
-        if reg_domain and reg_user and reg_pass:
-            login_cmd = (
-                f"docker login {shlex.quote(reg_domain)} -u {shlex.quote(reg_user)} --password-stdin"
-            )
-            rc, out, err = run_ssh_command(ssh_cfg, login_cmd, stdin_data=reg_pass + "\n", timeout=30)
-            logs.append(redact_secrets(out or err, [reg_pass, ssh_cfg.secret]))
-            if rc != 0:
-                raise RuntimeError(f"Ошибка docker login для {reg_domain} (exit {rc})")
-
-        if image_ref:
-            pull_cmd = (
-                f"docker image inspect {shlex.quote(image_ref)} >/dev/null 2>&1 "
-                f"|| docker pull {shlex.quote(image_ref)}"
-            )
-            rc, out, err = run_ssh_command(ssh_cfg, pull_cmd, timeout=600)
-            logs.append(redact_secrets((out or err)[-2000:], [reg_pass, ssh_cfg.secret]))
-            if rc != 0:
-                raise RuntimeError(f"Не удалось подготовить образ {image_ref} (exit {rc})")
+        # Как и при тесте: логин во временный конфиг, пароль реестра на стенде не остаётся
+        rc, out, err = run_ssh_command(
+            ssh_cfg,
+            docker_pull_command(image_ref, reg_domain, reg_user),
+            stdin_data=(reg_pass + "\n") if (reg_domain and reg_user and reg_pass) else None,
+            timeout=int(os.environ.get("ENGINE_PULL_TIMEOUT_SECONDS", "1800")),
+        )
+        logs.append(redact_secrets((out or err)[-2000:], [reg_pass, ssh_cfg.secret]))
+        if rc != 0:
+            raise RuntimeError(f"Не удалось подготовить образ {image_ref} (exit {rc})")
+        logs.append(f"Образ движка готов: {image_ref}")
 
         return info, "\n".join(logs)
 
@@ -302,10 +303,80 @@ _GPU_DOCKER_ARGS = {
 }
 
 
-def gpu_docker_args(env_info: dict) -> str:
+def gpu_vendor(env_info: dict) -> Optional[str]:
     gpus = env_info.get("gpus") or []
-    vendor = gpus[0].get("vendor") if gpus else "NVIDIA"
+    return gpus[0].get("vendor") if gpus else None
+
+
+def gpu_docker_args(env_info: dict) -> str:
+    vendor = gpu_vendor(env_info) or "NVIDIA"
     return _GPU_DOCKER_ARGS.get(vendor, _GPU_DOCKER_ARGS["NVIDIA"])
+
+
+# Образ движка по умолчанию – та же версия vLLM, что у бенчмарка в образе воркера (vllm-openai-cpu:v0.33.0).
+# Не latest: иначе тесты в разные дни снимаются на разных версиях движка и их нельзя сравнивать
+ENGINE_VLLM_VERSION = os.environ.get("ENGINE_VLLM_VERSION", "v0.33.0")
+_DEFAULT_ENGINE_IMAGES = {
+    "NVIDIA": f"vllm/vllm-openai:{ENGINE_VLLM_VERSION}",
+    # Образ под CUDA на AMD не запустится – нужен ROCm-вариант
+    "AMD": f"vllm/vllm-openai-rocm:{ENGINE_VLLM_VERSION}",
+    # MetaX: образ только от производителя, его указывают в настройках стенда
+}
+
+
+def default_engine_image(env_info: dict) -> Optional[str]:
+    return _DEFAULT_ENGINE_IMAGES.get(gpu_vendor(env_info) or "NVIDIA")
+
+
+def engine_kind(stand: dict, image_ref: Optional[str], env_info: dict, process_mode: bool) -> str:
+    """Какой движок поднимать: vllm или sglang. Смотрим образ и «Движок» стенда, в контейнере – что установлено."""
+    hint = f"{image_ref or ''} {stand.get('runtime') or ''}".lower()
+    if "sglang" in hint:
+        return "sglang"
+    if "vllm" in hint:
+        return "vllm"
+    if process_mode and not env_info.get("hasVllmCli") and env_info.get("hasSglang"):
+        return "sglang"
+    return "vllm"
+
+
+def engine_command(
+    kind: str,
+    hf_id: str,
+    host: str,
+    port: int,
+    dtype: str,
+    tp: int,
+    quantization: Optional[str],
+    sizing: list[str],
+    download_dir: Optional[str],
+) -> list[str]:
+    """Команда запуска OpenAI-совместимого сервера. Одна и та же для Docker (--entrypoint python3) и процесса."""
+    max_len, max_seqs = sizing[1], sizing[3]
+    if kind == "sglang":
+        return [
+            "python3", "-m", "sglang.launch_server",
+            "--model-path", hf_id,
+            "--host", host,
+            "--port", str(port),
+            "--dtype", dtype,
+            "--tp-size", str(tp),
+            "--context-length", max_len,
+            "--max-running-requests", max_seqs,
+            *(["--quantization", quantization] if quantization else []),
+            *(["--download-dir", download_dir] if download_dir else []),
+        ]
+    return [
+        "python3", "-m", "vllm.entrypoints.openai.api_server",
+        "--model", hf_id,
+        "--host", host,
+        "--port", str(port),
+        "--dtype", dtype,
+        "--tensor-parallel-size", str(tp),
+        *(["--quantization", quantization] if quantization else []),
+        *sizing,
+        *(["--download-dir", download_dir] if download_dir else []),
+    ]
 
 
 # Установка NVIDIA Container Toolkit из официального репозитория NVIDIA (apt или dnf).
@@ -451,7 +522,7 @@ def engine_sizing_args(job: dict) -> list[str]:
 _ENGINE_STATE_PATH = '"${TMPDIR:-/tmp}/ai-configurator-engine.json"'
 
 
-def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str]) -> dict:
+def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str], engine: str = "vllm") -> dict:
     """С какими параметрами нужен движок для этой заявки — чтобы понять, можно ли взять уже запущенный."""
     sizing = engine_sizing_args(job)
     variant = job["variant"]
@@ -463,6 +534,7 @@ def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str]
         "maxNumSeqs": int(sizing[3]),
         "mode": "process" if process_mode else "docker",
         "image": None if process_mode else image_ref,
+        "engine": engine,
     }
 
 
@@ -472,7 +544,7 @@ def engine_state_compatible(current: Optional[dict], desired: dict) -> bool:
     упрутся в чужие лимиты (так было с --max-num-seqs 8 у шаблона) — перезапускаем."""
     if not isinstance(current, dict):
         return False
-    for key in ("model", "tp", "precision", "mode", "image"):
+    for key in ("model", "tp", "precision", "mode", "image", "engine"):
         if current.get(key) != desired.get(key):
             return False
     try:
@@ -532,8 +604,14 @@ def _ensure_engine_running_over_ssh(
         env_info = inspect_remote_environment(ssh_cfg, engine_port=engine_port)
 
     process_mode = bool(env_info.get("isContainer") or not env_info.get("hasDocker"))
-    image_ref = None if process_mode else (stand.get("engineImageRef") or "vllm/vllm-openai:latest")
-    desired = desired_engine_state(job, process_mode, image_ref)
+    image_ref = None if process_mode else (stand.get("engineImageRef") or default_engine_image(env_info))
+    if not process_mode and not image_ref:
+        return False, (
+            f"Для GPU {gpu_vendor(env_info)} нет образа движка по умолчанию: "
+            "укажите образ производителя в настройках стенда"
+        )
+    kind = engine_kind(stand, image_ref, env_info, process_mode)
+    desired = desired_engine_state(job, process_mode, image_ref, kind)
     if hf_id in local_models and engine_state_compatible(_read_engine_state(ssh_cfg), desired):
         # Наш движок с подходящими параметрами уже запущен — тест стартует сразу
         return True, None
@@ -543,15 +621,17 @@ def _ensure_engine_running_over_ssh(
     tp = max(1, int(job["variant"].get("tp") or 1))
     weights_prec = (job["variant"].get("weightsPrecision") or "BF16").upper()
     dtype = "float16" if weights_prec == "FP16" else "bfloat16"
-    extra_quant = ["--quantization", "fp8"] if weights_prec == "FP8" else []
+    quantization = "fp8" if weights_prec == "FP8" else None
+    sizing = engine_sizing_args(job)
 
     cname = stand.get("sshEngineContainer") or "ai-configurator-engine"
     cache_dir = _find_model_cache_dir(ssh_cfg, hf_id, stand.get("sshHfCacheDir"))
     if process_mode:
-        # Сценарий Б: SSH внутрь GPU-контейнера без DinD — прямой процесс vllm serve
-        if not env_info.get("hasVllmCli"):
-            return False, "Внутри GPU-контейнера не найден пакет vllm для прямого запуска модели"
-        report_progress("Запуск vLLM напрямую внутри GPU-контейнера", 25, None, None)
+        # Сценарий Б: SSH внутрь GPU-контейнера без DinD — движок запускается процессом
+        installed = env_info.get("hasSglang") if kind == "sglang" else env_info.get("hasVllmCli")
+        if not installed:
+            return False, f"Внутри GPU-контейнера не найден пакет {kind} для прямого запуска модели"
+        report_progress(f"Запуск {kind} напрямую внутри GPU-контейнера", 25, None, None)
         # Прежний наш движок останавливает стартовый скрипт ниже; чужой процесс на порту — ошибка
         stop_ours = (
             'd="${TMPDIR:-/tmp}"; p=$(cat "$d/ai-configurator-engine.pid" 2>/dev/null); '
@@ -568,18 +648,10 @@ def _ensure_engine_running_over_ssh(
         port_error = _ensure_port_free(ssh_cfg, engine_port, report_progress)
         if port_error:
             return False, port_error
-        launch_args = [
-            "python3", "-m", "vllm.entrypoints.openai.api_server",
-            "--model", hf_id,
-            "--host", "127.0.0.1",
-            "--port", str(engine_port),
-            "--dtype", dtype,
-            "--tensor-parallel-size", str(tp),
-            *extra_quant,
-            *engine_sizing_args(job),
-            # Веса уже на диске — используем их, а не качаем заново
-            *(["--download-dir", cache_dir] if cache_dir else []),
-        ]
+        # Веса уже на диске — используем их, а не качаем заново
+        launch_args = engine_command(
+            kind, hf_id, "127.0.0.1", engine_port, dtype, tp, quantization, sizing, cache_dir
+        )
         # Безопасный запуск в отдельной сессии с записью PID-файла для последующей очистки
         start_script = (
             "import os, signal, subprocess, tempfile, time\n"
@@ -644,21 +716,16 @@ def _ensure_engine_running_over_ssh(
                 )
             return False, f"Не удалось скачать образ {image_ref} (exit {rc}): {detail}"
         report_progress(f"Запуск Docker-контейнера движка {cname}", 25, None, None)
-        vllm_args = [
-            "--model", hf_id,
-            "--host", "0.0.0.0",
-            "--port", "8000",
-            "--dtype", dtype,
-            "--tensor-parallel-size", str(tp),
-            *extra_quant,
-            *engine_sizing_args(job),
-        ]
         if cache_dir:
             # Нашли уже скачанную модель — монтируем этот каталог и указываем его движку
             volume = f"-v {remote_path_arg(cache_dir)}:/models-cache "
-            vllm_args += ["--download-dir", "/models-cache"]
         else:
             volume = f"-v {remote_path_arg(hf_cache)}:/root/.cache/huggingface "
+        # Точка входа задаётся явно: у образов vLLM и SGLang она разная, а команда у нас одна
+        engine_args = engine_command(
+            kind, hf_id, "0.0.0.0", 8000, dtype, tp, quantization, sizing,
+            "/models-cache" if cache_dir else None,
+        )
         # Сначала удаляем прежний контейнер движка (docker rm -f синхронный), потом ждём порт
         run_ssh_command(
             ssh_cfg,
@@ -675,8 +742,8 @@ def _ensure_engine_running_over_ssh(
             f"-p 127.0.0.1:{engine_port}:8000 "
             f"{volume}"
             + ("-e HF_TOKEN " if hf_token() else "")
-            + f"{shlex.quote(image_ref)} "
-            + " ".join(shlex.quote(a) for a in vllm_args)
+            + f"--entrypoint {shlex.quote(engine_args[0])} {shlex.quote(image_ref)} "
+            + " ".join(shlex.quote(a) for a in engine_args[1:])
         )
         # «-e HF_TOKEN» без значения: Docker берёт его из окружения shell, а туда токен приходит через
         # stdin — в командной строке на стенде (ps, история) его нет
@@ -793,7 +860,8 @@ def execute_ssh_job(
             with tempfile.TemporaryDirectory(prefix="worker_ssh_bench_") as result_dir:
                 report_progress("Загрузка токенизатора модели", 48, None, rtt_ms)
                 tokenizer, exact_tokenizer = resolve_tokenizer(hf_id, default_tokenizer, result_dir)
-                command = build_vllm_bench_command(
+                tool_name, tool_version = bench_tool_info(job)
+                command = build_bench_command(
                     job=job,
                     base_url=local_url,
                     tokenizer=tokenizer,
@@ -836,13 +904,12 @@ def execute_ssh_job(
                     }
                 if outcome.returncode != 0:
                     return None, {
-                        "error": f"vllm bench завершился с кодом {outcome.returncode}",
+                        "error": f"{tool_name} завершился с кодом {outcome.returncode}",
                         "log": redact_secrets(outcome.stderr[-10000:], [ssh_cfg.secret]),
                         "cancelled": False,
                     }
 
-                with open(os.path.join(result_dir, "result.json"), encoding="utf-8") as f:
-                    bench = json.load(f)
+                bench = read_bench_result(job, result_dir)
     finally:
         stop_telemetry.set()
         telemetry_thread.join(timeout=2.0)
@@ -868,6 +935,8 @@ def execute_ssh_job(
         execution_mode="SSH",
         network_rtt_ms=rtt_ms,
         telemetry=aggregated_telemetry,
+        tool=tool_name,
+        tool_version=tool_version,
     )
     # Был ли токенизатор именно этой модели (иначе длины в токенах приблизительные)
     payload.setdefault("raw", {})["tokenizerExact"] = exact_tokenizer
