@@ -35,10 +35,13 @@ is_root = os.geteuid() == 0
 sudo_rc, _, _ = run(["sudo", "-n", "true"], timeout=5)
 has_sudo = is_root or sudo_rc == 0
 
+# Движки, которые можно запустить процессом прямо в GPU-контейнере без Docker
 has_vllm = shutil.which("vllm") is not None
 if not has_vllm:
     rc_v, _, _ = run(["python3", "-c", "import vllm"], timeout=8)
     has_vllm = rc_v == 0
+rc_s, _, _ = run(["python3", "-c", "import sglang"], timeout=8)
+has_sglang = rc_s == 0
 
 disk_free_gb = None
 try:
@@ -71,7 +74,8 @@ if nvidia_driver_mismatch:
 elif nv_rc != 0:
     mx_rc, mx_out, _ = run(["mx-smi"], timeout=8)
     if mx_rc == 0 and "metax" in mx_out.lower():
-        gpus.append({"vendor": "MetaX", "name": "MetaX GPU", "vramGb": 64})
+        # Объём памяти mx-smi в простом выводе не даёт – не выдумываем, его подтвердит каталог
+        gpus.append({"vendor": "MetaX", "name": "MetaX GPU", "vramGb": None})
     elif os.path.exists("/dev/kfd"):
         # AMD ROCm: имя карты берём из rocm-smi, если он есть
         amd_rc, amd_out, _ = run(["rocm-smi", "--showproductname", "--csv"], timeout=8)
@@ -120,6 +124,7 @@ print(json.dumps({
     "isRoot": is_root,
     "hasPasswordlessSudo": has_sudo,
     "hasVllmCli": has_vllm,
+    "hasSglang": has_sglang,
     "dockerGpuReady": docker_gpu_ready,
     "nvidiaDriverMismatch": nvidia_driver_mismatch,
     "diskFreeGb": disk_free_gb,
