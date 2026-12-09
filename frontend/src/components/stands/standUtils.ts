@@ -38,8 +38,15 @@ export function formatRelativeSeen(iso: string | null | undefined): string {
 }
 
 export function standStatusMeta(
-  stand: Pick<Stand, 'status' | 'acceptingJobs' | 'cleanupRequired'>
+  stand: Pick<Stand, 'status' | 'acceptingJobs' | 'cleanupRequired' | 'gpuBusyReason'>
 ): StandStatusMeta {
+  if (stand.gpuBusyReason) {
+    return {
+      label: 'Карта занята другой задачей',
+      className: 'border-amber-200 bg-amber-50 text-amber-800',
+      dotClassName: 'bg-amber-500',
+    };
+  }
   if (stand.cleanupRequired) {
     return {
       label: 'Восстанавливается после сбоя',

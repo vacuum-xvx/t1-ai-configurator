@@ -401,6 +401,24 @@ export default function StandCard({
           </div>
         </div>
 
+        {/* На карте чужая задача: замер был бы занижен, заявки ждут */}
+        {stand.gpuBusyReason && !stand.draft && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border px-3.5 py-2.5 text-sm">
+            <span className="font-medium text-foreground">Карта занята другой задачей</span>
+            <InfoHint>
+              На GPU работает не наш процесс – тест на занятой карте покажет заниженную скорость.
+              Заявки ждут в очереди, через несколько минут проверим снова. Мелкие фоновые процессы
+              (меньше 1 ГБ памяти карты) не мешают.
+            </InfoHint>
+            <span
+              className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+              title={stand.gpuBusyReason}
+            >
+              {stand.gpuBusyReason.replace(/^Карта занята другой задачей:\s*/, '')}
+            </span>
+          </div>
+        )}
+
         {/* После сбоя: стенд не берёт заявки, пока не убедимся, что он готов */}
         {stand.cleanupRequired && !stand.draft && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border px-3.5 py-2.5 text-sm">

@@ -676,6 +676,8 @@ export interface Stand {
   draft?: boolean;
   /** Почему стенд не удалось вернуть в работу после сбоя. */
   cleanupError?: string | null;
+  /** Карта занята чужой задачей – заявки на стенд временно не идут. */
+  gpuBusyReason?: string | null;
 }
 
 export interface StandCreated extends Stand {
