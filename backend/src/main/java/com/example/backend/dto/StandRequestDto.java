@@ -36,6 +36,9 @@ public class StandRequestDto {
 
     private Boolean acceptingJobs;
 
+    /** Черновик: настройка не завершена, заявки на стенд не идут. null – не менять (при создании – false). */
+    private Boolean draft;
+
     @Min(value = 1, message = "Лимит параллельных заявок должен быть не меньше 1")
     private Integer maxConcurrentJobs;
 

@@ -235,6 +235,10 @@ public class StandWorkerService {
             stand.setSshCheckedAt(now);
             stand.setSshLastError(task.getError());
             standRepository.save(stand);
+        } else if (task.getTaskType() == StandTaskType.CLEANUP_BENCH) {
+            // Стенд остаётся заблокированным, а причина видна на карточке; фон повторит попытку
+            stand.setCleanupError(task.getError());
+            standRepository.save(stand);
         } else if (task.getTaskType() == StandTaskType.CHECK_TUNNEL_API) {
             stand.setApiStatus(StandChannelStatus.ERROR);
             stand.setApiCheckedAt(now);
@@ -248,6 +252,7 @@ public class StandWorkerService {
 
         if (task.getTaskType() == StandTaskType.CLEANUP_BENCH) {
             stand.setCleanupRequired(false);
+            stand.setCleanupError(null);
             standRepository.save(stand);
             return;
         }

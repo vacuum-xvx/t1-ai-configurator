@@ -43,6 +43,8 @@ public record StandCreatedResponseDto(
         long completedJobsCount,
         String comment,
         OffsetDateTime createdAt,
+        boolean draft,
+        String cleanupError,
         String agentToken
 ) {
     public static StandCreatedResponseDto from(StandResponseDto stand, String agentToken) {
@@ -80,6 +82,8 @@ public record StandCreatedResponseDto(
                 stand.completedJobsCount(),
                 stand.comment(),
                 stand.createdAt(),
+                stand.draft(),
+                stand.cleanupError(),
                 agentToken
         );
     }

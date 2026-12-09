@@ -398,6 +398,28 @@ public class StandService {
     }
 
     /** Повторная очистка из фоновой проверки — если прошлая не удалась (стенд был недоступен). */
+    /** «Проверить снова»: сразу ставим задачу восстановления, не дожидаясь фоновой проверки. */
+    public StandResponseDto retryRecovery(Long id) {
+        Stand stand = findStandWithDetails(id);
+        if (!stand.isCleanupRequired()) {
+            throw badRequest("Стенд не ждёт восстановления");
+        }
+        if (!stand.isSshEnabled()) {
+            return releaseRecovery(id);
+        }
+        enqueueCleanupIfMissing(stand);
+        return getById(id);
+    }
+
+    /** «Снять блокировку»: человек сам убедился, что стенд готов. */
+    public StandResponseDto releaseRecovery(Long id) {
+        Stand stand = findStandWithDetails(id);
+        stand.setCleanupRequired(false);
+        stand.setCleanupError(null);
+        standRepository.save(stand);
+        return getById(id);
+    }
+
     public boolean retryCleanup(Long standId) {
         Stand stand = findStandWithDetails(standId);
         if (!stand.isCleanupRequired()) {
@@ -513,6 +535,19 @@ public class StandService {
             throw conflict("Нельзя удалить стенд: на нём выполняются заявки");
         }
 
+        // Заявки, поставленные именно на этот стенд, иначе остались бы в очереди без исполнителя
+        OffsetDateTime now = OffsetDateTime.now();
+        List<StandJob> orphaned = jobRepository.findByStatusIn(List.of(StandJobStatus.QUEUED)).stream()
+                .filter(job -> job.getTargetStand() != null && Objects.equals(job.getTargetStand().getId(), id))
+                .toList();
+        for (StandJob job : orphaned) {
+            job.setStatus(StandJobStatus.CANCELLED);
+            job.setFinishedAt(now);
+            job.setError("Стенд «" + stand.getName() + "» удалён");
+            job.setProgressStage("Отменена");
+        }
+        jobRepository.saveAll(orphaned);
+
         try {
             standRepository.delete(stand);
             standRepository.flush();
@@ -612,20 +647,34 @@ public class StandService {
         return toRegistryResponse(registryRepository.save(registry));
     }
 
+    public StandRegistryResponseDto updateRegistry(Long id, StandRegistryRequestDto dto) {
+        StandRegistry registry = registryRepository.findById(id)
+                .orElseThrow(() -> notFound("Registry с ID " + id + " не найден"));
+        String domain = dto.getDomain().trim();
+        if (registryRepository.existsByDomainIgnoreCaseAndIdNot(domain, id)) {
+            throw conflict("Registry с доменом '" + domain + "' уже существует");
+        }
+        registry.setName(dto.getName().trim());
+        registry.setDomain(domain);
+        registry.setUsername(trimToNull(dto.getUsername()));
+        // Пустой пароль – оставить сохранённый; без логина пароль не нужен
+        if (registry.getUsername() == null) {
+            registry.setPassword(null);
+        } else if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
+            registry.setPassword(cryptoService.encrypt(dto.getPassword()));
+        }
+        return toRegistryResponse(registryRepository.save(registry));
+    }
+
+    /** Удаляет Registry вместе с его образами; стенды с этими образами сохраняют ссылку строкой. */
     public void deleteRegistry(Long id) {
         StandRegistry registry = registryRepository.findById(id)
                 .orElseThrow(() -> notFound("Registry с ID " + id + " не найден"));
-
-        if (imageRepository.existsByRegistryId(id)) {
-            throw conflict("Нельзя удалить Registry: к нему привязаны образы движков");
-        }
-
-        try {
-            registryRepository.delete(registry);
-            registryRepository.flush();
-        } catch (DataIntegrityViolationException exception) {
-            throw conflict("Нельзя удалить Registry: к нему привязаны образы движков");
-        }
+        List<StandEngineImage> images = imageRepository.findAllByRegistryId(id);
+        detachImagesFromStands(images);
+        imageRepository.deleteAll(images);
+        imageRepository.flush();
+        registryRepository.delete(registry);
     }
 
     @Transactional(readOnly = true)
@@ -636,6 +685,16 @@ public class StandService {
     }
 
     public StandEngineImageResponseDto createImage(StandEngineImageRequestDto dto) {
+        return saveImage(new StandEngineImage(), dto);
+    }
+
+    public StandEngineImageResponseDto updateImage(Long id, StandEngineImageRequestDto dto) {
+        StandEngineImage image = imageRepository.findById(id)
+                .orElseThrow(() -> notFound("Образ движка с ID " + id + " не найден"));
+        return saveImage(image, dto);
+    }
+
+    private StandEngineImageResponseDto saveImage(StandEngineImage image, StandEngineImageRequestDto dto) {
         StandRegistry registry = registryRepository.findById(dto.getRegistryId())
                 .orElseThrow(() -> badRequest("Registry с ID " + dto.getRegistryId() + " не найден"));
 
@@ -643,28 +702,56 @@ public class StandService {
         String tag = (dto.getTag() == null || dto.getTag().isBlank())
                 ? "latest"
                 : dto.getTag().trim();
-
-        if (imageRepository.existsByRegistryIdAndNameIgnoreCaseAndTagIgnoreCase(
-                registry.getId(), name, tag)) {
-            throw conflict("Образ '" + name + ":" + tag + "' уже существует в данном Registry");
+        try {
+            ImageRef.parse(registry.getDomain() + "/" + name + ":" + tag);
+        } catch (IllegalArgumentException e) {
+            throw badRequest(e.getMessage());
         }
 
-        StandEngineImage image = new StandEngineImage();
+        boolean duplicate = image.getId() == null
+                ? imageRepository.existsByRegistryIdAndNameIgnoreCaseAndTagIgnoreCase(registry.getId(), name, tag)
+                : imageRepository.existsByRegistryIdAndNameIgnoreCaseAndTagIgnoreCaseAndIdNot(
+                        registry.getId(), name, tag, image.getId());
+        if (duplicate) {
+            throw conflict("Образ '" + name + ":" + tag + "' уже есть в этом Registry");
+        }
+
         image.setRegistry(registry);
         image.setName(name);
         image.setTag(tag);
         image.setKind(dto.getKind() != null ? dto.getKind() : StandEngineImageKind.GPU);
         image.setArch(trimToNull(dto.getArch()));
         image.setSummary(trimToNull(dto.getSummary()));
-        image.setCreatedAt(OffsetDateTime.now());
+        if (image.getCreatedAt() == null) {
+            image.setCreatedAt(OffsetDateTime.now());
+        }
 
         return toImageResponse(imageRepository.save(image));
     }
 
+    /** Удаляет образ; стенды, где он выбран, сохраняют ссылку строкой и продолжают работать. */
     public void deleteImage(Long id) {
         StandEngineImage image = imageRepository.findById(id)
                 .orElseThrow(() -> notFound("Образ движка с ID " + id + " не найден"));
+        detachImagesFromStands(List.of(image));
         imageRepository.delete(image);
+    }
+
+    private void detachImagesFromStands(List<StandEngineImage> images) {
+        if (images.isEmpty()) {
+            return;
+        }
+        Map<Long, String> refs = new HashMap<>();
+        images.forEach(image -> refs.put(image.getId(), image.getFullImage()));
+        List<Stand> stands = standRepository.findAllByEngineImageIdIn(refs.keySet());
+        for (Stand stand : stands) {
+            if (stand.getEngineImageRef() == null || stand.getEngineImageRef().isBlank()) {
+                stand.setEngineImageRef(refs.get(stand.getEngineImage().getId()));
+            }
+            stand.setEngineImage(null);
+        }
+        standRepository.saveAll(stands);
+        standRepository.flush();
     }
 
     /** Нормализует семейства: обрезка, нижний регистр, без дублей; null — если пусто. */
@@ -777,8 +864,10 @@ public class StandService {
                 ? dto.getGpuCount()
                 : (simulator ? 0 : 1);
 
+        boolean draft = dto.getDraft() != null ? dto.getDraft() : (!creating && stand.isDraft());
         if (!simulator) {
-            if (dto.getGpuId() == null) {
+            // Черновик можно сохранить до выбора GPU – проверим при завершении настройки
+            if (dto.getGpuId() == null && !draft) {
                 throw badRequest("Для реального GPU-стенда необходимо указать GPU");
             }
             if (resolvedGpuCount < 1) {
@@ -862,6 +951,12 @@ public class StandService {
         stand.setAgentEnabled(agentEnabled);
         applySshFields(stand, dto, sshEnabled, mode, creating);
         applyApiFields(stand, dto, apiEnabled, creating);
+
+        if (dto.getDraft() != null) {
+            stand.setDraft(dto.getDraft());
+        } else if (creating) {
+            stand.setDraft(false);
+        }
 
         if (dto.getAcceptingJobs() != null) {
             stand.setAcceptingJobs(dto.getAcceptingJobs());
@@ -1145,7 +1240,7 @@ public class StandService {
                 stand.getMaxConcurrentJobs(),
                 stand.isSupportsAllModels(),
                 parseModelFamilies(stand.getModelFamilies()),
-                !executors.isEmpty() && stand.isAcceptingJobs() && !stand.isCleanupRequired(),
+                !executors.isEmpty() && stand.isAcceptingJobs() && !stand.isCleanupRequired() && !stand.isDraft(),
                 stand.isCleanupRequired(),
                 executors,
                 gpuDto,
@@ -1166,7 +1261,9 @@ public class StandService {
                 runningJobsCount,
                 completedJobsCount,
                 stand.getComment(),
-                stand.getCreatedAt()
+                stand.getCreatedAt(),
+                stand.isDraft(),
+                stand.isCleanupRequired() ? stand.getCleanupError() : null
         );
     }
 

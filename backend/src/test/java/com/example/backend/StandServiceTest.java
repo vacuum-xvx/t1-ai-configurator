@@ -320,22 +320,31 @@ class StandServiceTest {
     }
 
     @Test
-    void deleteRegistryWithImagesThrowsConflict() {
+    void deleteRegistryRemovesItsImagesAndKeepsRefOnStands() {
         StandRegistry registry = new StandRegistry();
         registry.setId(3L);
         registry.setName("Private Registry");
         registry.setDomain("registry.internal");
 
+        StandEngineImage image = new StandEngineImage();
+        image.setId(7L);
+        image.setRegistry(registry);
+        image.setName("team/vllm");
+        image.setTag("1.0");
+
+        Stand stand = new Stand();
+        stand.setEngineImage(image);
+
         when(registryRepository.findById(3L)).thenReturn(Optional.of(registry));
-        when(imageRepository.existsByRegistryId(3L)).thenReturn(true);
+        when(imageRepository.findAllByRegistryId(3L)).thenReturn(List.of(image));
+        when(standRepository.findAllByEngineImageIdIn(any())).thenReturn(List.of(stand));
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> standService.deleteRegistry(3L)
-        );
+        standService.deleteRegistry(3L);
 
-        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-        verify(registryRepository, never()).delete(any());
+        assertNull(stand.getEngineImage());
+        assertEquals("registry.internal/team/vllm:1.0", stand.getEngineImageRef());
+        verify(imageRepository).deleteAll(List.of(image));
+        verify(registryRepository).delete(registry);
     }
 
     @Test
@@ -599,7 +608,7 @@ class StandServiceTest {
         StandService mockStandService = mock(StandService.class);
         StandAgentAuthService mockAuthService = mock(StandAgentAuthService.class);
 
-        StandController controller = new StandController(mockStandService);
+        StandController controller = new StandController(mockStandService, null);
         StandAgentAuthInterceptor interceptor = new StandAgentAuthInterceptor(mockAuthService);
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)

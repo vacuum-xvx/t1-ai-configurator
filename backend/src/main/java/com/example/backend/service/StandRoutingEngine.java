@@ -60,6 +60,10 @@ public class StandRoutingEngine {
             );
         }
 
+        if (stand.isDraft()) {
+            return new RoutingDecision(false, "Черновик: настройка стенда не завершена");
+        }
+
         if (!stand.isAcceptingJobs()) {
             return new RoutingDecision(false, "Стенд на паузе (приём заявок выключен)");
         }
