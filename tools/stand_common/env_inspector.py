@@ -135,34 +135,97 @@ print(json.dumps({
 """
 
 _CLEANUP_SCRIPT = r"""
-import os, signal, tempfile
+# Восстановление стенда после сбоя: остановить процессы прошлого теста и убедиться,
+# что стенд готов к новому. Последняя строка вывода – JSON с итогом.
+import json, os, shutil, signal, socket, subprocess, tempfile, time
 from pathlib import Path
 
-killed = []
+tmp = Path(tempfile.gettempdir())
+killed, problems = [], []
+
+pids = []
 for name in ("ai-configurator-bench.pid", "ai-configurator-engine.pid"):
-    pid_file = Path(tempfile.gettempdir()) / name
+    pid_file = tmp / name
     if not pid_file.exists():
         continue
     try:
         pid = int(pid_file.read_text(encoding="utf-8").strip())
         os.killpg(pid, signal.SIGTERM)
-        killed.append(pid)
+        pids.append(pid)
     except Exception:
         pass
     try:
         pid_file.unlink(missing_ok=True)
     except OSError:
         pass
-# Docker-вариант: контейнер движка и файл состояния движка
-import shutil, subprocess
+
+def alive(pid):
+    try:
+        os.killpg(pid, 0)
+        return True
+    except OSError:
+        return False
+
+# Ждём, пока процессы завершатся сами, потом добиваем
+deadline = time.time() + 20
+while time.time() < deadline and any(alive(pid) for pid in pids):
+    time.sleep(1)
+for pid in pids:
+    if alive(pid):
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except OSError:
+            pass
+time.sleep(1)
+for pid in pids:
+    if alive(pid):
+        problems.append(f"процесс {pid} не завершается даже после SIGKILL")
+    else:
+        killed.append(pid)
+
+# Docker-вариант: контейнер движка
 if shutil.which("docker"):
     subprocess.run(["docker", "rm", "-f", os.environ.get("ENGINE_CONTAINER", "ai-configurator-engine")],
                    capture_output=True, timeout=60)
 try:
-    (Path(tempfile.gettempdir()) / "ai-configurator-engine.json").unlink(missing_ok=True)
+    (tmp / "ai-configurator-engine.json").unlink(missing_ok=True)
 except OSError:
     pass
-print("CLEANED:" + ",".join(str(p) for p in killed))
+
+# Порт движка должен освободиться, иначе новый движок не поднимется
+port = int(os.environ.get("ENGINE_PORT") or 0)
+if port:
+    for _ in range(10):
+        with socket.socket() as sock:
+            sock.settimeout(1)
+            busy = sock.connect_ex(("127.0.0.1", port)) == 0
+        if not busy:
+            break
+        time.sleep(1)
+    else:
+        problems.append(f"порт движка {port} занят другим процессом")
+
+# Карта отвечает и не занята чужими процессами – иначе замеры будут кривыми
+gpu_tool = None
+if shutil.which("nvidia-smi"):
+    gpu_tool = "nvidia-smi"
+    r = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
+                        "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        problems.append("nvidia-smi не отвечает – возможно, карта зависла: "
+                        + (r.stderr or r.stdout).strip()[:200])
+    else:
+        apps = [line.strip() for line in r.stdout.splitlines() if line.strip()]
+        if apps:
+            problems.append("на GPU остались процессы: " + "; ".join(apps[:5]))
+elif shutil.which("mx-smi"):
+    gpu_tool = "mx-smi"
+    r = subprocess.run(["mx-smi"], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        problems.append("mx-smi не отвечает – возможно, карта зависла: "
+                        + (r.stderr or r.stdout).strip()[:200])
+
+print(json.dumps({"killed": killed, "problems": problems, "gpuTool": gpu_tool}, ensure_ascii=False))
 """
 
 
@@ -190,9 +253,20 @@ def sample_remote_gpu_telemetry(cfg: SshConfig) -> Optional[dict[str, float]]:
     return parse_nvidia_smi_csv(stdout)
 
 
-def cleanup_remote_benchmark(cfg: SshConfig) -> str:
-    """Останавливает зависшие группы процессов бенчмарка/движка на стенде по PID-файлам."""
-    rc, stdout, stderr = run_ssh_command(cfg, "python3 -", stdin_data=_CLEANUP_SCRIPT, timeout=90)
+def cleanup_remote_benchmark(cfg: SshConfig, engine_port: Optional[int] = None) -> dict:
+    """Останавливает процессы прошлого теста и проверяет, что стенд готов: порт свободен, GPU отвечает.
+
+    Если стенд не готов – RuntimeError с понятной причиной: сервис покажет её на карточке стенда.
+    """
+    env = f"ENGINE_PORT={int(engine_port)} " if engine_port else ""
+    rc, stdout, stderr = run_ssh_command(cfg, f"{env}python3 -", stdin_data=_CLEANUP_SCRIPT, timeout=150)
     if rc != 0:
-        raise RuntimeError(f"Не удалось очистить процессы на стенде (exit {rc}): {stderr.strip() or stdout.strip()}")
-    return stdout.strip()
+        raise RuntimeError(f"Не удалось остановить прошлый тест (exit {rc}): {stderr.strip() or stdout.strip()}")
+    lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+    try:
+        report = json.loads(lines[-1])
+    except (IndexError, ValueError):
+        raise RuntimeError(f"Не удалось разобрать ответ стенда: {stdout.strip()[:300]}")
+    if report.get("problems"):
+        raise RuntimeError("Стенд не готов: " + "; ".join(report["problems"]))
+    return report

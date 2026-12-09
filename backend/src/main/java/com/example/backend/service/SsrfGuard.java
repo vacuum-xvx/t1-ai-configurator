@@ -104,6 +104,20 @@ public class SsrfGuard {
         return trimmed.replaceAll("/+$", "");
     }
 
+    /** Домен Registry: host или host:port, без схемы и пути. */
+    public String validateRegistryHost(String rawHost) {
+        if (rawHost == null || rawHost.isBlank()) {
+            throw badRequest("Домен Registry обязателен");
+        }
+        String host = rawHost.trim();
+        if (host.startsWith("-") || !SAFE_HOST_PATTERN.matcher(host).matches()) {
+            throw badRequest("Недопустимый домен Registry: " + rawHost);
+        }
+        String bare = host.startsWith("[") ? host : host.replaceFirst(":\\d+$", "");
+        checkHostAllowed(bare, "Домен Registry");
+        return host;
+    }
+
     private void checkHostAllowed(String rawHost, String label) {
         String normalized = rawHost.toLowerCase(Locale.ROOT);
         if (normalized.startsWith("[") && normalized.endsWith("]")) {

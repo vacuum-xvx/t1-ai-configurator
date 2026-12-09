@@ -196,6 +196,14 @@ public class Stand {
     @Column(name = "cleanup_required", nullable = false)
     private boolean cleanupRequired = false;
 
+    /** Почему восстановление после сбоя не удалось; null – не было ошибки. */
+    @Column(name = "cleanup_error", columnDefinition = "TEXT")
+    private String cleanupError;
+
+    /** Настройка в мастере не завершена: стенд виден в пуле, но заявки на него не идут. */
+    @Column(nullable = false)
+    private boolean draft = false;
+
     @Column(columnDefinition = "TEXT")
     private String comment;
 

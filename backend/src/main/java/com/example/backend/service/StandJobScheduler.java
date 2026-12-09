@@ -44,6 +44,8 @@ public class StandJobScheduler {
     private static final Logger log = LoggerFactory.getLogger(StandJobScheduler.class);
     private static final long ASSIGNED_CLAIM_TIMEOUT_SECONDS = 90L;
     private static final long RUNNING_HEARTBEAT_TIMEOUT_SECONDS = 90L;
+    /** Сколько раз возвращать в очередь заявку, потерянную вместе со стендом. */
+    private static final int MAX_REQUEUES = 2;
     private static final Set<StandTaskStatus> OPEN_TASK_STATUSES = Set.of(
             StandTaskStatus.PENDING,
             StandTaskStatus.RUNNING
@@ -138,6 +140,36 @@ public class StandJobScheduler {
                 String reason = exceededMaxDuration
                         ? "таймаут"
                         : "Потеряна связь с исполнителем во время выполнения теста";
+                Stand lostStand = job.getStand();
+                StandExecutorType lostExecutor = job.getAssignedExecutor();
+                boolean requeue = !exceededMaxDuration
+                        && job.getStatus() == StandJobStatus.RUNNING
+                        && job.getAttempts() < MAX_REQUEUES;
+                if (requeue) {
+                    // Стенд пропал посреди теста – тест не виноват: возвращаем заявку в очередь,
+                    // её возьмёт этот же стенд, когда вернётся, или другой подходящий
+                    job.setAttempts(job.getAttempts() + 1);
+                    job.setStatus(StandJobStatus.QUEUED);
+                    job.setStand(null);
+                    job.setAssignedExecutor(null);
+                    job.setAssignedAt(null);
+                    job.setStartedAt(null);
+                    job.setWorkerId(null);
+                    job.setWorkerHeartbeatAt(null);
+                    job.setProgressStage("Ожидает назначения");
+                    job.setProgressPct(0);
+                    job.setRoutingReason("Связь со стендом "
+                            + (lostStand != null ? lostStand.getName() + " " : "")
+                            + "потеряна во время теста – заявка вернулась в очередь (повтор "
+                            + job.getAttempts() + " из " + MAX_REQUEUES + ")");
+                    jobRepository.save(job);
+                    markForCleanup(lostStand, lostExecutor, now);
+                    log.info("Заявка {} потеряла стенд и вернулась в очередь, повтор {}", job.getId(), job.getAttempts());
+                    continue;
+                }
+                if (!exceededMaxDuration && job.getStatus() == StandJobStatus.RUNNING) {
+                    reason = reason + " (уже повторяли " + MAX_REQUEUES + " раза)";
+                }
                 if (job.getStatus() == StandJobStatus.CANCELLING) {
                     job.setStatus(StandJobStatus.CANCELLED);
                     job.setError("Остановлена (связь с исполнителем потеряна при отмене)");
@@ -149,27 +181,32 @@ public class StandJobScheduler {
                 job.setProgressStage("Завершена с ошибкой");
                 jobRepository.save(job);
 
-                Stand stand = job.getStand();
-                if (stand != null && job.getAssignedExecutor() != StandExecutorType.HTTP_API) {
-                    // Не освобождаем стенд сразу, пока потенциально не остановлен процесс на нём!
-                    stand.setCleanupRequired(true);
-                    standRepository.save(stand);
-                    if (stand.isSshEnabled() && taskRepository != null) {
-                        boolean alreadyPending = taskRepository.existsByStandIdAndTaskTypeAndStatusIn(
-                                stand.getId(), StandTaskType.CLEANUP_BENCH, OPEN_TASK_STATUSES
-                        );
-                        if (!alreadyPending) {
-                            StandTask cleanupTask = new StandTask();
-                            cleanupTask.setStand(stand);
-                            cleanupTask.setTaskType(StandTaskType.CLEANUP_BENCH);
-                            cleanupTask.setStatus(StandTaskStatus.PENDING);
-                            cleanupTask.setCreatedAt(now);
-                            taskRepository.save(cleanupTask);
-                        }
-                    }
-                }
+                markForCleanup(job.getStand(), job.getAssignedExecutor(), now);
             }
         });
+    }
+
+    /** Процесс теста на стенде мог остаться: не отдаём стенд новым заявкам, пока его не очистят. */
+    private void markForCleanup(Stand stand, StandExecutorType executor, OffsetDateTime now) {
+        if (stand != null && executor != StandExecutorType.HTTP_API) {
+            // Не освобождаем стенд сразу, пока потенциально не остановлен процесс на нём!
+            stand.setCleanupRequired(true);
+            stand.setCleanupError(null);
+            standRepository.save(stand);
+            if (stand.isSshEnabled() && taskRepository != null) {
+                boolean alreadyPending = taskRepository.existsByStandIdAndTaskTypeAndStatusIn(
+                        stand.getId(), StandTaskType.CLEANUP_BENCH, OPEN_TASK_STATUSES
+                );
+                if (!alreadyPending) {
+                    StandTask cleanupTask = new StandTask();
+                    cleanupTask.setStand(stand);
+                    cleanupTask.setTaskType(StandTaskType.CLEANUP_BENCH);
+                    cleanupTask.setStatus(StandTaskStatus.PENDING);
+                    cleanupTask.setCreatedAt(now);
+                    taskRepository.save(cleanupTask);
+                }
+            }
+        }
     }
 
     public int schedulePendingJobs() {
