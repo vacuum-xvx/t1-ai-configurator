@@ -12,6 +12,7 @@ export interface WeightVariant {
 
 /** Методы квантования, которые имеют смысл для разрядности. Пустой список – выбирать нечего. */
 export const methodsByPrecision: Record<string, string[]> = {
+  FP8: ['FP8'],
   INT4: ['AWQ', 'GPTQ', 'GGUF'],
   INT8: ['GPTQ', 'GGUF'],
   FP4: ['NVFP4', 'MXFP4'],
@@ -23,8 +24,7 @@ const split = (value?: string | null) =>
     .map((part) => part.trim().toUpperCase())
     .filter(Boolean);
 
-const noMethod = (method: string, precision: string) =>
-  ['NONE', 'NO', '-', '–', 'НЕТ'].includes(method) || method === precision;
+const noMethod = (method: string) => ['', 'NONE', 'NO', '-', '–', 'НЕТ'].includes(method);
 
 /**
  * Пары «разрядность + метод» из двух колонок. Несовпадение длины списков бывает в старых данных:
@@ -37,35 +37,34 @@ export function parseWeightVariants(
 ): WeightVariant[] {
   // Комментарий после тире («BF16, FP8 – официальные веса») не разрядность
   const formats = split((precisions ?? '').split(/\s+[—–-]\s+/, 1)[0]);
-  const methodList = split(methods);
+  const methodList = methods?.includes(';')
+    ? methods.split(';').flatMap((entry) => {
+        const options = split(entry);
+        return options.length ? options : [''];
+      })
+    : split(methods);
   if (!formats.length) return [];
 
   const pairs: WeightVariant[] = formats.map((precision) => ({ precision, method: null }));
   if (methodList.length === 1 && formats.length > 1) {
     const target = pairs.find(({ precision }) => !['FP16', 'BF16', 'FP32'].includes(precision));
-    if (target && !noMethod(methodList[0], target.precision)) target.method = methodList[0];
+    if (target && !noMethod(methodList[0])) target.method = methodList[0];
   } else {
     methodList.forEach((method, index) => {
       const pair = index < pairs.length ? pairs[index] : null;
       if (pair) {
-        pair.method = noMethod(method, pair.precision) ? null : method;
-      } else if (!noMethod(method, formats[formats.length - 1])) {
+        pair.method = noMethod(method) ? null : method;
+      } else if (!noMethod(method)) {
         pairs.push({ precision: formats[formats.length - 1], method });
       }
     });
   }
 
-  // Без повторов: «INT4» без метода не нужен, если есть «INT4 · AWQ»
-  const unique = pairs.filter(
+  return pairs.filter(
     (pair, index) =>
       pairs.findIndex(
         (other) => other.precision === pair.precision && other.method === pair.method
       ) === index
-  );
-  return unique.filter(
-    (pair) =>
-      pair.method != null ||
-      !unique.some((other) => other.precision === pair.precision && other.method != null)
   );
 }
 
@@ -82,8 +81,10 @@ export function serializeWeightVariants(variants: WeightVariant[]): {
   };
 }
 
-export const variantLabel = ({ precision, method }: WeightVariant) =>
-  method ? `${precision} · ${method}` : precision;
+export function variantLabel({ precision, method }: WeightVariant) {
+  if (!method) return precision;
+  return method === precision ? `${precision} (квантование)` : `${precision} · ${method}`;
+}
 
 /** Для формы расчёта: одна строка на разрядность, методы через запятую («INT4 · AWQ, GPTQ»). */
 export function precisionChoices(variants: WeightVariant[]): { value: string; label: string }[] {
