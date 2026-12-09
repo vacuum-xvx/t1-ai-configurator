@@ -700,8 +700,12 @@ public class MemoryCalculationService {
             case "FP16", "BF16" ->
                     decimal(gpu.getTflopsFp16());
 
-            case "FP8", "INT8" ->
+            case "FP8" ->
                     decimal(gpu.getTflopsFp8());
+
+            // INT8 – целочисленные ядра, скорость своя (у A100 FP8 нет, у Blackwell Ultra INT8 медленнее)
+            case "INT8" ->
+                    decimal(gpu.getTopsInt8());
 
             case "FP4", "NVFP4" ->
                     decimal(gpu.getTflopsFp4());

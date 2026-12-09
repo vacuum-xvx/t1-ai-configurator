@@ -11,6 +11,7 @@ public record WorkerJobAssignmentDto(
         OffsetDateTime createdAt,
         OffsetDateTime startedAt,
         StandExecutorType executor,
+        com.example.backend.entity.StandBenchTool benchTool,
         StandJobResponseDto.VariantDto variant,
         StandJobResponseDto.LoadDto load,
         StandTargetDto stand

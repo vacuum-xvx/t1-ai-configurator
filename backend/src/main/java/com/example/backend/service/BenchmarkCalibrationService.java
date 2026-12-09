@@ -274,7 +274,9 @@ public class BenchmarkCalibrationService {
         }
 
         return switch (precision.trim().toUpperCase()) {
-            case "FP8", "INT8" -> decimal(gpu.getTflopsFp8());
+            case "FP8" -> decimal(gpu.getTflopsFp8());
+            // INT8 – целочисленные ядра, скорость своя (у A100 FP8 нет, у Blackwell Ultra INT8 медленнее)
+            case "INT8" -> decimal(gpu.getTopsInt8());
             case "FP4", "NVFP4" -> decimal(gpu.getTflopsFp4());
             // AWQ и GPTQ сжимают только веса, умножение идёт в FP16
             case "FP16", "BF16", "INT4" -> decimal(gpu.getTflopsFp16());

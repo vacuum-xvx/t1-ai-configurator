@@ -85,6 +85,10 @@ public class StandJob {
     private StandJobStatus status = StandJobStatus.QUEUED;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "bench_tool", nullable = false, length = 20)
+    private StandBenchTool benchTool = StandBenchTool.VLLM_BENCH;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "assigned_executor", length = 20)
     private StandExecutorType assignedExecutor;
 

@@ -111,6 +111,7 @@ public class GpuService {
         gpu.setTflopsFp16(dto.getTflopsFp16());
         gpu.setTflopsFp8(dto.getTflopsFp8());
         gpu.setTflopsFp4(dto.getTflopsFp4());
+        gpu.setTopsInt8(dto.getTopsInt8());
         gpu.setPowerW(dto.getPowerW());
         gpu.setFormFactor(dto.getFormFactor());
         gpu.setPriceRub(dto.getPriceRub());

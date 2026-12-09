@@ -122,7 +122,24 @@ public record CalculationResponseDto(
             Integer additionalCardsForMemory,
             Boolean fitsWithRecommendedCards,
             BigDecimal availableMemoryWithRecommendedCardsGb,
-            BigDecimal missingMemoryWithRecommendedCardsGb
+            BigDecimal missingMemoryWithRecommendedCardsGb,
+            /** Более лёгкие точности весов: поместится ли модель и при скольких GPU в сервере. */
+            List<QuantizationAlternativeDto> quantized
+    ) {}
+
+    @Schema(description = "Модель с весами в другой точности: сколько памяти и при скольких GPU помещается")
+    public record QuantizationAlternativeDto(
+            String weightsPrecision,
+            String kvPrecision,
+            BigDecimal totalGb,
+            /** Помещается на текущем числе GPU в сервере. */
+            Boolean fitsNow,
+            /** Наименьшее число GPU в сервере, при котором помещается; null – не помещается и на максимуме. */
+            Integer cardsPerServer,
+            /** Карта считает эту точность (INT4 – в 16 битах). */
+            Boolean gpuSupported,
+            /** У модели в каталоге есть такой вариант весов. */
+            Boolean modelHasVariant
     ) {}
 
     @Schema(description = "Результат перехода на FP8")
