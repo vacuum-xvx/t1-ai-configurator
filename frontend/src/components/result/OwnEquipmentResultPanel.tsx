@@ -29,7 +29,14 @@ type Alternative = {
   sessions?: number | null;
   capex?: number | null;
   changes?: Partial<CalculationForm>;
+  /** Нужного варианта весов нет в каталоге – вместо «Применить» ведём в каталог. */
+  needsModelVariant?: boolean;
 };
+
+/** Точности весов, доступные сейчас (вариант модели в каталоге и поддержка картой). */
+function knownWeightFormats(formats: string[]) {
+  return formats.length ? formats.join(', ') : 'нет вариантов';
+}
 
 function numberWithUnit(value: number | null | undefined, unit: string, digits = 0) {
   return value == null ? '–' : formatNumber(value, digits) + ' ' + unit;
@@ -108,16 +115,18 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     const canApply =
       change.modelHasVariant !== false &&
       (!weightsChanged || formats.includes(change.weightsPrecision));
+    const missingVariant = change.modelHasVariant === false;
     options.push({
-      title,
+      title: missingVariant ? `${title} – варианта весов нет в каталоге` : title,
+      needsModelVariant: missingVariant,
       detail: [
+        missingVariant ? `сейчас доступны только ${knownWeightFormats(formats)}` : null,
         change.sufficient
           ? 'хватит имеющегося оборудования'
           : `докупить серверов: ${formatNumber(extra)}`,
         change.ttftMs != null && change.tpotMs != null
           ? `TTFT / TPOT ${formatNumber(change.ttftMs)} / ${formatNumber(change.tpotMs)} мс`
           : null,
-        change.modelHasVariant === false ? 'добавьте вариант весов в каталог' : null,
       ]
         .filter(Boolean)
         .join(' · '),
@@ -167,11 +176,19 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
       modelHasVariant !== false &&
       formats.includes(weightsPrecision) &&
       (fitsNow || hardwareChanges);
+    const missingVariant = modelHasVariant === false;
     options.push({
-      title: fitsNow
-        ? `Квантизовать веса до ${weightsPrecision}`
-        : `Квантизовать веса до ${weightsPrecision} и увеличить число GPU`,
-      detail,
+      title: missingVariant
+        ? fitsNow
+          ? `Веса в ${weightsPrecision} – варианта нет в каталоге`
+          : `Веса в ${weightsPrecision} и больше GPU – варианта нет в каталоге`
+        : fitsNow
+          ? `Квантизовать веса до ${weightsPrecision}`
+          : `Квантизовать веса до ${weightsPrecision} и увеличить число GPU`,
+      detail: missingVariant
+        ? `${detail.replace(/\. Добавьте вариант весов в каталог\.$/, '')}. Сейчас доступны только ${knownWeightFormats(formats)}; готовые ${weightsPrecision}-версии (GPTQ, AWQ) обычно есть на Hugging Face`
+        : detail,
+      needsModelVariant: missingVariant,
       capex: fitsNow && modelHasVariant !== false ? 0 : undefined,
       changes: canApply
         ? {
@@ -246,6 +263,9 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
       changes: expansion && Object.keys(expansion).length ? expansion : undefined,
     });
   }
+  // Сначала то, что можно применить сразу; советы, которым нужен новый вариант весов, – ниже
+  options.sort((a, b) => Number(!!a.needsModelVariant) - Number(!!b.needsModelVariant));
+
   return {
     fits,
     title: memoryShortfall
@@ -534,33 +554,42 @@ export default function OwnEquipmentResultPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {summary.options.map(({ title, detail, rps, sessions, capex, changes }) => (
-                  <tr key={title}>
-                    <td className="min-w-36 px-4 py-3">
-                      <div className="font-semibold">{title}</div>
-                      <div className="text-xs text-muted-foreground">{detail}</div>
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatNumber(rps, 1)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatNumber(sessions)}</td>
-                    <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
-                      {capex === 0 ? 'без вложений' : formatMoney(capex)}
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      {changes && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={'Применить · ' + title}
-                          disabled={stale || loading}
-                          onClick={() => apply(changes)}
-                        >
-                          Применить
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {summary.options.map(
+                  ({ title, detail, rps, sessions, capex, changes, needsModelVariant }) => (
+                    <tr key={title}>
+                      <td className="min-w-36 px-4 py-3">
+                        <div className="font-semibold">{title}</div>
+                        <div className="text-xs text-muted-foreground">{detail}</div>
+                      </td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatNumber(rps, 1)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">
+                        {formatNumber(sessions)}
+                      </td>
+                      <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
+                        {capex === 0 ? 'без вложений' : formatMoney(capex)}
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        {needsModelVariant && !changes && (
+                          <Button asChild variant="ghost" size="sm">
+                            <Link to="/catalog?tab=model">В каталог</Link>
+                          </Button>
+                        )}
+                        {changes && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={'Применить · ' + title}
+                            disabled={stale || loading}
+                            onClick={() => apply(changes)}
+                          >
+                            Применить
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                )}
               </tbody>
             </table>
           </div>
