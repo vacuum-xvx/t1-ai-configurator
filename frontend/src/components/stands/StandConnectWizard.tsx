@@ -1051,7 +1051,14 @@ export default function StandConnectWizard({
               onRegistryAdded={onRegistryAdded}
               imageOnStand={imageOnStand}
               standChecking={standImageCheck.checking}
-              onRecheckOnStand={standImageCheck.recheck}
+              onRecheckOnStand={
+                scenario !== 'SSH'
+                  ? undefined
+                  : sshReady
+                    ? standImageCheck.recheck
+                    : // SSH ещё не готов: проверяем подключение, образ проверится сам после него
+                      () => void handleInspectSsh(false)
+              }
             />
           ) : (
             <p className="flex items-center gap-2 rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">

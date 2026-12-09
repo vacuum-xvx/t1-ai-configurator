@@ -554,7 +554,13 @@ function StandEditBody({
             onRegistryAdded={onRegistryAdded}
             imageOnStand={live.imageOnStand}
             standChecking={standImageCheck.checking}
-            onRecheckOnStand={standImageCheck.recheck}
+            onRecheckOnStand={
+              !viaSsh
+                ? undefined
+                : live.ssh?.status === 'READY' && live.ssh?.hasKnownHostKey
+                  ? standImageCheck.recheck
+                  : () => void handleCheck()
+            }
           />
         ) : (
           <p className="text-sm text-muted-foreground">

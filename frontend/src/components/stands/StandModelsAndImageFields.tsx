@@ -299,12 +299,13 @@ function ImageSearchField({
           )}
           {verdict.source === 'service' && verdict.state === 'fail' && (
             <>
+              {/* Сервис не достал образ – решает машина: проверяем с неё */}
               <button
                 type="button"
                 className="shrink-0 font-medium whitespace-nowrap text-link hover:underline"
-                onClick={check.recheck}
+                onClick={onRecheckOnStand ?? check.recheck}
               >
-                Ещё раз
+                {onRecheckOnStand ? 'Проверить с машины' : 'Ещё раз'}
               </button>
               {customRef && check.result?.code === 'UNAUTHORIZED' && (
                 <button
