@@ -43,6 +43,8 @@ export default function StandTestButton({
   formData,
   jobs = [],
   onCreated,
+  label = 'Тестировать',
+  className,
 }: {
   row: CandidateRow;
   calculationId?: number | null;
@@ -51,6 +53,8 @@ export default function StandTestButton({
   /** Заявки на тесты – чтобы не отправлять одну конфигурацию дважды. */
   jobs?: StandJob[];
   onCreated?: (job: StandJob) => void;
+  label?: string;
+  className?: string;
 }) {
   const navigate = useNavigate();
   const pending = useRef(false);
@@ -135,6 +139,7 @@ export default function StandTestButton({
         variant="outline"
         size="sm"
         type="button"
+        className={className}
         disabled
         title={'Эта конфигурация уже ждёт теста: заявка №' + queued.id}
       >
@@ -144,8 +149,15 @@ export default function StandTestButton({
   }
 
   return (
-    <Button variant="outline" size="sm" type="button" disabled={isSending} onClick={submit}>
-      <FlaskConical aria-hidden="true" /> {isSending ? 'Отправляем…' : 'Тестировать'}
+    <Button
+      variant="outline"
+      size="sm"
+      type="button"
+      className={className}
+      disabled={isSending}
+      onClick={submit}
+    >
+      <FlaskConical aria-hidden="true" /> {isSending ? 'Отправляем…' : label}
     </Button>
   );
 }

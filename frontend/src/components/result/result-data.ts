@@ -1,7 +1,14 @@
 import type { CalculationCandidate, CalculationResponse, CalculationTest } from '@/api-types';
 
+import { testSourceMeta } from '@/components/tests/testFields';
+import { displayText } from '@/lib/utils';
+
 const exactNumber = (value: unknown) =>
-  value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+  (typeof value !== 'number' && typeof value !== 'string') ||
+  !displayText(value) ||
+  !Number.isFinite(Number(value))
+    ? null
+    : Number(value);
 
 export function formatNumber(value: unknown, digits = 0) {
   const number = exactNumber(value);
@@ -22,7 +29,9 @@ export function configurationLabel({
   platformName?: string | null;
   tp?: number | null;
 }) {
-  return [gpuName, platformName, tp != null ? 'TP ' + tp : null].filter(Boolean).join(' + ');
+  return [displayText(gpuName), displayText(platformName), tp != null ? 'TP ' + tp : null]
+    .filter(Boolean)
+    .join(' + ');
 }
 
 function formatMillions(value: unknown) {
@@ -179,7 +188,7 @@ export function displayCandidateValue(row: CandidateRow, column: CandidateColumn
   }
   if (column.money) return formatMillions(value) ?? '–';
   if (column.digits != null) return formatNumber(value, column.digits);
-  return value ?? '–';
+  return displayText(value) ?? '–';
 }
 
 const additionalRacksWarning =
@@ -193,8 +202,24 @@ export function reportedAdditionalRacks(warnings?: string[] | null) {
   return null;
 }
 
-export function formatRejectionReason(reason: string) {
-  return reason
+const rejectionReasons: Record<string, string> = {
+  UNSUPPORTED_PRECISION: 'GPU не поддерживает выбранную точность',
+  MISSING_GPU_DATA: 'Для GPU не хватает данных',
+  MISSING_PLATFORM_DATA: 'Для платформы не хватает данных',
+  PLATFORM_NOT_FOUND: 'Подходящая платформа не найдена',
+  MEMORY_NOT_FIT: 'Модель не помещается в видеопамять',
+  PERFORMANCE_NOT_FIT: 'Конфигурация не укладывается в требования по скорости',
+  CALCULATION_ERROR: 'Не удалось рассчитать конфигурацию',
+  NOT_SELECTED: 'Конфигурация не прошла подбор',
+};
+
+export function formatRejectionReason(reason?: string | null, code?: string | null) {
+  const text = displayText(reason);
+  const key =
+    text && /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(text) ? text : (displayText(code) ?? '');
+  const known = Object.hasOwn(rejectionReasons, key) ? rejectionReasons[key] : null;
+  const label = text && text !== key ? text : (known ?? 'Причина не указана');
+  return label
     .replace(additionalRacksWarning, (_, value: string) => {
       const count = Number(value);
       const plural = russianPluralRules.select(count);
@@ -271,7 +296,11 @@ export function downloadBlob(fileName: string, blob: Blob) {
 
 export function testLabel(test: CalculationTest) {
   return (
-    [test.id != null ? '№ ' + test.id : null, test.name, test.sourceType]
+    [
+      test.id != null ? '№ ' + test.id : null,
+      displayText(test.name),
+      testSourceMeta(test.sourceType)?.label,
+    ]
       .filter(Boolean)
       .join(' · ') || 'Тест без названия'
   );

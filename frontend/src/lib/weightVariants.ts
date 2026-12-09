@@ -4,6 +4,8 @@
 //   quantization_method «none;none;AWQ;GPTQ»
 // Так старые данные и CSV-импорт остаются совместимыми, а в интерфейсе это одно поле с чипами.
 
+import { displayText } from './utils';
+
 export interface WeightVariant {
   precision: string;
   /** null – веса не квантованы или метод не указан. */
@@ -24,7 +26,7 @@ const split = (value?: string | null) =>
     .map((part) => part.trim().toUpperCase())
     .filter(Boolean);
 
-const noMethod = (method: string) => ['', 'NONE', 'NO', '-', '–', 'НЕТ'].includes(method);
+const noMethod = (method: string) => !displayText(method) || ['NO', 'НЕТ'].includes(method);
 
 /**
  * Пары «разрядность + метод» из двух колонок. Несовпадение длины списков бывает в старых данных:

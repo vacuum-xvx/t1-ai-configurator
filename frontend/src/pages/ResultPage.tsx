@@ -30,7 +30,8 @@ import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
 import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
-import { testSources } from '@/components/tests/testFields';
+import { displayText } from '@/lib/utils';
+import { testSourceMeta } from '@/components/tests/testFields';
 import StandTestButton from '@/components/result/StandTestButton';
 import {
   isActiveStandJob,
@@ -141,11 +142,7 @@ function usedTestDetails(test: CandidateRow['tests'][number]) {
   ]
     .filter(Boolean)
     .join(', ');
-  return [
-    test.sourceType ? (testSources[test.sourceType]?.label ?? test.sourceType) : null,
-    test.name,
-    latency,
-  ]
+  return [testSourceMeta(test.sourceType)?.label, displayText(test.name), latency]
     .filter(Boolean)
     .join(' · ');
 }
@@ -212,9 +209,7 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
                     {row.gpuName ?? '–'}
                   </th>
                   <td className="px-4 py-2">{row.platformName ?? '–'}</td>
-                  <td className="px-4 py-2">
-                    {formatRejectionReason(row.reason ?? row.code ?? 'Причина не указана')}
-                  </td>
+                  <td className="px-4 py-2">{formatRejectionReason(row.reason, row.code)}</td>
                 </tr>
               ))}
             </tbody>
@@ -270,7 +265,7 @@ function ResultContent({ data }: { data: ResultState }) {
     if (ownEquipment && formData) window.scrollTo(0, 0);
   }, [ownEquipment, formData]);
 
-  const warnings = response.result?.warnings ?? [];
+  const warnings = (response.result?.warnings ?? []).filter((warning) => displayText(warning));
   const calculationId = response.calculationId ?? response.id;
   const rows = resultRows(response);
   const canCompare =
@@ -312,9 +307,9 @@ function ResultContent({ data }: { data: ResultState }) {
   const columns = candidateColumns(horizon);
   const checkedRows = rows.filter((row) => checked.includes(row.key));
   const modelName =
-    data.modelName ??
-    best?.modelName ??
-    calculationInput?.model?.modelName ??
+    displayText(data.modelName) ??
+    displayText(best?.modelName) ??
+    displayText(calculationInput?.model?.modelName) ??
     (ownEquipment ? ownEquipmentResultTitle : 'Результат подбора');
   const workload = workloadLabel(formData, calculationInput, response.result);
   const timestamp = response.createdAt ? new Date(response.createdAt) : null;

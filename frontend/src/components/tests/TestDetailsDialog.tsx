@@ -12,8 +12,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { displayText } from '@/lib/utils';
 import TestSourceBadge from './TestSourceBadge';
-import { formatTestDate, formatTestNumber as number, testSourceLabel } from './testFields';
+import {
+  executionModeLabel,
+  formatTestDate,
+  formatTestNumber as number,
+  testSourceLabel,
+} from './testFields';
 
 const percentileRows = [
   ['TTFT', ['ttftP50Ms', 'ttftP90Ms', 'ttftP99Ms']],
@@ -41,6 +47,7 @@ function SourceLink({ url }: { url?: string | null }) {
 }
 
 function TestPassport({ test }: { test: BenchmarkTest }) {
+  const execution = executionModeLabel(test.executionMode);
   const rows: [string, ReactNode][] = [
     ['Модель', test.modelName],
     ['GPU', test.gpuName],
@@ -59,17 +66,28 @@ function TestPassport({ test }: { test: BenchmarkTest }) {
     ['Прогревочных запросов', number(test.numWarmups)],
     ['Throughput, ток/с', number(test.outputThroughput)],
     ['RPS, запр/с', number(test.requestThroughput)],
-    ...(test.successRate != null ? ([['Успешных запросов, %', number(test.successRate)]] as [string, ReactNode][]) : []),
-    ...(test.networkRttMs != null ? ([['Сетевой RTT, мс', number(test.networkRttMs)]] as [string, ReactNode][]) : []),
+    ...(test.successRate != null
+      ? ([['Успешных запросов, %', number(test.successRate)]] as [string, ReactNode][])
+      : []),
+    ...(test.networkRttMs != null
+      ? ([['Сетевой RTT, мс', number(test.networkRttMs)]] as [string, ReactNode][])
+      : []),
     ['Пиковая VRAM, ГБ', number(test.peakVramGb)],
-    ...(test.gpuUtilizationPct != null ? ([['Загрузка GPU, %', number(test.gpuUtilizationPct)]] as [string, ReactNode][]) : []),
-    ...(test.gpuPowerWatts != null ? ([['Энергопотребление GPU, Вт', number(test.gpuPowerWatts)]] as [string, ReactNode][]) : []),
-    ...(test.executionMode ? ([['Способ исполнения', test.executionMode]] as [string, ReactNode][]) : []),
+    ...(test.gpuUtilizationPct != null
+      ? ([['Загрузка GPU, %', number(test.gpuUtilizationPct)]] as [string, ReactNode][])
+      : []),
+    ...(test.gpuPowerWatts != null
+      ? ([['Энергопотребление GPU, Вт', number(test.gpuPowerWatts)]] as [string, ReactNode][])
+      : []),
+    ...(execution ? ([['Способ исполнения', execution]] as [string, ReactNode][]) : []),
     ['Тип источника', <TestSourceBadge source={test.sourceType} />],
     ['Источник', <SourceLink url={test.sourceUrl} />],
     ['Дата и время замера', formatTestDate(test.measuredAt, true)],
   ];
-  const comment = test.comment?.replace(/^\s*«оценка»\s*\(([^()\r\n]+)\)\s*$/i, 'Оценка для $1');
+  const comment = displayText(test.comment)?.replace(
+    /^\s*«оценка»\s*\(([^()\r\n]+)\)\s*$/i,
+    'Оценка для $1'
+  );
   return (
     <section className="space-y-3">
       <h3 className="font-semibold">Паспорт прогона</h3>
@@ -77,7 +95,9 @@ function TestPassport({ test }: { test: BenchmarkTest }) {
         {rows.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="mt-1 break-words font-medium">{value ?? 'нет данных'}</dd>
+            <dd className="mt-1 break-words font-medium">
+              {(typeof value === 'string' ? displayText(value) : value) ?? 'нет данных'}
+            </dd>
           </div>
         ))}
       </dl>

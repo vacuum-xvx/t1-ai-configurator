@@ -1,8 +1,8 @@
 import { Badge } from '@/components/ui/badge';
-import { testSources } from './testFields';
+import { testSourceMeta } from './testFields';
 
 export default function TestSourceBadge({ source }: { source?: string | null }) {
-  const type = testSources[source ?? ''];
+  const type = testSourceMeta(source);
   if (!type) return 'нет данных';
 
   return (
@@ -10,7 +10,7 @@ export default function TestSourceBadge({ source }: { source?: string | null }) 
       <Badge variant="outline" className={type.color}>
         {type.label}
       </Badge>
-      {(source === 'SIMULATOR' || source === 'UNVERIFIED_API') && (
+      {(type === testSourceMeta('SIMULATOR') || type === testSourceMeta('UNVERIFIED_API')) && (
         <span className="text-xs text-muted-foreground">не участвует в эталонном расчёте</span>
       )}
     </div>
