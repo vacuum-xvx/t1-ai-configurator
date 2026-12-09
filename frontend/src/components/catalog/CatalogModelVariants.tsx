@@ -1,8 +1,10 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '@/api';
-import type { BenchmarkTest, GpuConfiguration } from '@/api-types';
+import type { AiModel, BenchmarkTest, GpuConfiguration } from '@/api-types';
 import { isMeasuredTestSource, normalizeTestPrecision } from '@/components/tests/testFields';
+import { parseWeightVariants } from '@/lib/weightVariants';
+import { weightFormats } from './catalogFormats';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -107,7 +109,12 @@ function VariantMeasurements({
   );
 }
 
-export default function CatalogModelVariants({ modelId }: { modelId: number }) {
+export default function CatalogModelVariants({
+  model,
+}: {
+  model: Pick<AiModel, 'id' | 'precisions' | 'quantizationMethod'>;
+}) {
+  const { id: modelId, precisions, quantizationMethod } = model;
   const weightsId = useId();
   const cacheId = useId();
   const [state, setState] = useState<{
@@ -142,12 +149,24 @@ export default function CatalogModelVariants({ modelId }: { modelId: number }) {
     return () => controller.abort();
   }, [modelId, attempt]);
 
-  const weightsOptions = [...(state?.groups.keys() ?? [])];
+  const declaredWeights = parseWeightVariants(precisions, quantizationMethod).filter(
+    ({ precision }) => weightFormats.includes(precision)
+  );
+  const weightsOptions = [
+    ...new Set([
+      ...(state?.groups.keys() ?? []),
+      ...declaredWeights.map(({ precision }) => precision),
+    ]),
+  ];
   const selectedWeights = weightsOptions.includes(weights) ? weights : weightsOptions[0];
   const cacheOptions = selectedWeights ? state?.groups.get(selectedWeights) : undefined;
   const selectedCache = cacheOptions?.has(cache) ? cache : cacheOptions?.keys().next().value;
   const variant = selectedCache ? cacheOptions?.get(selectedCache) : undefined;
-  const methods = [...(variant?.methods ?? [])];
+  const methods = variant?.methods.size
+    ? [...variant.methods]
+    : declaredWeights.flatMap(({ precision, method }) =>
+        precision === selectedWeights && method ? [method] : []
+      );
 
   return (
     <section className="space-y-3 border-t border-border pt-3">
@@ -182,11 +201,11 @@ export default function CatalogModelVariants({ modelId }: { modelId: number }) {
 
       {state && state.failed === 0 && !selectedWeights && (
         <p className="text-muted-foreground">
-          Для модели нет сохранённых комбинаций весов и KV-кэша.
+          Для модели нет данных о точности весов или сочетаниях с KV-кэшем.
         </p>
       )}
 
-      {selectedWeights && cacheOptions && (
+      {selectedWeights && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
@@ -212,12 +231,16 @@ export default function CatalogModelVariants({ modelId }: { modelId: number }) {
             </Field>
             <Field>
               <FieldLabel htmlFor={cacheId}>Точность KV-кэша</FieldLabel>
-              <Select value={selectedCache} onValueChange={setCache}>
+              <Select
+                value={selectedCache ?? ''}
+                onValueChange={setCache}
+                disabled={!selectedCache}
+              >
                 <SelectTrigger id={cacheId}>
-                  <SelectValue />
+                  <SelectValue placeholder="нет данных" />
                 </SelectTrigger>
                 <SelectContent>
-                  {[...cacheOptions.keys()].map((option) => (
+                  {[...(cacheOptions?.keys() ?? [])].map((option) => (
                     <SelectItem key={option} value={option}>
                       {option}
                     </SelectItem>
@@ -226,6 +249,12 @@ export default function CatalogModelVariants({ modelId }: { modelId: number }) {
               </Select>
             </Field>
           </div>
+          {state?.failed === 0 && !selectedCache && (
+            <p className="text-muted-foreground">
+              Для этой точности весов в каталоге нет сборок или тестов с указанной точностью
+              KV-кэша.
+            </p>
+          )}
           <dl className="space-y-1">
             <dt className="text-sm font-medium">Метод квантования</dt>
             <dd className="flex flex-wrap gap-1">

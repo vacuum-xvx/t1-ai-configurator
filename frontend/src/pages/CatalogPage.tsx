@@ -157,15 +157,18 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
           <DialogTrigger asChild>
             <button
               type="button"
-              className="rounded-sm text-center font-semibold whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:text-link hover:underline focus-visible:underline"
+              className="w-full cursor-pointer rounded-sm text-center font-semibold whitespace-normal text-link underline decoration-link/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-link"
               aria-label={'Открыть карточку модели ' + name}
               title={name === model.name ? undefined : model.name}
             >
               {name}
             </button>
           </DialogTrigger>
-          <DialogContent aria-describedby={undefined}>
-            <DialogTitle className="[overflow-wrap:anywhere]">{name}</DialogTitle>
+          <DialogContent
+            aria-describedby={undefined}
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+          >
+            <DialogTitle className="pr-7 [overflow-wrap:anywhere]">{name}</DialogTitle>
             <dl className="grid gap-3">
               {name !== model.name && (
                 <div>
@@ -186,7 +189,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
                 </dd>
               </div>
             </dl>
-            <CatalogModelVariants modelId={model.id} />
+            <CatalogModelVariants model={model} />
           </DialogContent>
         </Dialog>
       );
