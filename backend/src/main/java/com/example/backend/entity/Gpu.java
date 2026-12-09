@@ -40,6 +40,10 @@ public class Gpu {
     @Column(name = "tflops_fp4")
     private Double tflopsFp4;
 
+    /** INT8 в TOPS, без разреженности. У A100 FP8 нет, а INT8 есть; у Blackwell Ultra INT8 медленнее FP8. */
+    @Column(name = "tops_int8")
+    private Double topsInt8;
+
     @Column(name = "power_w")
     private Integer powerW;
 

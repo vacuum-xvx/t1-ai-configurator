@@ -1,5 +1,5 @@
 // Поле «Форматы и производительность» в карточке GPU: по строке на разрядность – какие форматы карта
-// умеет и её пиковые TFLOPS. Раньше это были «Поддерживаемые форматы» и три поля «F FP16/FP8/FP4»,
+// умеет и её пиковую производительность (TFLOPS, для INT8 – TOPS). Раньше это были «Поддерживаемые форматы» и три поля «F FP16/FP8/FP4»,
 // которые могли противоречить друг другу (FP8 отмечен, а TFLOPS FP8 пустые – карта отсеивается).
 import {
   useController,
@@ -9,12 +9,17 @@ import {
 } from 'react-hook-form';
 import { Input } from '@/components/ui/input';
 
-/** Группы совпадают с колонками TFLOPS в каталоге и с тем, как их берёт расчёт. */
+/**
+ * Группы совпадают с колонками производительности в каталоге и с тем, как их берёт расчёт.
+ * INT8 – отдельно: целочисленные ядра считаются в TOPS, и их скорость не всегда равна FP8
+ * (у A100 FP8 нет, у B300 INT8 в 30 раз медленнее).
+ */
 const GPU_FORMAT_GROUPS = [
-  { title: '16 бит', formats: ['FP16', 'BF16'], tflops: 'tflopsFp16' },
-  { title: '8 бит', formats: ['FP8', 'INT8'], tflops: 'tflopsFp8' },
-  { title: '4 бита', formats: ['FP4', 'NVFP4'], tflops: 'tflopsFp4' },
-  { title: '32 бита', formats: ['FP32'], tflops: null },
+  { title: '16 бит', formats: ['FP16', 'BF16'], perf: 'tflopsFp16', unit: 'TFLOPS' },
+  { title: '8 бит', formats: ['FP8'], perf: 'tflopsFp8', unit: 'TFLOPS' },
+  { title: '8 бит, целые', formats: ['INT8'], perf: 'topsInt8', unit: 'TOPS' },
+  { title: '4 бита', formats: ['FP4', 'NVFP4'], perf: 'tflopsFp4', unit: 'TFLOPS' },
+  { title: '32 бита', formats: ['FP32'], perf: null, unit: null },
 ] as const;
 
 const splitFormats = (value: unknown) =>
@@ -23,16 +28,18 @@ const splitFormats = (value: unknown) =>
     .map((format) => format.trim().toUpperCase())
     .filter(Boolean);
 
-function TflopsInput({
+function PerformanceInput({
   name,
   control,
   rules,
   label,
+  unit,
 }: {
   name: string;
   control: Control<FieldValues>;
   rules: RegisterOptions<FieldValues>;
   label: string;
+  unit: string;
 }) {
   const { field, fieldState } = useController({ name, control, rules, defaultValue: '' });
   return (
@@ -50,7 +57,7 @@ function TflopsInput({
           aria-invalid={!!fieldState.error}
           className="h-8 w-28"
         />
-        <span className="text-xs text-muted-foreground">TFLOPS</span>
+        <span className="w-11 text-xs text-muted-foreground">{unit}</span>
       </div>
       {fieldState.error && (
         <span className="text-xs text-destructive">{fieldState.error.message}</span>
@@ -93,7 +100,7 @@ export default function GpuFormatsField({
     >
       {GPU_FORMAT_GROUPS.map((group) => (
         <div key={group.title} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
-          <span className="w-16 text-sm text-muted-foreground">{group.title}</span>
+          <span className="w-24 text-sm text-muted-foreground">{group.title}</span>
           <div className="flex flex-1 flex-wrap gap-1.5">
             {group.formats.map((format) => {
               const on = selected.includes(format);
@@ -114,12 +121,13 @@ export default function GpuFormatsField({
               );
             })}
           </div>
-          {group.tflops && (
-            <TflopsInput
-              name={group.tflops}
+          {group.perf && (
+            <PerformanceInput
+              name={group.perf}
               control={control}
               rules={tflopsRules}
-              label={`Пиковая производительность ${group.title}, TFLOPS`}
+              label={`Пиковая производительность ${group.title}, ${group.unit}`}
+              unit={group.unit}
             />
           )}
         </div>

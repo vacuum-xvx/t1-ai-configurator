@@ -558,14 +558,14 @@ export default function StandConnectWizard({
                     <CommandBlock
                       title="docker run"
                       command={buildEngineDockerCommand(selectedImageRef, null, port)}
-                      hint="Нужны драйвер NVIDIA и nvidia-container-toolkit. Вместо <HF_MODEL_ID> – модель с Hugging Face, например Qwen/Qwen3-8B. HF_TOKEN нужен только для закрытых моделей."
+                      hint="Для NVIDIA нужны драйвер и nvidia-container-toolkit, для AMD – драйвер ROCm и ROCm-образ движка. Вместо <HF_MODEL_ID> – модель с Hugging Face, например Qwen/Qwen3-8B. ENGINE_API_KEY – любой длинный ключ, тот же впишите в поле «API-ключ» выше: порт открыт в сеть. HF_TOKEN нужен только для закрытых моделей."
                     />
                   </TabsContent>
                   <TabsContent value="container">
                     <CommandBlock
                       title="В терминале контейнера"
                       command={buildEngineServeCommand(selectedImageRef, null, port)}
-                      hint={`Нужен образ с установленным vLLM и открытый порт ${port}. Если провайдер пробрасывает его на другой внешний порт – укажите в адресе выше внешний.`}
+                      hint={`Нужен образ с установленным движком (vLLM или SGLang) и открытый порт ${port}. Если провайдер пробрасывает его на другой внешний порт – укажите в адресе выше внешний. ENGINE_API_KEY – тот же ключ, что в поле «API-ключ» выше.`}
                     />
                   </TabsContent>
                 </Tabs>

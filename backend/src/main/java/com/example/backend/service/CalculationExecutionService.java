@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -375,7 +376,12 @@ public class CalculationExecutionService {
 
         for (Gpu gpu : selectedGpus) {
 
-            String error = getGpuDataError(gpu, request.weightsPrecision());
+            // Своё оборудование уже куплено: цена карты нужна, только если придётся докупать (проверка – в CAPEX)
+            String error = getGpuDataError(
+                    gpu,
+                    request.weightsPrecision(),
+                    request.scenario() != CalculationRequestDto.Scenario.OWN_EQUIPMENT
+            );
 
             if (error != null) {
                 String code = error.contains("не поддерживает точность") ? "UNSUPPORTED_PRECISION" : "MISSING_GPU_DATA";
@@ -1243,10 +1249,27 @@ public class CalculationExecutionService {
 
         // 6. CAPEX
 
+        // Количество GPU, за которые необходимо заплатить.
+        int cardsToPurchase = request.scenario()
+                == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                ? additionalCards
+                : totalCards;
+
         BigDecimal gpuPrice = decimalObject(selectedGpu.getPriceRub());
 
-        if (gpuPrice == null || gpuPrice.signum() < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для расчёта CAPEX необходимо указать неотрицательную цену GPU в каталоге");
+        if (gpuPrice != null && gpuPrice.signum() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Цена GPU в каталоге не может быть отрицательной");
+        }
+        if (gpuPrice == null) {
+            // Своё оборудование без докупки: цена карт не нужна
+            if (cardsToPurchase > 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Нужно докупить GPU: " + cardsToPurchase + ", а у «" + selectedGpu.getName()
+                                + "» в каталоге нет цены. Укажите цену, чтобы посчитать CAPEX докупки"
+                );
+            }
+            gpuPrice = BigDecimal.ZERO;
         }
 
         BigDecimal platformPrice = selectedPlatform == null
@@ -1256,12 +1279,6 @@ public class CalculationExecutionService {
         if (platformPrice == null || platformPrice.signum() < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для расчёта CAPEX необходимо указать неотрицательную цену серверной платформы");
         }
-
-        // Количество GPU, за которые необходимо заплатить.
-        int cardsToPurchase = request.scenario()
-                == CalculationRequestDto.Scenario.OWN_EQUIPMENT
-                ? additionalCards
-                : totalCards;
 
         // Количество серверов, за которые необходимо заплатить.
         int serversToPurchase = request.scenario()
@@ -1603,6 +1620,7 @@ public class CalculationExecutionService {
         value.put("tflopsFp16", gpu.getTflopsFp16());
         value.put("tflopsFp8", gpu.getTflopsFp8());
         value.put("tflopsFp4", gpu.getTflopsFp4());
+        value.put("topsInt8", gpu.getTopsInt8());
         value.put("powerW", gpu.getPowerW());
         value.put("formFactor", gpu.getFormFactor());
         value.put("priceRub", gpu.getPriceRub());
@@ -1724,6 +1742,10 @@ public class CalculationExecutionService {
     }
 
     private String getGpuDataError(Gpu gpu, String precision) {
+        return getGpuDataError(gpu, precision, true);
+    }
+
+    private String getGpuDataError(Gpu gpu, String precision, boolean requirePrice) {
 
         if (gpu.getVramGb() == null) {
             return "Не указана видеопамять GPU (VRAM)";
@@ -1738,7 +1760,7 @@ public class CalculationExecutionService {
             return "Не указана корректная мощность GPU";
         }
 
-        if (gpu.getPriceRub() == null || gpu.getPriceRub().signum() < 0) {
+        if (requirePrice && (gpu.getPriceRub() == null || gpu.getPriceRub().signum() < 0)) {
             return "Не указана корректная цена GPU";
         }
 
@@ -1765,13 +1787,16 @@ public class CalculationExecutionService {
 
         boolean performanceAvailable = switch (requested) {
             case "FP16", "BF16", "INT4" -> gpu.getTflopsFp16() != null;
-            case "FP8", "INT8" -> gpu.getTflopsFp8() != null;
+            case "FP8" -> gpu.getTflopsFp8() != null;
+            case "INT8" -> gpu.getTopsInt8() != null;
             case "FP4", "NVFP4" -> gpu.getTflopsFp4() != null;
             default -> false;
         };
 
         if (!performanceAvailable) {
-            return "Для точности " + precision + " не указана производительность GPU в TFLOPS";
+            return "INT8".equals(requested)
+                    ? "Для точности INT8 не указана производительность GPU в TOPS"
+                    : "Для точности " + precision + " не указана производительность GPU в TFLOPS";
         }
         return null;
     }
@@ -2037,8 +2062,135 @@ public class CalculationExecutionService {
                 additionalCardsForMemory,
                 fitsWithRecommendedCards,
                 availableMemoryWithRecommendedCardsGb,
-                missingMemoryWithRecommendedCardsGb
+                missingMemoryWithRecommendedCardsGb,
+                calculateQuantizationAlternatives(request, model, gpu, settings, currentCardsPerServer, maxCardsPerServer)
         );
+    }
+
+    /** Копия модели для расчёта памяти с ещё одним вариантом весов. Не сохраняется. */
+    private static AiModel withWeightVariant(AiModel model, String precision) {
+        AiModel copy = new AiModel();
+        copy.setId(model.getId());
+        copy.setName(model.getName());
+        copy.setParamsMrd(model.getParamsMrd());
+        copy.setActiveParamsMrd(model.getActiveParamsMrd());
+        copy.setLayersCount(model.getLayersCount());
+        copy.setAttentionHeads(model.getAttentionHeads());
+        copy.setKvHeads(model.getKvHeads());
+        copy.setHeadSize(model.getHeadSize());
+        copy.setMaxContextTokens(model.getMaxContextTokens());
+        copy.setPrecisions((model.getPrecisions() == null ? "" : model.getPrecisions() + ";") + precision);
+        return copy;
+    }
+
+    /** Байт на один вес – для выбора точностей легче текущей. */
+    private static double bytesPerWeight(String precision) {
+        return switch (precision == null ? "" : precision.trim().toUpperCase(Locale.ROOT)) {
+            case "FP8", "INT8" -> 1.0;
+            case "INT4", "FP4", "NVFP4" -> 0.5;
+            default -> 2.0;
+        };
+    }
+
+    private static Set<String> precisionSet(String value) {
+        return value == null
+                ? Set.of()
+                : java.util.Arrays.stream(value.split("[;,]"))
+                        .map(item -> item.trim().toUpperCase(Locale.ROOT))
+                        .filter(item -> !item.isEmpty())
+                        .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /**
+     * Модель с более лёгкими весами (FP8, INT8, INT4, FP4): помещается ли сейчас и при скольких GPU в
+     * сервере поместится. Считаем и те точности, которых у модели в каталоге нет, – чтобы подсказать
+     * добавить вариант весов, если он помог бы. Точности, которые карта не считает, только помечаем.
+     */
+    private List<CalculationResponseDto.QuantizationAlternativeDto> calculateQuantizationAlternatives(
+            CalculationRequestDto request,
+            AiModel model,
+            Gpu gpu,
+            Map<String, BigDecimal> settings,
+            int currentCardsPerServer,
+            int maxCardsPerServer
+    ) {
+        double currentBytes = bytesPerWeight(request.weightsPrecision());
+        Set<String> gpuPrecisions = precisionSet(gpu.getSupportedPrecisions());
+        Set<String> modelPrecisions = precisionSet(model.getPrecisions());
+        List<CalculationResponseDto.QuantizationAlternativeDto> alternatives = new ArrayList<>();
+
+        for (String precision : List.of("FP8", "INT8", "INT4", "FP4")) {
+            if (bytesPerWeight(precision) >= currentBytes) {
+                continue;
+            }
+            boolean gpuSupported = PrecisionSupport.supports(gpuPrecisions, precision);
+            boolean modelHasVariant = modelPrecisions.contains(precision)
+                    || ("FP4".equals(precision) && modelPrecisions.contains("NVFP4"));
+            BigDecimal totalGb = null;
+            boolean fitsNow = false;
+            Integer cardsNeeded = null;
+
+            if (gpuSupported) {
+                List<Integer> counts = new ArrayList<>();
+                counts.add(currentCardsPerServer);
+                for (int cards : List.of(1, 2, 4, 8)) {
+                    if (cards > currentCardsPerServer && cards <= maxCardsPerServer) {
+                        counts.add(cards);
+                    }
+                }
+                CalculationRequestDto quantized = new CalculationRequestDto(
+                        request.scenario(),
+                        request.model(),
+                        precision,
+                        request.kvPrecision(),
+                        request.load(),
+                        request.equipment(),
+                        request.gpuId(),
+                        request.platformId(),
+                        request.configurationId(),
+                        request.author(),
+                        request.comment()
+                );
+                // Варианта весов у модели нет – считаем на копии с ним (сущность из базы не трогаем),
+                // чтобы подсказать: «в INT4 поместилось бы, добавьте вариант в каталог»
+                AiModel subject = modelHasVariant ? model : withWeightVariant(model, precision);
+                try {
+                    for (int cards : counts) {
+                        MemoryCalculationRequest memoryRequest = toMemoryRequest(quantized, subject);
+                        memoryRequest.setCardsPerServer(cards);
+                        GpuComparisonResult comparison = memoryCalculationService
+                                .calculateSnapshot(memoryRequest, subject, List.of(gpu), settings);
+                        MemoryCalculationResult result = comparison == null || comparison.results() == null
+                                ? null
+                                : comparison.results().stream().findFirst().orElse(null);
+                        if (result == null) {
+                            break;
+                        }
+                        if (cards == currentCardsPerServer) {
+                            totalGb = result.requiredMemoryGb();
+                            fitsNow = result.fits();
+                        }
+                        if (result.fits()) {
+                            cardsNeeded = cards;
+                            break;
+                        }
+                    }
+                } catch (ResponseStatusException | IllegalArgumentException exception) {
+                    // Точность не считается для этой модели или карты – оставляем без цифр
+                }
+            }
+
+            alternatives.add(new CalculationResponseDto.QuantizationAlternativeDto(
+                    precision,
+                    request.kvPrecision(),
+                    totalGb,
+                    fitsNow,
+                    cardsNeeded,
+                    gpuSupported,
+                    modelHasVariant
+            ));
+        }
+        return alternatives;
     }
 
     private CalculationResponseDto.Fp8AlternativeDto calculateFp8Alternative(
@@ -2047,7 +2199,7 @@ public class CalculationExecutionService {
             Gpu gpu,
             Map<String, BigDecimal> settings
     ) {
-        if (getGpuDataError(gpu, "FP8") != null) {
+        if (getGpuDataError(gpu, "FP8", request.scenario() != CalculationRequestDto.Scenario.OWN_EQUIPMENT) != null) {
             return null;
         }
 

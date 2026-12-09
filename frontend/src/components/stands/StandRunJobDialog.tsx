@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
-import type { AiModel, Gpu, Stand, StandJobInput } from '@/api-types';
+import type { AiModel, Gpu, Stand, StandBenchTool, StandJobInput } from '@/api-types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -85,6 +85,7 @@ function StandRunJobForm({
   const [outputTokens, setOutputTokens] = useState('256');
   const [concurrency, setConcurrency] = useState('8');
   const [requestRate, setRequestRate] = useState('');
+  const [benchTool, setBenchTool] = useState<StandBenchTool>('VLLM_BENCH');
   const [targetOnly, setTargetOnly] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -160,6 +161,7 @@ function StandRunJobForm({
     const payload: StandJobInput = {
       calculationId: null,
       targetStandId: targetOnly ? stand.id : null,
+      benchTool,
       variant: {
         model: { id: parsedModelId },
         gpu: { id: parsedGpuId },
@@ -259,7 +261,7 @@ function StandRunJobForm({
 
       <details className="rounded-xl border border-border px-3.5 py-2.5">
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-          Дополнительно: GPU, точность, RPS
+          Дополнительно: GPU, точность, RPS, инструмент
         </summary>
         <div className="mt-3 space-y-3">
           <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -342,6 +344,29 @@ function StandRunJobForm({
               />
             </Field>
           </div>
+
+          <Field>
+            <FieldLabel htmlFor="job-bench-tool" className="flex items-center gap-1.5">
+              Инструмент замера
+              <InfoHint>
+                Чем давать нагрузку. Оба гоняют одинаковые запросы, результат приводится к одним
+                метрикам (TTFT, TPOT, p99), в тесте записано, чем мерили. Для сравнения тестов между
+                собой берите один инструмент.
+              </InfoHint>
+            </FieldLabel>
+            <Select
+              value={benchTool}
+              onValueChange={(value) => setBenchTool(value as StandBenchTool)}
+            >
+              <SelectTrigger id="job-bench-tool" className="sm:w-64">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="VLLM_BENCH">vllm bench serve</SelectItem>
+                <SelectItem value="GUIDELLM">GuideLLM</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
         </div>
       </details>
 

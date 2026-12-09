@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   RotateCw,
+  Search,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
@@ -33,6 +34,8 @@ import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
 import { displayText } from '@/lib/utils';
 import { testSourceMeta } from '@/components/tests/testFields';
 import StandTestButton from '@/components/result/StandTestButton';
+import { Input } from '@/components/ui/input';
+import PaginationBar from '@/components/ui/pagination-bar';
 import {
   isActiveStandJob,
   candidateColumns,
@@ -180,7 +183,53 @@ function workloadLabel(
     .join(' · ');
 }
 
+/** Кандидатов бывает за полсотни, отсеянных – за сотню: поиск и страницы по 10. */
+const RESULT_PAGE_SIZE = 10;
+
+const matchesQuery = (query: string, ...texts: (string | null | undefined)[]) => {
+  const q = query.trim().toLowerCase();
+  return !q || texts.some((text) => (text ?? '').toLowerCase().includes(q));
+};
+
+function ResultSearch({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+}) {
+  return (
+    <div className="relative w-full sm:w-72">
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        type="search"
+        aria-label={label}
+        placeholder="GPU или платформа"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="pl-8"
+      />
+    </div>
+  );
+}
+
 function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const filtered = rows.filter((row) =>
+    matchesQuery(query, row.gpuName, row.platformName, row.reason, row.code)
+  );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / RESULT_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.slice(
+    (currentPage - 1) * RESULT_PAGE_SIZE,
+    currentPage * RESULT_PAGE_SIZE
+  );
   return (
     <details className="group rounded-xl border border-border">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 font-semibold">
@@ -190,6 +239,18 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
         />
         Отсеянные варианты ({rows.length})
       </summary>
+      {rows.length > RESULT_PAGE_SIZE && (
+        <div className="border-t border-border px-4 py-2">
+          <ResultSearch
+            label="Поиск по отсеянным вариантам"
+            value={query}
+            onChange={(value) => {
+              setQuery(value);
+              setPage(1);
+            }}
+          />
+        </div>
+      )}
       {rows.length ? (
         <div className="overflow-x-auto border-t border-border">
           <table className="w-full min-w-96 text-left text-sm">
@@ -203,7 +264,7 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => (
+              {pageRows.map((row, index) => (
                 <tr key={index} className="border-t border-border align-top">
                   <th scope="row" className="px-4 py-2 font-medium">
                     {displayText(row.gpuName) ?? '–'}
@@ -214,6 +275,19 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
               ))}
             </tbody>
           </table>
+          {filtered.length === 0 && (
+            <p className="px-4 py-3 text-sm text-muted-foreground">Ничего не найдено.</p>
+          )}
+          {filtered.length > RESULT_PAGE_SIZE && (
+            <div className="border-t border-border px-4 py-2">
+              <PaginationBar
+                page={currentPage}
+                pageSize={RESULT_PAGE_SIZE}
+                total={filtered.length}
+                onPageChange={setPage}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
@@ -232,6 +306,8 @@ function ResultContent({ data }: { data: ResultState }) {
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [presetCandidate, setPresetCandidate] = useState<CandidateRow | null>(null);
+  const [candidateQuery, setCandidateQuery] = useState('');
+  const [candidatePage, setCandidatePage] = useState(1);
   const [openTestId, setOpenTestId] = useState<string | null>(null);
   // Заявки на тесты: кнопка «Тестировать» не даёт отправить одну конфигурацию дважды.
   // Пока есть незавершённые заявки, список обновляется – кнопка вернётся, когда тест закончится
@@ -268,6 +344,15 @@ function ResultContent({ data }: { data: ResultState }) {
   const warnings = (response.result?.warnings ?? []).filter((warning) => displayText(warning));
   const calculationId = response.calculationId ?? response.id;
   const rows = resultRows(response);
+  const filteredRows = rows.filter((row) =>
+    matchesQuery(candidateQuery, row.gpuName, row.platformName)
+  );
+  const candidatePageCount = Math.max(1, Math.ceil(filteredRows.length / RESULT_PAGE_SIZE));
+  const currentCandidatePage = Math.min(candidatePage, candidatePageCount);
+  const pageRows = filteredRows.slice(
+    (currentCandidatePage - 1) * RESULT_PAGE_SIZE,
+    currentCandidatePage * RESULT_PAGE_SIZE
+  );
   const canCompare =
     calculationId != null &&
     rows.length >= 2 &&
@@ -555,6 +640,16 @@ function ResultContent({ data }: { data: ResultState }) {
           </div>
         </div>
 
+        {rows.length > RESULT_PAGE_SIZE && (
+          <ResultSearch
+            label="Поиск по кандидатам"
+            value={candidateQuery}
+            onChange={(value) => {
+              setCandidateQuery(value);
+              setCandidatePage(1);
+            }}
+          />
+        )}
         {rows.length ? (
           <div
             className="result-candidates relative min-w-0 rounded-xl border border-border"
@@ -625,7 +720,7 @@ function ResultContent({ data }: { data: ResultState }) {
                 </tr>
               </thead>
               <tbody role="rowgroup">
-                {rows.map((row, index) => {
+                {pageRows.map((row, index) => {
                   const open = expanded === row.key;
                   const label = [row.gpuName, row.platformName].filter(Boolean).join(' · ');
                   return (
@@ -738,12 +833,21 @@ function ResultContent({ data }: { data: ResultState }) {
                 })}
               </tbody>
             </table>
+            {filteredRows.length === 0 && (
+              <p className="px-4 py-3 text-sm text-muted-foreground">Ничего не найдено.</p>
+            )}
           </div>
         ) : (
           <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
             Список кандидатов пуст.
           </p>
         )}
+        <PaginationBar
+          page={currentCandidatePage}
+          pageSize={RESULT_PAGE_SIZE}
+          total={filteredRows.length}
+          onPageChange={setCandidatePage}
+        />
       </section>
 
       <RejectedCandidates rows={rejected} />

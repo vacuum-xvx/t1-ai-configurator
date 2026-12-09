@@ -27,7 +27,6 @@ public class AppUserDetailsService implements UserDetailsService {
                 .username(appUser.getUsername())
                 .password(appUser.getPasswordHash())
                 .roles(appUser.getRole().name())
-                .disabled(!Boolean.TRUE.equals(appUser.getEnabled()))
                 .build();
     }
 }

@@ -413,8 +413,10 @@ def bench_json_to_result_payload(
     execution_mode: Optional[str] = None,
     network_rtt_ms: Optional[float] = None,
     telemetry: Optional[dict[str, Optional[float]]] = None,
+    tool: str = "vllm bench serve",
+    tool_version: Optional[str] = None,
 ) -> dict:
-    """Переводит JSON от vllm bench serve в расширенный контракт результата бэкенда."""
+    """Переводит JSON от vllm bench serve (или приведённый к нему отчёт GuideLLM) в контракт результата бэкенда."""
     completed = int(bench["completed"])
     num_prompts = int(bench["num_prompts"])
     failed = int(bench.get("failed", max(0, num_prompts - completed)))
@@ -459,8 +461,8 @@ def bench_json_to_result_payload(
         "run": {
             "runtime": runtime,
             "runtimeVersion": runtime_version,
-            "tool": "vllm bench serve",
-            "toolVersion": vllm_tool_version(),
+            "tool": tool,
+            "toolVersion": tool_version or vllm_tool_version(),
             "command": " ".join(command),
             "numPrompts": num_prompts,
             "numWarmups": num_warmups,
@@ -474,3 +476,59 @@ def bench_json_to_result_payload(
     if execution_mode:
         payload["executionMode"] = execution_mode
     return payload
+
+
+# Чем мерить – выбирают в заявке. Без поля – vllm bench, как было до появления выбора
+BENCH_TOOL_VLLM = "VLLM_BENCH"
+BENCH_TOOL_GUIDELLM = "GUIDELLM"
+
+
+def job_bench_tool(job: dict) -> str:
+    return (job.get("benchTool") or BENCH_TOOL_VLLM).strip().upper()
+
+
+def build_bench_command(
+    job: dict,
+    base_url: str,
+    tokenizer: str,
+    result_dir: str,
+    num_warmups: int = 16,
+    api_key: Optional[str] = None,
+) -> list[str]:
+    """Команда замера выбранным в заявке инструментом."""
+    if job_bench_tool(job) == BENCH_TOOL_GUIDELLM:
+        from .guidellm_core import build_guidellm_command
+
+        return build_guidellm_command(
+            job=job,
+            base_url=base_url,
+            tokenizer=tokenizer,
+            result_dir=result_dir,
+            num_prompts=bench_num_prompts(job["load"]["concurrency"]),
+            num_warmups=num_warmups,
+            api_key=api_key,
+        )
+    return build_vllm_bench_command(
+        job=job, base_url=base_url, tokenizer=tokenizer, result_dir=result_dir, num_warmups=num_warmups
+    )
+
+
+def read_bench_result(job: dict, result_dir: str) -> dict:
+    """Результат замера в форме JSON от vllm bench serve – для обоих инструментов."""
+    if job_bench_tool(job) == BENCH_TOOL_GUIDELLM:
+        from .guidellm_core import RESULT_FILE, guidellm_report_to_bench
+
+        with open(os.path.join(result_dir, RESULT_FILE), encoding="utf-8") as f:
+            report = json.load(f)
+        return guidellm_report_to_bench(report, bench_num_prompts(job["load"]["concurrency"]))
+    with open(os.path.join(result_dir, "result.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def bench_tool_info(job: dict) -> tuple[str, str]:
+    """Название и версия инструмента – пишутся в тест."""
+    if job_bench_tool(job) == BENCH_TOOL_GUIDELLM:
+        from .guidellm_core import guidellm_version
+
+        return "guidellm", guidellm_version()
+    return "vllm bench serve", vllm_tool_version()

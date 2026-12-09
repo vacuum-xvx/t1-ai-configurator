@@ -279,6 +279,49 @@ class CalculationExecutionServiceOwnEquipmentTest {
         );
     }
 
+    @Test
+    void ownGpuWithoutPriceIsCheckedWhenNothingToBuy() {
+        // Свои карты уже куплены: цена в каталоге не нужна, пока ничего не докупаем
+        gpu.setPriceRub(null);
+        CalculationRequestDto request = request(
+                CalculationRequestDto.Scenario.OWN_EQUIPMENT,
+                8,
+                // Своих серверов заведомо больше нужного (нагрузке теста нужно около 285)
+                1000,
+                1,
+                1L,
+                5
+        );
+        mockMemory(true, 4);
+
+        var result = service.calculate(request, model, List.of(gpu), List.of(platform), settings, List.of(), List.of());
+
+        assertNotNull(result.selected(), "rejected = " + result.rejected());
+        assertTrue(result.result().placement().equipmentSufficient());
+    }
+
+    @Test
+    void ownGpuWithoutPriceExplainsWhyPurchaseCannotBeCosted() {
+        gpu.setPriceRub(null);
+        CalculationRequestDto request = request(
+                CalculationRequestDto.Scenario.OWN_EQUIPMENT,
+                8,
+                2,
+                1,
+                1L,
+                5
+        );
+        mockMemory(true, 4);
+
+        var result = service.calculate(request, model, List.of(gpu), List.of(platform), settings, List.of(), List.of());
+
+        assertNull(result.selected());
+        assertTrue(
+                result.rejected().stream().anyMatch(r -> r.reason() != null && r.reason().contains("нет цены")),
+                "rejected = " + result.rejected()
+        );
+    }
+
     private void mockMemory(boolean fits, int cards) {
         MemoryCalculationResult memory = mock(MemoryCalculationResult.class);
 

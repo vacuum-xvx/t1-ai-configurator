@@ -1,14 +1,15 @@
 """HTTP Executor: нагрузочное тестирование готового Inference API (прямой URL или через SSH-туннель)."""
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 from typing import Callable, Optional
 
 from stand_common.bench_core import (
     bench_json_to_result_payload,
-    build_vllm_bench_command,
+    bench_tool_info,
+    build_bench_command,
+    read_bench_result,
     discover_openai_models,
     fetch_engine_version,
     measure_http_rtt_ms,
@@ -60,7 +61,8 @@ def execute_http_job(
 
         rtt_ms = measure_http_rtt_ms(base_url, api_key=api_key, samples=3, timeout=5)
         engine_version = fetch_engine_version(base_url, api_key)
-        if report_progress("Запуск нагрузочного теста vllm bench serve", 30, None, rtt_ms):
+        tool_name, tool_version = bench_tool_info(job)
+        if report_progress(f"Запуск нагрузочного теста {tool_name}", 30, None, rtt_ms):
             return None, {"error": "Отменена пользователем", "log": None, "cancelled": True}
 
         env = dict(os.environ)
@@ -74,12 +76,13 @@ def execute_http_job(
             else:
                 report_progress("Загрузка токенизатора модели", 28, None, rtt_ms)
                 tokenizer, exact_tokenizer = resolve_tokenizer(hf_id, default_tokenizer, result_dir)
-            command = build_vllm_bench_command(
+            command = build_bench_command(
                 job=job,
                 base_url=base_url,
                 tokenizer=tokenizer,
                 result_dir=result_dir,
                 num_warmups=num_warmups,
+                api_key=api_key,
             )
             started_at = now_iso()
 
@@ -116,14 +119,12 @@ def execute_http_job(
                 }
             if outcome.returncode != 0:
                 return None, {
-                    "error": f"vllm bench завершился с кодом {outcome.returncode}",
+                    "error": f"{tool_name} завершился с кодом {outcome.returncode}",
                     "log": redact_secrets(outcome.stderr[-10000:], [api_key]),
                     "cancelled": False,
                 }
 
-            result_path = os.path.join(result_dir, "result.json")
-            with open(result_path, encoding="utf-8") as f:
-                bench = json.load(f)
+            bench = read_bench_result(job, result_dir)
 
         if bench.get("completed", 0) == 0:
             return None, {
@@ -149,6 +150,8 @@ def execute_http_job(
             execution_mode="HTTP_API",
             network_rtt_ms=rtt_ms,
             telemetry=None,
+            tool=tool_name,
+            tool_version=tool_version,
         )
         # Был ли токенизатор именно этой модели (иначе длины в токенах приблизительные)
         payload.setdefault("raw", {})["tokenizerExact"] = exact_tokenizer

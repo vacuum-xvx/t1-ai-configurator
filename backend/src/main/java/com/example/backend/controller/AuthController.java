@@ -65,6 +65,11 @@ public class AuthController {
         }
 
         AppUser user = findUser(authentication.getName());
+
+        if (!Boolean.TRUE.equals(user.getEnabled())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Учётная запись заблокирована. Обратитесь к администратору");
+        }
+        
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 

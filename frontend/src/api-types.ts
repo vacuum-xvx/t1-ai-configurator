@@ -27,6 +27,7 @@ export interface Gpu {
   tflopsFp16?: number | null;
   tflopsFp8?: number | null;
   tflopsFp4?: number | null;
+  topsInt8?: number | null;
   powerW?: number | null;
   formFactor?: string | null;
   priceRub?: number | null;
@@ -343,6 +344,22 @@ export interface MemoryAlternatives {
   fitsWithRecommendedCards?: boolean | null;
   availableMemoryWithRecommendedCardsGb?: number | null;
   missingMemoryWithRecommendedCardsGb?: number | null;
+  /** Более лёгкие точности весов: помещается ли модель и при скольких GPU в сервере. */
+  quantized?: QuantizationAlternative[] | null;
+}
+
+export interface QuantizationAlternative {
+  weightsPrecision: string;
+  kvPrecision?: string | null;
+  totalGb?: number | null;
+  /** Помещается на текущем числе GPU в сервере. */
+  fitsNow?: boolean | null;
+  /** Наименьшее число GPU в сервере, при котором помещается; null – не помещается и на максимуме. */
+  cardsPerServer?: number | null;
+  /** Карта считает эту точность (INT4 – в 16 битах). */
+  gpuSupported?: boolean | null;
+  /** У модели в каталоге есть такой вариант весов. */
+  modelHasVariant?: boolean | null;
 }
 
 export interface Fp8Alternative {
@@ -721,9 +738,13 @@ interface StandEquipment {
   name?: string | null;
 }
 
+export type StandBenchTool = 'VLLM_BENCH' | 'GUIDELLM';
+
 export interface StandJobInput {
   calculationId: number | null;
   targetStandId?: number | null;
+  /** Чем мерить; без поля – vllm bench serve. */
+  benchTool?: StandBenchTool;
   variant: {
     model: StandEquipment & { hfId?: string | null };
     gpu: StandEquipment;
@@ -788,6 +809,7 @@ export interface GpuInput {
   tflopsFp16?: number | null;
   tflopsFp8?: number | null;
   tflopsFp4?: number | null;
+  topsInt8?: number | null;
   powerW?: number | null;
   formFactor: string;
   priceRub?: number | null;

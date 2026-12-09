@@ -75,6 +75,7 @@ public class StandWorkerService {
                 job.getCreatedAt(),
                 job.getStartedAt(),
                 job.getAssignedExecutor(),
+                job.getBenchTool(),
                 standJobService.toVariantDto(job),
                 standJobService.toLoadDto(job),
                 toTargetDto(stand)

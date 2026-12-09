@@ -335,6 +335,16 @@ export const api = {
     request<AiModel>('/models', { method: 'POST', body: JSON.stringify(payload) }),
   createGpu: (payload: GpuInput) =>
     request<Gpu>('/gpus', { method: 'POST', body: JSON.stringify(payload) }),
+  updateModel: (id: Id, payload: AiModelInput) =>
+    request<AiModel>('/models/' + encodeURIComponent(id), {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  updateGpu: (id: Id, payload: GpuInput) =>
+    request<Gpu>('/gpus/' + encodeURIComponent(id), {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
   getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
   getBuilds: (signal?: AbortSignal) =>
     request<GpuConfiguration[]>('/configurations?type=BUILD', { signal }),

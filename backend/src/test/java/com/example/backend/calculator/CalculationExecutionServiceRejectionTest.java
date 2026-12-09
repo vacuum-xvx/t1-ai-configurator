@@ -207,6 +207,30 @@ class CalculationExecutionServiceRejectionTest {
     }
 
     @Test
+    void rejectsInt8WhenOnlyFp8PerformanceIsKnown() {
+        // FP8 TFLOPS не подставляем вместо INT8 TOPS: у Blackwell Ultra они сильно расходятся
+        gpu.setSupportedPrecisions("FP16;FP8;INT8");
+
+        var result = service.calculate(
+                request("INT8"),
+                model,
+                List.of(gpu),
+                List.of(platform),
+                Map.of(),
+                List.of(),
+                List.of()
+        );
+
+        assertTrue(result.rejected().stream().anyMatch(
+                item -> "MISSING_GPU_DATA".equals(item.code())
+                        && item.reason().contains("INT8")
+                        && item.reason().contains("TOPS")
+        ));
+
+        verifyNoInteractions(memoryService);
+    }
+
+    @Test
     void rejectsGpuWhenMemoryDoesNotFit() {
         when(memoryService.calculateSnapshot(
                 any(MemoryCalculationRequest.class),

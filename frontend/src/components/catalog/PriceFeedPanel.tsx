@@ -8,6 +8,8 @@ import ErrorText from '@/components/stands/ErrorText';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
+import { Input } from '@/components/ui/input';
+import PaginationBar from '@/components/ui/pagination-bar';
 import {
   priceFeed,
   type PriceFeedStatus,
@@ -64,6 +66,8 @@ const canApply = (p: PriceProposal) =>
   p.new_price != null && (p.state === 'held' || p.state === 'update' || p.state === 'failed');
 const keyOf = (p: PriceProposal) => `${p.kind}:${p.catalog_id}`;
 
+const PRICE_PAGE_SIZE = 8;
+
 export default function PriceFeedPanel({
   onClose,
   onApplied,
@@ -79,6 +83,9 @@ export default function PriceFeedPanel({
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string[]>([]);
   const [applying, setApplying] = useState(false);
+  // Позиций бывает за сотню – поиск по названию и страницы
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     try {
@@ -145,7 +152,22 @@ export default function PriceFeedPanel({
       Object.fromEntries(FILTERS.map((f) => [f.id, prices.filter((p) => f.match(p.state)).length])),
     [prices]
   );
-  const visible = prices.filter((p) => FILTERS.find((f) => f.id === filter)!.match(p.state));
+  const q = query.trim().toLowerCase();
+  const visible = prices.filter(
+    (p) =>
+      FILTERS.find((f) => f.id === filter)!.match(p.state) &&
+      (!q ||
+        p.catalog_name.toLowerCase().includes(q) ||
+        p.offers.some(
+          (o) => o.title.toLowerCase().includes(q) || o.source.toLowerCase().includes(q)
+        ))
+  );
+  const pageCount = Math.max(1, Math.ceil(visible.length / PRICE_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageItems = visible.slice(
+    (currentPage - 1) * PRICE_PAGE_SIZE,
+    currentPage * PRICE_PAGE_SIZE
+  );
   const applicable = visible.filter(canApply).map(keyOf);
   const allSelected = applicable.length > 0 && applicable.every((k) => selected.includes(k));
 
@@ -239,7 +261,10 @@ export default function PriceFeedPanel({
                   key={item.id}
                   type="button"
                   aria-pressed={filter === item.id}
-                  onClick={() => setFilter(item.id)}
+                  onClick={() => {
+                    setFilter(item.id);
+                    setPage(1);
+                  }}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     filter === item.id
                       ? 'bg-background text-foreground shadow-xs'
@@ -251,8 +276,30 @@ export default function PriceFeedPanel({
               ))}
             </div>
 
+            <div className="relative w-full sm:w-72">
+              <Icon
+                icon="solar:magnifier-linear"
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Поиск по ценам"
+                placeholder="GPU, платформа или поставщик"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
+                className="pl-8"
+              />
+            </div>
+
+            {visible.length === 0 && (
+              <p className="py-6 text-center text-sm text-muted-foreground">Ничего не найдено.</p>
+            )}
             <ul className="flex flex-col gap-2">
-              {visible.map((p) => {
+              {pageItems.map((p) => {
                 const key = keyOf(p);
                 const can = canApply(p);
                 const checked = selected.includes(key);
@@ -369,6 +416,12 @@ export default function PriceFeedPanel({
                 );
               })}
             </ul>
+            <PaginationBar
+              page={currentPage}
+              pageSize={PRICE_PAGE_SIZE}
+              total={visible.length}
+              onPageChange={setPage}
+            />
           </>
         )}
       </div>

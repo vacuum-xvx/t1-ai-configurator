@@ -28,6 +28,9 @@ public class StandJobCreateRequestDto {
     @Valid
     private LoadDto load;
 
+    /** Чем мерить: vllm bench serve (по умолчанию) или GuideLLM. */
+    private com.example.backend.entity.StandBenchTool benchTool;
+
     @Getter
     @Setter
     public static class VariantDto {
