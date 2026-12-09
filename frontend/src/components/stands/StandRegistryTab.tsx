@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
@@ -193,50 +193,31 @@ function RegistryForm({
 /* ---------- Образ ---------- */
 
 /**
- * Тег с пробелом или переносом строки – почти всегда след копирования: перенос съел дефис
- * или лишний пробел попал в середину. Предлагаем варианты склейки и проверяем каждый в Registry.
+ * Тег с пробелом или переносом строки – след копирования: перенос съел символ между частями.
+ * Варианты склейки, первый – самый вероятный (так обычно собирают теги).
  */
-function tagCandidates(tag: string): string[] {
-  const parts = tag.trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return [];
-  return [
-    ...new Set([parts.join('-'), parts.join(''), parts.join('_'), parts.join('.'), parts[0]]),
-  ];
+function tagVariants(parts: string[]): string[] {
+  return [...new Set([parts.join('-'), parts.join(''), parts.join('_'), parts.join('.')])];
 }
 
-function TagCandidate({
-  base,
+/** Невидимая проверка варианта тега: нашёлся в Registry – подставляем его сами. */
+function TagProbe({
+  refBase,
   tag,
-  checkable,
-  onPick,
+  onFound,
 }: {
-  base: string;
+  refBase: string;
   tag: string;
-  checkable: boolean;
-  onPick: () => void;
+  onFound: () => void;
 }) {
-  const check = useImageCheck(checkable ? { ref: `${base}:${tag}` } : null, 0);
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-background"
-    >
-      {checkable && <ImageCheckDot checking={check.checking} result={check.result} />}
-      <span className="min-w-0 flex-1 font-mono text-xs break-all text-foreground">{tag}</span>
-      {checkable && !check.checking && check.result && (
-        <span
-          className={`shrink-0 text-xs ${check.result.ok ? 'text-emerald-700' : 'text-muted-foreground'}`}
-        >
-          {check.result.ok
-            ? 'есть в Registry'
-            : check.result.code === 'NOT_FOUND'
-              ? 'нет'
-              : 'не проверить'}
-        </span>
-      )}
-    </button>
-  );
+  const check = useImageCheck({ ref: `${refBase}:${tag}` }, 0);
+  const found = check.result?.ok === true;
+  useEffect(() => {
+    if (found) onFound();
+    // onFound новый на каждый рендер, важен только факт находки
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found]);
+  return null;
 }
 
 export function ImageForm({
@@ -279,6 +260,19 @@ export function ImageForm({
   const [newPassword, setNewPassword] = useState('');
   const [name, setName] = useState(image?.name ?? parsedInitial?.repository ?? '');
   const [tag, setTag] = useState(image?.tag ?? parsedInitial?.tag ?? 'latest');
+  // Части тега, если в нём был пробел или перенос строки: склеиваем сами, без вопросов
+  const [tagFix, setTagFix] = useState<{ parts: string[]; found: boolean } | null>(null);
+
+  function fixTag(raw: string) {
+    const parts = raw.trim().split(/\s+/).filter(Boolean);
+    if (parts.length > 1) {
+      setTagFix({ parts, found: false });
+      setTag(parts.join('-'));
+      return;
+    }
+    setTagFix(null);
+    setTag(raw);
+  }
   const [kind, setKind] = useState<StandEngineImageKind>(image?.kind ?? 'GPU');
   const [arch, setArch] = useState(image?.arch ?? '');
   const [summary, setSummary] = useState(image?.summary ?? '');
@@ -332,14 +326,13 @@ export function ImageForm({
       }
     }
     setName(repository);
-    setTag(nextTag);
+    fixTag(nextTag);
   }
 
   const composedRef =
     domain && name.trim() ? `${domain}/${name.trim()}:${tag.trim() || 'latest'}` : '';
   const parsed = composedRef ? parseImageRef(composedRef) : null;
   const parseError = parsed && 'error' in parsed ? parsed.error : '';
-  const candidates = domain && name.trim() ? tagCandidates(tag) : [];
   // Новый Registry с логином проверим после сохранения – пока у сервиса нет его пароля
   const canCheckNow = Boolean(composedRef) && !parseError && !(isNewRegistry && newUsername.trim());
   const check = useImageCheck(canCheckNow ? { ref: composedRef } : null, 700);
@@ -476,7 +469,7 @@ export function ImageForm({
           id="img-tag"
           value={tag}
           onChange={(event) => {
-            if (!applyFullRef(event.target.value)) setTag(event.target.value);
+            if (!applyFullRef(event.target.value)) fixTag(event.target.value);
           }}
           placeholder="latest"
           maxLength={128}
@@ -484,28 +477,37 @@ export function ImageForm({
         />
       </Field>
 
+      {/* Тег склеили сами; если такого нет в Registry – тихо пробуем другие варианты */}
+      {tagFix && (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          {tagFix.found
+            ? 'В теге был перенос строки – подобрали вариант, который есть в Registry.'
+            : 'В теге был перенос строки – склеили через «-».'}{' '}
+          Автоматический разбор может ошибаться – сверьте тег.
+        </p>
+      )}
+      {tagFix &&
+        !tagFix.found &&
+        canCheckNow &&
+        check.result?.code === 'NOT_FOUND' &&
+        tagVariants(tagFix.parts)
+          .filter((variant) => variant !== tag)
+          .map((variant) => (
+            <TagProbe
+              key={variant}
+              refBase={`${domain}/${name.trim()}`}
+              tag={variant}
+              onFound={() => {
+                setTag(variant);
+                setTagFix({ parts: tagFix.parts, found: true });
+              }}
+            />
+          ))}
+
       {/* Проверка доступа */}
       {composedRef && (
         <div className="flex items-start gap-2.5 rounded-lg bg-muted/50 px-3.5 py-2.5 text-sm">
-          {parseError && candidates.length > 0 ? (
-            <div className="w-full space-y-1.5">
-              <p className="text-destructive-text">
-                В теге пробел или перенос строки – так тег не бывает. Похоже, при копировании
-                потерялся символ. Выберите вариант:
-              </p>
-              <div className="space-y-0.5">
-                {candidates.map((candidate) => (
-                  <TagCandidate
-                    key={candidate}
-                    base={`${domain}/${name.trim()}`}
-                    tag={candidate}
-                    checkable={!(isNewRegistry && newUsername.trim())}
-                    onPick={() => setTag(candidate)}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : parseError ? (
+          {parseError ? (
             <span className="text-destructive-text">{parseError}</span>
           ) : !canCheckNow ? (
             <span className="text-muted-foreground">

@@ -38,6 +38,8 @@ function ImageSearchField({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  // В ссылке был пробел или перенос строки – склеили сами
+  const [autoFixed, setAutoFixed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const selectedImage = useMemo(() => {
@@ -99,8 +101,11 @@ function ImageSearchField({
       onImageChoiceChange(`img:${matched.id}`);
       onCustomImageRefChange('');
     } else {
+      // Перенос строки в теге – след копирования: склеиваем через «-», как обычно собирают теги
+      const fixed = looksLikeImageRef(trimmed) ? trimmed.replace(/\s+/g, '-') : trimmed;
+      setAutoFixed(fixed !== trimmed);
       onImageChoiceChange('custom');
-      onCustomImageRefChange(trimmed);
+      onCustomImageRefChange(fixed);
     }
   }
 
@@ -235,6 +240,13 @@ function ImageSearchField({
           </button>
         </div>
       </ComboboxList>
+
+      {autoFixed && customRef && (
+        <p className="text-xs text-muted-foreground">
+          В ссылке был перенос строки – склеили через «-». Автоматический разбор может ошибаться –
+          сверьте тег.
+        </p>
+      )}
 
       {/* Доступ к образу – сразу, чтобы тест потом не упал на docker pull */}
       {(selectedImage || customRef) && (
