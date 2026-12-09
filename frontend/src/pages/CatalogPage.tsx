@@ -50,6 +50,7 @@ import { parseWeightVariants, variantLabel } from '@/lib/weightVariants';
 import { cn } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
+const pluralRules = new Intl.PluralRules('ru-RU');
 const priceMillionsFormat = new Intl.NumberFormat('ru-RU', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -354,17 +355,25 @@ function activeModelParams(model: CatalogRow) {
   return repoId === 'liquidai/lfm3-1.7b' ? model.paramsMrd : null;
 }
 
-function configurationSummary(item: CatalogRow) {
-  return (
-    item.gpuName +
-    ' · ' +
-    item.cardsPerServer +
-    ' карт · ' +
-    item.servers +
-    ' серверов · лимит ' +
-    formatNumber(item.rackLimitKw) +
-    ' кВт'
-  );
+function configurationQuantity(
+  count: number | null | undefined,
+  forms: { one: string; few: string; other: string }
+) {
+  if (count == null) return null;
+
+  const category = pluralRules.select(count);
+  const label = category === 'one' || category === 'few' ? forms[category] : forms.other;
+  return `${formatNumber(count)} ${label}`;
+}
+
+function configurationSummary({ gpuName, cardsPerServer, servers, rackLimitKw }: CatalogRow) {
+  const parts = [
+    gpuName?.trim(),
+    configurationQuantity(cardsPerServer, { one: 'карта', few: 'карты', other: 'карт' }),
+    configurationQuantity(servers, { one: 'сервер', few: 'сервера', other: 'серверов' }),
+    rackLimitKw != null ? `лимит ${formatNumber(rackLimitKw)} кВт` : null,
+  ];
+  return parts.filter(Boolean).join(' · ') || 'нет данных';
 }
 
 const columnsByType: Record<CatalogType, CatalogColumn[]> = {
@@ -449,6 +458,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
         <Badge variant="outline">{configurationTypes[item.configurationType ?? 'PRESET']}</Badge>
       ),
     ],
+    ['Платформа', ({ platformName }) => platformName?.trim() || 'нет данных'],
     ['Характеристики', configurationSummary],
     [
       'Тесты',
