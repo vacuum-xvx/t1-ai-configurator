@@ -297,16 +297,19 @@ public class CalculationExecutionService {
         CalculationData data = calculateCore(request, model, gpus, platforms, settings, costItems, benchmarkTests);
         CalculationResponseDto.ResultDto result = data.result();
         // Своё оборудование не держит нагрузку: ищем настройки, при которых хватит без докупки
-        if (request.scenario() != CalculationRequestDto.Scenario.OWN_EQUIPMENT
-                || data.selected() == null
+        // Модель не поместилась (selected == null) или железа не хватает – в обоих случаях
+        // советы по точности считаем полным пересчётом: память, задержки, поток и сессии
+        boolean insufficient = data.selected() == null
                 || result == null
                 || result.placement() == null
-                || Boolean.TRUE.equals(result.placement().equipmentSufficient())) {
+                || !Boolean.TRUE.equals(result.placement().equipmentSufficient());
+        if (request.scenario() != CalculationRequestDto.Scenario.OWN_EQUIPMENT || !insufficient) {
             return data;
         }
         List<CalculationResponseDto.SettingAlternativeDto> changes = calculateSettingAlternatives(
-                request, model, gpus, platforms, settings, costItems, benchmarkTests, result.placement());
-        if (changes.isEmpty()) {
+                request, model, gpus, platforms, settings, costItems, benchmarkTests,
+                data.selected() == null || result == null ? null : result.placement());
+        if (changes.isEmpty() || result == null) {
             return data;
         }
         CalculationResponseDto.MemoryAlternativesDto alternatives = result.alternatives() == null
@@ -356,8 +359,13 @@ public class CalculationExecutionService {
             }
         }
 
-        int currentAdditional = currentPlacement.additionalServers() == null ? 0 : currentPlacement.additionalServers();
-        Integer existingServers = currentPlacement.existingServers();
+        // Модель сейчас не помещается – полезен любой вариант, при котором она встаёт
+        int currentAdditional = currentPlacement == null
+                ? Integer.MAX_VALUE
+                : currentPlacement.additionalServers() == null ? 0 : currentPlacement.additionalServers();
+        Integer existingServers = currentPlacement != null && currentPlacement.existingServers() != null
+                ? currentPlacement.existingServers()
+                : request.equipment() == null ? null : request.equipment().servers();
         List<CalculationResponseDto.SettingAlternativeDto> result = new ArrayList<>();
         for (String[] variant : variants) {
             String weightsPrecision = variant[0];
@@ -380,6 +388,9 @@ public class CalculationExecutionService {
                 continue;
             }
             CalculationResponseDto.PlacementDto placement = run.result().placement();
+            if (existingServers == null) {
+                existingServers = placement.existingServers();
+            }
             boolean sufficient = Boolean.TRUE.equals(placement.equipmentSufficient());
             int additional = placement.additionalServers() == null ? 0 : placement.additionalServers();
             if (!sufficient && additional >= currentAdditional) {

@@ -100,7 +100,16 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
   const alternatives = result?.alternatives;
   const options: Alternative[] = [];
 
-  // Другие точности на том же железе – полный пересчёт потока и сессий. Бесплатно, поэтому первыми
+  // Другие точности на том же железе – полный пересчёт: память, задержки, поток и сессии
+  // при всех параметрах формы. Бесплатно, поэтому первыми
+  const recalculated = new Set(
+    (alternatives?.settingChanges ?? []).map(
+      (item) => `${item.weightsPrecision}/${item.kvPrecision}`
+    )
+  );
+  const recalculatedWeights = new Set(
+    (alternatives?.settingChanges ?? []).map((item) => item.weightsPrecision)
+  );
   for (const change of alternatives?.settingChanges ?? []) {
     const weightsChanged = change.weightsPrecision !== input.weightsPrecision;
     const kvChanged = change.kvPrecision !== input.kvPrecision;
@@ -146,7 +155,8 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     fp8Weights &&
     fp8Kv &&
     (input.weightsPrecision !== fp8Weights || input.kvPrecision !== fp8Kv);
-  if (suggestFp8) {
+  // Уже посчитано полным пересчётом – совет «только по памяти» не дублируем
+  if (suggestFp8 && !recalculated.has(`${fp8Weights}/${fp8Kv}`)) {
     // Карту бэкенд уже проверил; FP8-версии весов может не быть у модели в каталоге
     const fp8Available = formats.includes(fp8Weights);
     const placementText =
@@ -173,6 +183,7 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
         : option.weightsPrecision;
     const kvPrecision = option.kvPrecision ?? input.kvPrecision;
     if (suggestFp8 && weightsPrecision === fp8Weights && kvPrecision === fp8Kv) continue;
+    if (recalculatedWeights.has(weightsPrecision)) continue;
 
     const hardwareChanges =
       !fitsNow && hardware && neededCards != null
