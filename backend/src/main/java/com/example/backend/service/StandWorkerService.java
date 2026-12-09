@@ -329,10 +329,15 @@ public class StandWorkerService {
     }
 
     private WorkerJobAssignmentDto.StandTargetDto toTargetDto(Stand stand) {
-        StandRegistry registry = stand.getEngineImage() != null ? stand.getEngineImage().getRegistry() : null;
         String resolvedImage = stand.getEngineImageRef();
         if ((resolvedImage == null || resolvedImage.isBlank()) && stand.getEngineImage() != null) {
             resolvedImage = stand.getEngineImage().getFullImage();
+        }
+        // Доступ к закрытому Registry – по домену образа: так он находится и для образа,
+        // сохранённого у стенда строкой (свой образ или удалённый из каталога)
+        StandRegistry registry = standService.findRegistryForImage(resolvedImage);
+        if (registry == null && stand.getEngineImage() != null) {
+            registry = stand.getEngineImage().getRegistry();
         }
         return new WorkerJobAssignmentDto.StandTargetDto(
                 stand.getId(),

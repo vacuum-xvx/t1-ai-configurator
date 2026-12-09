@@ -320,6 +320,20 @@ class StandServiceTest {
     }
 
     @Test
+    void registryForImageIsFoundByDomainEvenWithoutCatalogImage() {
+        StandRegistry registry = new StandRegistry();
+        registry.setId(9L);
+        registry.setDomain("registry.t1gpu.eu.cc");
+        when(registryRepository.findFirstByDomainIgnoreCase("registry.t1gpu.eu.cc"))
+                .thenReturn(Optional.of(registry));
+
+        assertEquals(registry, standService.findRegistryForImage(
+                "registry.t1gpu.eu.cc/t1camp/vllm-metax:0.28.0-maca"));
+        assertNull(standService.findRegistryForImage("bad ref with spaces"));
+        assertNull(standService.findRegistryForImage(null));
+    }
+
+    @Test
     void deleteRegistryRemovesItsImagesAndKeepsRefOnStands() {
         StandRegistry registry = new StandRegistry();
         registry.setId(3L);

@@ -618,6 +618,27 @@ public class StandService {
         );
     }
 
+    /** Registry, из которого стенд будет качать образ, – по домену ссылки; null, если такого нет. */
+    @Transactional(readOnly = true)
+    public StandRegistry findRegistryForImage(String imageRef) {
+        if (imageRef == null || imageRef.isBlank()) {
+            return null;
+        }
+        ImageRef ref;
+        try {
+            ref = ImageRef.parse(imageRef);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return registryRepository.findFirstByDomainIgnoreCase(ref.domain())
+                .or(() -> ImageRef.isDockerHub(ref.domain())
+                        ? registryRepository.findAllByOrderByCreatedAtAscIdAsc().stream()
+                                .filter(item -> ImageRef.isDockerHub(item.getDomain()))
+                                .findFirst()
+                        : java.util.Optional.empty())
+                .orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public List<StandRegistryResponseDto> getRegistries() {
         return registryRepository.findAllByOrderByCreatedAtAscIdAsc().stream()
