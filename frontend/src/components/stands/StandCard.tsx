@@ -6,7 +6,8 @@ import type { Stand, StandJob, StandJobStatus } from '@/api-types';
 import {
   formatTestDate,
   formatTestNumber as number,
-  testSources,
+  jobProgressLabel,
+  testSourceMeta,
 } from '@/components/tests/testFields';
 import {
   AlertDialog,
@@ -31,6 +32,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { displayText } from '@/lib/utils';
 import { familyLabel } from './modelScope';
 import vllmLogo from '@/assets/model-logos/vllm-color.svg';
 import GpuVendorLogo from '@/components/GpuVendorLogo';
@@ -96,32 +98,33 @@ function connectionModeLabel(stand: Stand): string {
 }
 
 function gpuSummary(stand: Stand): { main: string; sub?: string } {
-  const hwSub = [stand.platform?.name, stand.hardwareDescription].filter(Boolean).join(' · ');
-  if (stand.isSimulator) {
-    if (stand.gpu && stand.gpuCount > 0) {
-      return { main: `${stand.gpuCount}× ${stand.gpu.name}`, sub: hwSub || undefined };
-    }
-    return { main: 'Симулятор (CPU)', sub: hwSub || undefined };
-  }
-  return {
-    main: `${stand.gpuCount}× ${stand.gpu?.name ?? 'GPU не указан'}`,
-    sub: hwSub || undefined,
-  };
+  const sub =
+    [displayText(stand.platform?.name), displayText(stand.hardwareDescription)]
+      .filter(Boolean)
+      .join(' · ') || undefined;
+  const gpu = displayText(stand.gpu?.name);
+  const count = number(stand.gpuCount);
+  if (!gpu) return { main: stand.isSimulator ? 'Симулятор (CPU)' : 'GPU не указан', sub };
+  return { main: count === '–' ? gpu : count + '× ' + gpu, sub };
 }
 
 function engineSummary(stand: Stand): { main: string; sub?: string } {
-  let main = 'По умолчанию';
-  if (stand.engineImage) {
-    main = `${stand.engineImage.name}:${stand.engineImage.tag}`;
-  } else if (stand.engineImageRef) {
-    main = stand.engineImageRef;
-  } else if (stand.api?.enabled) {
-    main = stand.api.viaSshTunnel
-      ? `SSH-туннель :${stand.api.remotePort}`
-      : stand.api.url || 'Inference API';
-  }
-  const runtimeLabel = [stand.runtime, stand.runtimeVersion].filter(Boolean).join(' ');
-  return { main, sub: runtimeLabel || undefined };
+  const image =
+    [displayText(stand.engineImage?.name), displayText(stand.engineImage?.tag)]
+      .filter(Boolean)
+      .join(':') || displayText(stand.engineImageRef);
+  const port = displayText(stand.api?.remotePort);
+  const api = stand.api?.enabled
+    ? stand.api.viaSshTunnel
+      ? port
+        ? 'SSH-туннель :' + port
+        : 'SSH-туннель'
+      : (displayText(stand.api.url) ?? 'Inference API')
+    : null;
+  const sub =
+    [displayText(stand.runtime), displayText(stand.runtimeVersion)].filter(Boolean).join(' ') ||
+    undefined;
+  return { main: image ?? api ?? 'По умолчанию', sub };
 }
 
 function modelsSummary(stand: Stand): { main: string; title?: string; logos: string[] } {
@@ -299,7 +302,9 @@ export default function StandCard({
                 <StatusDot stand={stand} />
               </span>
               <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-foreground/80">
-                <span className="font-mono text-foreground">{stand.host}</span>
+                <span className="font-mono text-foreground">
+                  {displayText(stand.host) ?? 'Адрес не указан'}
+                </span>
                 {modeLabel && (
                   <>
                     <span>·</span>
@@ -399,7 +404,7 @@ export default function StandCard({
             <div className="mt-1 truncate text-[15px] font-semibold text-foreground tabular-nums">
               {stand.runningJobsCount > 0
                 ? `В работе: ${stand.runningJobsCount}`
-                : `Выполнено: ${stand.completedJobsCount}`}
+                : `Выполнено: ${number(stand.completedJobsCount)}`}
             </div>
             <div className="mt-0.5 truncate text-[13px] text-foreground/70">
               {failedCount > 0 ? (
@@ -569,8 +574,8 @@ export default function StandCard({
                   <TableBody>
                     {pageJobs.map((job) => {
                       const statusView = JOB_STATUS_VIEW[job.status];
-                      const source =
-                        testSources[job.sourceType ?? 'SIMULATOR'] ?? testSources.SIMULATOR;
+                      const source = testSourceMeta(job.sourceType);
+                      const progress = jobProgressLabel(job.progressStage);
                       const cancelling = cancellingJobIds.includes(job.id);
                       const canCancel =
                         job.status === 'QUEUED' ||
@@ -594,7 +599,7 @@ export default function StandCard({
                           </TableCell>
                           <TableCell className="min-w-32 px-3 py-2.5 whitespace-normal">
                             <div className="font-medium text-foreground">
-                              {job.variant?.model?.name || '–'}
+                              {displayText(job.variant?.model?.name) ?? '–'}
                             </div>
                           </TableCell>
                           <TableCell className="px-3 py-2.5 text-xs whitespace-normal text-muted-foreground tabular-nums">
@@ -603,14 +608,14 @@ export default function StandCard({
                           <TableCell className="px-3 py-2.5 whitespace-normal">
                             <div className="flex flex-col items-start gap-1">
                               <Badge variant="secondary" className={statusView?.className}>
-                                {statusView?.label ?? job.status}
+                                {statusView?.label ?? 'Статус неизвестен'}
                               </Badge>
                               {(job.status === 'ASSIGNED' ||
                                 job.status === 'RUNNING' ||
                                 job.status === 'CANCELLING') &&
-                                job.progressStage && (
+                                progress && (
                                   <span className="text-xs text-muted-foreground">
-                                    {job.progressStage}
+                                    {progress}
                                     {job.progressPct != null ? ` · ${job.progressPct}%` : ''}
                                   </span>
                                 )}
@@ -626,7 +631,9 @@ export default function StandCard({
                                 >
                                   Тест №{job.testId}
                                 </button>
-                                <span className="text-muted-foreground">· {source.label}</span>
+                                {source && (
+                                  <span className="text-muted-foreground">· {source.label}</span>
+                                )}
                               </div>
                             ) : job.status === 'FAILED' && job.error ? (
                               <ErrorText error={job.error} className="max-w-xs" />

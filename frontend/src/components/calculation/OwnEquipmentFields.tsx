@@ -2,6 +2,7 @@ import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import { Link } from 'react-router';
 import type { Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
+import { displayText } from '@/lib/utils';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -102,8 +103,8 @@ export default function OwnEquipmentFields({
           {build && (
             <FieldDescription>
               {[
-                build.gpuName,
-                build.platformName,
+                displayText(build.gpuName),
+                displayText(build.platformName),
                 build.cardsPerServer != null ? 'GPU на сервер: ' + build.cardsPerServer : null,
                 build.servers != null ? 'Серверов: ' + build.servers : null,
               ]

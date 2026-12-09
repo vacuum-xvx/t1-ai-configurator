@@ -206,9 +206,9 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
               {rows.map((row, index) => (
                 <tr key={index} className="border-t border-border align-top">
                   <th scope="row" className="px-4 py-2 font-medium">
-                    {row.gpuName ?? '–'}
+                    {displayText(row.gpuName) ?? '–'}
                   </th>
-                  <td className="px-4 py-2">{row.platformName ?? '–'}</td>
+                  <td className="px-4 py-2">{displayText(row.platformName) ?? '–'}</td>
                   <td className="px-4 py-2">{formatRejectionReason(row.reason, row.code)}</td>
                 </tr>
               ))}
@@ -470,7 +470,7 @@ function ResultContent({ data }: { data: ResultState }) {
           {best && (
             <div className="grid gap-3 sm:grid-cols-3 print:grid-cols-3">
               {[
-                ['Серверов', formatNumber(best.servers), best.gpuName],
+                ['Серверов', formatNumber(best.servers), displayText(best.gpuName)],
                 [
                   'Достигаемый RPS',
                   formatNumber(best.achievedRps, 1),
@@ -672,7 +672,7 @@ function ResultContent({ data }: { data: ResultState }) {
                               role="rowheader"
                               className="px-1 py-3 text-left font-semibold"
                             >
-                              {row.gpuName}
+                              {displayText(row.gpuName) ?? '–'}
                             </th>
                           ) : (
                             <td

@@ -5,8 +5,11 @@ import type { BenchmarkTest } from '@/api-types';
 import {
   formatTestDate,
   formatTestNumber as number,
-  testSources,
+  formatTestGpu,
+  formatTestPrecisions,
+  testSourceMeta,
 } from '@/components/tests/testFields';
+import { displayText } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -76,7 +79,7 @@ export default function StandTestResultDialog({
 
   const current = testId != null && loaded?.testId === testId ? loaded : null;
   const test = current?.test;
-  const source = test ? (testSources[test.sourceType ?? ''] ?? null) : null;
+  const source = testSourceMeta(test?.sourceType);
 
   const visiblePercentiles = test
     ? PERCENTILE_ROWS.filter(([label, fields]) => {
@@ -99,7 +102,7 @@ export default function StandTestResultDialog({
           </div>
           <DialogDescription>
             {test
-              ? `${test.modelName} · ${formatTestDate(test.measuredAt, true)}`
+              ? `${displayText(test.modelName) ?? 'Модель не указана'} · ${formatTestDate(test.measuredAt, true)}`
               : 'Основные показатели скорости прогона.'}
           </DialogDescription>
         </DialogHeader>
@@ -158,9 +161,9 @@ export default function StandTestResultDialog({
               <div>
                 <dt className="text-muted-foreground">Ускоритель</dt>
                 <dd className="mt-0.5 font-medium text-foreground">
-                  {test.sourceType === 'SIMULATOR'
+                  {test.sourceType?.trim().toUpperCase() === 'SIMULATOR'
                     ? 'Симулятор'
-                    : `${test.gpuName} × ${number(test.gpuCount)}`}
+                    : formatTestGpu(test.gpuName, test.gpuCount)}
                 </dd>
               </div>
               <div>
@@ -180,7 +183,7 @@ export default function StandTestResultDialog({
               <div>
                 <dt className="text-muted-foreground">Точность</dt>
                 <dd className="mt-0.5 font-medium text-foreground">
-                  {test.weightsPrecision} / {test.kvPrecision}
+                  {formatTestPrecisions(test.weightsPrecision, test.kvPrecision)}
                 </dd>
               </div>
             </dl>
@@ -228,10 +231,12 @@ export default function StandTestResultDialog({
                 </summary>
                 <div className="mt-2.5 space-y-2">
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-                    {test.runtime && (
+                    {displayText(test.runtime) && (
                       <span>
                         Рантайм: <strong className="text-foreground">{test.runtime}</strong>
-                        {test.runtimeVersion ? ` ${test.runtimeVersion}` : ''}
+                        {displayText(test.runtimeVersion)
+                          ? ` ${displayText(test.runtimeVersion)}`
+                          : ''}
                       </span>
                     )}
                     {test.networkRttMs != null && (

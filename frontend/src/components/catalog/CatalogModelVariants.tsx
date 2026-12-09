@@ -55,8 +55,9 @@ function groupVariants(
 
   for (const build of builds) {
     const variant = variantFor(build);
-    const method = normalizeTestPrecision(build.quantizationMethod);
-    if (method) variant?.methods.add(method);
+    const method = build.quantizationMethod?.trim().toUpperCase();
+    if (method && (method === 'NONE' || normalizeTestPrecision(method)))
+      variant?.methods.add(method);
   }
   for (const test of tests) {
     variantFor(test)?.tests.set(test.id, test);

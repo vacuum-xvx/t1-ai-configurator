@@ -312,7 +312,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     shouldFocusError: ownEquipment,
   });
 
-  const { getFieldState, resetField, setValue } = form;
+  const { getFieldState, getValues, resetField, setValue } = form;
   const ownValues = useWatch({
     control: form.control,
     name: ownCheckFields,
@@ -337,6 +337,10 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         if (!active) return;
 
         const models = modelsResponse.status === 'fulfilled' ? (modelsResponse.value ?? []) : [];
+        const firstModel = models[0];
+        if (!ownEquipment && firstModel && !getValues('model')) {
+          resetField('model', { defaultValue: String(firstModel.id) });
+        }
         const gpus = gpusResponse.status === 'fulfilled' ? (gpusResponse.value ?? []) : [];
         const platforms =
           platformsResponse.status === 'fulfilled' ? (platformsResponse.value ?? []) : [];
@@ -395,7 +399,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     return () => {
       active = false;
     };
-  }, [copiedForm, getFieldState, ownEquipment, resetField, setValue]);
+  }, [copiedForm, getFieldState, getValues, ownEquipment, resetField, setValue]);
 
   const { errors } = form.formState;
   const [

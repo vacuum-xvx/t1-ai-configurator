@@ -12,6 +12,7 @@ import {
   type UserAccount,
 } from '@/api';
 import { Badge } from '@/components/ui/badge';
+import { displayText } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -606,12 +607,12 @@ export default function UsersPage() {
                                 </span>
                               )}
                             </div>
-                            {user.email && (
+                            {displayText(user.email) && (
                               <div className="text-xs text-muted-foreground">{user.email}</div>
                             )}
                           </TableCell>
                           <TableCell className="max-w-64 px-3 py-2.5 whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
-                            {user.department?.trim() || 'нет данных'}
+                            {displayText(user.department) ?? 'нет данных'}
                           </TableCell>
                           <TableCell className="px-3 py-2.5">
                             <div

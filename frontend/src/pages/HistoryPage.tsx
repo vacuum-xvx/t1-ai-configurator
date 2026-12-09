@@ -16,6 +16,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
+import { displayText } from '@/lib/utils';
+
 const scenarios = {
   NEW_SELECTION: 'Новый расчёт',
   OWN_EQUIPMENT: 'Своё оборудование',
@@ -28,12 +30,13 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeSt
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const missing = 'нет данных';
 
-function scenarioLabel(value: string) {
-  return Object.hasOwn(scenarios, value) ? scenarios[value as keyof typeof scenarios] : value;
+function scenarioLabel(value?: string | null) {
+  const key = displayText(value)?.toUpperCase() ?? '';
+  return Object.hasOwn(scenarios, key) ? scenarios[key as keyof typeof scenarios] : missing;
 }
 
-function formatDate(value: string) {
-  const date = new Date(value);
+function formatDate(value?: string | null) {
+  const date = new Date(value ?? '');
   return Number.isNaN(date.getTime()) ? missing : dateFormat.format(date);
 }
 
@@ -285,10 +288,10 @@ export default function HistoryPage() {
                       <TableCell>
                         <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
                       </TableCell>
-                      <TableCell>{item.author || missing}</TableCell>
+                      <TableCell>{displayText(item.author) ?? missing}</TableCell>
                       <TableCell>{scenarioLabel(item.scenario)}</TableCell>
-                      <TableCell>{item.modelName || missing}</TableCell>
-                      <TableCell>{item.gpuName || missing}</TableCell>
+                      <TableCell>{displayText(item.modelName) ?? missing}</TableCell>
+                      <TableCell>{displayText(item.gpuName) ?? missing}</TableCell>
                       <TableCell>{versionLabel(item.settingsVersionId)}</TableCell>
                       <TableCell className="text-right tabular-nums">
                         {item.totalTcoRub == null ? missing : formatMoney(item.totalTcoRub)}

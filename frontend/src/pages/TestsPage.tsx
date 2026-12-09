@@ -11,6 +11,8 @@ import TestEntryDialog from '@/components/tests/TestEntryDialog';
 import TestSourceBadge from '@/components/tests/TestSourceBadge';
 import {
   formatTestDate,
+  formatTestGpu,
+  formatTestPrecisions,
   formatTestNumber as number,
   normalizeTestPrecision,
   testDateInput,
@@ -62,14 +64,7 @@ const columns: [string, (test: BenchmarkTest, search: string) => ReactNode][] = 
       </Link>
     ),
   ],
-  [
-    'GPU × карт',
-    (test) => {
-      const name = displayText(test.gpuName);
-      const count = number(test.gpuCount);
-      return name && count !== '–' ? name + ' × ' + count : (name ?? count);
-    },
-  ],
+  ['GPU × карт', (test) => formatTestGpu(test.gpuName, test.gpuCount)],
   ['TP', (test) => number(test.tp)],
   [
     'Рантайм',
@@ -77,14 +72,7 @@ const columns: [string, (test: BenchmarkTest, search: string) => ReactNode][] = 
       [displayText(test.runtime), displayText(test.runtimeVersion)].filter(Boolean).join(' ') ||
       '–',
   ],
-  [
-    'Точность весов / KV',
-    (test) => {
-      const weights = displayText(test.weightsPrecision);
-      const cache = displayText(test.kvPrecision);
-      return weights || cache ? (weights ?? '–') + ' / ' + (cache ?? '–') : '–';
-    },
-  ],
+  ['Точность весов / KV', (test) => formatTestPrecisions(test.weightsPrecision, test.kvPrecision)],
   ['T_in / T_out', (test) => number(test.inputTokens) + ' / ' + number(test.outputTokens)],
   ['S', (test) => number(test.concurrency)],
   ['TTFT p99, мс', (test) => number(test.ttftP99Ms)],

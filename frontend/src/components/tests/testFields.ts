@@ -127,6 +127,25 @@ export function formatTestNumber(value?: number | null) {
   return text && Number.isFinite(Number(text)) ? numbers.format(Number(text)) : '–';
 }
 
+export function formatTestGpu(name?: string | null, count?: number | null) {
+  const gpu = displayText(name);
+  const cards = formatTestNumber(count);
+  return gpu && cards !== '–' ? gpu + ' × ' + cards : (gpu ?? cards);
+}
+
+export function formatTestPrecisions(weights?: string | null, cache?: string | null) {
+  const weight = displayText(weights);
+  const kv = displayText(cache);
+  return weight || kv ? (weight ?? '–') + ' / ' + (kv ?? '–') : '–';
+}
+
+export function jobProgressLabel(stage?: string | null) {
+  return displayText(stage)?.replace(
+    /\b(HTTP_API|AGENT)\b/g,
+    (mode) => executionModeLabel(mode) ?? mode
+  );
+}
+
 export function formatTestDate(value?: string | null, withTime = false) {
   const timestamp = Date.parse(value ?? '');
   if (!Number.isFinite(timestamp)) return '–';

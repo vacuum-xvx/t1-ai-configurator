@@ -6,10 +6,11 @@ import type { StandJob } from '@/api-types';
 import type { CalculationForm, ResultState } from '@/calculation-form';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { cn, displayText } from '@/lib/utils';
 import {
   formatMoney,
   formatNumber,
+  formatRejectionReason,
   reportedAdditionalRacks,
   type CandidateRow,
 } from './result-data';
@@ -185,7 +186,8 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     targetRpsWithReserve,
     existingSessions,
     targetSessions: input.load?.totalSessions,
-    gpuName: candidate?.gpuName ?? check.result.rejectedCandidates?.[0]?.gpuName,
+    gpuName:
+      displayText(candidate?.gpuName) ?? displayText(check.result.rejectedCandidates?.[0]?.gpuName),
     workingCopies,
     cardsPerCopy: placement?.cardsPerCopy ?? candidate?.tp,
     totalAvailableCards:
@@ -196,7 +198,13 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     tpot: numberWithUnit(candidate?.tpotMs ?? performance?.tpotMs, 'мс'),
     ttftLimit: input.load?.targetTtftSeconds == null ? null : input.load.targetTtftSeconds * 1000,
     tpotLimit: input.load?.targetTpotMs,
-    reason: !candidate ? check.result.rejectedCandidates?.[0]?.reason : null,
+    reason:
+      !candidate && check.result.rejectedCandidates?.[0]
+        ? formatRejectionReason(
+            check.result.rejectedCandidates[0].reason,
+            check.result.rejectedCandidates[0].code
+          )
+        : null,
     options,
   };
 }

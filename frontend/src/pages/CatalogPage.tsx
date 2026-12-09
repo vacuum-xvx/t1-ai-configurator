@@ -47,7 +47,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
 import { parseWeightVariants, variantLabel } from '@/lib/weightVariants';
-import { cn } from '@/lib/utils';
+import { cn, displayText } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
 const pluralRules = new Intl.PluralRules('ru-RU');
@@ -55,8 +55,10 @@ const priceMillionsFormat = new Intl.NumberFormat('ru-RU', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const formatNumber = (value?: number | null) =>
-  value == null ? 'нет данных' : numberFormat.format(value);
+const formatNumber = (value?: number | null) => {
+  const text = displayText(value);
+  return text && Number.isFinite(Number(text)) ? numberFormat.format(Number(text)) : 'нет данных';
+};
 
 const types = {
   model: { label: 'Модели', load: api.getModels, importKey: 'models' },
@@ -95,7 +97,7 @@ function gpuFp8Support(gpu: CatalogRow) {
 function gpuFormFactorOptions(gpus: CatalogRow[]): [string, string][] {
   const options = new Map<string, string>();
   for (const gpu of gpus) {
-    const formFactor = gpu.formFactor?.trim();
+    const formFactor = displayText(gpu.formFactor);
     if (formFactor) options.set(formFactor.toUpperCase(), formFactor);
   }
   return [...options].sort(([, left], [, right]) => left.localeCompare(right));
@@ -158,7 +160,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
       const name =
         counts.get(shortName.toLowerCase()) === 1
           ? shortName
-          : [modelNameWithoutNamespace(model.name), model.developer?.trim()]
+          : [modelNameWithoutNamespace(model.name), displayText(model.developer)]
               .filter(Boolean)
               .join(' / ');
       return (
@@ -184,7 +186,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
                   <dd className="[overflow-wrap:anywhere]">{model.name}</dd>
                 </div>
               )}
-              {model.developer && (
+              {displayText(model.developer) && (
                 <div>
                   <dt className="text-muted-foreground">Разработчик</dt>
                   <dd>{model.developer}</dd>
@@ -193,7 +195,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
               <div>
                 <dt className="text-muted-foreground">HF ID</dt>
                 <dd className="font-mono [overflow-wrap:anywhere]">
-                  {model.hfId?.trim() || 'нет данных'}
+                  {displayText(model.hfId) ?? 'нет данных'}
                 </dd>
               </div>
             </dl>
@@ -245,6 +247,7 @@ function CatalogSourceDetails({
 }) {
   const { links, labels } = parseSources(source);
   const total = links.length + labels.length;
+  const sourceDate = displayText(date);
   const chip =
     'inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border px-1.5 py-0.5 font-medium text-link hover:bg-muted';
 
@@ -311,9 +314,9 @@ function CatalogSourceDetails({
           </PopoverContent>
         </Popover>
       )}
-      {date && (
-        <time dateTime={date} className="shrink-0">
-          {shortDate(date)}
+      {sourceDate && (
+        <time dateTime={sourceDate} className="shrink-0">
+          {shortDate(sourceDate)}
         </time>
       )}
     </div>
@@ -335,7 +338,7 @@ const gpuPriceColumn: CatalogColumn = [
         <span title={formatNumber(priceRub) + ' ₽'}>
           {priceMillionsFormat.format(priceRub / 1_000_000)}
         </span>
-        {(priceSource?.trim() || priceDate) && (
+        {(displayText(priceSource) || displayText(priceDate)) && (
           <CatalogSourceDetails source={priceSource} date={priceDate} className="max-w-full" />
         )}
       </div>
@@ -367,7 +370,7 @@ function configurationQuantity(
 
 function configurationSummary({ gpuName, cardsPerServer, servers, rackLimitKw }: CatalogRow) {
   const parts = [
-    gpuName?.trim(),
+    displayText(gpuName),
     configurationQuantity(cardsPerServer, { one: 'карта', few: 'карты', other: 'карт' }),
     configurationQuantity(servers, { one: 'сервер', few: 'сервера', other: 'серверов' }),
     rackLimitKw != null ? `лимит ${formatNumber(rackLimitKw)} кВт` : null,
@@ -444,7 +447,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
       },
       { width: 'w-[100px]' },
     ],
-    ['Форм-фактор', (item) => item.formFactor || 'нет данных', { width: 'w-[94px]' }],
+    ['Форм-фактор', (item) => displayText(item.formFactor) ?? 'нет данных', { width: 'w-[94px]' }],
     ['TDP, Вт', (item) => formatNumber(item.powerW), { numeric: true, width: 'w-[66px]' }],
     gpuPriceColumn,
     [sourceColumn[0], sourceColumn[1], { width: 'w-[100px]' }],
@@ -454,10 +457,12 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     [
       'Тип',
       (item) => (
-        <Badge variant="outline">{configurationTypes[item.configurationType ?? 'PRESET']}</Badge>
+        <Badge variant="outline">
+          {configurationTypes[item.configurationType ?? 'PRESET'] ?? 'нет данных'}
+        </Badge>
       ),
     ],
-    ['Платформа', ({ platformName }) => platformName?.trim() || 'нет данных'],
+    ['Платформа', ({ platformName }) => displayText(platformName) ?? 'нет данных'],
     ['Характеристики', configurationSummary],
     [
       'Тесты',
@@ -480,10 +485,10 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   ],
   platform: [
     nameColumn,
-    ['Производитель', (item) => item.manufacturer],
-    ['Форм-фактор', (item) => item.gpuFormFactor],
-    ['Слоты GPU', (item) => item.gpuSlots],
-    ['NVLink', (item) => (item.nvlink ? 'Да' : 'Нет')],
+    ['Производитель', (item) => displayText(item.manufacturer) ?? 'нет данных'],
+    ['Форм-фактор', (item) => displayText(item.gpuFormFactor) ?? 'нет данных'],
+    ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
+    ['NVLink', (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет')],
     [
       'Мощность без GPU (Вт)',
       (item) =>

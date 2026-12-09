@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useForm, useFieldArray, useWatch } from 'react-hook-form';
+import { Controller, useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { api, getApiError } from '@/api';
 import type { CostItem, Setting, SettingsVersion, SettingsVersionSummary } from '@/api-types';
 import { toast } from 'sonner';
@@ -17,6 +17,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+
+import { formatTestDate, testSourceLabel } from '@/components/tests/testFields';
+import { displayText } from '@/lib/utils';
 
 const KEY_LABELS: Record<string, string> = {
   card_memory_share: 'Доля видеопамяти под модель',
@@ -56,12 +59,14 @@ function costNameKey(item: Pick<CostItem, 'name'>) {
 const defaultSource = 'по умолчанию';
 
 function sourceText(source?: string | null) {
-  return source?.trim() || defaultSource;
+  return displayText(source) ?? defaultSource;
 }
 
 function settingSource(setting?: Pick<Setting, 'source' | 'sourceDate'>) {
-  const date = setting?.sourceDate?.split('-').reverse().join('.');
-  return [sourceText(setting?.source), date].filter(Boolean).join(' · ');
+  const rawDate = displayText(setting?.sourceDate);
+  const date =
+    rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.split('-').reverse().join('.') : null;
+  return [testSourceLabel(setting?.source) ?? defaultSource, date].filter(Boolean).join(' · ');
 }
 
 function VersionDiffCell({
@@ -357,31 +362,43 @@ export default function SettingsPage() {
                                 )}
                               </td>
                               <td className="py-3 px-2">
-                                <Input
-                                  aria-label={`Источник: ${label}`}
-                                  className={`h-9 text-sm transition-colors ${
-                                    isChanged
-                                      ? 'bg-background'
-                                      : 'bg-muted/30 text-muted-foreground border-transparent shadow-none'
-                                  }`}
-                                  placeholder={defaultSource}
-                                  readOnly={!isChanged}
-                                  aria-invalid={Boolean(sourceError)}
-                                  aria-describedby={sourceError ? sourceErrorId : undefined}
-                                  {...form.register(`settings.${index}.source`, {
+                                <Controller
+                                  name={`settings.${index}.source`}
+                                  control={form.control}
+                                  rules={{
                                     validate: (value, { settings }) => {
                                       if (Number(settings[index]?.value) === Number(saved?.value)) {
                                         return true;
                                       }
-
                                       const source = sourceText(value);
                                       return (
                                         (source.toLowerCase() !== defaultSource &&
-                                          source !== sourceText(saved?.source)) ||
+                                          testSourceLabel(source) !==
+                                            testSourceLabel(sourceText(saved?.source))) ||
                                         'Укажите новый источник для изменённого значения'
                                       );
                                     },
-                                  })}
+                                  }}
+                                  render={({ field: sourceField }) => (
+                                    <Input
+                                      {...sourceField}
+                                      value={
+                                        isChanged && sourceField.value !== saved?.source
+                                          ? (sourceField.value ?? '')
+                                          : (testSourceLabel(sourceField.value) ?? '')
+                                      }
+                                      aria-label={`Источник: ${label}`}
+                                      className={`h-9 text-sm transition-colors ${
+                                        isChanged
+                                          ? 'bg-background'
+                                          : 'bg-muted/30 text-muted-foreground border-transparent shadow-none'
+                                      }`}
+                                      placeholder={defaultSource}
+                                      readOnly={!isChanged}
+                                      aria-invalid={Boolean(sourceError)}
+                                      aria-describedby={sourceError ? sourceErrorId : undefined}
+                                    />
+                                  )}
                                 />
                                 {sourceError && (
                                   <FieldError id={sourceErrorId}>{sourceError.message}</FieldError>
@@ -443,7 +460,7 @@ export default function SettingsPage() {
                           <VersionDiffCell
                             changed={item.calculationType !== saved?.calculationType}
                           >
-                            {COST_TYPES[item.calculationType] ?? item.calculationType}
+                            {COST_TYPES[item.calculationType] ?? 'нет данных'}
                           </VersionDiffCell>
                           <VersionDiffCell changed={Number(item.value) !== Number(saved?.value)}>
                             {item.value}
@@ -548,8 +565,8 @@ export default function SettingsPage() {
                 >
                   <div className="flex justify-between items-start gap-2">
                     <span className="font-bold leading-tight">
-                      № {v.versionNumber} · {new Date(v.createdAt).toLocaleDateString('ru-RU')} ·{' '}
-                      {v.author}
+                      № {v.versionNumber} · {formatTestDate(v.createdAt)} ·{' '}
+                      {displayText(v.author) ?? 'нет данных'}
                     </span>
                     {isCurrent && (
                       <Badge variant="success" className="mt-0.5 rounded-md text-[11px]">
@@ -557,7 +574,9 @@ export default function SettingsPage() {
                       </Badge>
                     )}
                   </div>
-                  <span className="text-muted-foreground text-xs leading-snug">{v.comment}</span>
+                  <span className="text-muted-foreground text-xs leading-snug">
+                    {displayText(v.comment)}
+                  </span>
                 </button>
               );
             })}
