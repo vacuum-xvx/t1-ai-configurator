@@ -1,9 +1,9 @@
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
-import { Link } from 'react-router';
 import type { Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
 import { displayText } from '@/lib/utils';
 import GpuPicker from '@/components/catalog/GpuPicker';
+import ConfigurationTestLinks from '@/components/tests/ConfigurationTestLinks';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -138,12 +138,8 @@ export default function OwnEquipmentFields({
                 .filter(Boolean)
                 .join(' · ')}
               {Array.isArray(build.testIds) && build.testIds.length > 0 && (
-                <span className="mt-1 flex flex-wrap gap-2">
-                  {build.testIds.map((id) => (
-                    <Link key={id} to={'/tests/' + id} className="text-link hover:underline">
-                      Тест № {id}
-                    </Link>
-                  ))}
+                <span className="mt-1 flex">
+                  <ConfigurationTestLinks key={build.id} ids={build.testIds} />
                 </span>
               )}
             </FieldDescription>

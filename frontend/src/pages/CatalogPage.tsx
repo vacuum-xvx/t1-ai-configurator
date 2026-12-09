@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
-import { ArrowUpRight, FlaskConical, Link2 } from 'lucide-react';
+import { ArrowUpRight, Link2 } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
@@ -12,7 +12,7 @@ import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import CatalogLookup from '@/components/catalog/CatalogLookup';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
-import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
+import ConfigurationTestLinks from '@/components/tests/ConfigurationTestLinks';
 import { isMeasuredTestSource, testSourceLabel } from '@/components/tests/testFields';
 import {
   AlertDialog,
@@ -326,95 +326,6 @@ function CatalogSourceDetails({
   );
 }
 
-/** Сколько тестов показывать в выпадающем списке за раз: у сборки их бывает десятки. */
-const TEST_LINKS_PAGE = 6;
-
-/**
- * Тесты конфигурации – компактно, как источники: один тест – значок с номером, несколько –
- * значок со счётчиком и список по страницам. Тест открывается окном с итогами, без ухода из каталога.
- */
-function CatalogTestLinks({ ids }: { ids: number[] }) {
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [listOpen, setListOpen] = useState(false);
-  const [page, setPage] = useState(0);
-  const pages = Math.max(1, Math.ceil(ids.length / TEST_LINKS_PAGE));
-  const current = Math.min(page, pages - 1);
-  const shown = ids.slice(current * TEST_LINKS_PAGE, (current + 1) * TEST_LINKS_PAGE);
-  const open = (id: number) => {
-    setListOpen(false);
-    setOpenId(id);
-  };
-
-  return (
-    <>
-      {ids.length === 1 ? (
-        <button
-          type="button"
-          onClick={() => open(ids[0])}
-          aria-label={'Тест № ' + ids[0]}
-          className={catalogChip}
-        >
-          <FlaskConical aria-hidden="true" className="size-3.5" />№{ids[0]}
-        </button>
-      ) : (
-        <Popover open={listOpen} onOpenChange={setListOpen}>
-          <PopoverTrigger
-            type="button"
-            aria-label={'Тесты: ' + ids.length}
-            title={ids.length <= 12 ? ids.map((id) => '№' + id).join(', ') : undefined}
-            className={catalogChip}
-          >
-            <FlaskConical aria-hidden="true" className="size-3.5" />
-            {ids.length}
-          </PopoverTrigger>
-          <PopoverContent className="w-52 p-2">
-            <ul className="flex flex-col gap-1 text-sm">
-              {shown.map((id) => (
-                <li key={id}>
-                  <button
-                    type="button"
-                    onClick={() => open(id)}
-                    className="block w-full rounded-md px-2 py-1 text-left font-medium text-link hover:bg-muted"
-                  >
-                    Тест № {id}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {pages > 1 && (
-              <div className="mt-1 flex items-center justify-between border-t border-border pt-1.5 text-xs text-muted-foreground">
-                <button
-                  type="button"
-                  aria-label="Предыдущие тесты"
-                  disabled={current === 0}
-                  onClick={() => setPage(current - 1)}
-                  className="rounded-md px-2 py-0.5 hover:bg-muted disabled:opacity-30"
-                >
-                  ‹
-                </button>
-                <span className="tabular-nums">
-                  {current * TEST_LINKS_PAGE + 1}–{current * TEST_LINKS_PAGE + shown.length} из{' '}
-                  {ids.length}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Следующие тесты"
-                  disabled={current >= pages - 1}
-                  onClick={() => setPage(current + 1)}
-                  className="rounded-md px-2 py-0.5 hover:bg-muted disabled:opacity-30"
-                >
-                  ›
-                </button>
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
-      )}
-      {openId != null && <TestDetailsDialog id={String(openId)} onClose={() => setOpenId(null)} />}
-    </>
-  );
-}
-
 const sourceColumn: CatalogColumn = [
   'Источник',
   (item) => <CatalogSourceDetails source={item.source} date={item.sourceDate} />,
@@ -573,7 +484,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
       'Тесты',
       (item) =>
         item.testIds?.length ? (
-          <CatalogTestLinks ids={item.testIds} />
+          <ConfigurationTestLinks ids={item.testIds} />
         ) : (
           <span className="text-muted-foreground">нет данных</span>
         ),
