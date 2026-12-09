@@ -11,5 +11,7 @@ public interface StandEngineImageRepository extends JpaRepository<StandEngineIma
     @EntityGraph(attributePaths = {"registry"})
     List<StandEngineImage> findAllByOrderByCreatedAtDescIdDesc();
     boolean existsByRegistryId(Long registryId);
+    List<StandEngineImage> findAllByRegistryId(Long registryId);
+    boolean existsByRegistryIdAndNameIgnoreCaseAndTagIgnoreCaseAndIdNot(Long registryId, String name, String tag, Long id);
     boolean existsByRegistryIdAndNameIgnoreCaseAndTagIgnoreCase(Long registryId, String name, String tag);
 }

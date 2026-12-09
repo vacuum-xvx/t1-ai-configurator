@@ -23,6 +23,8 @@ import com.example.backend.dto.StandEngineImageRequestDto;
 import com.example.backend.dto.StandEngineImageResponseDto;
 import com.example.backend.dto.StandHeartbeatRequestDto;
 import com.example.backend.dto.StandHeartbeatResponseDto;
+import com.example.backend.dto.StandImageCheckRequestDto;
+import com.example.backend.dto.StandImageCheckResponseDto;
 import com.example.backend.dto.StandRegistryRequestDto;
 import com.example.backend.dto.StandRegistryResponseDto;
 import com.example.backend.dto.StandRequestDto;
@@ -31,6 +33,7 @@ import com.example.backend.dto.StandTaskResponseDto;
 import com.example.backend.dto.StandTokenResponseDto;
 import com.example.backend.dto.StandTrustHostKeyRequestDto;
 import com.example.backend.entity.StandTaskType;
+import com.example.backend.service.StandImageCheckService;
 import com.example.backend.service.StandService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,6 +52,7 @@ import lombok.RequiredArgsConstructor;
 public class StandController {
 
     private final StandService standService;
+    private final StandImageCheckService imageCheckService;
 
     @GetMapping
     @Operation(summary = "Получить список стендов")
@@ -129,6 +133,21 @@ public class StandController {
     @Operation(summary = "Проверить доступность Inference API и загрузить список моделей")
     public ResponseEntity<StandResponseDto> checkApi(@PathVariable Long id) {
         return ResponseEntity.ok(standService.checkApiConnection(id));
+    }
+
+    @PostMapping("/{id}/recovery/retry")
+    @Operation(summary = "Повторить восстановление стенда после сбоя прямо сейчас")
+    public ResponseEntity<StandResponseDto> retryRecovery(@PathVariable Long id) {
+        return ResponseEntity.ok(standService.retryRecovery(id));
+    }
+
+    @PostMapping("/{id}/recovery/release")
+    @Operation(
+            summary = "Снять блокировку после сбоя вручную",
+            description = "Для случая, когда человек сам убедился, что стенд готов к новым тестам."
+    )
+    public ResponseEntity<StandResponseDto> releaseRecovery(@PathVariable Long id) {
+        return ResponseEntity.ok(standService.releaseRecovery(id));
     }
 
     @PostMapping("/{id}/trust-host-key")
@@ -229,12 +248,27 @@ public class StandController {
                 .body(standService.createRegistry(dto));
     }
 
+    @PutMapping("/registries/{id}")
+    @Operation(summary = "Изменить Docker Registry", description = "Пустой пароль – оставить сохранённый.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Registry обновлён"),
+            @ApiResponse(responseCode = "404", description = "Registry не найден"),
+            @ApiResponse(responseCode = "409", description = "Registry с таким доменом уже существует")
+    })
+    public ResponseEntity<StandRegistryResponseDto> updateRegistry(
+            @PathVariable Long id,
+            @Valid @RequestBody StandRegistryRequestDto dto) {
+        return ResponseEntity.ok(standService.updateRegistry(id, dto));
+    }
+
     @DeleteMapping("/registries/{id}")
-    @Operation(summary = "Удалить Docker Registry")
+    @Operation(
+            summary = "Удалить Docker Registry вместе с его образами",
+            description = "Стенды, где выбран образ из этого Registry, сохраняют ссылку на образ строкой."
+    )
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Registry удалён"),
-            @ApiResponse(responseCode = "404", description = "Registry не найден"),
-            @ApiResponse(responseCode = "409", description = "К Registry привязаны образы движков")
+            @ApiResponse(responseCode = "404", description = "Registry не найден")
     })
     public ResponseEntity<Void> deleteRegistry(@PathVariable Long id) {
         standService.deleteRegistry(id);
@@ -260,6 +294,30 @@ public class StandController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(standService.createImage(dto));
+    }
+
+    @PutMapping("/images/{id}")
+    @Operation(summary = "Изменить образ движка")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Образ обновлён"),
+            @ApiResponse(responseCode = "400", description = "Некорректные данные образа"),
+            @ApiResponse(responseCode = "404", description = "Образ не найден"),
+            @ApiResponse(responseCode = "409", description = "Такой образ уже есть в Registry")
+    })
+    public ResponseEntity<StandEngineImageResponseDto> updateImage(
+            @PathVariable Long id,
+            @Valid @RequestBody StandEngineImageRequestDto dto) {
+        return ResponseEntity.ok(standService.updateImage(id, dto));
+    }
+
+    @PostMapping("/images/check")
+    @Operation(
+            summary = "Проверить доступ к образу",
+            description = "Запрашивает манифест образа в Registry с сохранёнными учётными данными. "
+                    + "Заодно разбирает ссылку на Registry, репозиторий и тег."
+    )
+    public ResponseEntity<StandImageCheckResponseDto> checkImage(@RequestBody StandImageCheckRequestDto dto) {
+        return ResponseEntity.ok(imageCheckService.check(dto));
     }
 
     @DeleteMapping("/images/{id}")

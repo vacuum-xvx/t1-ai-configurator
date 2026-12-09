@@ -65,6 +65,8 @@ export default function StandsPage() {
   const [standsPage, setStandsPage] = useState(1);
   const [expandedMap, setExpandedMap] = useState<Record<number, boolean>>({});
   const [wizardKey, setWizardKey] = useState(0);
+  // Черновик, настройку которого продолжаем в мастере
+  const [resumeStand, setResumeStand] = useState<Stand | null>(null);
 
   const [runJobStandId, setRunJobStandId] = useState<number | null>(null);
   const [editStandId, setEditStandId] = useState<number | null>(null);
@@ -331,6 +333,13 @@ export default function StandsPage() {
   }
 
   function openNewStandWizard() {
+    setResumeStand(null);
+    setWizardKey((prev) => prev + 1);
+    setTab('connect');
+  }
+
+  function resumeDraft(stand: Stand) {
+    setResumeStand(stand);
     setWizardKey((prev) => prev + 1);
     setTab('connect');
   }
@@ -353,7 +362,7 @@ export default function StandsPage() {
             </button>
           ) : null}
           <h1 className="flex items-center gap-2 text-xl font-bold text-foreground">
-            {connecting ? 'Подключить стенд' : 'Стенды'}
+            {connecting ? (resumeStand ? 'Продолжить настройку' : 'Подключить стенд') : 'Стенды'}
             {!connecting && (
               <InfoHint side="right">
                 Стенд – сервер или контейнер с движком (vLLM, SGLang), на котором сервис замеряет
@@ -415,8 +424,12 @@ export default function StandsPage() {
           gpus={gpus}
           platforms={platforms}
           images={images}
+          registries={registries}
+          resumeStand={resumeStand}
           onModelAdded={(model) => setModels((prev) => [...prev, model])}
           onGpuAdded={(gpu) => setGpus((prev) => [...prev, gpu])}
+          onImageAdded={(image) => setImages((prev) => [image, ...prev])}
+          onRegistryAdded={(registry) => setRegistries((prev) => [...prev, registry])}
           onCreated={(createdStand) => {
             setExpandedMap((prev) => ({ ...prev, [createdStand.id]: true }));
             refreshLive(true);
@@ -565,7 +578,14 @@ export default function StandsPage() {
                       }
                       onRunJob={(selected) => setRunJobStandId(selected.id)}
                       onToggleAccepting={handleToggleAccepting}
+                      onChanged={(updated) => {
+                        revisionRef.current += 1;
+                        setStands((prev) =>
+                          prev.map((item) => (item.id === updated.id ? updated : item))
+                        );
+                      }}
                       onEdit={(selected) => setEditStandId(selected.id)}
+                      onResume={resumeDraft}
                       onDelete={handleDeleteStand}
                       onCancelJob={handleCancelJob}
                       onOpenTest={setPreviewTestId}
@@ -610,6 +630,9 @@ export default function StandsPage() {
         gpus={gpus}
         platforms={platforms}
         images={images}
+        registries={registries}
+        onImageAdded={(image) => setImages((prev) => [image, ...prev])}
+        onRegistryAdded={(registry) => setRegistries((prev) => [...prev, registry])}
         onClose={() => setEditStandId(null)}
         onModelAdded={(model) => setModels((prev) => [...prev, model])}
         onGpuAdded={(gpu) => setGpus((prev) => [...prev, gpu])}

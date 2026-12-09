@@ -42,7 +42,7 @@ export function standStatusMeta(
 ): StandStatusMeta {
   if (stand.cleanupRequired) {
     return {
-      label: 'Очистка окружения',
+      label: 'Восстанавливается после сбоя',
       className: 'border-amber-200 bg-amber-50 text-amber-800',
       dotClassName: 'bg-amber-500 animate-pulse',
     };

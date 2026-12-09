@@ -605,6 +605,19 @@ export interface StandEngineImage {
   createdAt: string;
 }
 
+export type StandImageCheckCode = 'OK' | 'NOT_FOUND' | 'UNAUTHORIZED' | 'UNREACHABLE' | 'INVALID';
+
+/** Проверка доступа к образу и разобранная ссылка на него. */
+export interface StandImageCheck {
+  ok: boolean;
+  code: StandImageCheckCode;
+  message: string;
+  registry?: string | null;
+  repository?: string | null;
+  tag?: string | null;
+  registryId?: number | null;
+}
+
 export interface StandEngineImageInput {
   registryId: number;
   name: string;
@@ -659,6 +672,10 @@ export interface Stand {
   completedJobsCount: number;
   comment?: string | null;
   createdAt: string;
+  /** Настройка не завершена: стенд в пуле, но заявки на него не идут. */
+  draft?: boolean;
+  /** Почему стенд не удалось вернуть в работу после сбоя. */
+  cleanupError?: string | null;
 }
 
 export interface StandCreated extends Stand {
@@ -669,6 +686,7 @@ export interface StandInput {
   name: string;
   host: string;
   isSimulator: boolean;
+  draft?: boolean | null;
   onboardingMode?: StandOnboardingMode;
   verificationLevel?: StandVerificationLevel;
   acceptingJobs?: boolean | null;

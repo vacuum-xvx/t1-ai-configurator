@@ -279,7 +279,7 @@ public class StandJobService {
         stand.setLastSeenAt(now);
         standRepository.saveAndFlush(stand);
 
-        if (!stand.isAcceptingJobs() || stand.isCleanupRequired()) {
+        if (stand.isDraft() || !stand.isAcceptingJobs() || stand.isCleanupRequired()) {
             return null;
         }
 

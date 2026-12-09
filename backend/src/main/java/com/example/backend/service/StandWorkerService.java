@@ -235,6 +235,10 @@ public class StandWorkerService {
             stand.setSshCheckedAt(now);
             stand.setSshLastError(task.getError());
             standRepository.save(stand);
+        } else if (task.getTaskType() == StandTaskType.CLEANUP_BENCH) {
+            // Стенд остаётся заблокированным, а причина видна на карточке; фон повторит попытку
+            stand.setCleanupError(task.getError());
+            standRepository.save(stand);
         } else if (task.getTaskType() == StandTaskType.CHECK_TUNNEL_API) {
             stand.setApiStatus(StandChannelStatus.ERROR);
             stand.setApiCheckedAt(now);
@@ -248,6 +252,7 @@ public class StandWorkerService {
 
         if (task.getTaskType() == StandTaskType.CLEANUP_BENCH) {
             stand.setCleanupRequired(false);
+            stand.setCleanupError(null);
             standRepository.save(stand);
             return;
         }
@@ -324,10 +329,15 @@ public class StandWorkerService {
     }
 
     private WorkerJobAssignmentDto.StandTargetDto toTargetDto(Stand stand) {
-        StandRegistry registry = stand.getEngineImage() != null ? stand.getEngineImage().getRegistry() : null;
         String resolvedImage = stand.getEngineImageRef();
         if ((resolvedImage == null || resolvedImage.isBlank()) && stand.getEngineImage() != null) {
             resolvedImage = stand.getEngineImage().getFullImage();
+        }
+        // Доступ к закрытому Registry – по домену образа: так он находится и для образа,
+        // сохранённого у стенда строкой (свой образ или удалённый из каталога)
+        StandRegistry registry = standService.findRegistryForImage(resolvedImage);
+        if (registry == null && stand.getEngineImage() != null) {
+            registry = stand.getEngineImage().getRegistry();
         }
         return new WorkerJobAssignmentDto.StandTargetDto(
                 stand.getId(),

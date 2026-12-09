@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Link } from 'react-router';
-import { api } from '@/api';
+import { toast } from 'sonner';
+import { api, getApiError } from '@/api';
 import type { Stand, StandJob, StandJobStatus } from '@/api-types';
 import {
   formatTestDate,
@@ -79,6 +80,10 @@ export interface StandCardProps {
   onRunJob: (stand: Stand) => void;
   onToggleAccepting: (stand: Stand) => void;
   onEdit: (stand: Stand) => void;
+  /** Черновик: открыть мастер подключения с того места, где остановились. */
+  onResume?: (stand: Stand) => void;
+  /** Стенд изменился на сервере (например, сняли блокировку после сбоя). */
+  onChanged?: (stand: Stand) => void;
   onDelete: (stand: Stand) => void;
   onCancelJob: (jobId: number) => void;
   onOpenTest: (testId: number) => void;
@@ -195,10 +200,34 @@ export default function StandCard({
   onToggleAccepting,
   onEdit,
   onDelete,
+  onResume,
+  onChanged,
   onCancelJob,
   onOpenTest,
 }: StandCardProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [recovering, setRecovering] = useState<'retry' | 'release' | null>(null);
+
+  async function handleRecovery(action: 'retry' | 'release') {
+    if (recovering) return;
+    setRecovering(action);
+    try {
+      const updated =
+        action === 'retry'
+          ? await api.retryStandRecovery(stand.id)
+          : await api.releaseStandRecovery(stand.id);
+      toast.success(
+        action === 'retry'
+          ? 'Проверяем стенд ещё раз'
+          : 'Блокировка снята – стенд снова берёт заявки'
+      );
+      onChanged?.(updated);
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось');
+    } finally {
+      setRecovering(null);
+    }
+  }
 
   const modeLabel = connectionModeLabel(stand);
   const gpu = gpuSummary(stand);
@@ -275,8 +304,8 @@ export default function StandCard({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={onToggleExpand}
-            aria-expanded={expanded}
+            onClick={stand.draft ? () => (onResume ?? onEdit)(stand) : onToggleExpand}
+            aria-expanded={stand.draft ? undefined : expanded}
             className="group flex min-w-0 flex-1 items-center gap-3 text-left"
           >
             <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-border bg-background">
@@ -299,7 +328,13 @@ export default function StandCard({
                 <span className="text-[17px] font-semibold text-foreground transition-colors group-hover:text-primary">
                   {stand.name}
                 </span>
-                <StatusDot stand={stand} />
+                {stand.draft ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                    Черновик
+                  </span>
+                ) : (
+                  <StatusDot stand={stand} />
+                )}
               </span>
               <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-foreground/80">
                 <span className="font-mono text-foreground">
@@ -316,109 +351,171 @@ export default function StandCard({
           </button>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Button type="button" size="sm" onClick={() => onRunJob(stand)}>
-              <Icon icon="solar:bolt-linear" aria-hidden="true" />
-              Запустить тест
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(stand)}>
-              <Icon icon="solar:settings-linear" aria-hidden="true" />
-              <span className="hidden sm:inline">Настройки</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label={
-                expanded ? `Свернуть стенд ${stand.name}` : `Развернуть стенд ${stand.name}`
-              }
-              aria-expanded={expanded}
-              onClick={onToggleExpand}
-            >
-              <Icon
-                icon="solar:alt-arrow-down-linear"
-                className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </Button>
+            {stand.draft ? (
+              <>
+                <Button type="button" size="sm" onClick={() => (onResume ?? onEdit)(stand)}>
+                  <Icon icon="solar:play-linear" aria-hidden="true" />
+                  Продолжить настройку
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={deleting}
+                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text"
+                  aria-label={`Удалить черновик ${stand.name}`}
+                  title="Удалить черновик"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                >
+                  <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" size="sm" onClick={() => onRunJob(stand)}>
+                  <Icon icon="solar:bolt-linear" aria-hidden="true" />
+                  Запустить тест
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => onEdit(stand)}>
+                  <Icon icon="solar:settings-linear" aria-hidden="true" />
+                  <span className="hidden sm:inline">Настройки</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={
+                    expanded ? `Свернуть стенд ${stand.name}` : `Развернуть стенд ${stand.name}`
+                  }
+                  aria-expanded={expanded}
+                  onClick={onToggleExpand}
+                >
+                  <Icon
+                    icon="solar:alt-arrow-down-linear"
+                    className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* 4 спокойных показателя */}
-        <div className="grid grid-cols-2 divide-y divide-border rounded-xl border border-border bg-muted/40 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-          <div className="min-w-0 px-4 py-3">
-            <div className="text-[13px] font-medium text-foreground/70">Ускоритель</div>
-            <div className="mt-1 flex min-w-0 items-center gap-2 text-[15px] font-semibold text-foreground">
-              {(!stand.isSimulator || stand.gpu) && (
-                <GpuVendorLogo name={stand.gpu?.name ?? ''} size={22} />
-              )}
-              <span className="truncate" title={gpu.main}>
-                {gpu.main}
-              </span>
-            </div>
-            {gpu.sub && (
-              <div className="mt-0.5 truncate text-[13px] text-foreground/70" title={gpu.sub}>
-                {gpu.sub}
-              </div>
-            )}
+        {/* После сбоя: стенд не берёт заявки, пока не убедимся, что он готов */}
+        {stand.cleanupRequired && !stand.draft && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border px-3.5 py-2.5 text-sm">
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="font-medium text-foreground">Восстанавливается после сбоя</span>
+              <InfoHint>
+                Связь со стендом пропала посреди теста. Пока сервис не остановит прошлый тест и не
+                убедится, что карта и порт движка свободны, новые заявки на стенд не идут. Проверка
+                повторяется сама; если вы уже проверили стенд – снимите блокировку.
+              </InfoHint>
+              {stand.cleanupError && <ErrorText error={stand.cleanupError} className="min-w-0" />}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={recovering != null}
+                onClick={() => handleRecovery('retry')}
+              >
+                {recovering === 'retry' ? 'Ставим…' : 'Проверить снова'}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                disabled={recovering != null}
+                onClick={() => handleRecovery('release')}
+              >
+                Снять блокировку
+              </Button>
+            </span>
           </div>
+        )}
 
-          <div className="min-w-0 px-4 py-3">
-            <div className="text-[13px] font-medium text-foreground/70">Движок</div>
-            <div
-              className="mt-1 truncate font-mono text-[15px] font-semibold text-foreground"
-              title={stand.engineImage?.fullImage || engine.main}
-            >
-              {engine.main}
-            </div>
-            {engine.sub && (
-              <div className="mt-0.5 truncate text-[13px] text-foreground/70" title={engine.sub}>
-                {engine.sub}
-              </div>
-            )}
-          </div>
-
-          <div className="min-w-0 px-4 py-3">
-            <div className="text-[13px] font-medium text-foreground/70">Модели</div>
-            <div
-              className="mt-1 flex min-w-0 items-center gap-2 text-[15px] font-semibold text-foreground"
-              title={models.title}
-            >
-              {models.logos.length > 0 && (
-                <span className="flex shrink-0 -space-x-1.5">
-                  {models.logos.slice(0, 4).map((name) => (
-                    <span key={name} className="rounded-md ring-2 ring-background">
-                      <ModelLogo name={name} size={20} />
-                    </span>
-                  ))}
+        {/* 4 спокойных показателя; у черновика их ещё нет */}
+        {!stand.draft && (
+          <div className="grid grid-cols-2 divide-y divide-border rounded-xl border border-border bg-muted/40 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+            <div className="min-w-0 px-4 py-3">
+              <div className="text-[13px] font-medium text-foreground/70">Ускоритель</div>
+              <div className="mt-1 flex min-w-0 items-center gap-2 text-[15px] font-semibold text-foreground">
+                {(!stand.isSimulator || stand.gpu) && (
+                  <GpuVendorLogo name={stand.gpu?.name ?? ''} size={22} />
+                )}
+                <span className="truncate" title={gpu.main}>
+                  {gpu.main}
                 </span>
+              </div>
+              {gpu.sub && (
+                <div className="mt-0.5 truncate text-[13px] text-foreground/70" title={gpu.sub}>
+                  {gpu.sub}
+                </div>
               )}
-              <span className="truncate">{models.main}</span>
             </div>
-          </div>
 
-          <div className="min-w-0 px-4 py-3">
-            <div className="flex items-center gap-1 text-[13px] font-medium text-foreground/70">
-              Прогоны
-              <InfoHint>Сколько тестов стенд выполнил и отправил в «Тесты скорости».</InfoHint>
-            </div>
-            <div className="mt-1 truncate text-[15px] font-semibold text-foreground tabular-nums">
-              {stand.runningJobsCount > 0
-                ? `В работе: ${stand.runningJobsCount}`
-                : `Выполнено: ${number(stand.completedJobsCount)}`}
-            </div>
-            <div className="mt-0.5 truncate text-[13px] text-foreground/70">
-              {failedCount > 0 ? (
-                <span className="font-medium text-destructive-text">с ошибкой: {failedCount}</span>
-              ) : (
-                (activity ?? 'без ошибок')
+            <div className="min-w-0 px-4 py-3">
+              <div className="text-[13px] font-medium text-foreground/70">Движок</div>
+              <div
+                className="mt-1 truncate font-mono text-[15px] font-semibold text-foreground"
+                title={stand.engineImage?.fullImage || engine.main}
+              >
+                {engine.main}
+              </div>
+              {engine.sub && (
+                <div className="mt-0.5 truncate text-[13px] text-foreground/70" title={engine.sub}>
+                  {engine.sub}
+                </div>
               )}
             </div>
+
+            <div className="min-w-0 px-4 py-3">
+              <div className="text-[13px] font-medium text-foreground/70">Модели</div>
+              <div
+                className="mt-1 flex min-w-0 items-center gap-2 text-[15px] font-semibold text-foreground"
+                title={models.title}
+              >
+                {models.logos.length > 0 && (
+                  <span className="flex shrink-0 -space-x-1.5">
+                    {models.logos.slice(0, 4).map((name) => (
+                      <span key={name} className="rounded-md ring-2 ring-background">
+                        <ModelLogo name={name} size={20} />
+                      </span>
+                    ))}
+                  </span>
+                )}
+                <span className="truncate">{models.main}</span>
+              </div>
+            </div>
+
+            <div className="min-w-0 px-4 py-3">
+              <div className="flex items-center gap-1 text-[13px] font-medium text-foreground/70">
+                Прогоны
+                <InfoHint>Сколько тестов стенд выполнил и отправил в «Тесты скорости».</InfoHint>
+              </div>
+              <div className="mt-1 truncate text-[15px] font-semibold text-foreground tabular-nums">
+                {stand.runningJobsCount > 0
+                  ? `В работе: ${stand.runningJobsCount}`
+                  : `Выполнено: ${number(stand.completedJobsCount)}`}
+              </div>
+              <div className="mt-0.5 truncate text-[13px] text-foreground/70">
+                {failedCount > 0 ? (
+                  <span className="font-medium text-destructive-text">
+                    с ошибкой: {failedCount}
+                  </span>
+                ) : (
+                  (activity ?? 'без ошибок')
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Раскрытая часть */}
-      {expanded && (
+      {expanded && !stand.draft && (
         <div className="space-y-4 border-t border-border bg-muted/15 p-4 sm:p-5">
           {stand.status === 'CONNECTING' && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-900">

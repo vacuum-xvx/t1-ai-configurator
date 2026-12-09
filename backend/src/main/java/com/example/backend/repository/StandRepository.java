@@ -26,5 +26,7 @@ public interface StandRepository extends JpaRepository<Stand, Long> {
 
     boolean existsByNameIgnoreCase(String name);
 
+    List<Stand> findAllByEngineImageIdIn(java.util.Collection<Long> imageIds);
+
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }

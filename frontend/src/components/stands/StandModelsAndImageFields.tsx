@@ -1,29 +1,45 @@
 import { useMemo, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
-import type { AiModel, StandEngineImage } from '@/api-types';
+import type { AiModel, StandEngineImage, StandRegistry } from '@/api-types';
+import { ComboboxList } from '@/components/ui/combobox-list';
+import ImageCheckDot from './ImageCheckDot';
+import { looksLikeImageRef } from './imageRef';
+import { ImageFormDialog } from './StandRegistryTab';
+import { useImageCheck } from './useImageCheck';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { InfoHint } from '@/components/ui/info-hint';
 import ModelScopeField from './ModelScopeField';
 import type { ModelScope } from './modelScope';
 import { Input } from '@/components/ui/input';
 
+const MAX_SHOWN = 6;
+
 function ImageSearchField({
   id,
   images,
+  registries,
   imageChoice,
   customImageRef,
   onImageChoiceChange,
   onCustomImageRefChange,
+  onImageAdded,
+  onRegistryAdded,
 }: {
   id: string;
   images: StandEngineImage[];
+  registries: StandRegistry[];
   imageChoice: string;
   customImageRef: string;
   onImageChoiceChange: (value: string) => void;
   onCustomImageRefChange: (value: string) => void;
+  onImageAdded?: (image: StandEngineImage) => void;
+  onRegistryAdded?: (registry: StandRegistry) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  // В ссылке был пробел или перенос строки – склеили сами
+  const [autoFixed, setAutoFixed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const selectedImage = useMemo(() => {
@@ -39,6 +55,11 @@ function ImageSearchField({
       : '';
 
   const inputValue = draft ?? committedValue;
+  const customRef = imageChoice === 'custom' ? customImageRef.trim() : '';
+
+  const check = useImageCheck(
+    selectedImage ? { ref: selectedImage.fullImage } : customRef ? { ref: customRef } : null
+  );
 
   const filteredImages = useMemo(() => {
     const query = (draft ?? '').trim().toLowerCase();
@@ -52,6 +73,13 @@ function ImageSearchField({
         (image.summary ?? '').toLowerCase().includes(query)
     );
   }, [images, draft]);
+  const shown = filteredImages.slice(0, MAX_SHOWN);
+  const hidden = filteredImages.length - shown.length;
+
+  function close() {
+    setOpen(false);
+    setDraft(null);
+  }
 
   function handleChange(nextValue: string) {
     setDraft(nextValue);
@@ -73,16 +101,18 @@ function ImageSearchField({
       onImageChoiceChange(`img:${matched.id}`);
       onCustomImageRefChange('');
     } else {
+      // Перенос строки в теге – след копирования: склеиваем через «-», как обычно собирают теги
+      const fixed = looksLikeImageRef(trimmed) ? trimmed.replace(/\s+/g, '-') : trimmed;
+      setAutoFixed(fixed !== trimmed);
       onImageChoiceChange('custom');
-      onCustomImageRefChange(nextValue);
+      onCustomImageRefChange(fixed);
     }
   }
 
   function handleSelectImage(image: StandEngineImage) {
     onImageChoiceChange(`img:${image.id}`);
     onCustomImageRefChange('');
-    setDraft(null);
-    setOpen(false);
+    close();
   }
 
   function handleClear() {
@@ -93,97 +123,190 @@ function ImageSearchField({
     inputRef.current?.focus();
   }
 
+  const typed = (draft ?? '').trim();
+  const typedIsRef = typed && looksLikeImageRef(typed) && shown.length === 0;
+
   return (
     <Field>
       <span className="flex items-center gap-1.5">
         <FieldLabel htmlFor={id}>Образ движка</FieldLabel>
         <InfoHint>
-          Какой движок поднимать на стенде (только для серверов с Docker). По умолчанию – vLLM. Свой
-          образ, в том числе из закрытого реестра, добавляется во вкладке «Образы движков».
+          Какой движок поднимать на стенде (для серверов с Docker). По умолчанию – vLLM. Можно
+          вставить ссылку на любой образ – доступ к нему проверим сразу.
         </InfoHint>
       </span>
-      <div className="relative">
-        <Icon
-          icon="solar:magnifier-linear"
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          ref={inputRef}
-          id={id}
-          role="combobox"
-          aria-expanded={open}
-          aria-autocomplete="list"
-          autoComplete="off"
-          value={inputValue}
-          placeholder="Поиск образа или свой Docker-образ…"
-          className="pr-8 pl-9 font-mono text-sm"
-          onFocus={() => setOpen(true)}
-          onBlur={() => {
-            setOpen(false);
-            setDraft(null);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              setOpen(false);
-              setDraft(null);
-            }
-          }}
-          onChange={(event) => handleChange(event.target.value)}
-        />
-        {inputValue && (
+      <ComboboxList
+        open={open}
+        onClose={close}
+        anchor={
+          <>
+            <Icon
+              icon="solar:magnifier-linear"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              ref={inputRef}
+              id={id}
+              role="combobox"
+              aria-expanded={open}
+              aria-autocomplete="list"
+              autoComplete="off"
+              value={inputValue}
+              placeholder="Поиск по каталогу или ссылка на образ…"
+              className="pr-8 pl-9 font-mono text-sm"
+              onClick={() => setOpen(true)}
+              onBlur={close}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') close();
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  if (open && typed && shown.length === 1) handleSelectImage(shown[0]);
+                  else close();
+                }
+              }}
+              onChange={(event) => handleChange(event.target.value)}
+            />
+            {inputValue && (
+              <button
+                type="button"
+                aria-label="Очистить образ"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={handleClear}
+                className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Icon icon="solar:close-circle-linear" className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </>
+        }
+      >
+        <div role="listbox">
+          {shown.map((image) => {
+            const active = selectedImage?.id === image.id;
+            return (
+              <button
+                key={image.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => handleSelectImage(image)}
+                className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors ${
+                  active
+                    ? 'bg-primary/10 font-medium text-foreground'
+                    : 'text-foreground hover:bg-muted/70'
+                }`}
+              >
+                <span className="min-w-0 truncate font-mono text-xs sm:text-sm">
+                  {image.name}:{image.tag}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {image.arch || image.registryDomain}
+                </span>
+              </button>
+            );
+          })}
+          {hidden > 0 && (
+            <p className="px-3 py-1.5 text-xs text-muted-foreground">
+              Ещё {hidden} – уточните поиск
+            </p>
+          )}
+          {typedIsRef ? (
+            <p className="px-3 py-2 text-xs text-muted-foreground">
+              Свой образ – доступ проверим сразу. Чтобы выбирать его в других стендах, добавьте в
+              каталог.
+            </p>
+          ) : (
+            shown.length === 0 && (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                {images.length
+                  ? 'В каталоге не нашли – вставьте ссылку на образ'
+                  : 'Каталог пуст – вставьте ссылку на образ'}
+              </p>
+            )
+          )}
           <button
             type="button"
-            aria-label="Очистить образ"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={handleClear}
-            className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => {
+              close();
+              setAddOpen(true);
+            }}
+            className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-3 py-2 text-left text-sm font-medium text-link hover:bg-muted/50"
           >
-            <Icon icon="solar:close-circle-linear" className="size-4" aria-hidden="true" />
+            <Icon icon="solar:add-circle-linear" className="size-4" aria-hidden="true" />
+            {typedIsRef ? 'Добавить этот образ в каталог' : 'Добавить образ в каталог'}
           </button>
-        )}
+        </div>
+      </ComboboxList>
 
-        {open && (
-          <div
-            role="listbox"
-            className="absolute right-0 left-0 z-50 mt-1 max-h-56 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-md"
+      {autoFixed && customRef && (
+        <p className="text-xs text-muted-foreground">
+          В ссылке был перенос строки – склеили через «-». Автоматический разбор может ошибаться –
+          сверьте тег.
+        </p>
+      )}
+
+      {/* Доступ к образу – сразу, чтобы тест потом не упал на docker pull */}
+      {(selectedImage || customRef) && (
+        <div className="flex min-h-5 min-w-0 items-center gap-2 text-xs">
+          <ImageCheckDot checking={check.checking} result={check.result} />
+          <span
+            title={check.result?.message}
+            className={`min-w-0 truncate ${
+              check.checking
+                ? 'text-muted-foreground'
+                : check.result?.ok
+                  ? 'text-emerald-700'
+                  : check.result
+                    ? 'text-destructive-text'
+                    : 'text-muted-foreground'
+            }`}
           >
-            {filteredImages.length > 0 ? (
-              filteredImages.map((image) => {
-                const active = selectedImage?.id === image.id;
-                return (
-                  <button
-                    key={image.id}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => handleSelectImage(image)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
-                      active
-                        ? 'bg-primary/10 font-medium text-foreground'
-                        : 'text-foreground hover:bg-muted/70'
-                    }`}
-                  >
-                    <span className="truncate font-mono text-xs sm:text-sm">
-                      {image.name}:{image.tag}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {image.registryDomain}
-                    </span>
-                  </button>
-                );
-              })
-            ) : (
-              <div className="px-2.5 py-2 text-xs text-muted-foreground">
-                {inputValue.trim()
-                  ? `Будет использован свой образ: ${inputValue.trim()}`
-                  : 'В каталоге пока нет образов – введите ссылку вручную'}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+            {check.checking
+              ? 'Проверяем доступ к образу…'
+              : check.result?.ok
+                ? 'Образ доступен – стенд его скачает'
+                : (check.result?.message ?? '')}
+          </span>
+          {!check.checking && check.result && !check.result.ok && (
+            <>
+              <button
+                type="button"
+                className="shrink-0 font-medium whitespace-nowrap text-link hover:underline"
+                onClick={check.recheck}
+              >
+                Ещё раз
+              </button>
+              {customRef && check.result.code === 'UNAUTHORIZED' && (
+                <button
+                  type="button"
+                  className="shrink-0 font-medium whitespace-nowrap text-link hover:underline"
+                  onClick={() => setAddOpen(true)}
+                >
+                  Указать доступ
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      <ImageFormDialog
+        open={addOpen}
+        registries={registries}
+        image={null}
+        initialRef={customRef || (typed && looksLikeImageRef(typed) ? typed : undefined)}
+        onClose={() => setAddOpen(false)}
+        onRegistryCreated={onRegistryAdded}
+        onSaved={(image) => {
+          setAddOpen(false);
+          onImageAdded?.(image);
+          onImageChoiceChange(`img:${image.id}`);
+          onCustomImageRefChange('');
+        }}
+      />
     </Field>
   );
 }
@@ -205,6 +328,9 @@ export default function StandModelsAndImageFields({
   onSelectedModelIdsChange,
   hideImageField = false,
   onModelAdded,
+  registries = [],
+  onImageAdded,
+  onRegistryAdded,
 }: {
   idPrefix: string;
   isSimulator: boolean;
@@ -222,6 +348,9 @@ export default function StandModelsAndImageFields({
   onSelectedModelIdsChange: (ids: number[]) => void;
   hideImageField?: boolean;
   onModelAdded?: (model: AiModel) => void;
+  registries?: StandRegistry[];
+  onImageAdded?: (image: StandEngineImage) => void;
+  onRegistryAdded?: (registry: StandRegistry) => void;
 }) {
   const sortedImages = useMemo(() => {
     const preferredKind = isSimulator ? 'SIMULATOR' : 'GPU';
@@ -259,6 +388,9 @@ export default function StandModelsAndImageFields({
           customImageRef={customImageRef}
           onImageChoiceChange={onImageChoiceChange}
           onCustomImageRefChange={onCustomImageRefChange}
+          registries={registries}
+          onImageAdded={onImageAdded}
+          onRegistryAdded={onRegistryAdded}
         />
       )}
     </div>

@@ -113,6 +113,10 @@ public class StandJob {
     @Column(name = "routing_reason", columnDefinition = "TEXT")
     private String routingReason;
 
+    /** Сколько раз заявка терялась вместе со стендом и возвращалась в очередь. */
+    @Column(nullable = false)
+    private int attempts = 0;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "snapshot_json", columnDefinition = "jsonb")
     private String snapshotJson;

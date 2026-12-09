@@ -25,6 +25,7 @@ import type {
   StandCreated,
   StandEngineImage,
   StandEngineImageInput,
+  StandImageCheck,
   StandInput,
   StandJob,
   StandJobInput,
@@ -257,6 +258,10 @@ export const api = {
     request<Stand>('/stands/' + encodeURIComponent(id) + '/check-api', {
       method: 'POST',
     }),
+  retryStandRecovery: (id: Id) =>
+    request<Stand>('/stands/' + encodeURIComponent(id) + '/recovery/retry', { method: 'POST' }),
+  releaseStandRecovery: (id: Id) =>
+    request<Stand>('/stands/' + encodeURIComponent(id) + '/recovery/release', { method: 'POST' }),
   trustStandHostKey: (id: Id, knownHostKey: string, fingerprint?: string | null) =>
     request<Stand>('/stands/' + encodeURIComponent(id) + '/trust-host-key', {
       method: 'POST',
@@ -294,6 +299,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateStandRegistry: (id: Id, payload: StandRegistryInput) =>
+    request<StandRegistry>('/stands/registries/' + encodeURIComponent(id), {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
   deleteStandRegistry: (id: Id) =>
     request<void>('/stands/registries/' + encodeURIComponent(id), {
       method: 'DELETE',
@@ -304,6 +314,17 @@ export const api = {
     request<StandEngineImage>('/stands/images', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  updateStandImage: (id: Id, payload: StandEngineImageInput) =>
+    request<StandEngineImage>('/stands/images/' + encodeURIComponent(id), {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  checkStandImage: (payload: { imageId?: number; ref?: string }, signal?: AbortSignal) =>
+    request<StandImageCheck>('/stands/images/check', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
     }),
   deleteStandImage: (id: Id) =>
     request<void>('/stands/images/' + encodeURIComponent(id), {
