@@ -13,7 +13,7 @@ import CatalogLookup from '@/components/catalog/CatalogLookup';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
-import { isMeasuredTestSource } from '@/components/tests/testFields';
+import { isMeasuredTestSource, testSourceLabel } from '@/components/tests/testFields';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,15 +48,18 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
 import { parseWeightVariants, variantLabel } from '@/lib/weightVariants';
-import { cn } from '@/lib/utils';
+import { cn, displayText } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
+const pluralRules = new Intl.PluralRules('ru-RU');
 const priceMillionsFormat = new Intl.NumberFormat('ru-RU', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const formatNumber = (value?: number | null) =>
-  value == null ? 'нет данных' : numberFormat.format(value);
+const formatNumber = (value?: number | null) => {
+  const text = displayText(value);
+  return text && Number.isFinite(Number(text)) ? numberFormat.format(Number(text)) : 'нет данных';
+};
 
 const types = {
   model: { label: 'Модели', load: api.getModels, importKey: 'models' },
@@ -95,7 +98,7 @@ function gpuFp8Support(gpu: CatalogRow) {
 function gpuFormFactorOptions(gpus: CatalogRow[]): [string, string][] {
   const options = new Map<string, string>();
   for (const gpu of gpus) {
-    const formFactor = gpu.formFactor?.trim();
+    const formFactor = displayText(gpu.formFactor);
     if (formFactor) options.set(formFactor.toUpperCase(), formFactor);
   }
   return [...options].sort(([, left], [, right]) => left.localeCompare(right));
@@ -131,11 +134,14 @@ const nameColumn: CatalogColumn = [
   ),
 ];
 
+function modelNameWithoutNamespace(name: string) {
+  return name.trim().replace(/^[\w.-]+\/(?=[\w.-]+$)/, '');
+}
+
 function shortModelName(name: string) {
-  const cleanName = name.trim();
+  const cleanName = modelNameWithoutNamespace(name);
   return (
     cleanName
-      .replace(/^[\w.-]+\/(?=[\w.-]+$)/i, '')
       .replace(/[-_\s]+(?:instruct|it)$/i, '')
       .replace(/[-_](?=A?\d+(?:[.,]\d+)?[BM](?:[-_\s]|$))/gi, ' ') || cleanName
   );
@@ -152,21 +158,28 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
     'Модель',
     (model) => {
       const shortName = shortModelName(model.name);
-      const name = counts.get(shortName.toLowerCase()) === 1 ? shortName : model.name;
+      const name =
+        counts.get(shortName.toLowerCase()) === 1
+          ? shortName
+          : [modelNameWithoutNamespace(model.name), displayText(model.developer)]
+              .filter(Boolean)
+              .join(' / ');
       return (
         <Dialog>
           <DialogTrigger asChild>
             <button
               type="button"
-              className="rounded-sm text-center font-semibold whitespace-normal underline-offset-2 [overflow-wrap:anywhere] hover:text-link hover:underline focus-visible:underline"
+              className="w-full cursor-pointer rounded-sm text-center font-semibold whitespace-normal text-link underline decoration-link/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-link"
               aria-label={'Открыть карточку модели ' + name}
-              title={name === model.name ? undefined : model.name}
             >
               {name}
             </button>
           </DialogTrigger>
-          <DialogContent aria-describedby={undefined}>
-            <DialogTitle className="[overflow-wrap:anywhere]">{name}</DialogTitle>
+          <DialogContent
+            aria-describedby={undefined}
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+          >
+            <DialogTitle className="pr-7 [overflow-wrap:anywhere]">{name}</DialogTitle>
             <dl className="grid gap-3">
               {name !== model.name && (
                 <div>
@@ -174,7 +187,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
                   <dd className="[overflow-wrap:anywhere]">{model.name}</dd>
                 </div>
               )}
-              {model.developer && (
+              {displayText(model.developer) && (
                 <div>
                   <dt className="text-muted-foreground">Разработчик</dt>
                   <dd>{model.developer}</dd>
@@ -183,11 +196,11 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
               <div>
                 <dt className="text-muted-foreground">HF ID</dt>
                 <dd className="font-mono [overflow-wrap:anywhere]">
-                  {model.hfId?.trim() || 'нет данных'}
+                  {displayText(model.hfId) ?? 'нет данных'}
                 </dd>
               </div>
             </dl>
-            <CatalogModelVariants modelId={model.id} />
+            <CatalogModelVariants model={model} />
           </DialogContent>
         </Dialog>
       );
@@ -195,7 +208,6 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
   ];
 }
 
-/** Ссылки и подписи из поля «Источник»: «https://a; https://b; паспорт производителя». */
 function parseSources(source?: string | null) {
   const links: { url: string; host: string; resource?: string }[] = [];
   const labels: string[] = [];
@@ -208,11 +220,10 @@ function parseSources(source?: string | null) {
         resource: url.pathname.split('/').filter(Boolean).at(-1),
       });
     } else {
-      const label = part
-        .trim()
-        .replace(/^;+|;+$/g, '')
-        .trim();
-      if (label) labels.push(label);
+      for (const segment of part.split(';')) {
+        const label = testSourceLabel(segment);
+        if (label) labels.push(label);
+      }
     }
   });
   return { links, labels };
@@ -240,6 +251,7 @@ function CatalogSourceDetails({
 }) {
   const { links, labels } = parseSources(source);
   const total = links.length + labels.length;
+  const sourceDate = displayText(date);
   const chip = catalogChip;
 
   return (
@@ -305,9 +317,9 @@ function CatalogSourceDetails({
           </PopoverContent>
         </Popover>
       )}
-      {date && (
-        <time dateTime={date} className="shrink-0">
-          {shortDate(date)}
+      {sourceDate && (
+        <time dateTime={sourceDate} className="shrink-0">
+          {shortDate(sourceDate)}
         </time>
       )}
     </div>
@@ -412,6 +424,7 @@ const gpuPriceColumn: CatalogColumn = [
   'Цена, млн ₽',
   ({ priceRub, priceSource, priceDate }) => {
     if (priceRub == null) return <span className="text-muted-foreground">нет данных</span>;
+    const sourceDate = displayText(priceDate);
 
     // Две строки, как у «Источника»: цена со значком источника, под ней дата
     return (
@@ -420,13 +433,13 @@ const gpuPriceColumn: CatalogColumn = [
           <span title={formatNumber(priceRub) + ' ₽'}>
             {priceMillionsFormat.format(priceRub / 1_000_000)}
           </span>
-          {priceSource?.trim() && (
+          {displayText(priceSource) && (
             <CatalogSourceDetails source={priceSource} className="mx-0 max-w-full" />
           )}
         </div>
-        {priceDate && (
-          <time dateTime={priceDate} className="text-xs whitespace-nowrap text-muted-foreground">
-            {shortDate(priceDate)}
+        {sourceDate && (
+          <time dateTime={sourceDate} className="text-xs whitespace-nowrap text-muted-foreground">
+            {shortDate(sourceDate)}
           </time>
         )}
       </div>
@@ -435,28 +448,46 @@ const gpuPriceColumn: CatalogColumn = [
   { numeric: true, width: 'w-24' },
 ];
 
-function configurationSummary(item: CatalogRow) {
-  return (
-    item.gpuName +
-    ' · ' +
-    item.cardsPerServer +
-    ' карт · ' +
-    item.servers +
-    ' серверов · лимит ' +
-    formatNumber(item.rackLimitKw) +
-    ' кВт'
-  );
+function activeModelParams(model: CatalogRow) {
+  if (model.activeParamsMrd != null) return model.activeParamsMrd;
+
+  const name = model.name.trim().toLowerCase();
+  const developer = model.developer?.replace(/\s+/g, '').toLowerCase();
+  const repoId =
+    model.hfId?.trim().toLowerCase() || (name.includes('/') ? name : `${developer}/${name}`);
+  return repoId === 'liquidai/lfm3-1.7b' ? model.paramsMrd : null;
+}
+
+function configurationQuantity(
+  count: number | null | undefined,
+  forms: { one: string; few: string; other: string }
+) {
+  if (count == null) return null;
+
+  const category = pluralRules.select(count);
+  const label = category === 'one' || category === 'few' ? forms[category] : forms.other;
+  return `${formatNumber(count)} ${label}`;
+}
+
+function configurationSummary({ gpuName, cardsPerServer, servers, rackLimitKw }: CatalogRow) {
+  const parts = [
+    displayText(gpuName),
+    configurationQuantity(cardsPerServer, { one: 'карта', few: 'карты', other: 'карт' }),
+    configurationQuantity(servers, { one: 'сервер', few: 'сервера', other: 'серверов' }),
+    rackLimitKw != null ? `лимит ${formatNumber(rackLimitKw)} кВт` : null,
+  ];
+  return parts.filter(Boolean).join(' · ') || 'нет данных';
 }
 
 const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   model: [
     ['N, млрд', (item) => formatNumber(item.paramsMrd), { numeric: true }],
     [
-      'Активные параметры (MoE), млрд',
-      (item) => formatNumber(item.activeParamsMrd),
+      'Активные параметры, млрд',
+      (item) => formatNumber(activeModelParams(item)),
       {
         numeric: true,
-        hint: 'Активные параметры (MoE), используемые для обработки одного токена. Полное число параметров указано в столбце «N, млрд».',
+        hint: 'Число параметров, задействованных при обработке одного токена. У MoE-моделей учитываются только выбранные для этого токена эксперты, поэтому значение может быть меньше общего числа параметров N.',
       },
     ],
     ['Слоёв', (item) => formatNumber(item.layersCount), { numeric: true }],
@@ -465,7 +496,9 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     [
       'Варианты весов',
       (item) => {
-        const variants = parseWeightVariants(item.precisions, item.quantizationMethod);
+        const variants = parseWeightVariants(item.precisions, item.quantizationMethod).filter(
+          ({ precision }) => weightFormats.includes(precision)
+        );
         return variants.length ? (
           <div className="flex flex-wrap justify-center gap-1">
             {variants.map((variant) => (
@@ -519,7 +552,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
         hint: 'Пиковая производительность без разреженности. INT8 – в TOPS, отдельно от FP8: у A100 FP8 нет, а у B300 INT8 в 30 раз медленнее FP8.',
       },
     ],
-    ['Форм-фактор', (item) => item.formFactor || 'нет данных', { width: 'w-[94px]' }],
+    ['Форм-фактор', (item) => displayText(item.formFactor) ?? 'нет данных', { width: 'w-[94px]' }],
     ['TDP, Вт', (item) => formatNumber(item.powerW), { numeric: true, width: 'w-[66px]' }],
     gpuPriceColumn,
     [sourceColumn[0], sourceColumn[1], { width: 'w-[100px]' }],
@@ -529,9 +562,12 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     [
       'Тип',
       (item) => (
-        <Badge variant="outline">{configurationTypes[item.configurationType ?? 'PRESET']}</Badge>
+        <Badge variant="outline">
+          {configurationTypes[item.configurationType ?? 'PRESET'] ?? 'нет данных'}
+        </Badge>
       ),
     ],
+    ['Платформа', ({ platformName }) => displayText(platformName) ?? 'нет данных'],
     ['Характеристики', configurationSummary],
     [
       'Тесты',
@@ -547,10 +583,10 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   ],
   platform: [
     nameColumn,
-    ['Производитель', (item) => item.manufacturer],
-    ['Форм-фактор', (item) => item.gpuFormFactor],
-    ['Слоты GPU', (item) => item.gpuSlots],
-    ['NVLink', (item) => (item.nvlink ? 'Да' : 'Нет')],
+    ['Производитель', (item) => displayText(item.manufacturer) ?? 'нет данных'],
+    ['Форм-фактор', (item) => displayText(item.gpuFormFactor) ?? 'нет данных'],
+    ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
+    ['NVLink', (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет')],
     [
       'Мощность без GPU (Вт)',
       (item) =>
@@ -1266,7 +1302,6 @@ export default function CatalogPage() {
             search.trim() &&
             !searchFromLink &&
             (activeTab === 'model' || activeTab === 'gpu') && (
-              // Нужной позиции нет – ищем прямо отсюда во внешнем источнике и добавляем в каталог
               <div className="rounded-xl border border-dashed border-border p-1">
                 {activeTab === 'model' ? (
                   <CatalogLookup
@@ -1356,11 +1391,10 @@ export default function CatalogPage() {
           onImported={(target, done) => {
             reload();
             if (!done) return;
-            // Закрыть окно и открыть пополненную вкладку одним обновлением адреса
             setSearchParams((params) => {
               params.delete('apiImport');
               params.delete('build');
-              // Вкладка по умолчанию у каталога – GPU
+
               if (target === 'gpu') params.delete('tab');
               else params.set('tab', target);
               return params;

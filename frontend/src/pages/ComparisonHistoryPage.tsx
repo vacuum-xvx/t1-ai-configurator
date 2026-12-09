@@ -17,11 +17,13 @@ import {
 } from '@/components/ui/table';
 
 const pageSize = 20;
+import { displayText } from '@/lib/utils';
+
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
 const missing = 'нет данных';
 
-function formatDate(value: string) {
-  const date = new Date(value);
+function formatDate(value: string | null) {
+  const date = new Date(value ?? '');
   return Number.isNaN(date.getTime()) ? missing : dateFormat.format(date);
 }
 
@@ -242,11 +244,11 @@ export default function ComparisonHistoryPage() {
                       <TableCell>
                         <time dateTime={createdAt}>{formatDate(createdAt)}</time>
                       </TableCell>
-                      <TableCell>{author || missing}</TableCell>
+                      <TableCell>{displayText(author) ?? missing}</TableCell>
                       {[variantA, variantB].map((variant, index) => (
                         <TableCell key={index} className="min-w-48 max-w-80 whitespace-normal">
                           <p>{configurationLabel(variant) || missing}</p>
-                          {variant.modelName && (
+                          {displayText(variant.modelName) && (
                             <p className="text-xs text-muted-foreground">{variant.modelName}</p>
                           )}
                         </TableCell>

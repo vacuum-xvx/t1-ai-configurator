@@ -4,6 +4,7 @@ import { CheckCircle2, Copy, Download, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
+import { displayText } from '@/lib/utils';
 import { api, getApiError, type AuthUser } from '@/api';
 import type {
   CalculationComparison,
@@ -99,7 +100,7 @@ function formatDifference(value: number | null, digits: number, unit = '') {
 }
 
 function candidatePlatform(candidate: CandidateRow) {
-  return [candidate.platformName, candidate.tp != null ? 'TP ' + candidate.tp : null]
+  return [displayText(candidate.platformName), candidate.tp != null ? 'TP ' + candidate.tp : null]
     .filter(Boolean)
     .join(' · ');
 }
@@ -109,7 +110,9 @@ function metricLabel(metric: Metric, tcoLabel: string) {
 }
 
 function variantLabel(letter: 'A' | 'B', candidate: CandidateRow) {
-  return [letter, candidate.gpuName, candidatePlatform(candidate)].filter(Boolean).join(' · ');
+  return [letter, displayText(candidate.gpuName), candidatePlatform(candidate)]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function comparisonRecords(a: CandidateRow, b: CandidateRow, tcoLabel: string) {
@@ -159,7 +162,9 @@ function ComparisonTable({
             {[a, b].map((candidate, index) => (
               <th scope="col" key={index} className="px-3 py-3 text-right align-top">
                 {index === 0 ? 'A' : 'B'}
-                <span className="block font-normal text-foreground">{candidate.gpuName}</span>
+                <span className="block font-normal text-foreground">
+                  {displayText(candidate.gpuName) ?? 'GPU не указана'}
+                </span>
               </th>
             ))}
             <th scope="col" className="px-3 py-3 text-right whitespace-nowrap">
@@ -260,8 +265,9 @@ function ComparisonSummary({
         </p>
       ) : (
         <p>
-          Вариант <strong>{winner === a ? 'A' : 'B'}</strong> ({winner.candidate.gpuName}) выгоднее
-          на <strong>{savingsLabel}</strong>
+          Вариант <strong>{winner === a ? 'A' : 'B'}</strong> (
+          {displayText(winner.candidate.gpuName) ?? 'GPU не указана'}) выгоднее на{' '}
+          <strong>{savingsLabel}</strong>
           {term}
           {higherCost > 0 && ' (' + formatNumber((savings / higherCost) * 100, 1) + ' % экономии)'}
         </p>
@@ -347,7 +353,7 @@ function ComparisonCharts({
     { ...b, label: 'B', color: 'var(--muted-foreground)' },
   ].map((variant) => ({
     ...variant,
-    name: variant.label + ': ' + variant.candidate.gpuName,
+    name: variant.label + ': ' + (displayText(variant.candidate.gpuName) ?? 'GPU не указана'),
   }));
   const annualCosts = variants.map(({ label, name, candidate, color, horizon, settings }) => {
     const saved = cumulativeCosts(candidate, horizon);
@@ -493,9 +499,9 @@ function loadSavedVariant(calculation: LoadedCalculation, snapshot: ComparisonVa
 
   return withCandidate(calculation, {
     ...row,
-    modelName: snapshot.modelName,
-    gpuName: snapshot.gpuName ?? row.gpuName,
-    platformName: snapshot.platformName,
+    modelName: displayText(snapshot.modelName) ?? displayText(row.modelName),
+    gpuName: displayText(snapshot.gpuName) ?? row.gpuName,
+    platformName: displayText(snapshot.platformName),
     tp: snapshot.tp,
     gpuCount: snapshot.gpuCount,
     totalCards: snapshot.totalCards,
@@ -609,6 +615,7 @@ function makeReportVariant(
     candidate: variant.candidate,
     calculationId,
     archive,
+    request: variant.response.request,
     settingsVersion: variant.response.settingsVersionNumber ?? variant.settings?.versionNumber,
     settingsVersionId: variant.response.settingsVersionId,
     settingsVersionDate: variant.settings?.createdAt,
@@ -670,12 +677,15 @@ function OfferDocument({
   const other = form.variant === 'A' ? data.b : data.a;
   const selectedReport = form.variant === 'A' ? report.a : report.b;
   const { candidate } = selected;
-  const model = selectedReport.archive.model.get('name') ?? candidate.modelName;
+  const model =
+    displayText(selectedReport.archive.model.get('name')) ??
+    displayText(candidate.modelName) ??
+    'модели';
   const customer = form.customer.trim();
   const validUntil = new Date(form.issuedAt);
   validUntil.setDate(validUntil.getDate() + form.validDays);
 
-  const limits = offerLimits(selectedReport.archive);
+  const limits = offerLimits(selectedReport.archive, selectedReport.request?.load);
   const storedYears = cumulativeCosts(candidate, selected.horizon);
   const estimatedYears = storedYears
     ? null

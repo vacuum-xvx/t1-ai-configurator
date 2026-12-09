@@ -1,3 +1,4 @@
+import type { CalculationInput } from '@/api-types';
 import { archiveNumber, offerLimits, type CalculationArchive } from './calculation-archive';
 import { formatNumber, type CandidateRow } from './result-data';
 
@@ -5,6 +6,7 @@ export interface ReportVariant {
   calculationId: number | string;
   candidate: CandidateRow;
   archive: CalculationArchive;
+  request: CalculationInput | null | undefined;
   settingsVersion: number | null | undefined;
   settingsVersionId: number | null | undefined;
   settingsVersionDate: string | null | undefined;
@@ -16,13 +18,16 @@ function measurement(value: number | null, unit: string, digits = 0) {
 }
 
 export function OfferTask({ variant }: { variant: ReportVariant }) {
-  const { archive, candidate } = variant;
+  const { archive, candidate, request } = variant;
+  const load = request?.load;
   const model = archive.model.get('name') ?? candidate.modelName;
-  const weights = archive.input.get('weightsPrecision');
-  const kv = archive.input.get('kvPrecision');
-  const limits = offerLimits(archive);
-  const inputTokens = archiveNumber(archive, 'load.inputTokens');
-  const outputTokens = archiveNumber(archive, 'load.outputTokens');
+  const weights = request?.weightsPrecision ?? archive.input.get('weightsPrecision');
+  const kv = request?.kvPrecision ?? archive.input.get('kvPrecision');
+  const limits = offerLimits(archive, load);
+  const inputTokens = load?.inputTokens ?? archiveNumber(archive, 'load.inputTokens');
+  const outputTokens = load?.outputTokens ?? archiveNumber(archive, 'load.outputTokens');
+  const targetRps = load?.targetRps ?? archiveNumber(archive, 'load.targetRps');
+  const totalSessions = load?.totalSessions ?? archiveNumber(archive, 'load.totalSessions');
   const tokens =
     inputTokens == null || outputTokens == null
       ? null
@@ -32,11 +37,7 @@ export function OfferTask({ variant }: { variant: ReportVariant }) {
     ['Модель', [model, weights && 'веса ' + weights, kv && 'KV-кэш ' + kv]],
     [
       'Нагрузка',
-      [
-        measurement(archiveNumber(archive, 'load.targetRps'), 'запросов/с', 1),
-        measurement(archiveNumber(archive, 'load.totalSessions'), 'сессий'),
-        tokens,
-      ],
+      [measurement(targetRps, 'запросов/с', 1), measurement(totalSessions, 'сессий'), tokens],
     ],
     [
       'Требования к скорости',

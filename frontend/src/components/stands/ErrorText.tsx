@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { displayText } from '@/lib/utils';
 import { summarizeError } from '@/lib/errorSummary';
 
 /**
@@ -16,7 +17,9 @@ export default function ErrorText({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { short, hasDetails } = summarizeError(error);
+  const { short, hasDetails } = summarizeError(
+    displayText(error) ?? 'Подробности ошибки недоступны'
+  );
 
   async function copy() {
     try {

@@ -31,7 +31,8 @@ import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
 import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
-import { testSources } from '@/components/tests/testFields';
+import { displayText } from '@/lib/utils';
+import { testSourceMeta } from '@/components/tests/testFields';
 import StandTestButton from '@/components/result/StandTestButton';
 import { Input } from '@/components/ui/input';
 import PaginationBar from '@/components/ui/pagination-bar';
@@ -144,11 +145,7 @@ function usedTestDetails(test: CandidateRow['tests'][number]) {
   ]
     .filter(Boolean)
     .join(', ');
-  return [
-    test.sourceType ? (testSources[test.sourceType]?.label ?? test.sourceType) : null,
-    test.name,
-    latency,
-  ]
+  return [testSourceMeta(test.sourceType)?.label, displayText(test.name), latency]
     .filter(Boolean)
     .join(' · ');
 }
@@ -270,12 +267,10 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
               {pageRows.map((row, index) => (
                 <tr key={index} className="border-t border-border align-top">
                   <th scope="row" className="px-4 py-2 font-medium">
-                    {row.gpuName ?? '–'}
+                    {displayText(row.gpuName) ?? '–'}
                   </th>
-                  <td className="px-4 py-2">{row.platformName ?? '–'}</td>
-                  <td className="px-4 py-2">
-                    {formatRejectionReason(row.reason ?? row.code ?? 'Причина не указана')}
-                  </td>
+                  <td className="px-4 py-2">{displayText(row.platformName) ?? '–'}</td>
+                  <td className="px-4 py-2">{formatRejectionReason(row.reason, row.code)}</td>
                 </tr>
               ))}
             </tbody>
@@ -346,7 +341,7 @@ function ResultContent({ data }: { data: ResultState }) {
     if (ownEquipment && formData) window.scrollTo(0, 0);
   }, [ownEquipment, formData]);
 
-  const warnings = response.result?.warnings ?? [];
+  const warnings = (response.result?.warnings ?? []).filter((warning) => displayText(warning));
   const calculationId = response.calculationId ?? response.id;
   const rows = resultRows(response);
   const filteredRows = rows.filter((row) =>
@@ -397,9 +392,9 @@ function ResultContent({ data }: { data: ResultState }) {
   const columns = candidateColumns(horizon);
   const checkedRows = rows.filter((row) => checked.includes(row.key));
   const modelName =
-    data.modelName ??
-    best?.modelName ??
-    calculationInput?.model?.modelName ??
+    displayText(data.modelName) ??
+    displayText(best?.modelName) ??
+    displayText(calculationInput?.model?.modelName) ??
     (ownEquipment ? ownEquipmentResultTitle : 'Результат подбора');
   const workload = workloadLabel(formData, calculationInput, response.result);
   const timestamp = response.createdAt ? new Date(response.createdAt) : null;
@@ -472,7 +467,7 @@ function ResultContent({ data }: { data: ResultState }) {
   }
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1680px] grid-cols-1 gap-5 p-4 md:p-6">
+    <div className="result-page mx-auto grid w-full min-w-0 max-w-[1680px] grid-cols-1 gap-5 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold">{modelName}</h1>
@@ -495,7 +490,7 @@ function ResultContent({ data }: { data: ResultState }) {
             )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 print:hidden">
           <Button
             variant="outline"
             type="button"
@@ -558,9 +553,9 @@ function ResultContent({ data }: { data: ResultState }) {
           </div>
 
           {best && (
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3 print:grid-cols-3">
               {[
-                ['Серверов', formatNumber(best.servers), best.gpuName],
+                ['Серверов', formatNumber(best.servers), displayText(best.gpuName)],
                 [
                   'Достигаемый RPS',
                   formatNumber(best.achievedRps, 1),
@@ -605,16 +600,18 @@ function ResultContent({ data }: { data: ResultState }) {
             </h2>
             <p className="text-xs text-muted-foreground">
               {rows.length} по возрастанию TCO
-              {checkedRows.length > 0 && ' · выбрано ' + checkedRows.length}
+              {checkedRows.length > 0 && (
+                <span className="print:hidden">{' · выбрано ' + checkedRows.length}</span>
+              )}
             </p>
             {!matchesSavedResult && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground print:hidden">
                 Повторный расчёт отличается от сохранённого. Создайте новый расчёт для сравнения и
                 экспорта.
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 print:hidden">
             <Button
               variant="outline"
               type="button"
@@ -717,7 +714,7 @@ function ResultContent({ data }: { data: ResultState }) {
                   >
                     Статус скорости
                   </th>
-                  <th scope="col" role="columnheader" className="px-2">
+                  <th scope="col" role="columnheader" className="candidate-actions px-2">
                     <span className="sr-only">Действия</span>
                   </th>
                 </tr>
@@ -770,7 +767,7 @@ function ResultContent({ data }: { data: ResultState }) {
                               role="rowheader"
                               className="px-1 py-3 text-left font-semibold"
                             >
-                              {row.gpuName}
+                              {displayText(row.gpuName) ?? '–'}
                             </th>
                           ) : (
                             <td

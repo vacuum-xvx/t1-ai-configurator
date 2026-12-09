@@ -13,7 +13,15 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatTestDate, formatTestNumber as number, testSources } from './testFields';
+import {
+  executionModeLabel,
+  formatTestDate,
+  formatTestGpu,
+  formatTestNumber as number,
+  jobProgressLabel,
+  testSourceMeta,
+} from './testFields';
+import { displayText } from '@/lib/utils';
 import ErrorText from '@/components/stands/ErrorText';
 import { Input } from '@/components/ui/input';
 import PaginationBar from '@/components/ui/pagination-bar';
@@ -43,8 +51,10 @@ const headings = [
 ];
 
 function standLabel(job: StandJob) {
-  if (job.stand?.name) return job.stand.name;
-  if (job.status === 'QUEUED' && job.targetStand?.name) return 'цель: ' + job.targetStand.name;
+  const name = displayText(job.stand?.name);
+  const target = displayText(job.targetStand?.name);
+  if (name) return name;
+  if (job.status === 'QUEUED' && target) return 'цель: ' + target;
   return 'Общий пул';
 }
 
@@ -52,52 +62,37 @@ function JobStatus({ status }: { status: StandJobStatus }) {
   const view = statuses[status];
   return (
     <Badge variant="secondary" className={view?.style}>
-      {view?.label ?? status ?? '–'}
+      {view?.label ?? 'Статус неизвестен'}
     </Badge>
   );
 }
 
 function JobStatusCell({ job }: { job: StandJob }) {
+  const executor = executionModeLabel(job.assignedExecutor);
+  const progress = jobProgressLabel(job.progressStage);
+  const reason = displayText(job.routingReason);
   return (
     <div className="flex flex-col items-start gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
         <JobStatus status={job.status} />
-        {job.assignedExecutor && (
+        {executor && (
           <Badge variant="outline" className="text-[11px]">
-            {job.assignedExecutor === 'HTTP_API'
-              ? 'API'
-              : job.assignedExecutor === 'SSH'
-                ? 'SSH'
-                : 'Агент'}
+            {executor}
           </Badge>
         )}
       </div>
       {(job.status === 'ASSIGNED' || job.status === 'RUNNING' || job.status === 'CANCELLING') &&
-        job.progressStage && (
+        progress && (
           <span className="text-xs text-muted-foreground">
-            {job.progressStage}
+            {progress}
             {job.progressPct != null ? ` · ${job.progressPct}%` : ''}
           </span>
         )}
-      {job.status === 'QUEUED' && job.routingReason && (
-        <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">
-          {job.routingReason}
-        </span>
+      {job.status === 'QUEUED' && reason && (
+        <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">{reason}</span>
       )}
     </div>
   );
-}
-
-function standJobError(message: string) {
-  const match = /^модель не разв[её]рнута на стенде(?:\s*:\s*(.*))?$/i.exec(message.trim());
-  if (!match) return message;
-
-  const hfId = match[1]?.trim();
-  if (hfId !== undefined && (!hfId || /^(none|null|undefined)$/i.test(hfId))) {
-    return 'У модели не указан ID на Hugging Face. После его добавления в каталог создайте заявку заново.';
-  }
-
-  return 'Модель не развёрнута на стенде.';
 }
 
 function JobOutcomeCell({
@@ -110,7 +105,7 @@ function JobOutcomeCell({
   /** Нет – отменять нельзя (заявки отменяет только администратор). */
   onCancel?: (id: number) => void;
 }) {
-  const source = testSources[job.sourceType ?? 'SIMULATOR'] ?? testSources.SIMULATOR;
+  const source = testSourceMeta(job.sourceType);
   const active = job.status === 'QUEUED' || job.status === 'ASSIGNED' || job.status === 'RUNNING';
 
   if (job.status === 'DONE' && job.testId != null) {
@@ -122,13 +117,13 @@ function JobOutcomeCell({
         >
           Тест №{job.testId}
         </Link>
-        <span className="text-muted-foreground">· {source.label}</span>
+        {source && <span className="text-muted-foreground">· {source.label}</span>}
       </div>
     );
   }
 
   if (job.status === 'FAILED' && job.error) {
-    return <ErrorText error={standJobError(job.error)} className="max-w-60 whitespace-normal" />;
+    return <ErrorText error={job.error} className="max-w-60 whitespace-normal" />;
   }
 
   if (active) {
@@ -328,18 +323,14 @@ export default function StandJobsList() {
             {pageJobs.length ? (
               pageJobs.map((job) => {
                 const { variant, load, createdAt, calculationId } = job;
-                const gpu = [
-                  variant?.gpu?.name,
-                  variant?.gpuCount != null ? '× ' + number(variant.gpuCount) : null,
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-                const author = job.author || authors.get(calculationId ?? 0) || '–';
+                const gpu = formatTestGpu(variant?.gpu?.name, variant?.gpuCount);
+                const author =
+                  displayText(job.author) ?? displayText(authors.get(calculationId ?? 0)) ?? '–';
                 return (
                   <TableRow key={job.id}>
                     <TableCell className="px-3 py-3 font-medium tabular-nums">{job.id}</TableCell>
                     <TableCell className="min-w-32 px-3 py-3 whitespace-normal">
-                      {variant?.model?.name || '–'}
+                      {displayText(variant?.model?.name) ?? '–'}
                     </TableCell>
                     <TableCell className="min-w-32 px-3 py-3 whitespace-normal">
                       {gpu || '–'}

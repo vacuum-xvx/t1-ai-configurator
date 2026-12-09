@@ -2,10 +2,11 @@ import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import { Link } from 'react-router';
 import type { Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
+import { displayText } from '@/lib/utils';
 import GpuPicker from '@/components/catalog/GpuPicker';
-import { Card } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const selectClass =
   'h-10 w-full rounded-lg border border-input bg-background px-2.5 aria-invalid:border-destructive';
@@ -35,188 +36,260 @@ export default function OwnEquipmentFields({
   const maxCards = platforms.find(({ id }) => String(id) === platform)?.gpuSlots ?? 4000;
 
   return (
-    <Card className="gap-4 overflow-visible rounded-xl border-border bg-background p-5 shadow-none">
-      <h3 className="text-lg font-bold">Своё оборудование</h3>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field>
-          <FieldLabel htmlFor="equipment-mode">Источник оборудования</FieldLabel>
-          <select id="equipment-mode" className={selectClass} {...form.register('equipment_mode')}>
-            <option value="manual">Ввести вручную</option>
-            <option value="catalog">Сборка из каталога</option>
-          </select>
-        </Field>
-        {mode === 'catalog' ? (
-          <Field data-invalid={!!errors.configuration} className="lg:col-span-2">
-            <FieldLabel htmlFor="configuration">Сборка</FieldLabel>
-            <select
-              id="configuration"
-              value={configuration}
-              className={selectClass}
-              disabled={loading}
-              aria-invalid={!!errors.configuration}
-              aria-describedby={errors.configuration ? 'configuration-error' : undefined}
-              {...form.register('configuration', {
-                validate: (value) =>
-                  form.getValues('equipment_mode') !== 'catalog' ||
-                  builds.some(({ id }) => String(id) === value) ||
-                  'Выберите сборку из каталога',
-                onChange: (event) => {
-                  const selected = builds.find(({ id }) => String(id) === event.target.value);
-                  if (selected?.modelId != null) form.setValue('model', String(selected.modelId));
-                  if (selected?.weightsPrecision)
-                    form.setValue('weight_precision', selected.weightsPrecision);
-                  if (selected?.kvPrecision) form.setValue('kv_precision', selected.kvPrecision);
-                },
-              })}
-            >
-              <option value="">{loading ? 'Загрузка…' : 'Выберите сборку'}</option>
-              {builds.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <FieldError id="configuration-error">{errors.configuration?.message}</FieldError>
-            {!loading && !builds.length && (
-              <FieldDescription>
-                В каталоге пока нет сборок. Можно ввести оборудование вручную.
-              </FieldDescription>
-            )}
-            {build && (
-              <FieldDescription>
-                {[
-                  build.gpuName,
-                  build.platformName,
-                  build.cardsPerServer != null ? 'GPU на сервер: ' + build.cardsPerServer : null,
-                  build.servers != null ? 'Серверов: ' + build.servers : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                {Array.isArray(build.testIds) && build.testIds.length > 0 && (
-                  <span className="mt-1 flex flex-wrap gap-2">
-                    {build.testIds.map((id) => (
-                      <Link key={id} to={'/tests/' + id} className="text-link hover:underline">
-                        Тест № {id}
-                      </Link>
-                    ))}
-                  </span>
-                )}
-              </FieldDescription>
-            )}
-          </Field>
-        ) : (
-          <>
-            <Field data-invalid={!!errors.gpu}>
-              <FieldLabel htmlFor="own-gpu">GPU</FieldLabel>
-              <Controller
-                name="gpu"
-                control={form.control}
-                rules={{
-                  validate: (value) =>
-                    form.getValues('equipment_mode') !== 'manual' ||
-                    gpus.some(({ id }) => String(id) === value) ||
-                    'Выберите GPU',
-                }}
-                render={({ field }) => (
-                  <GpuPicker
-                    id="own-gpu"
-                    gpus={gpus}
-                    value={field.value && field.value !== 'auto' ? Number(field.value) : null}
-                    onChange={(gpuId) => field.onChange(gpuId == null ? 'auto' : String(gpuId))}
-                    onGpuAdded={onGpuAdded}
-                    invalid={!!errors.gpu}
-                    describedBy={errors.gpu ? 'own-gpu-error' : undefined}
-                  />
-                )}
-              />
-              <FieldError id="own-gpu-error">{errors.gpu?.message}</FieldError>
-            </Field>
-            <Field data-invalid={!!errors.server_platform}>
-              <FieldLabel htmlFor="own-platform">Серверная платформа</FieldLabel>
-              <select
-                id="own-platform"
-                value={platform}
-                className={selectClass}
-                aria-invalid={!!errors.server_platform}
-                aria-describedby={errors.server_platform ? 'own-platform-error' : undefined}
-                {...form.register('server_platform')}
-              >
-                <option value="auto">Без платформы</option>
-                {platforms.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <FieldError id="own-platform-error">{errors.server_platform?.message}</FieldError>
-              {platform === 'auto' && (
-                <FieldDescription>В мощности сервера учитываются только GPU.</FieldDescription>
-              )}
-            </Field>
-            <Field data-invalid={!!errors.cards_per_server}>
-              <FieldLabel htmlFor="own-cards">GPU на сервер</FieldLabel>
-              <Input
-                id="own-cards"
-                type="number"
-                step="any"
-                inputMode="numeric"
-                aria-invalid={!!errors.cards_per_server}
-                aria-describedby={errors.cards_per_server ? 'own-cards-error' : undefined}
-                {...form.register('cards_per_server', {
-                  validate: (value) =>
-                    form.getValues('equipment_mode') !== 'manual' ||
-                    (Number.isInteger(Number(value)) &&
-                      Number(value) >= 1 &&
-                      Number(value) <= maxCards) ||
-                    'Введите целое число от 1 до ' + maxCards,
-                })}
-              />
-              <FieldError id="own-cards-error">{errors.cards_per_server?.message}</FieldError>
-            </Field>
-            <Field data-invalid={!!errors.existing_servers}>
-              <FieldLabel htmlFor="own-servers">Имеющихся серверов</FieldLabel>
-              <Input
-                id="own-servers"
-                type="number"
-                step="any"
-                inputMode="numeric"
-                aria-invalid={!!errors.existing_servers}
-                aria-describedby={errors.existing_servers ? 'own-servers-error' : undefined}
-                {...form.register('existing_servers', {
-                  validate: (value) =>
-                    form.getValues('equipment_mode') !== 'manual' ||
-                    (Number.isInteger(Number(value)) &&
-                      Number(value) >= 1 &&
-                      Number(value) <= 500) ||
-                    'Введите целое число от 1 до 500',
-                })}
-              />
-              <FieldError id="own-servers-error">{errors.existing_servers?.message}</FieldError>
-            </Field>
-          </>
-        )}
-        <Field data-invalid={!!errors.existing_racks}>
-          <FieldLabel htmlFor="own-racks">Имеющихся стоек</FieldLabel>
-          <Input
-            id="own-racks"
-            type="number"
-            step="any"
-            inputMode="numeric"
-            placeholder="Необязательно"
-            aria-invalid={!!errors.existing_racks}
-            aria-describedby={errors.existing_racks ? 'own-racks-error' : undefined}
-            {...form.register('existing_racks', {
-              validate: (value) =>
-                value === '' ||
-                (Number.isInteger(Number(value)) &&
-                  Number(value) >= 1 &&
-                  Number(value) <= 2147483647) ||
-                'Введите положительное целое число',
-            })}
+    <>
+      <Controller
+        name="equipment_mode"
+        control={form.control}
+        render={({ field }) => (
+          <OwnEquipmentOptions
+            label="Источник оборудования"
+            options={[
+              { value: 'catalog', label: 'Из каталога' },
+              { value: 'manual', label: 'Вручную' },
+            ]}
+            value={field.value}
+            onChange={(value) => {
+              field.onChange(value);
+              form.clearErrors([
+                'configuration',
+                'gpu',
+                'server_platform',
+                'cards_per_server',
+                'existing_servers',
+              ]);
+            }}
           />
-          <FieldError id="own-racks-error">{errors.existing_racks?.message}</FieldError>
+        )}
+      />
+      {mode === 'catalog' ? (
+        <Field data-invalid={!!errors.configuration}>
+          <FieldLabel htmlFor="configuration">Сборка</FieldLabel>
+          <select
+            id="configuration"
+            value={configuration}
+            className={selectClass}
+            disabled={loading}
+            aria-invalid={!!errors.configuration}
+            aria-describedby={errors.configuration ? 'configuration-error' : undefined}
+            {...form.register('configuration', {
+              validate: (value) =>
+                form.getValues('equipment_mode') !== 'catalog' ||
+                builds.some(({ id }) => String(id) === value) ||
+                'Выберите сборку из каталога',
+              onChange: (event) => {
+                const selected = builds.find(({ id }) => String(id) === event.target.value);
+                if (selected?.modelId != null) {
+                  form.setValue('model', String(selected.modelId), { shouldValidate: true });
+                }
+                form.setValue('weight_precision', selected?.weightsPrecision ?? '');
+                form.clearErrors('weight_precision');
+                if (selected?.kvPrecision) form.setValue('kv_precision', selected.kvPrecision);
+              },
+            })}
+          >
+            <option value="">{loading ? 'Загрузка…' : 'Выберите сборку'}</option>
+            {builds.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <FieldError id="configuration-error">{errors.configuration?.message}</FieldError>
+          {!loading && !builds.length && (
+            <FieldDescription>
+              В каталоге пока нет сборок. Можно ввести оборудование вручную.
+            </FieldDescription>
+          )}
+          {build && (
+            <FieldDescription>
+              {[
+                displayText(build.gpuName),
+                displayText(build.platformName),
+                build.cardsPerServer != null ? 'GPU на сервер: ' + build.cardsPerServer : null,
+                build.servers != null ? 'Серверов: ' + build.servers : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              {Array.isArray(build.testIds) && build.testIds.length > 0 && (
+                <span className="mt-1 flex flex-wrap gap-2">
+                  {build.testIds.map((id) => (
+                    <Link key={id} to={'/tests/' + id} className="text-link hover:underline">
+                      Тест № {id}
+                    </Link>
+                  ))}
+                </span>
+              )}
+            </FieldDescription>
+          )}
         </Field>
-      </div>
-    </Card>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Field data-invalid={!!errors.gpu} className="col-span-full">
+            <FieldLabel htmlFor="own-gpu">GPU</FieldLabel>
+            <Controller
+              name="gpu"
+              control={form.control}
+              rules={{
+                validate: (value) =>
+                  form.getValues('equipment_mode') !== 'manual' ||
+                  gpus.some(({ id }) => String(id) === value) ||
+                  'Выберите GPU',
+              }}
+              render={({ field }) => (
+                <GpuPicker
+                  id="own-gpu"
+                  gpus={gpus}
+                  value={field.value && field.value !== 'auto' ? Number(field.value) : null}
+                  onChange={(gpuId) => field.onChange(gpuId == null ? 'auto' : String(gpuId))}
+                  onGpuAdded={onGpuAdded}
+                  invalid={!!errors.gpu}
+                  describedBy={errors.gpu ? 'own-gpu-error' : undefined}
+                />
+              )}
+            />
+            <FieldError id="own-gpu-error">{errors.gpu?.message}</FieldError>
+          </Field>
+          <Field data-invalid={!!errors.cards_per_server}>
+            <FieldLabel htmlFor="own-cards">Карт в сервере</FieldLabel>
+            <Input
+              id="own-cards"
+              type="number"
+              step="any"
+              inputMode="numeric"
+              aria-invalid={!!errors.cards_per_server}
+              aria-describedby={errors.cards_per_server ? 'own-cards-error' : undefined}
+              {...form.register('cards_per_server', {
+                validate: (value) =>
+                  form.getValues('equipment_mode') !== 'manual' ||
+                  (Number.isInteger(Number(value)) &&
+                    Number(value) >= 1 &&
+                    Number(value) <= maxCards) ||
+                  'Введите целое число от 1 до ' + maxCards,
+              })}
+            />
+            <FieldError id="own-cards-error">{errors.cards_per_server?.message}</FieldError>
+          </Field>
+          <Field data-invalid={!!errors.existing_servers}>
+            <FieldLabel htmlFor="own-servers">Серверов</FieldLabel>
+            <Input
+              id="own-servers"
+              type="number"
+              step="any"
+              inputMode="numeric"
+              aria-invalid={!!errors.existing_servers}
+              aria-describedby={errors.existing_servers ? 'own-servers-error' : undefined}
+              {...form.register('existing_servers', {
+                validate: (value) =>
+                  form.getValues('equipment_mode') !== 'manual' ||
+                  (Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 500) ||
+                  'Введите целое число от 1 до 500',
+              })}
+            />
+            <FieldError id="own-servers-error">{errors.existing_servers?.message}</FieldError>
+          </Field>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function OwnEquipmentOptions({
+  label,
+  options,
+  value,
+  onChange,
+  describedBy,
+}: {
+  label: string;
+  options: { value: string; label: string; title?: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  describedBy?: string;
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      value={value}
+      onValueChange={(next) => next && onChange(next)}
+      aria-label={label}
+      aria-describedby={describedBy}
+      className="w-full flex-wrap items-stretch justify-start gap-1 bg-muted p-1"
+    >
+      {options.map((option) => (
+        <ToggleGroupItem
+          key={option.value}
+          value={option.value}
+          title={option.title}
+          aria-label={option.title}
+          className="h-8 flex-auto rounded-md px-2 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs"
+        >
+          {option.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+export function OwnEquipmentPlacementFields({
+  form,
+  platforms,
+}: {
+  form: UseFormReturn<CalculationForm>;
+  platforms: ServerPlatform[];
+}) {
+  const [mode, platform] = useWatch({
+    control: form.control,
+    name: ['equipment_mode', 'server_platform'],
+  });
+  const { errors } = form.formState;
+
+  return (
+    <>
+      {mode === 'manual' && (
+        <Field className="col-span-full" data-invalid={!!errors.server_platform}>
+          <FieldLabel htmlFor="own-platform">Серверная платформа</FieldLabel>
+          <select
+            id="own-platform"
+            value={platform}
+            className={selectClass}
+            aria-invalid={!!errors.server_platform}
+            aria-describedby={errors.server_platform ? 'own-platform-error' : undefined}
+            {...form.register('server_platform')}
+          >
+            <option value="auto">Без платформы</option>
+            {platforms.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <FieldError id="own-platform-error">{errors.server_platform?.message}</FieldError>
+          {platform === 'auto' && (
+            <FieldDescription>В мощности сервера учитываются только GPU.</FieldDescription>
+          )}
+        </Field>
+      )}
+      <Field data-invalid={!!errors.existing_racks}>
+        <FieldLabel htmlFor="own-racks">Имеющихся стоек</FieldLabel>
+        <Input
+          id="own-racks"
+          type="number"
+          step="any"
+          inputMode="numeric"
+          placeholder="Необязательно"
+          aria-invalid={!!errors.existing_racks}
+          aria-describedby={errors.existing_racks ? 'own-racks-error' : undefined}
+          {...form.register('existing_racks', {
+            validate: (value) =>
+              value === '' ||
+              (Number.isInteger(Number(value)) &&
+                Number(value) >= 1 &&
+                Number(value) <= 2147483647) ||
+              'Введите положительное целое число',
+          })}
+        />
+        <FieldError id="own-racks-error">{errors.existing_racks?.message}</FieldError>
+      </Field>
+    </>
   );
 }

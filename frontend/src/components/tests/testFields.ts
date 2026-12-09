@@ -1,3 +1,5 @@
+import { displayText } from '@/lib/utils';
+
 export const testSources: Record<string, { label: string; color: string }> = {
   OPEN_SOURCE: { label: 'Открытый источник', color: 'border-blue-200 bg-blue-50 text-blue-900' },
   OUR_SERVICE: { label: 'Наш сервис', color: 'border-green-200 bg-green-50 text-green-900' },
@@ -8,12 +10,33 @@ export const testSources: Record<string, { label: string; color: string }> = {
   SIMULATOR: { label: 'Симулятор', color: 'border-gray-200 bg-gray-100 text-gray-700' },
 };
 
+export function testSourceMeta(source?: string | null) {
+  const key = displayText(source)?.toUpperCase() ?? '';
+  return Object.hasOwn(testSources, key) ? testSources[key] : null;
+}
+
+export function testSourceLabel(source?: string | null) {
+  return testSourceMeta(source)?.label ?? displayText(source);
+}
+
 export function isMeasuredTestSource(source?: string | null) {
-  return source === 'OPEN_SOURCE' || source === 'OUR_SERVICE';
+  const value = source?.trim().toUpperCase();
+  return value === 'OPEN_SOURCE' || value === 'OUR_SERVICE';
+}
+
+const executionModes: Record<string, string> = {
+  HTTP_API: 'API',
+  SSH: 'SSH',
+  AGENT: 'Агент',
+};
+
+export function executionModeLabel(mode?: string | null) {
+  const key = displayText(mode)?.toUpperCase() ?? '';
+  return Object.hasOwn(executionModes, key) ? executionModes[key] : null;
 }
 
 export function normalizeTestPrecision(value?: string | null) {
-  return value?.trim().toUpperCase() ?? '';
+  return displayText(value)?.toUpperCase() ?? '';
 }
 
 export interface TestFieldDefinition {
@@ -99,8 +122,29 @@ export const testFields: Record<string, TestFieldDefinition> = Object.assign(
 const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 const dates = new Intl.DateTimeFormat('ru-RU');
 
-export const formatTestNumber = (value?: number | null) =>
-  value == null ? '–' : numbers.format(value);
+export function formatTestNumber(value?: number | null) {
+  const text = displayText(value);
+  return text && Number.isFinite(Number(text)) ? numbers.format(Number(text)) : '–';
+}
+
+export function formatTestGpu(name?: string | null, count?: number | null) {
+  const gpu = displayText(name);
+  const cards = formatTestNumber(count);
+  return gpu && cards !== '–' ? gpu + ' × ' + cards : (gpu ?? cards);
+}
+
+export function formatTestPrecisions(weights?: string | null, cache?: string | null) {
+  const weight = displayText(weights);
+  const kv = displayText(cache);
+  return weight || kv ? (weight ?? '–') + ' / ' + (kv ?? '–') : '–';
+}
+
+export function jobProgressLabel(stage?: string | null) {
+  return displayText(stage)?.replace(
+    /\b(HTTP_API|AGENT)\b/g,
+    (mode) => executionModeLabel(mode) ?? mode
+  );
+}
 
 export function formatTestDate(value?: string | null, withTime = false) {
   const timestamp = Date.parse(value ?? '');

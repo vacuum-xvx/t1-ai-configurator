@@ -11,11 +11,15 @@ import TestEntryDialog from '@/components/tests/TestEntryDialog';
 import TestSourceBadge from '@/components/tests/TestSourceBadge';
 import {
   formatTestDate,
+  formatTestGpu,
+  formatTestPrecisions,
   formatTestNumber as number,
   normalizeTestPrecision,
   testDateInput,
+  testSourceMeta,
   testSources,
 } from '@/components/tests/testFields';
+import { displayText } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -56,14 +60,19 @@ const columns: [string, (test: BenchmarkTest, search: string) => ReactNode][] = 
         to={{ pathname: '/tests/' + test.id, search }}
         className="font-medium text-link hover:underline"
       >
-        {test.modelName}
+        {displayText(test.modelName) ?? 'Модель не указана'}
       </Link>
     ),
   ],
-  ['GPU × карт', (test) => test.gpuName + ' × ' + number(test.gpuCount)],
+  ['GPU × карт', (test) => formatTestGpu(test.gpuName, test.gpuCount)],
   ['TP', (test) => number(test.tp)],
-  ['Рантайм', (test) => [test.runtime, test.runtimeVersion].filter(Boolean).join(' ')],
-  ['Точность весов / KV', (test) => test.weightsPrecision + ' / ' + test.kvPrecision],
+  [
+    'Рантайм',
+    (test) =>
+      [displayText(test.runtime), displayText(test.runtimeVersion)].filter(Boolean).join(' ') ||
+      '–',
+  ],
+  ['Точность весов / KV', (test) => formatTestPrecisions(test.weightsPrecision, test.kvPrecision)],
   ['T_in / T_out', (test) => number(test.inputTokens) + ' / ' + number(test.outputTokens)],
   ['S', (test) => number(test.concurrency)],
   ['TTFT p99, мс', (test) => number(test.ttftP99Ms)],
@@ -87,7 +96,8 @@ function sortedOptions(
   const options = new Map<string, string>();
   for (const test of tests) {
     const value = getValue(test);
-    if (value != null && value !== '') options.set(String(value), String(getLabel(test) ?? value));
+    const label = displayText(getLabel(test));
+    if (value != null && displayText(value) && label) options.set(String(value), label);
   }
   return [...options].sort(([, first], [, second]) => first.localeCompare(second, 'ru'));
 }
@@ -115,7 +125,7 @@ function TestFilter({
       >
         <option value="">{placeholder}</option>
         {value && !options.some(([option]) => option === value) && (
-          <option value={value}>{value}</option>
+          <option value={value}>{displayText(value) ?? 'Нет данных'}</option>
         )}
         {options.map(([value, label]) => (
           <option key={value} value={value}>
@@ -137,7 +147,7 @@ function matchesFilters(test: BenchmarkTest, filters: TestFilters, query: string
   if (filters.kvPrecision && normalizeTestPrecision(test.kvPrecision) !== filters.kvPrecision)
     return false;
   if (filters.gpuId && filters.gpuId !== String(test.gpuId)) return false;
-  if (filters.source && filters.source !== test.sourceType) return false;
+  if (filters.source && filters.source !== test.sourceType?.trim().toUpperCase()) return false;
   if (filters.runtime && filters.runtime !== test.runtime) return false;
   if (filters.from || filters.to) {
     const date = testDateInput(test.measuredAt).slice(0, 10);
@@ -153,7 +163,7 @@ function matchesFilters(test: BenchmarkTest, filters: TestFilters, query: string
     test.runtimeVersion,
     test.weightsPrecision,
     test.kvPrecision,
-    testSources[test.sourceType ?? '']?.label,
+    testSourceMeta(test.sourceType)?.label,
     test.comment,
   ]
     .join(' ')
