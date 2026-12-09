@@ -1285,7 +1285,26 @@ public class StandService {
                 stand.getCreatedAt(),
                 stand.isDraft(),
                 stand.isCleanupRequired() ? stand.getCleanupError() : null,
-                stand.isGpuBusy(now) ? stand.getGpuBusyReason() : null
+                stand.isGpuBusy(now) ? stand.getGpuBusyReason() : null,
+                imageOnStand(stand)
+        );
+    }
+
+    /** Результат проверки образа со стенда – только если он про образ, выбранный сейчас. */
+    private StandResponseDto.ImageOnStandDto imageOnStand(Stand stand) {
+        String current = trimToNull(stand.getEngineImageRef());
+        if (current == null && stand.getEngineImage() != null) {
+            current = stand.getEngineImage().getFullImage();
+        }
+        if (current == null || stand.getImageCheckStatus() == null
+                || !current.equals(stand.getImageCheckRef())) {
+            return null;
+        }
+        return new StandResponseDto.ImageOnStandDto(
+                stand.getImageCheckRef(),
+                stand.getImageCheckStatus(),
+                stand.getImageCheckMessage(),
+                stand.getImageCheckAt()
         );
     }
 

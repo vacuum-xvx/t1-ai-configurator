@@ -207,6 +207,19 @@ public class Stand {
     @Column(name = "gpu_busy_reason", columnDefinition = "TEXT")
     private String gpuBusyReason;
 
+    /** Проверка образа с самого стенда: для какого образа, итог (LOCAL, OK, FAILED, SKIPPED) и пояснение. */
+    @Column(name = "image_check_ref", columnDefinition = "TEXT")
+    private String imageCheckRef;
+
+    @Column(name = "image_check_status", length = 20)
+    private String imageCheckStatus;
+
+    @Column(name = "image_check_message", columnDefinition = "TEXT")
+    private String imageCheckMessage;
+
+    @Column(name = "image_check_at")
+    private OffsetDateTime imageCheckAt;
+
     public boolean isGpuBusy(OffsetDateTime now) {
         return gpuBusyUntil != null && gpuBusyUntil.isAfter(now);
     }

@@ -84,6 +84,9 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
         if fingerprint:
             info["hostFingerprint"] = fingerprint
         info["hostKeyTrustRequired"] = False
+        # Образ скачивает стенд, а не сервис: доступ проверяем с него самого
+        info["imageCheck"] = check_image_on_stand(ssh_cfg, stand, info)
+        logs.append(f"Образ движка со стенда: {info['imageCheck']}")
         logs.append(
             f"Инспекция {ssh_cfg.user}@{ssh_cfg.host}:{ssh_cfg.port}: "
             f"container={info.get('isContainer')}, docker={info.get('hasDocker')}, "
@@ -484,6 +487,68 @@ def hf_token() -> Optional[str]:
     """Токен Hugging Face сервиса (секрет HF_TOKEN): нужен для закрытых моделей — Llama, Gemma и т. п."""
     token = (os.environ.get("HF_TOKEN") or "").strip()
     return token or None
+
+
+def image_access_command(image_ref: str, registry_domain: Optional[str], registry_user: Optional[str]) -> str:
+    """Есть ли образ на стенде или доступен ли он в Registry – без скачивания самого образа.
+
+    Логин, как и при pull, во временный DOCKER_CONFIG: пароль на стенде не остаётся.
+    Печатает LOCAL, REMOTE или FAIL и текст ошибки.
+    """
+    image = shlex.quote(image_ref)
+    login = (
+        f"docker --config \"$cfg\" login {shlex.quote(registry_domain)} "
+        f"-u {shlex.quote(registry_user)} --password-stdin >/dev/null 2>\"$cfg/err\" && "
+        if registry_domain and registry_user
+        else ""
+    )
+    return (
+        f"docker image inspect {image} >/dev/null 2>&1 && {{ echo LOCAL; exit 0; }}; "
+        'cfg=$(mktemp -d) && trap \'rm -rf "$cfg"\' EXIT && '
+        f"{{ {login}docker --config \"$cfg\" manifest inspect {image} >/dev/null 2>>\"$cfg/err\" "
+        '&& echo REMOTE || { echo FAIL; tail -c 400 "$cfg/err"; }; }'
+    )
+
+
+def check_image_on_stand(ssh_cfg: SshConfig, stand: dict, info: dict) -> dict:
+    """Доступ к образу движка со стенда: LOCAL – уже скачан, OK – доступен в Registry, FAILED – нет.
+
+    SKIPPED – проверять нечего: Docker нет (движок пойдёт процессом) или образ не задан.
+    """
+    image_ref = stand.get("engineImageRef")
+    if not image_ref:
+        return {"status": "SKIPPED", "image": None, "message": "Образ не выбран"}
+    if not info.get("hasDocker"):
+        return {"status": "SKIPPED", "image": image_ref,
+                "message": "Docker на стенде нет – движок запустим процессом, образ не нужен"}
+    reg_domain = stand.get("registryDomain")
+    reg_user = stand.get("registryUsername")
+    reg_pass = stand.get("registryPassword")
+    try:
+        rc, out, err = run_ssh_command(
+            ssh_cfg,
+            image_access_command(image_ref, reg_domain, reg_user),
+            stdin_data=(reg_pass + "\n") if (reg_domain and reg_user and reg_pass) else None,
+            timeout=60,
+        )
+    except Exception as exc:  # проверка образа не должна ломать проверку SSH
+        return {"status": "FAILED", "image": image_ref, "message": f"Не удалось проверить: {exc}"}
+    text = redact_secrets((out or "") + (err or ""), [reg_pass, ssh_cfg.secret]).strip()
+    if text.startswith("LOCAL"):
+        return {"status": "LOCAL", "image": image_ref, "message": "Образ уже скачан на стенд"}
+    if text.startswith("REMOTE"):
+        return {"status": "OK", "image": image_ref, "message": "Стенд видит образ в Registry"}
+    detail = text.removeprefix("FAIL").strip()
+    lowered = detail.lower()
+    if "unauthorized" in lowered or "denied" in lowered or "authentication required" in lowered:
+        message = "Стенд не может войти в Registry – проверьте логин и пароль"
+    elif "no such manifest" in lowered or "not found" in lowered or "manifest unknown" in lowered:
+        message = "В Registry нет такого образа или тега"
+    elif detail:
+        message = "Стенд не видит образ: " + detail.splitlines()[-1][:200]
+    else:
+        message = "Стенд не видит образ"
+    return {"status": "FAILED", "image": image_ref, "message": message}
 
 
 def docker_pull_command(image_ref: str, registry_domain: Optional[str], registry_user: Optional[str]) -> str:

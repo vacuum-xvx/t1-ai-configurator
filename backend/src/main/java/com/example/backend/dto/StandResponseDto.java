@@ -47,7 +47,8 @@ public record StandResponseDto(
         OffsetDateTime createdAt,
         boolean draft,
         String cleanupError,
-        String gpuBusyReason
+        String gpuBusyReason,
+        ImageOnStandDto imageOnStand
 ) {
     public StandResponseDto(
             Long id,
@@ -85,8 +86,17 @@ public record StandResponseDto(
                 status == StandStatus.ONLINE ? List.of(StandExecutorType.AGENT) : List.of(),
                 gpu, gpuCount, platform, hardwareDescription, engineImage, engineImageRef,
                 runtime, runtimeVersion, agentVersion, true, models, tokenPrefix, lastSeenAt,
-                null, null, runningJobsCount, completedJobsCount, comment, createdAt, false, null, null
+                null, null, runningJobsCount, completedJobsCount, comment, createdAt, false, null, null, null
         );
+    }
+
+    /** Видит ли образ сам стенд; только для образа, который выбран у стенда сейчас. */
+    public record ImageOnStandDto(
+            String image,
+            String status,
+            String message,
+            OffsetDateTime checkedAt
+    ) {
     }
 
     public record GpuDto(

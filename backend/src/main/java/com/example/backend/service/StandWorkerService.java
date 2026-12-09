@@ -304,6 +304,15 @@ public class StandWorkerService {
             }
             stand.setSshCheckedAt(now);
 
+            JsonNode imageCheck = result.get("imageCheck");
+            if (imageCheck != null && imageCheck.isObject() && imageCheck.hasNonNull("status")) {
+                stand.setImageCheckRef(imageCheck.hasNonNull("image") ? imageCheck.get("image").asText() : null);
+                stand.setImageCheckStatus(imageCheck.get("status").asText());
+                stand.setImageCheckMessage(
+                        imageCheck.hasNonNull("message") ? imageCheck.get("message").asText() : null);
+                stand.setImageCheckAt(now);
+            }
+
             updateDiscoveredModelsFromJson(stand, result.get("localEngineModels"), now);
             standRepository.save(stand);
         } else if (task.getTaskType() == StandTaskType.CHECK_TUNNEL_API) {

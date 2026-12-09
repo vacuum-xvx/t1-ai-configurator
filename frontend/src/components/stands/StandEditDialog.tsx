@@ -537,6 +537,7 @@ function StandEditBody({
             registries={registries}
             onImageAdded={onImageAdded}
             onRegistryAdded={onRegistryAdded}
+            imageOnStand={live.imageOnStand}
           />
         ) : (
           <p className="text-sm text-muted-foreground">

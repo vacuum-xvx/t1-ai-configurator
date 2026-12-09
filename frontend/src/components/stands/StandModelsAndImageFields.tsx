@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
-import type { AiModel, StandEngineImage, StandRegistry } from '@/api-types';
+import type { AiModel, StandEngineImage, StandImageOnStand, StandRegistry } from '@/api-types';
 import { ComboboxList } from '@/components/ui/combobox-list';
 import ImageCheckDot from './ImageCheckDot';
 import { looksLikeImageRef } from './imageRef';
 import { ImageFormDialog } from './StandRegistryTab';
-import { useImageCheck } from './useImageCheck';
+import { imageVerdict, useImageCheck } from './useImageCheck';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { InfoHint } from '@/components/ui/info-hint';
 import ModelScopeField from './ModelScopeField';
@@ -24,6 +24,7 @@ function ImageSearchField({
   onCustomImageRefChange,
   onImageAdded,
   onRegistryAdded,
+  imageOnStand,
 }: {
   id: string;
   images: StandEngineImage[];
@@ -34,6 +35,7 @@ function ImageSearchField({
   onCustomImageRefChange: (value: string) => void;
   onImageAdded?: (image: StandEngineImage) => void;
   onRegistryAdded?: (registry: StandRegistry) => void;
+  imageOnStand?: StandImageOnStand | null;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
@@ -57,9 +59,9 @@ function ImageSearchField({
   const inputValue = draft ?? committedValue;
   const customRef = imageChoice === 'custom' ? customImageRef.trim() : '';
 
-  const check = useImageCheck(
-    selectedImage ? { ref: selectedImage.fullImage } : customRef ? { ref: customRef } : null
-  );
+  const currentRef = selectedImage ? selectedImage.fullImage : customRef;
+  const check = useImageCheck(currentRef ? { ref: currentRef } : null);
+  const verdict = imageVerdict(currentRef, check, imageOnStand);
 
   const filteredImages = useMemo(() => {
     const query = (draft ?? '').trim().toLowerCase();
@@ -248,30 +250,40 @@ function ImageSearchField({
         </p>
       )}
 
-      {/* Доступ к образу – сразу, чтобы тест потом не упал на docker pull */}
-      {(selectedImage || customRef) && (
+      {/* Доступ к образу: сразу с сервиса, а после проверки SSH – с самого стенда (его слово решающее) */}
+      {(selectedImage || customRef) && verdict.state !== 'none' && (
         <div className="flex min-h-5 min-w-0 items-center gap-2 text-xs">
-          <ImageCheckDot checking={check.checking} result={check.result} />
+          <ImageCheckDot
+            checking={verdict.state === 'checking'}
+            result={
+              verdict.state === 'checking'
+                ? null
+                : { ok: verdict.state === 'ok', code: 'OK', message: verdict.message }
+            }
+          />
           <span
-            title={check.result?.message}
+            title={verdict.message}
             className={`min-w-0 truncate ${
-              check.checking
-                ? 'text-muted-foreground'
-                : check.result?.ok
-                  ? 'text-emerald-700'
-                  : check.result
-                    ? 'text-destructive-text'
-                    : 'text-muted-foreground'
+              verdict.state === 'ok'
+                ? 'text-emerald-700'
+                : verdict.state === 'fail'
+                  ? 'text-destructive-text'
+                  : 'text-muted-foreground'
             }`}
           >
-            {check.checking
-              ? 'Проверяем доступ к образу…'
-              : check.result?.ok
-                ? 'Образ доступен – стенд его скачает'
-                : (check.result?.message ?? '')}
+            {verdict.state !== 'checking' && (
+              <span className="text-muted-foreground">
+                {verdict.source === 'stand' ? 'Со стенда: ' : 'С сервиса: '}
+              </span>
+            )}
+            {verdict.message}
           </span>
-          {!check.checking && check.result && !check.result.ok && (
+          {verdict.source === 'service' && verdict.state === 'fail' && (
             <>
+              <InfoHint>
+                Это проверка с сервиса. Стенд может видеть Registry сам (например, через свой VPN) –
+                с него проверим при проверке SSH, его результат главный.
+              </InfoHint>
               <button
                 type="button"
                 className="shrink-0 font-medium whitespace-nowrap text-link hover:underline"
@@ -279,7 +291,7 @@ function ImageSearchField({
               >
                 Ещё раз
               </button>
-              {customRef && check.result.code === 'UNAUTHORIZED' && (
+              {customRef && check.result?.code === 'UNAUTHORIZED' && (
                 <button
                   type="button"
                   className="shrink-0 font-medium whitespace-nowrap text-link hover:underline"
@@ -331,6 +343,7 @@ export default function StandModelsAndImageFields({
   registries = [],
   onImageAdded,
   onRegistryAdded,
+  imageOnStand,
 }: {
   idPrefix: string;
   isSimulator: boolean;
@@ -351,6 +364,8 @@ export default function StandModelsAndImageFields({
   registries?: StandRegistry[];
   onImageAdded?: (image: StandEngineImage) => void;
   onRegistryAdded?: (registry: StandRegistry) => void;
+  /** Что ответил сам стенд по этому образу (проверка SSH). */
+  imageOnStand?: StandImageOnStand | null;
 }) {
   const sortedImages = useMemo(() => {
     const preferredKind = isSimulator ? 'SIMULATOR' : 'GPU';
@@ -391,6 +406,7 @@ export default function StandModelsAndImageFields({
           registries={registries}
           onImageAdded={onImageAdded}
           onRegistryAdded={onRegistryAdded}
+          imageOnStand={imageOnStand}
         />
       )}
     </div>

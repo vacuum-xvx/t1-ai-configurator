@@ -36,8 +36,9 @@ import { scopeOf, type ModelScope } from './modelScope';
 import StandModelsAndImageFields from './StandModelsAndImageFields';
 import { initialImageChoice, pickDefaultImage, resolveImageSelection } from './standImageHelpers';
 import { buildEngineDockerCommand, buildEngineServeCommand } from './standUtils';
+import ImageCheckDot from './ImageCheckDot';
 import StatusDot from './StatusDot';
-import { useImageCheck } from './useImageCheck';
+import { imageVerdict, useImageCheck } from './useImageCheck';
 
 export interface StandConnectWizardProps {
   models: AiModel[];
@@ -207,7 +208,10 @@ export default function StandConnectWizard({
       : (stepImage.engineImageRef ?? '')
     : '';
   const imageCheck = useImageCheck(stepImageRef ? { ref: stepImageRef } : null);
-  const imageOk = !stepImageRef || imageCheck.result?.ok === true;
+  // Сервис проверяет сразу, стенд – при проверке SSH; слово стенда решающее
+  const imageOnStand = (liveStand ?? created)?.imageOnStand ?? null;
+  const imageResult = imageVerdict(stepImageRef, imageCheck, imageOnStand);
+  const imageOk = !stepImageRef || imageResult.state === 'ok';
 
   // Черновик открываем на первом незаполненном шаге: без GPU или с недоступным образом – шаг 2
   const step: 1 | 2 | 3 = stepChoice ?? (r && (r.gpu || r.isSimulator) && imageOk ? 3 : 2);
@@ -966,6 +970,7 @@ export default function StandConnectWizard({
               registries={registries}
               onImageAdded={onImageAdded}
               onRegistryAdded={onRegistryAdded}
+              imageOnStand={imageOnStand}
             />
           ) : (
             <p className="flex items-center gap-2 rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
@@ -1078,23 +1083,46 @@ export default function StandConnectWizard({
             </div>
           )}
 
-          {/* Образ не подтверждён – не блокируем: стенд может видеть Registry, который не видит сервис */}
-          {stepImageRef && !imageCheck.checking && imageCheck.result && !imageCheck.result.ok && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border px-3.5 py-2.5 text-xs">
-              <span className="font-medium text-destructive-text">
-                Образ не проверен: {imageCheck.result.message}
-              </span>
-              <InfoHint>
-                Сервис не смог достучаться до образа. Если стенд видит Registry сам (например, через
-                свой VPN), тест всё равно пройдёт – иначе упадёт на скачивании образа.
-              </InfoHint>
-              <button
-                type="button"
-                className="font-medium whitespace-nowrap text-link hover:underline"
-                onClick={() => setStep(2)}
+          {/* Образ движка: с сервиса сразу, со стенда – после проверки SSH. Не блокируем */}
+          {stepImageRef && imageResult.state !== 'none' && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border px-3.5 py-2.5 text-xs">
+              <ImageCheckDot
+                checking={imageResult.state === 'checking'}
+                result={
+                  imageResult.state === 'checking'
+                    ? null
+                    : { ok: imageResult.state === 'ok', code: 'OK', message: imageResult.message }
+                }
+              />
+              <span className="font-medium text-foreground">Образ движка</span>
+              <span
+                className={`min-w-0 truncate ${
+                  imageResult.state === 'ok'
+                    ? 'text-emerald-700'
+                    : imageResult.state === 'fail'
+                      ? 'text-destructive-text'
+                      : 'text-muted-foreground'
+                }`}
+                title={imageResult.message}
               >
-                Сменить образ
-              </button>
+                {imageResult.source === 'stand' ? 'со стенда: ' : 'с сервиса: '}
+                {imageResult.message}
+              </span>
+              {imageResult.source === 'service' && (
+                <InfoHint>
+                  Пока проверено только с сервиса. Образ скачивает стенд – с него проверим при
+                  проверке SSH, и его результат будет главным.
+                </InfoHint>
+              )}
+              {imageResult.state === 'fail' && (
+                <button
+                  type="button"
+                  className="font-medium whitespace-nowrap text-link hover:underline"
+                  onClick={() => setStep(2)}
+                >
+                  Сменить образ
+                </button>
+              )}
             </div>
           )}
 

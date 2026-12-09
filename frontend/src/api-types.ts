@@ -605,6 +605,15 @@ export interface StandEngineImage {
   createdAt: string;
 }
 
+/** Проверка образа с самого стенда: LOCAL – уже скачан, OK – виден в Registry, FAILED – нет,
+ * SKIPPED – не нужен (Docker нет, движок запускается процессом). */
+export interface StandImageOnStand {
+  image: string;
+  status: 'LOCAL' | 'OK' | 'FAILED' | 'SKIPPED';
+  message?: string | null;
+  checkedAt?: string | null;
+}
+
 export type StandImageCheckCode = 'OK' | 'NOT_FOUND' | 'UNAUTHORIZED' | 'UNREACHABLE' | 'INVALID';
 
 /** Проверка доступа к образу и разобранная ссылка на него. */
@@ -678,6 +687,8 @@ export interface Stand {
   cleanupError?: string | null;
   /** Карта занята чужой задачей – заявки на стенд временно не идут. */
   gpuBusyReason?: string | null;
+  /** Видит ли образ сам стенд (проверка по SSH) – только для образа, выбранного сейчас. */
+  imageOnStand?: StandImageOnStand | null;
 }
 
 export interface StandCreated extends Stand {
