@@ -54,9 +54,9 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
 
     if task_type == "CLEANUP_BENCH":
         ssh_cfg = _build_ssh_config(stand)
-        out = cleanup_remote_benchmark(ssh_cfg)
-        logs.append(f"Очистка процессов на {ssh_cfg.host}: {out}")
-        return {"cleaned": True, "output": out}, "\n".join(logs)
+        report = cleanup_remote_benchmark(ssh_cfg, int(stand.get("sshEnginePort") or 8000))
+        logs.append(f"Восстановление стенда {ssh_cfg.host}: {report}")
+        return {"cleaned": True, **report}, "\n".join(logs)
 
     if task_type == "INSPECT_SSH":
         host = stand["sshHost"]
