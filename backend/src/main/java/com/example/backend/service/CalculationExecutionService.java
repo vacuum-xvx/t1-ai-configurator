@@ -294,6 +294,142 @@ public class CalculationExecutionService {
             List<CostItem> costItems,
             List<BenchmarkTest> benchmarkTests
     ) {
+        CalculationData data = calculateCore(request, model, gpus, platforms, settings, costItems, benchmarkTests);
+        CalculationResponseDto.ResultDto result = data.result();
+        // Своё оборудование не держит нагрузку: ищем настройки, при которых хватит без докупки
+        // Модель не поместилась (selected == null) или железа не хватает – в обоих случаях
+        // советы по точности считаем полным пересчётом: память, задержки, поток и сессии
+        boolean insufficient = data.selected() == null
+                || result == null
+                || result.placement() == null
+                || !Boolean.TRUE.equals(result.placement().equipmentSufficient());
+        if (request.scenario() != CalculationRequestDto.Scenario.OWN_EQUIPMENT || !insufficient) {
+            return data;
+        }
+        List<CalculationResponseDto.SettingAlternativeDto> changes = calculateSettingAlternatives(
+                request, model, gpus, platforms, settings, costItems, benchmarkTests,
+                data.selected() == null || result == null ? null : result.placement());
+        if (changes.isEmpty() || result == null) {
+            return data;
+        }
+        CalculationResponseDto.MemoryAlternativesDto alternatives = result.alternatives() == null
+                ? CalculationResponseDto.MemoryAlternativesDto.onlySettingChanges(changes)
+                : result.alternatives().withSettingChanges(changes);
+        return new CalculationData(data.selected(), data.candidates(), data.rejected(),
+                new CalculationResponseDto.ResultDto(result.memory(), result.performance(), result.placement(),
+                        result.cost(), result.yearlyCosts(), result.warnings(), alternatives));
+    }
+
+    /**
+     * Другие точности весов и KV-кэша на том же оборудовании – полный пересчёт, а не только память:
+     * важно, хватит ли потока и сессий. Только то, что карта считает; лучшие – сверху.
+     */
+    private List<CalculationResponseDto.SettingAlternativeDto> calculateSettingAlternatives(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems,
+            List<BenchmarkTest> benchmarkTests,
+            CalculationResponseDto.PlacementDto currentPlacement
+    ) {
+        if (gpus.size() != 1) {
+            return List.of();
+        }
+        Gpu gpu = gpus.get(0);
+        Set<String> gpuPrecisions = precisionSet(gpu.getSupportedPrecisions());
+        Set<String> modelPrecisions = precisionSet(model.getPrecisions());
+        String weights = request.weightsPrecision();
+        String kv = request.kvPrecision();
+        double weightBytes = bytesPerWeight(weights);
+        boolean kvFp8Possible = bytesPerWeight(kv) > 1.0 && PrecisionSupport.supports(gpuPrecisions, "FP8");
+
+        List<String[]> variants = new ArrayList<>();
+        if (kvFp8Possible) {
+            variants.add(new String[]{weights, "FP8"});
+        }
+        for (String precision : List.of("FP8", "INT8", "INT4", "FP4")) {
+            if (bytesPerWeight(precision) >= weightBytes || !PrecisionSupport.supports(gpuPrecisions, precision)) {
+                continue;
+            }
+            variants.add(new String[]{precision, kv});
+            if (kvFp8Possible) {
+                variants.add(new String[]{precision, "FP8"});
+            }
+        }
+
+        // Модель сейчас не помещается – полезен любой вариант, при котором она встаёт
+        int currentAdditional = currentPlacement == null
+                ? Integer.MAX_VALUE
+                : currentPlacement.additionalServers() == null ? 0 : currentPlacement.additionalServers();
+        Integer existingServers = currentPlacement != null && currentPlacement.existingServers() != null
+                ? currentPlacement.existingServers()
+                : request.equipment() == null ? null : request.equipment().servers();
+        List<CalculationResponseDto.SettingAlternativeDto> result = new ArrayList<>();
+        for (String[] variant : variants) {
+            String weightsPrecision = variant[0];
+            String kvPrecision = variant[1];
+            boolean modelHasVariant = weightsPrecision.equalsIgnoreCase(weights)
+                    || modelPrecisions.contains(weightsPrecision)
+                    || ("FP4".equals(weightsPrecision) && modelPrecisions.contains("NVFP4"));
+            AiModel subject = modelHasVariant ? model : withWeightVariant(model, weightsPrecision);
+            CalculationRequestDto changed = new CalculationRequestDto(
+                    request.scenario(), request.model(), weightsPrecision, kvPrecision, request.load(),
+                    request.equipment(), request.gpuId(), request.platformId(), request.configurationId(),
+                    request.author(), request.comment());
+            CalculationData run;
+            try {
+                run = calculateCore(changed, subject, gpus, platforms, settings, costItems, benchmarkTests);
+            } catch (ResponseStatusException | IllegalArgumentException | ArithmeticException exception) {
+                continue;
+            }
+            if (run.selected() == null || run.result() == null || run.result().placement() == null) {
+                continue;
+            }
+            CalculationResponseDto.PlacementDto placement = run.result().placement();
+            if (existingServers == null) {
+                existingServers = placement.existingServers();
+            }
+            boolean sufficient = Boolean.TRUE.equals(placement.equipmentSufficient());
+            int additional = placement.additionalServers() == null ? 0 : placement.additionalServers();
+            if (!sufficient && additional >= currentAdditional) {
+                continue;  // не помогает – не показываем
+            }
+            CalculationResponseDto.PerformanceDto performance = run.result().performance() != null
+                    ? run.result().performance()
+                    : run.selected().performance();
+            Integer workingCopies = existingServers != null && placement.copiesPerServer() != null
+                    ? Math.max(0, existingServers * placement.copiesPerServer()
+                            - (placement.reserveCopies() == null ? 0 : placement.reserveCopies()))
+                    : null;
+            BigDecimal rps = workingCopies != null && performance != null && performance.rps() != null
+                    ? performance.rps().multiply(BigDecimal.valueOf(workingCopies))
+                    : null;
+            Integer sessions = workingCopies != null && run.selected().sessionsPerCopy() != null
+                    ? workingCopies * run.selected().sessionsPerCopy()
+                    : null;
+            result.add(new CalculationResponseDto.SettingAlternativeDto(
+                    weightsPrecision, kvPrecision, sufficient, rps, sessions, additional,
+                    run.selected().ttftP99Ms(), run.selected().tpotP99Ms(), modelHasVariant));
+        }
+        // Сначала то, что держит нагрузку; при равенстве – меньше докупать и меньше потерь качества
+        result.sort(Comparator
+                .comparing((CalculationResponseDto.SettingAlternativeDto item) -> !Boolean.TRUE.equals(item.sufficient()))
+                .thenComparing(item -> item.additionalServers() == null ? 0 : item.additionalServers())
+                .thenComparing(item -> -bytesPerWeight(item.weightsPrecision()) - bytesPerWeight(item.kvPrecision())));
+        return result.size() > 4 ? List.copyOf(result.subList(0, 4)) : result;
+    }
+
+    private CalculationData calculateCore(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems,
+            List<BenchmarkTest> benchmarkTests
+    ) {
         if (!Boolean.TRUE.equals(request.load().autoBatch())) {
             return calculateForBatch(request, model, gpus, platforms, settings, costItems, benchmarkTests);
         }
@@ -2063,7 +2199,8 @@ public class CalculationExecutionService {
                 fitsWithRecommendedCards,
                 availableMemoryWithRecommendedCardsGb,
                 missingMemoryWithRecommendedCardsGb,
-                calculateQuantizationAlternatives(request, model, gpu, settings, currentCardsPerServer, maxCardsPerServer)
+                calculateQuantizationAlternatives(request, model, gpu, settings, currentCardsPerServer, maxCardsPerServer),
+                null
         );
     }
 

@@ -346,6 +346,22 @@ export interface MemoryAlternatives {
   missingMemoryWithRecommendedCardsGb?: number | null;
   /** Более лёгкие точности весов: помещается ли модель и при скольких GPU в сервере. */
   quantized?: QuantizationAlternative[] | null;
+  /** Своё оборудование не держит нагрузку: другие точности на том же железе (полный пересчёт). */
+  settingChanges?: SettingAlternative[] | null;
+}
+
+export interface SettingAlternative {
+  weightsPrecision: string;
+  kvPrecision: string;
+  /** Оборудования хватает с этими настройками. */
+  sufficient: boolean;
+  rps?: number | null;
+  sessions?: number | null;
+  /** Сколько серверов всё равно докупать. */
+  additionalServers?: number | null;
+  ttftMs?: number | null;
+  tpotMs?: number | null;
+  modelHasVariant?: boolean | null;
 }
 
 export interface QuantizationAlternative {

@@ -29,7 +29,14 @@ type Alternative = {
   sessions?: number | null;
   capex?: number | null;
   changes?: Partial<CalculationForm>;
+  /** Нужного варианта весов нет в каталоге – вместо «Применить» ведём в каталог. */
+  needsModelVariant?: boolean;
 };
+
+/** Точности весов, доступные сейчас (вариант модели в каталоге и поддержка картой). */
+function knownWeightFormats(formats: string[]) {
+  return formats.length ? formats.join(', ') : 'нет вариантов';
+}
 
 function numberWithUnit(value: number | null | undefined, unit: string, digits = 0) {
   return value == null ? '–' : formatNumber(value, digits) + ' ' + unit;
@@ -92,6 +99,54 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
 
   const alternatives = result?.alternatives;
   const options: Alternative[] = [];
+
+  // Другие точности на том же железе – полный пересчёт: память, задержки, поток и сессии
+  // при всех параметрах формы. Бесплатно, поэтому первыми
+  const recalculated = new Set(
+    (alternatives?.settingChanges ?? []).map(
+      (item) => `${item.weightsPrecision}/${item.kvPrecision}`
+    )
+  );
+  const recalculatedWeights = new Set(
+    (alternatives?.settingChanges ?? []).map((item) => item.weightsPrecision)
+  );
+  for (const change of alternatives?.settingChanges ?? []) {
+    const weightsChanged = change.weightsPrecision !== input.weightsPrecision;
+    const kvChanged = change.kvPrecision !== input.kvPrecision;
+    if (!weightsChanged && !kvChanged) continue;
+    const title = [
+      weightsChanged ? `Веса в ${change.weightsPrecision}` : null,
+      kvChanged ? `KV-кэш в ${change.kvPrecision}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const extra = change.additionalServers ?? 0;
+    const canApply =
+      change.modelHasVariant !== false &&
+      (!weightsChanged || formats.includes(change.weightsPrecision));
+    const missingVariant = change.modelHasVariant === false;
+    options.push({
+      title: missingVariant ? `${title} – варианта весов нет в каталоге` : title,
+      needsModelVariant: missingVariant,
+      detail: [
+        missingVariant ? `сейчас доступны только ${knownWeightFormats(formats)}` : null,
+        change.sufficient
+          ? 'хватит имеющегося оборудования'
+          : `докупить серверов: ${formatNumber(extra)}`,
+        change.ttftMs != null && change.tpotMs != null
+          ? `TTFT / TPOT ${formatNumber(change.ttftMs)} / ${formatNumber(change.tpotMs)} мс`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      rps: change.rps,
+      sessions: change.sessions,
+      capex: change.sufficient && change.modelHasVariant !== false ? 0 : undefined,
+      changes: canApply
+        ? { weight_precision: change.weightsPrecision, kv_precision: change.kvPrecision }
+        : undefined,
+    });
+  }
   const fp8 = alternatives?.fp8;
   const fp8Weights = fp8?.weightsPrecision;
   const fp8Kv = fp8?.kvPrecision;
@@ -100,17 +155,24 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     fp8Weights &&
     fp8Kv &&
     (input.weightsPrecision !== fp8Weights || input.kvPrecision !== fp8Kv);
-  if (suggestFp8) {
+  // Уже посчитано полным пересчётом – совет «только по памяти» не дублируем
+  if (suggestFp8 && !recalculated.has(`${fp8Weights}/${fp8Kv}`)) {
+    // Карту бэкенд уже проверил; FP8-версии весов может не быть у модели в каталоге
+    const fp8Available = formats.includes(fp8Weights);
+    const placementText =
+      fp8.totalGb != null
+        ? `Для размещения модели нужно ${formatNumber(fp8.totalGb, 1)} ГБ видеопамяти`
+        : 'Модель помещается в видеопамять';
     options.push({
-      title: 'Веса и KV-кэш в FP8',
-      detail:
-        fp8.totalGb != null
-          ? `Для размещения модели нужно ${formatNumber(fp8.totalGb, 1)} ГБ видеопамяти`
-          : 'Модель помещается в видеопамять',
-      capex: 0,
-      changes: formats.includes(fp8Weights)
-        ? { weight_precision: fp8Weights, kv_precision: fp8Kv }
-        : undefined,
+      title: fp8Available
+        ? 'Веса и KV-кэш в FP8'
+        : 'Веса и KV-кэш в FP8 – варианта весов нет в каталоге',
+      detail: fp8Available
+        ? placementText
+        : `${placementText}. Сейчас доступны только ${knownWeightFormats(formats)}`,
+      capex: fp8Available ? 0 : undefined,
+      needsModelVariant: !fp8Available,
+      changes: fp8Available ? { weight_precision: fp8Weights, kv_precision: fp8Kv } : undefined,
     });
   }
   for (const option of fittingQuantizationOptions(alternatives)) {
@@ -121,6 +183,7 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
         : option.weightsPrecision;
     const kvPrecision = option.kvPrecision ?? input.kvPrecision;
     if (suggestFp8 && weightsPrecision === fp8Weights && kvPrecision === fp8Kv) continue;
+    if (recalculatedWeights.has(weightsPrecision)) continue;
 
     const hardwareChanges =
       !fitsNow && hardware && neededCards != null
@@ -130,11 +193,19 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
       modelHasVariant !== false &&
       formats.includes(weightsPrecision) &&
       (fitsNow || hardwareChanges);
+    const missingVariant = modelHasVariant === false;
     options.push({
-      title: fitsNow
-        ? `Квантизовать веса до ${weightsPrecision}`
-        : `Квантизовать веса до ${weightsPrecision} и увеличить число GPU`,
-      detail,
+      title: missingVariant
+        ? fitsNow
+          ? `Веса в ${weightsPrecision} – варианта нет в каталоге`
+          : `Веса в ${weightsPrecision} и больше GPU – варианта нет в каталоге`
+        : fitsNow
+          ? `Квантизовать веса до ${weightsPrecision}`
+          : `Квантизовать веса до ${weightsPrecision} и увеличить число GPU`,
+      detail: missingVariant
+        ? `${detail.replace(/\. Добавьте вариант весов в каталог\.$/, '')}. Сейчас доступны только ${knownWeightFormats(formats)}; готовые ${weightsPrecision}-версии (GPTQ, AWQ) обычно есть на Hugging Face`
+        : detail,
+      needsModelVariant: missingVariant,
       capex: fitsNow && modelHasVariant !== false ? 0 : undefined,
       changes: canApply
         ? {
@@ -154,8 +225,9 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     inputTokens + outputTokens < (input.load?.contextTokens ?? 0)
   ) {
     options.push({
-      title: 'Сократить контекст',
-      detail: `${formatNumber(inputTokens)} / ${formatNumber(outputTokens)} токенов на запрос и ответ`,
+      // Меняет саму задачу (поля «Токены»), а не настройку движка – так и пишем
+      title: `Сократить запрос и ответ до ${formatNumber(inputTokens)} / ${formatNumber(outputTokens)} токенов`,
+      detail: 'Меняет требования: поля «Токены на запрос и ответ»',
       capex: 0,
       changes: { request: String(inputTokens), response: String(outputTokens) },
     });
@@ -208,6 +280,9 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
       changes: expansion && Object.keys(expansion).length ? expansion : undefined,
     });
   }
+  // Сначала то, что можно применить сразу; советы, которым нужен новый вариант весов, – ниже
+  options.sort((a, b) => Number(!!a.needsModelVariant) - Number(!!b.needsModelVariant));
+
   return {
     fits,
     title: memoryShortfall
@@ -496,33 +571,42 @@ export default function OwnEquipmentResultPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {summary.options.map(({ title, detail, rps, sessions, capex, changes }) => (
-                  <tr key={title}>
-                    <td className="min-w-36 px-4 py-3">
-                      <div className="font-semibold">{title}</div>
-                      <div className="text-xs text-muted-foreground">{detail}</div>
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatNumber(rps, 1)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{formatNumber(sessions)}</td>
-                    <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
-                      {capex === 0 ? 'без вложений' : formatMoney(capex)}
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      {changes && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={'Применить · ' + title}
-                          disabled={stale || loading}
-                          onClick={() => apply(changes)}
-                        >
-                          Применить
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {summary.options.map(
+                  ({ title, detail, rps, sessions, capex, changes, needsModelVariant }) => (
+                    <tr key={title}>
+                      <td className="min-w-36 px-4 py-3">
+                        <div className="font-semibold">{title}</div>
+                        <div className="text-xs text-muted-foreground">{detail}</div>
+                      </td>
+                      <td className="px-3 py-3 text-right tabular-nums">{formatNumber(rps, 1)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">
+                        {formatNumber(sessions)}
+                      </td>
+                      <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
+                        {capex === 0 ? 'без вложений' : formatMoney(capex)}
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        {needsModelVariant && !changes && (
+                          <Button asChild variant="ghost" size="sm">
+                            <Link to="/catalog?tab=model">В каталог</Link>
+                          </Button>
+                        )}
+                        {changes && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={'Применить · ' + title}
+                            disabled={stale || loading}
+                            onClick={() => apply(changes)}
+                          >
+                            Применить
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                )}
               </tbody>
             </table>
           </div>

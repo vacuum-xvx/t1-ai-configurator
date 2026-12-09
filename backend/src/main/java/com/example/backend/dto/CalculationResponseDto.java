@@ -124,7 +124,37 @@ public record CalculationResponseDto(
             BigDecimal availableMemoryWithRecommendedCardsGb,
             BigDecimal missingMemoryWithRecommendedCardsGb,
             /** Более лёгкие точности весов: поместится ли модель и при скольких GPU в сервере. */
-            List<QuantizationAlternativeDto> quantized
+            List<QuantizationAlternativeDto> quantized,
+            /** Своё оборудование не держит нагрузку: какие настройки помогут без докупки железа. */
+            List<SettingAlternativeDto> settingChanges
+    ) {
+        public MemoryAlternativesDto withSettingChanges(List<SettingAlternativeDto> changes) {
+            return new MemoryAlternativesDto(fp8, maxFittingContextTokens, maxFittingInputTokens,
+                    maxFittingOutputTokens, recommendedCardsPerServer, additionalCardsForMemory,
+                    fitsWithRecommendedCards, availableMemoryWithRecommendedCardsGb,
+                    missingMemoryWithRecommendedCardsGb, quantized, changes);
+        }
+
+        public static MemoryAlternativesDto onlySettingChanges(List<SettingAlternativeDto> changes) {
+            return new MemoryAlternativesDto(null, null, null, null, null, null, null, null, null, null, changes);
+        }
+    }
+
+    @Schema(description = "Другие точности весов или KV-кэша на том же оборудовании: полный пересчёт")
+    public record SettingAlternativeDto(
+            String weightsPrecision,
+            String kvPrecision,
+            /** Оборудования хватает с этими настройками. */
+            Boolean sufficient,
+            /** Поток и сессии на имеющемся оборудовании. */
+            BigDecimal rps,
+            Integer sessions,
+            /** Сколько серверов всё равно придётся докупить. */
+            Integer additionalServers,
+            BigDecimal ttftMs,
+            BigDecimal tpotMs,
+            /** У модели в каталоге есть такой вариант весов. */
+            Boolean modelHasVariant
     ) {}
 
     @Schema(description = "Модель с весами в другой точности: сколько памяти и при скольких GPU помещается")

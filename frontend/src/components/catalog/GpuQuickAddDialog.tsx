@@ -38,12 +38,13 @@ function optionalNumber(raw: string): number | null {
  */
 export default function GpuQuickAddDialog({
   open,
-  initialName,
+  initial,
   onClose,
   onAdded,
 }: {
   open: boolean;
-  initialName: string;
+  /** Что уже известно: введённое название или найденное в gpu-specs – недостающее дописать. */
+  initial: Partial<GpuInput>;
   onClose: () => void;
   onAdded: (gpu: Gpu) => void;
 }) {
@@ -53,30 +54,42 @@ export default function GpuQuickAddDialog({
         <DialogHeader>
           <DialogTitle>Добавить карту вручную</DialogTitle>
           <DialogDescription>
-            Достаточно названия и памяти. Остальное можно дописать позже в каталоге.
+            Нужны характеристики, без которых сервис не посчитает скорость и энергопотребление. Все
+            они есть в спецификации карты.
           </DialogDescription>
         </DialogHeader>
-        {open && <GpuQuickAddForm initialName={initialName} onClose={onClose} onAdded={onAdded} />}
+        {open && <GpuQuickAddForm initial={initial} onClose={onClose} onAdded={onAdded} />}
       </DialogContent>
     </Dialog>
   );
 }
 
+const text = (value: number | null | undefined) => (value == null ? '' : String(value));
+
 function GpuQuickAddForm({
-  initialName,
+  initial,
   onClose,
   onAdded,
 }: {
-  initialName: string;
+  initial: Partial<GpuInput>;
   onClose: () => void;
   onAdded: (gpu: Gpu) => void;
 }) {
-  const [name, setName] = useState(initialName.trim());
-  const [vramGb, setVramGb] = useState('');
-  const [formFactor, setFormFactor] = useState('PCIe');
-  const [bandwidth, setBandwidth] = useState('');
-  const [tflopsFp16, setTflopsFp16] = useState('');
-  const [formats, setFormats] = useState<string[]>(DEFAULT_FORMATS);
+  const [name, setName] = useState((initial.name ?? '').trim());
+  const [vramGb, setVramGb] = useState(text(initial.vramGb));
+  const [formFactor, setFormFactor] = useState(
+    FORM_FACTORS.includes(initial.formFactor ?? '') ? (initial.formFactor as string) : 'PCIe'
+  );
+  const [bandwidth, setBandwidth] = useState(text(initial.memoryBandwidthTbS));
+  const [powerW, setPowerW] = useState(text(initial.powerW));
+  const [tflopsFp16, setTflopsFp16] = useState(text(initial.tflopsFp16));
+  const [formats, setFormats] = useState<string[]>(() => {
+    const known = (initial.supportedPrecisions ?? '')
+      .split(/[;,\s]+/)
+      .map((item) => item.trim().toUpperCase())
+      .filter((item) => gpuFormats.includes(item));
+    return known.length ? known : DEFAULT_FORMATS;
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -92,23 +105,30 @@ function GpuQuickAddForm({
     event.stopPropagation();
     if (saving) return;
     const vram = optionalNumber(vramGb);
+    const bandwidthTbS = optionalNumber(bandwidth);
+    const power = optionalNumber(powerW);
+    // Без этих полей расчёт по карте невозможен – не пускаем её в каталог
     if (!name.trim()) return setError('Укажите название карты');
     if (vram == null) return setError('Укажите объём памяти в ГБ');
+    if (bandwidthTbS == null)
+      return setError('Укажите скорость памяти в ТБ/с – без неё не посчитать скорость');
+    if (power == null)
+      return setError('Укажите мощность карты в Вт – без неё не посчитать энергопотребление');
     if (formats.length === 0) return setError('Отметьте хотя бы один формат');
 
     const payload: GpuInput = {
       name: name.trim(),
       vramGb: vram,
-      memoryBandwidthTbS: optionalNumber(bandwidth),
+      memoryBandwidthTbS: bandwidthTbS,
       tflopsFp16: optionalNumber(tflopsFp16),
-      tflopsFp8: null,
-      tflopsFp4: null,
-      topsInt8: null,
-      powerW: null,
+      tflopsFp8: initial.tflopsFp8 ?? null,
+      tflopsFp4: initial.tflopsFp4 ?? null,
+      topsInt8: initial.topsInt8 ?? null,
+      powerW: power,
       formFactor,
       priceRub: null,
       supportedPrecisions: gpuFormats.filter((item) => formats.includes(item)).join(', '),
-      source: 'введено вручную',
+      source: initial.source ? `${initial.source} + дополнено вручную` : 'введено вручную',
       sourceDate: today(),
       priceSource: 'нет данных',
       priceDate: today(),
@@ -154,7 +174,27 @@ function GpuQuickAddForm({
         </Field>
       </div>
 
-      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="gpu-quick-bw">Скорость памяти, ТБ/с</FieldLabel>
+          <Input
+            id="gpu-quick-bw"
+            inputMode="decimal"
+            value={bandwidth}
+            onChange={(event) => setBandwidth(event.target.value)}
+            placeholder="1,8"
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="gpu-quick-power">Мощность (TDP), Вт</FieldLabel>
+          <Input
+            id="gpu-quick-power"
+            inputMode="decimal"
+            value={powerW}
+            onChange={(event) => setPowerW(event.target.value)}
+            placeholder="450"
+          />
+        </Field>
         <Field>
           <FieldLabel htmlFor="gpu-quick-form">Форм-фактор</FieldLabel>
           <Select value={formFactor} onValueChange={setFormFactor}>
@@ -169,16 +209,6 @@ function GpuQuickAddForm({
               ))}
             </SelectContent>
           </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="gpu-quick-bw">Скорость памяти, ТБ/с</FieldLabel>
-          <Input
-            id="gpu-quick-bw"
-            inputMode="decimal"
-            value={bandwidth}
-            onChange={(event) => setBandwidth(event.target.value)}
-            placeholder="необязательно"
-          />
         </Field>
         <Field>
           <FieldLabel htmlFor="gpu-quick-fp16">FP16, TFLOPS</FieldLabel>
