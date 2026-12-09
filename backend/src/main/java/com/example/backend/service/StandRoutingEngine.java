@@ -109,6 +109,10 @@ public class StandRoutingEngine {
             return base;
         }
 
+        if (stand.isGpuBusy(effectiveNow)) {
+            return new RoutingDecision(false, "Карта занята другой задачей – проверим позже");
+        }
+
         List<StandExecutorType> liveExecutors = standService.availableExecutors(stand, effectiveNow);
         StandStatus status = standService.computeStatus(stand, effectiveNow);
         if (liveExecutors.isEmpty()) {

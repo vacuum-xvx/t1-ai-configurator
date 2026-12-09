@@ -41,6 +41,9 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 public class StandWorkerService {
 
+    /** На сколько откладываем стенд, если карта занята чужой задачей. */
+    private static final java.time.Duration GPU_BUSY_BACKOFF = java.time.Duration.ofMinutes(5);
+
     private final StandJobRepository jobRepository;
     private final StandRepository standRepository;
     private final StandTaskRepository taskRepository;
@@ -142,8 +145,17 @@ public class StandWorkerService {
             job.setAssignedAt(null);
             job.setStartedAt(null);
             job.setProgressPct(0);
-            job.setProgressStage("В очереди: исполнитель перезапускался");
-            job.setRoutingReason("Воркер остановлен во время теста — заявка будет выполнена заново");
+            if (dto.isStandBusy() && previousStand != null) {
+                // Карта занята чужой задачей: замер был бы занижен. Стенд на время не нагружаем
+                previousStand.setGpuBusyUntil(now.plus(GPU_BUSY_BACKOFF));
+                previousStand.setGpuBusyReason(dto.getError());
+                standRepository.save(previousStand);
+                job.setProgressStage("В очереди: карта стенда занята");
+                job.setRoutingReason(dto.getError() + " – заявка подождёт");
+            } else {
+                job.setProgressStage("В очереди: исполнитель перезапускался");
+                job.setRoutingReason("Воркер остановлен во время теста — заявка будет выполнена заново");
+            }
             jobRepository.save(job);
             if (dto.isCleanupRequired()) {
                 standService.requireCleanup(previousStand);

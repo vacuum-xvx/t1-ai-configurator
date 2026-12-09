@@ -200,6 +200,17 @@ public class Stand {
     @Column(name = "cleanup_error", columnDefinition = "TEXT")
     private String cleanupError;
 
+    /** Карта занята чужой задачей – до этого времени заявки на стенд не идут. */
+    @Column(name = "gpu_busy_until")
+    private OffsetDateTime gpuBusyUntil;
+
+    @Column(name = "gpu_busy_reason", columnDefinition = "TEXT")
+    private String gpuBusyReason;
+
+    public boolean isGpuBusy(OffsetDateTime now) {
+        return gpuBusyUntil != null && gpuBusyUntil.isAfter(now);
+    }
+
     /** Настройка в мастере не завершена: стенд виден в пуле, но заявки на него не идут. */
     @Column(nullable = false)
     private boolean draft = false;

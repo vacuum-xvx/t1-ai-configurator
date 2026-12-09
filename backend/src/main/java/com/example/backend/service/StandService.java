@@ -1284,7 +1284,8 @@ public class StandService {
                 stand.getComment(),
                 stand.getCreatedAt(),
                 stand.isDraft(),
-                stand.isCleanupRequired() ? stand.getCleanupError() : null
+                stand.isCleanupRequired() ? stand.getCleanupError() : null,
+                stand.isGpuBusy(now) ? stand.getGpuBusyReason() : null
         );
     }
 
