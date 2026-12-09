@@ -9,6 +9,7 @@ import type {
   Stand,
   StandEngineImage,
   StandInput,
+  StandRegistry,
   StandSshAuthType,
   StandTokenResponse,
 } from '@/api-types';
@@ -52,6 +53,9 @@ export interface StandEditDialogProps {
   onRefreshed?: (stand: Stand) => void;
   onModelAdded?: (model: AiModel) => void;
   onGpuAdded?: (gpu: Gpu) => void;
+  registries?: StandRegistry[];
+  onImageAdded?: (image: StandEngineImage) => void;
+  onRegistryAdded?: (registry: StandRegistry) => void;
 }
 
 function Section({
@@ -86,6 +90,9 @@ function StandEditBody({
   onRefreshed,
   onModelAdded,
   onGpuAdded,
+  registries,
+  onImageAdded,
+  onRegistryAdded,
 }: Omit<StandEditDialogProps, 'stand'> & { stand: Stand }) {
   // Свежее состояние стенда после «Проверить» – не закрываем окно
   const [live, setLive] = useState<Stand>(stand);
@@ -143,20 +150,45 @@ function StandEditBody({
   const channelError = viaApi ? live.api?.lastError : viaSsh ? live.ssh?.lastError : null;
   const showChannelError = Boolean(channelError) && channelState === 'ERROR';
 
+  // Подключение поменяли, но ещё не сохранили – «Проверить» сначала сохранит,
+  // иначе проверка идёт по старым данным и показывает старую ошибку
+  const connectionDirty =
+    (viaApi && (apiUrl.trim() !== (stand.api?.url ?? '') || Boolean(apiKey.trim()))) ||
+    (viaSsh &&
+      (sshHost.trim() !== (stand.ssh?.host ?? stand.host) ||
+        sshPort !== String(stand.ssh?.port ?? 22) ||
+        sshUser.trim() !== (stand.ssh?.user ?? 'root') ||
+        sshAuthType !== (stand.ssh?.authType ?? 'KEY') ||
+        Boolean(sshSecret.trim()) ||
+        sshAutoManage !== Boolean(stand.ssh?.autoManage)));
+
   async function handleSave(event: FormEvent) {
     event.preventDefault();
+    const updated = await persist();
+    if (updated) {
+      toast.success('Сохранено');
+      onUpdated(updated);
+    }
+  }
+
+  /** Сохраняет форму; при ошибке показывает её и возвращает null. */
+  async function persist(): Promise<Stand | null> {
     const parsedGpuCount = Number(gpuCount);
     const parsedMaxJobs = Number(maxConcurrentJobs);
-    if (!name.trim()) return setError('Укажите название');
-    if (!stand.isSimulator && !gpuId) return setError('Выберите GPU');
+    const fail = (message: string) => {
+      setError(message);
+      return null;
+    };
+    if (!name.trim()) return fail('Укажите название');
+    if (!stand.isSimulator && !gpuId) return fail('Выберите GPU');
     if (!stand.isSimulator && (!Number.isInteger(parsedGpuCount) || parsedGpuCount < 1))
-      return setError('Количество GPU – целое число от 1');
+      return fail('Количество GPU – целое число от 1');
     if (!Number.isInteger(parsedMaxJobs) || parsedMaxJobs < 1)
-      return setError('Одновременных тестов – от 1');
+      return fail('Одновременных тестов – от 1');
     if (showModelScope && scope === 'families' && families.length === 0)
-      return setError('Выберите хотя бы одно семейство');
+      return fail('Выберите хотя бы одно семейство');
     if (showModelScope && scope === 'models' && selectedModelIds.length === 0)
-      return setError('Добавьте хотя бы одну модель');
+      return fail('Добавьте хотя бы одну модель');
 
     const { engineImageId, engineImageRef } = viaApi
       ? {
@@ -201,15 +233,14 @@ function StandEditBody({
     setError('');
     setSaving(true);
     try {
-      const updated = await api.updateStand(stand.id, payload);
-      toast.success('Сохранено');
-      onUpdated(updated);
+      return await api.updateStand(stand.id, payload);
     } catch (cause) {
       const apiError = getApiError(cause);
       const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
       setError(
         details ? `${apiError.message}: ${details}` : apiError.message || 'Не удалось сохранить'
       );
+      return null;
     } finally {
       setSaving(false);
     }
@@ -224,6 +255,14 @@ function StandEditBody({
     if (checking) return;
     setChecking(true);
     try {
+      if (connectionDirty) {
+        const saved = await persist();
+        if (!saved) return;
+        // Сохранённые значения стали исходными: поле секрета очищаем
+        setSshSecret('');
+        setApiKey('');
+        applyRefreshed(saved);
+      }
       if (viaApi) {
         applyRefreshed(await api.checkStandApi(stand.id));
       } else if (viaSsh) {
@@ -360,7 +399,7 @@ function StandEditBody({
                 disabled={checking}
                 onClick={handleCheck}
               >
-                {checking ? 'Проверяем…' : 'Проверить'}
+                {checking ? 'Проверяем…' : connectionDirty ? 'Сохранить и проверить' : 'Проверить'}
               </Button>
               <Button
                 type="button"
@@ -495,6 +534,9 @@ function StandEditBody({
             onSelectedModelIdsChange={setSelectedModelIds}
             hideImageField={viaApi}
             onModelAdded={onModelAdded}
+            registries={registries}
+            onImageAdded={onImageAdded}
+            onRegistryAdded={onRegistryAdded}
           />
         ) : (
           <p className="text-sm text-muted-foreground">

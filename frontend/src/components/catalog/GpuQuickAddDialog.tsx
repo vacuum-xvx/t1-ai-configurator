@@ -1,0 +1,237 @@
+import { useState, type FormEvent } from 'react';
+import { api, getApiError } from '@/api';
+import type { Gpu, GpuInput } from '@/api-types';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { InfoHint } from '@/components/ui/info-hint';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { gpuFormats } from './catalogFormats';
+
+const FORM_FACTORS = ['PCIe', 'SXM', 'OAM', 'Другое'];
+const DEFAULT_FORMATS = ['FP32', 'FP16', 'BF16'];
+
+const today = () => new Date().toLocaleDateString('sv-SE');
+
+function optionalNumber(raw: string): number | null {
+  const value = Number(raw.replace(',', '.'));
+  return raw.trim() && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Карта, которой нет ни в каталоге, ни в gpu-specs: добавляем по минимуму – название и память.
+ * Остальные характеристики можно дописать позже в каталоге, для стенда они не обязательны.
+ */
+export default function GpuQuickAddDialog({
+  open,
+  initialName,
+  onClose,
+  onAdded,
+}: {
+  open: boolean;
+  initialName: string;
+  onClose: () => void;
+  onAdded: (gpu: Gpu) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Добавить карту вручную</DialogTitle>
+          <DialogDescription>
+            Достаточно названия и памяти. Остальное можно дописать позже в каталоге.
+          </DialogDescription>
+        </DialogHeader>
+        {open && <GpuQuickAddForm initialName={initialName} onClose={onClose} onAdded={onAdded} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GpuQuickAddForm({
+  initialName,
+  onClose,
+  onAdded,
+}: {
+  initialName: string;
+  onClose: () => void;
+  onAdded: (gpu: Gpu) => void;
+}) {
+  const [name, setName] = useState(initialName.trim());
+  const [vramGb, setVramGb] = useState('');
+  const [formFactor, setFormFactor] = useState('PCIe');
+  const [bandwidth, setBandwidth] = useState('');
+  const [tflopsFp16, setTflopsFp16] = useState('');
+  const [formats, setFormats] = useState<string[]>(DEFAULT_FORMATS);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  function toggleFormat(format: string) {
+    setFormats((prev) =>
+      prev.includes(format) ? prev.filter((item) => item !== format) : [...prev, format]
+    );
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    // Окно открыто поверх формы стенда – не отправляем её
+    event.preventDefault();
+    event.stopPropagation();
+    if (saving) return;
+    const vram = optionalNumber(vramGb);
+    if (!name.trim()) return setError('Укажите название карты');
+    if (vram == null) return setError('Укажите объём памяти в ГБ');
+    if (formats.length === 0) return setError('Отметьте хотя бы один формат');
+
+    const payload: GpuInput = {
+      name: name.trim(),
+      vramGb: vram,
+      memoryBandwidthTbS: optionalNumber(bandwidth),
+      tflopsFp16: optionalNumber(tflopsFp16),
+      tflopsFp8: null,
+      tflopsFp4: null,
+      topsInt8: null,
+      powerW: null,
+      formFactor,
+      priceRub: null,
+      supportedPrecisions: gpuFormats.filter((item) => formats.includes(item)).join(', '),
+      source: 'введено вручную',
+      sourceDate: today(),
+      priceSource: 'нет данных',
+      priceDate: today(),
+    };
+    setError('');
+    setSaving(true);
+    try {
+      onAdded(await api.createGpu(payload));
+    } catch (cause) {
+      const apiError = getApiError(cause);
+      const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
+      const message = apiError.message || 'Не удалось добавить карту';
+      setError(details ? `${message}: ${details}` : message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[2fr_1fr]">
+        <Field>
+          <FieldLabel htmlFor="gpu-quick-name">Название</FieldLabel>
+          <Input
+            id="gpu-quick-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="MetaX C500"
+            maxLength={255}
+            autoFocus={!name}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="gpu-quick-vram">Память, ГБ</FieldLabel>
+          <Input
+            id="gpu-quick-vram"
+            inputMode="decimal"
+            value={vramGb}
+            onChange={(event) => setVramGb(event.target.value)}
+            placeholder="64"
+            autoFocus={Boolean(name)}
+          />
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
+        <Field>
+          <FieldLabel htmlFor="gpu-quick-form">Форм-фактор</FieldLabel>
+          <Select value={formFactor} onValueChange={setFormFactor}>
+            <SelectTrigger id="gpu-quick-form">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FORM_FACTORS.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="gpu-quick-bw">Скорость памяти, ТБ/с</FieldLabel>
+          <Input
+            id="gpu-quick-bw"
+            inputMode="decimal"
+            value={bandwidth}
+            onChange={(event) => setBandwidth(event.target.value)}
+            placeholder="необязательно"
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="gpu-quick-fp16">FP16, TFLOPS</FieldLabel>
+          <Input
+            id="gpu-quick-fp16"
+            inputMode="decimal"
+            value={tflopsFp16}
+            onChange={(event) => setTflopsFp16(event.target.value)}
+            placeholder="необязательно"
+          />
+        </Field>
+      </div>
+
+      <Field>
+        <span className="flex items-center gap-1.5">
+          <FieldLabel>Форматы, которые карта считает аппаратно</FieldLabel>
+          <InfoHint>
+            По ним в тесте предлагаются точности весов и KV-кэша. Если не уверены – оставьте FP16 и
+            BF16.
+          </InfoHint>
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {gpuFormats.map((format) => {
+            const active = formats.includes(format);
+            return (
+              <button
+                key={format}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggleFormat(format)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'border-primary bg-primary/10 text-foreground'
+                    : 'border-border text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {format}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+
+      {error && <FieldError>{error}</FieldError>}
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+          Отмена
+        </Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? 'Добавляем…' : 'Добавить и выбрать'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

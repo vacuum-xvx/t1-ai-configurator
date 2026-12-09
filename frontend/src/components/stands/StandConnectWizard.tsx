@@ -11,6 +11,7 @@ import type {
   StandEngineImage,
   StandInput,
   StandOnboardingMode,
+  StandRegistry,
   StandSshAuthType,
   StandTask,
 } from '@/api-types';
@@ -31,22 +32,29 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import CommandBlock from './CommandBlock';
 import GpuPicker from '@/components/catalog/GpuPicker';
-import type { ModelScope } from './modelScope';
+import { scopeOf, type ModelScope } from './modelScope';
 import StandModelsAndImageFields from './StandModelsAndImageFields';
-import { resolveImageSelection } from './standImageHelpers';
+import { initialImageChoice, pickDefaultImage, resolveImageSelection } from './standImageHelpers';
 import { buildEngineDockerCommand, buildEngineServeCommand } from './standUtils';
 import StatusDot from './StatusDot';
+import { useImageCheck } from './useImageCheck';
 
 export interface StandConnectWizardProps {
   models: AiModel[];
   gpus: Gpu[];
   platforms: ServerPlatform[];
   images: StandEngineImage[];
+  registries?: StandRegistry[];
+  /** Черновик, настройку которого продолжаем. */
+  resumeStand?: Stand | null;
+  /** Стенд создан или сохранён (в том числе черновиком). */
   onCreated: (stand: StandCreated) => void;
   onStandOnline: () => void;
   onGoToPool: () => void;
   onModelAdded?: (model: AiModel) => void;
   onGpuAdded?: (gpu: Gpu) => void;
+  onImageAdded?: (image: StandEngineImage) => void;
+  onRegistryAdded?: (registry: StandRegistry) => void;
 }
 
 /** Два способа: есть адрес движка или есть SSH. Всё остальное – переключатели внутри. */
@@ -111,50 +119,67 @@ export default function StandConnectWizard({
   gpus,
   platforms,
   images,
+  registries = [],
+  resumeStand = null,
   onCreated,
   onStandOnline,
   onGoToPool,
   onModelAdded,
   onGpuAdded,
+  onImageAdded,
+  onRegistryAdded,
 }: StandConnectWizardProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const r = resumeStand;
+  const resumeImage = r ? initialImageChoice(r.engineImage?.id, r.engineImageRef) : null;
+
+  // Продолжаем черновик: без GPU – со второго шага, иначе сразу к проверке
+  // null – шаг выбираем сами по тому, что заполнено (при продолжении черновика)
+  const [stepChoice, setStepState] = useState<1 | 2 | 3 | null>(r ? null : 1);
 
   // Шаг 1: способ подключения
-  const [scenario, setScenario] = useState<Scenario>('API');
-  const [name, setName] = useState('');
-  const [host, setHost] = useState('');
-  const [isSimulator, setIsSimulator] = useState(false);
-  // Арендованная карта известна – по умолчанию результаты идут в эталонный расчёт
+  const [scenario, setScenario] = useState<Scenario>(r?.ssh?.enabled ? 'SSH' : 'API');
+  const [name, setName] = useState(r?.name ?? '');
+  const [host, setHost] = useState(r?.ssh?.host ?? r?.host ?? '');
+  const [isSimulator, setIsSimulator] = useState(r?.isSimulator ?? false);
 
-  const [apiUrl, setApiUrl] = useState('');
+  const [apiUrl, setApiUrl] = useState(r?.api?.url ?? '');
   const [apiKey, setApiKey] = useState('');
 
-  const [sshPort, setSshPort] = useState('22');
-  const [sshUser, setSshUser] = useState('root');
-  const [sshAuthType, setSshAuthType] = useState<StandSshAuthType>('KEY');
+  const [sshPort, setSshPort] = useState(String(r?.ssh?.port ?? 22));
+  const [sshUser, setSshUser] = useState(r?.ssh?.user ?? 'root');
+  const [sshAuthType, setSshAuthType] = useState<StandSshAuthType>(r?.ssh?.authType ?? 'KEY');
   const [sshSecret, setSshSecret] = useState('');
-  const [sshAutoManage, setSshAutoManage] = useState(true);
-  const [sshWorkDir, setSshWorkDir] = useState('');
-  const [sshHfCacheDir, setSshHfCacheDir] = useState('');
-  const [enginePort, setEnginePort] = useState('8000');
+  const [sshAutoManage, setSshAutoManage] = useState(r?.ssh ? r.ssh.autoManage : true);
+  const [sshWorkDir, setSshWorkDir] = useState(r?.ssh?.workDir ?? '');
+  const [sshHfCacheDir, setSshHfCacheDir] = useState(r?.ssh?.hfCacheDir ?? '');
+  const [enginePort, setEnginePort] = useState(String(r?.ssh?.enginePort ?? 8000));
 
   const [step1Error, setStep1Error] = useState('');
 
   // Шаг 2: железо и модели
-  const [gpuId, setGpuId] = useState<number | null>(null);
-  const [gpuCount, setGpuCount] = useState('1');
-  const [platformId, setPlatformId] = useState('none');
-  const [imageChoice, setImageChoice] = useState<string | null>(null);
-  const [customImageRef, setCustomImageRef] = useState('');
-  const [modelScope, setModelScope] = useState<ModelScope>('all');
-  const [modelFamilies, setModelFamilies] = useState<string[]>([]);
-  const [selectedModelIds, setSelectedModelIds] = useState<number[]>([]);
+  const [gpuId, setGpuId] = useState<number | null>(r?.gpu?.id ?? null);
+  const [gpuCount, setGpuCount] = useState(String(r?.gpuCount || 1));
+  const [platformId, setPlatformId] = useState(
+    r?.platform?.id != null ? String(r.platform.id) : 'none'
+  );
+  const [imageChoice, setImageChoice] = useState<string | null>(
+    resumeImage && resumeImage.imageChoice !== 'none' ? resumeImage.imageChoice : null
+  );
+  const [customImageRef, setCustomImageRef] = useState(resumeImage?.customImageRef ?? '');
+  const [modelScope, setModelScope] = useState<ModelScope>(() =>
+    r ? scopeOf(r.supportsAllModels, r.modelFamilies ?? []) : 'all'
+  );
+  const [modelFamilies, setModelFamilies] = useState<string[]>(r?.modelFamilies ?? []);
+  const [selectedModelIds, setSelectedModelIds] = useState<number[]>(
+    () => r?.models.map((item) => item.id) ?? []
+  );
   const [creating, setCreating] = useState(false);
   const [step2Error, setStep2Error] = useState('');
 
   // Шаг 3: проверка
-  const [created, setCreated] = useState<StandCreated | null>(null);
-  const [liveStand, setLiveStand] = useState<Stand | null>(null);
+  const [created, setCreated] = useState<StandCreated | null>(r);
+  const [liveStand, setLiveStand] = useState<Stand | null>(r);
+  const finalizingRef = useRef(false);
   const [checkingApi, setCheckingApi] = useState(false);
   const [sshTask, setSshTask] = useState<StandTask | null>(null);
   const pollingTask = Boolean(sshTask && sshTask.status !== 'DONE' && sshTask.status !== 'FAILED');
@@ -166,19 +191,44 @@ export default function StandConnectWizard({
 
   const effectiveGpuId = gpuId ?? (gpus.length === 1 ? gpus[0].id : null);
 
-  // По умолчанию – vLLM: это основной движок стендов
-  const defaultImage =
-    images.find(
-      (image) => image.kind === (isSimulator ? 'SIMULATOR' : 'GPU') && /vllm/i.test(image.name)
-    ) ??
-    images.find((image) => image.kind === (isSimulator ? 'SIMULATOR' : 'GPU')) ??
-    images.find((image) => image.kind !== 'AGENT') ??
-    null;
+  // Образ по умолчанию подбираем под выбранную карту: CUDA-образ на MetaX не заведётся
+  const defaultImage = pickDefaultImage(images, {
+    isSimulator,
+    gpuName: gpus.find((gpu) => gpu.id === effectiveGpuId)?.name,
+  });
   const effectiveImageChoice = imageChoice ?? (defaultImage ? `img:${defaultImage.id}` : 'none');
+
+  // Образ, который стенд будет качать, и доступен ли он: без этого шаг 2 не считается готовым
+  const stepImage =
+    scenario === 'SSH' ? resolveImageSelection(effectiveImageChoice, customImageRef) : null;
+  const stepImageRef = stepImage
+    ? stepImage.engineImageId != null
+      ? (images.find((image) => image.id === stepImage.engineImageId)?.fullImage ?? '')
+      : (stepImage.engineImageRef ?? '')
+    : '';
+  const imageCheck = useImageCheck(stepImageRef ? { ref: stepImageRef } : null);
+  const imageOk = !stepImageRef || imageCheck.result?.ok === true;
+
+  // Черновик открываем на первом незаполненном шаге: без GPU или с недоступным образом – шаг 2
+  const step: 1 | 2 | 3 = stepChoice ?? (r && (r.gpu || r.isSimulator) && imageOk ? 3 : 2);
+
+  // Дошли ли до второго шага: до этого образ, GPU и платформу в стенд не пишем –
+  // иначе черновик с первого шага получил бы движок по умолчанию, который никто не выбирал
+  const [visitedHardware, setVisitedHardware] = useState(() =>
+    Boolean(r && (r.gpu || r.engineImage || r.engineImageRef || r.platform))
+  );
+  const hardwareTouched = visitedHardware || step >= 2;
 
   const currentStand: Stand | null =
     created == null ? null : liveStand?.id === created.id ? liveStand : created;
   const isOnline = currentStand?.status === 'ONLINE';
+
+  // Проверка прошла – стенд больше не черновик, заявки на него пойдут
+  useEffect(() => {
+    if (step === 3 && isOnline && currentStand?.draft) void finalize(true);
+    // finalize читает актуальные поля формы
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, isOnline, currentStand?.draft]);
 
   // Есть ли в окружении Docker, воркер определит сам при проверке SSH
   const onboardingMode: StandOnboardingMode = scenario === 'SSH' ? 'SSH_HOST' : 'INFERENCE_API';
@@ -232,74 +282,73 @@ export default function StandConnectWizard({
   // У готового движка модели видны сами (/v1/models) – спрашиваем только для SSH
   const showModelScope = scenario === 'SSH';
 
-  function handleStep1Next(event: FormEvent) {
-    event.preventDefault();
-    if (scenario === 'API' && !apiUrl.trim()) {
-      setStep1Error('Вставьте адрес движка, например http://10.0.0.5:8000');
-      return;
-    }
-    if (scenario === 'API' && !resolvedHost) {
-      setStep1Error('Адрес движка должен начинаться с http:// или https://');
-      return;
-    }
-    if (scenario !== 'API' && !resolvedHost) {
-      setStep1Error('Укажите IP или hostname стенда');
-      return;
-    }
-    if (scenario === 'SSH' && !sshUser.trim()) {
-      setStep1Error('Укажите SSH-пользователя');
-      return;
-    }
-    setStep1Error('');
-    setStep(2);
+  function setStep(next: 1 | 2 | 3) {
+    if (next >= 2) setVisitedHardware(true);
+    setStepState(next);
   }
 
-  async function handleRegisterStand(event: FormEvent) {
-    event.preventDefault();
-    if (creating) return;
+  function goTo(next: 1 | 2 | 3) {
+    setStep(next);
+  }
 
+  /** Ошибка первого шага или пустая строка. */
+  function step1Problem(): string {
+    if (scenario === 'API' && !apiUrl.trim()) {
+      return 'Вставьте адрес движка, например http://10.0.0.5:8000';
+    }
+    if (scenario === 'API' && !resolvedHost) {
+      return 'Адрес движка должен начинаться с http:// или https://';
+    }
+    if (scenario !== 'API' && !resolvedHost) return 'Укажите IP или hostname стенда';
+    if (scenario === 'SSH' && !sshUser.trim()) return 'Укажите SSH-пользователя';
+    return '';
+  }
+
+  function step2Problem(): string {
     const parsedGpuCount = Number(gpuCount);
     if (!isSimulator && !effectiveGpuId) {
-      setStep2Error(
-        'Выберите GPU – начните вводить название, при необходимости найдём в gpu-specs'
-      );
-      return;
+      return 'Выберите GPU – начните вводить название, при необходимости найдём в gpu-specs';
     }
     if (!isSimulator && (!Number.isInteger(parsedGpuCount) || parsedGpuCount < 1)) {
-      setStep2Error('Количество GPU – целое число от 1');
-      return;
+      return 'Количество GPU – целое число от 1';
     }
     if (showModelScope && modelScope === 'families' && modelFamilies.length === 0) {
-      setStep2Error('Выберите хотя бы одно семейство');
-      return;
+      return 'Выберите хотя бы одно семейство';
     }
     if (showModelScope && modelScope === 'models' && selectedModelIds.length === 0) {
-      setStep2Error('Добавьте хотя бы одну модель');
-      return;
+      return 'Добавьте хотя бы одну модель';
     }
+    return '';
+  }
 
+  function buildPayload(draft: boolean): StandInput {
     const sshEnabled = scenario === 'SSH';
     const apiEnabled = scenario === 'API';
+    const parsedGpuCount = Number(gpuCount);
     const { engineImageId, engineImageRef } =
-      scenario === 'API'
+      scenario === 'API' || !hardwareTouched
         ? { engineImageId: null, engineImageRef: null }
         : resolveImageSelection(effectiveImageChoice, customImageRef);
-
-    const payload: StandInput = {
+    return {
       name: name.trim() || resolvedHost,
       host: resolvedHost,
       isSimulator,
+      draft,
       onboardingMode,
       // На чём гоняют тесты, известно всегда: реальный стенд – в расчёт, симулятор – демо
       verificationLevel: isSimulator ? 'SIMULATOR' : 'VERIFIED_GPU',
       acceptingJobs: true,
-      maxConcurrentJobs: 1,
+      maxConcurrentJobs: created?.maxConcurrentJobs ?? 1,
       supportsAllModels: !showModelScope || modelScope === 'all',
       modelFamilies: showModelScope && modelScope === 'families' ? modelFamilies : [],
-      gpuId: isSimulator ? null : effectiveGpuId,
-      gpuCount: isSimulator ? 0 : parsedGpuCount,
-      platformId: platformId !== 'none' ? Number(platformId) : null,
-      hardwareDescription: null,
+      gpuId: isSimulator || !hardwareTouched ? null : effectiveGpuId,
+      gpuCount: isSimulator
+        ? 0
+        : Number.isInteger(parsedGpuCount) && parsedGpuCount > 0
+          ? parsedGpuCount
+          : 1,
+      platformId: hardwareTouched && platformId !== 'none' ? Number(platformId) : null,
+      hardwareDescription: created?.hardwareDescription ?? null,
       engineImageId,
       engineImageRef,
       agentEnabled: false,
@@ -308,6 +357,7 @@ export default function StandConnectWizard({
       sshPort: sshEnabled ? Number(sshPort) || 22 : null,
       sshUser: sshEnabled ? sshUser.trim() : null,
       sshAuthType: sshEnabled ? sshAuthType : null,
+      // Пусто – на сервере остаётся сохранённый секрет
       sshSecret: sshEnabled && sshSecret.trim() ? sshSecret : null,
       sshAutoManage: sshEnabled ? sshAutoManage : false,
       sshInstallAgent: false,
@@ -320,26 +370,106 @@ export default function StandConnectWizard({
       apiViaSshTunnel: false,
       apiRemotePort: Number(enginePort) || 8000,
       modelIds: showModelScope && modelScope === 'models' ? selectedModelIds : [],
-      comment: null,
+      comment: created?.comment ?? null,
     };
+  }
 
-    setStep2Error('');
+  /** Создаёт стенд или сохраняет уже созданный. Возвращает сохранённый стенд или null. */
+  async function saveStand(draft: boolean, setError: (message: string) => void) {
     setCreating(true);
     try {
-      const response = await api.createStand(payload);
-      setCreated(response);
-      setLiveStand(response);
-      setStep(3);
-      onCreated(response);
-      // Для готового движка сразу проверяем адрес – без лишнего нажатия
-      if (apiEnabled) void checkApi(response.id);
+      const saved: StandCreated = created
+        ? await api.updateStand(created.id, buildPayload(draft))
+        : await api.createStand(buildPayload(draft));
+      setCreated(saved);
+      setLiveStand(saved);
+      // Новый секрет уже на сервере – поле очищаем, пусто значит «оставить сохранённый»
+      setSshSecret('');
+      setApiKey('');
+      onCreated(saved);
+      return saved;
     } catch (cause) {
       const apiError = getApiError(cause);
       const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
       const message = apiError.message || 'Не удалось сохранить стенд';
-      setStep2Error(details ? `${message}: ${details}` : message);
+      setError(details ? `${message}: ${details}` : message);
+      return null;
     } finally {
       setCreating(false);
+    }
+  }
+
+  function handleStep1Next(event: FormEvent) {
+    event.preventDefault();
+    const problem = step1Problem();
+    setStep1Error(problem);
+    if (!problem) goTo(2);
+  }
+
+  /** Сохранить и сразу проверить – с любого шага, когда всё заполнено. */
+  async function handleSaveAndCheck(event?: FormEvent) {
+    event?.preventDefault();
+    if (creating) return;
+    const problem1 = step1Problem();
+    if (problem1) {
+      setStep1Error(problem1);
+      setStep(1);
+      return;
+    }
+    const problem2 = step2Problem();
+    if (problem2) {
+      setStep2Error(problem2);
+      goTo(2);
+      return;
+    }
+    setStep1Error('');
+    setStep2Error('');
+    // Пока проверка не прошла – черновик; уже завершённый стенд остаётся завершённым
+    const saved = await saveStand(created?.draft === false ? false : true, (message) => {
+      if (step === 1) setStep1Error(message);
+      else setStep2Error(message);
+    });
+    if (!saved) return;
+    goTo(3);
+    setSshTask(null);
+    if (saved.api?.enabled) void checkApi(saved.id);
+    else if (saved.ssh?.enabled) void handleInspectSsh(false, saved.id);
+  }
+
+  /** Остановиться и вернуться позже: сохраняем черновиком то, что уже введено. */
+  async function handleSaveDraft() {
+    if (creating) return;
+    const problem = step1Problem();
+    if (problem) {
+      setStep1Error(problem);
+      setStep(1);
+      return;
+    }
+    const saved = await saveStand(true, (message) => {
+      if (step === 1) setStep1Error(message);
+      else setStep2Error(message);
+    });
+    if (!saved) return;
+    toast.success(`Черновик «${saved.name}» сохранён – продолжить можно из списка стендов`);
+    onGoToPool();
+  }
+
+  /** Проверка прошла или пользователь решил добавить без неё – стенд перестаёт быть черновиком. */
+  async function finalize(silent = false) {
+    if (!created || finalizingRef.current) return;
+    finalizingRef.current = true;
+    try {
+      const saved = await api.updateStand(created.id, buildPayload(false));
+      setCreated(saved);
+      setLiveStand(saved);
+      onCreated(saved);
+      if (!silent) toast.success(`Стенд «${saved.name}» добавлен`);
+      return saved;
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось завершить настройку');
+      return null;
+    } finally {
+      finalizingRef.current = false;
     }
   }
 
@@ -359,10 +489,10 @@ export default function StandConnectWizard({
     }
   }
 
-  async function handleInspectSsh(trustHostKey = false) {
-    if (!created) return;
+  async function handleInspectSsh(trustHostKey = false, standId = created?.id) {
+    if (standId == null) return;
     try {
-      setSshTask(await api.inspectStandSsh(created.id, trustHostKey));
+      setSshTask(await api.inspectStandSsh(standId, trustHostKey));
     } catch (cause) {
       toast.error(getApiError(cause).message || 'Не удалось запустить проверку SSH');
     }
@@ -388,10 +518,32 @@ export default function StandConnectWizard({
     setSshSecret('');
     setApiUrl('');
     setApiKey('');
+    setGpuId(null);
+    setGpuCount('1');
+    setPlatformId('none');
+    setImageChoice(null);
+    setCustomImageRef('');
+    setModelScope('all');
+    setModelFamilies([]);
+    setSelectedModelIds([]);
     setCreated(null);
     setLiveStand(null);
     setSshTask(null);
   }
+
+  // Что реально заполнено: шаг 1 – подключение, шаг 2 – железо сохранено в стенде,
+  // шаг 3 – проверка пройдена или стенд добавлен без неё
+  const hardwareSaved = Boolean(created && (created.isSimulator || created.gpu));
+  const stepDone: Record<1 | 2 | 3, boolean> = {
+    1: !step1Problem(),
+    2: hardwareSaved && !step2Problem() && imageOk,
+    3: Boolean(currentStand && !currentStand.draft),
+  };
+  const reachable: Record<1 | 2 | 3, boolean> = {
+    1: true,
+    2: stepDone[1],
+    3: hardwareSaved,
+  };
 
   const selectedImageRef = (() => {
     if (effectiveImageChoice.startsWith('img:')) {
@@ -417,8 +569,10 @@ export default function StandConnectWizard({
           { num: 3 as const, label: 'Проверка' },
         ].map((item, index) => {
           const active = step === item.num;
-          const passed = step > item.num;
-          const canGoBack = step < 3 && item.num < step;
+          // Пройденные шаги и те, до которых уже доходили, – кликабельны в обе стороны
+          // Галочка – только за заполненный шаг, а не за то, что на него заходили
+          const canGoBack = item.num !== step && reachable[item.num];
+          const passed = !active && stepDone[item.num];
           return (
             <li key={item.num} className="flex items-center gap-2">
               {index > 0 && <span className="h-px w-6 bg-border" aria-hidden="true" />}
@@ -426,6 +580,7 @@ export default function StandConnectWizard({
                 type="button"
                 disabled={!canGoBack}
                 onClick={() => canGoBack && setStep(item.num)}
+                title={canGoBack ? `Перейти: ${item.label}` : undefined}
                 aria-current={active ? 'step' : undefined}
                 className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${
                   active
@@ -531,7 +686,9 @@ export default function StandConnectWizard({
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="необязательно"
+                  placeholder={
+                    created?.api?.hasApiKey ? 'Сохранён – пусто, чтобы не менять' : 'необязательно'
+                  }
                 />
               </Field>
               <div className="flex flex-col gap-2.5 sm:col-span-2">
@@ -631,7 +788,11 @@ export default function StandConnectWizard({
                     rows={3}
                     value={sshSecret}
                     onChange={(e) => setSshSecret(e.target.value)}
-                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                    placeholder={
+                      created?.ssh?.hasSecret
+                        ? 'Сохранён – оставьте пустым, чтобы не менять'
+                        : '-----BEGIN OPENSSH PRIVATE KEY-----'
+                    }
                     className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs"
                   />
                 ) : (
@@ -640,6 +801,9 @@ export default function StandConnectWizard({
                     type="password"
                     value={sshSecret}
                     onChange={(e) => setSshSecret(e.target.value)}
+                    placeholder={
+                      created?.ssh?.hasSecret ? 'Сохранён – оставьте пустым, чтобы не менять' : ''
+                    }
                   />
                 )}
               </Field>
@@ -720,11 +884,27 @@ export default function StandConnectWizard({
 
           {step1Error && <FieldError>{step1Error}</FieldError>}
 
-          <div className="flex justify-end">
-            <Button type="submit">
-              Далее
-              <Icon icon="solar:alt-arrow-right-linear" aria-hidden="true" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button type="button" variant="ghost" disabled={creating} onClick={handleSaveDraft}>
+              <Icon icon="solar:diskette-linear" aria-hidden="true" />
+              Сохранить черновик
             </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {created && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={creating}
+                  onClick={() => void handleSaveAndCheck()}
+                >
+                  {creating ? 'Сохраняем…' : 'Сохранить и проверить'}
+                </Button>
+              )}
+              <Button type="submit" disabled={creating}>
+                Далее
+                <Icon icon="solar:alt-arrow-right-linear" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         </form>
       )}
@@ -732,7 +912,7 @@ export default function StandConnectWizard({
       {/* Шаг 2 */}
       {step === 2 && (
         <form
-          onSubmit={handleRegisterStand}
+          onSubmit={handleSaveAndCheck}
           className="space-y-6 rounded-2xl border border-border bg-background p-6 sm:p-8"
         >
           {!isSimulator && (
@@ -783,6 +963,9 @@ export default function StandConnectWizard({
               selectedModelIds={selectedModelIds}
               onSelectedModelIdsChange={setSelectedModelIds}
               onModelAdded={onModelAdded}
+              registries={registries}
+              onImageAdded={onImageAdded}
+              onRegistryAdded={onRegistryAdded}
             />
           ) : (
             <p className="flex items-center gap-2 rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
@@ -820,13 +1003,24 @@ export default function StandConnectWizard({
 
           {step2Error && <FieldError>{step2Error}</FieldError>}
 
-          <div className="flex items-center justify-between gap-2">
-            <Button type="button" variant="outline" disabled={creating} onClick={() => setStep(1)}>
-              <Icon icon="solar:alt-arrow-left-linear" aria-hidden="true" />
-              Назад
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={creating}
+                onClick={() => setStep(1)}
+              >
+                <Icon icon="solar:alt-arrow-left-linear" aria-hidden="true" />
+                Назад
+              </Button>
+              <Button type="button" variant="ghost" disabled={creating} onClick={handleSaveDraft}>
+                <Icon icon="solar:diskette-linear" aria-hidden="true" />
+                Сохранить черновик
+              </Button>
+            </div>
             <Button type="submit" disabled={creating}>
-              {creating ? 'Сохраняем…' : 'Сохранить стенд'}
+              {creating ? 'Сохраняем…' : 'Сохранить и проверить'}
             </Button>
           </div>
         </form>
@@ -840,15 +1034,16 @@ export default function StandConnectWizard({
             <StatusDot stand={currentStand} size={12} />
           </div>
 
-          {!isOnline && (
+          {(!isOnline || currentStand.draft) && (
             <p className="flex items-start gap-2 rounded-lg bg-muted/50 px-3.5 py-2.5 text-sm text-muted-foreground">
               <Icon
                 icon="solar:inbox-linear"
                 className="mt-0.5 size-4 shrink-0"
                 aria-hidden="true"
               />
-              Стенд сохранён. Тесты можно ставить уже сейчас – заявки подождут в очереди и
-              запустятся, когда стенд выйдет на связь.
+              {currentStand.draft
+                ? 'Стенд сохранён черновиком, чтобы его можно было проверить. Проверка пройдёт – он станет обычным стендом и начнёт брать заявки.'
+                : 'Стенд добавлен. Тесты можно ставить уже сейчас – заявки подождут в очереди и запустятся, когда стенд выйдет на связь.'}
             </p>
           )}
 
@@ -880,6 +1075,26 @@ export default function StandConnectWizard({
                 />
                 {checkingApi ? 'Проверяем…' : 'Проверить ещё раз'}
               </Button>
+            </div>
+          )}
+
+          {/* Образ не подтверждён – не блокируем: стенд может видеть Registry, который не видит сервис */}
+          {stepImageRef && !imageCheck.checking && imageCheck.result && !imageCheck.result.ok && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border px-3.5 py-2.5 text-xs">
+              <span className="font-medium text-destructive-text">
+                Образ не проверен: {imageCheck.result.message}
+              </span>
+              <InfoHint>
+                Сервис не смог достучаться до образа. Если стенд видит Registry сам (например, через
+                свой VPN), тест всё равно пройдёт – иначе упадёт на скачивании образа.
+              </InfoHint>
+              <button
+                type="button"
+                className="font-medium whitespace-nowrap text-link hover:underline"
+                onClick={() => setStep(2)}
+              >
+                Сменить образ
+              </button>
             </div>
           )}
 
@@ -934,7 +1149,18 @@ export default function StandConnectWizard({
                     : ''}
                 </p>
               )}
-              {sshTask?.status === 'FAILED' && sshTask.error && <ErrorText error={sshTask.error} />}
+              {sshTask?.status === 'FAILED' && sshTask.error && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <ErrorText error={sshTask.error} />
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-link hover:underline"
+                    onClick={() => setStep(1)}
+                  >
+                    Изменить подключение
+                  </button>
+                </div>
+              )}
               {sshTask && sshTask.status === 'PENDING' && (
                 <p className="text-xs text-muted-foreground">Ждём свободного исполнителя тестов…</p>
               )}
@@ -946,9 +1172,26 @@ export default function StandConnectWizard({
               <Icon icon="solar:add-circle-linear" aria-hidden="true" />
               Ещё один стенд
             </Button>
-            <Button type="button" onClick={onGoToPool}>
-              Готово
-            </Button>
+            {currentStand.draft ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={async () => {
+                    if (await finalize()) onGoToPool();
+                  }}
+                >
+                  Добавить без проверки
+                </Button>
+                <Button type="button" onClick={onGoToPool}>
+                  Закончить позже
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" onClick={onGoToPool}>
+                Готово
+              </Button>
+            )}
           </div>
         </div>
       )}

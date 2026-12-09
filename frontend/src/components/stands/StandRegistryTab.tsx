@@ -30,6 +30,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -46,6 +47,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import ImageCheckDot from './ImageCheckDot';
+import { isDockerHub, looksLikeImageRef, parseImageRef } from './imageRef';
+import { forgetImageChecks, useImageCheck } from './useImageCheck';
 
 const IMAGE_KIND_VIEW: Record<StandEngineImageKind, { label: string; className: string }> = {
   GPU: { label: 'GPU-движок', className: 'border-sky-200 bg-sky-50 text-sky-900' },
@@ -53,96 +57,121 @@ const IMAGE_KIND_VIEW: Record<StandEngineImageKind, { label: string; className: 
   AGENT: { label: 'Агент', className: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
 };
 
-export interface StandRegistryTabProps {
-  registries: StandRegistry[];
-  images: StandEngineImage[];
-  onChanged: () => void;
+const DIALOG_CLASS = 'max-h-[90vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-2xl';
+
+function errorText(cause: unknown, fallback: string): string {
+  const apiError = getApiError(cause);
+  const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
+  const message = apiError.message || fallback;
+  return details ? `${message}: ${details}` : message;
 }
 
-function AddRegistryForm({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [name, setName] = useState('');
-  const [domain, setDomain] = useState('');
-  const [username, setUsername] = useState('');
+function sameDomain(first: string, second: string): boolean {
+  return (
+    first.toLowerCase() === second.toLowerCase() || (isDockerHub(first) && isDockerHub(second))
+  );
+}
+
+/* ---------- Registry ---------- */
+
+function RegistryForm({
+  registry,
+  onClose,
+  onSaved,
+}: {
+  registry: StandRegistry | null;
+  onClose: () => void;
+  onSaved: (registry: StandRegistry) => void;
+}) {
+  const [name, setName] = useState(registry?.name ?? '');
+  const [domain, setDomain] = useState(registry?.domain ?? '');
+  const [username, setUsername] = useState(registry?.username ?? '');
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    // Форма может быть в окне поверх формы стенда – submit не должен уйти наверх
+    event.stopPropagation();
     if (saving) return;
-
-    const trimmedName = name.trim();
-    const trimmedDomain = domain.trim();
-    if (!trimmedName || !trimmedDomain) {
-      setError('Укажите название и домен Registry');
-      return;
-    }
+    // Домен вставили ссылкой – убираем схему и путь
+    const cleanDomain = domain
+      .trim()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '');
+    if (!cleanDomain) return setError('Укажите домен Registry');
 
     const payload: StandRegistryInput = {
-      name: trimmedName,
-      domain: trimmedDomain,
+      name: name.trim() || cleanDomain,
+      domain: cleanDomain,
       username: username.trim() || null,
       password: password.trim() || null,
     };
-
     setError('');
     setSaving(true);
     try {
-      const created = await api.createStandRegistry(payload);
-      toast.success(`Registry «${created.name}» добавлен`);
-      onCreated();
+      const saved = registry
+        ? await api.updateStandRegistry(registry.id, payload)
+        : await api.createStandRegistry(payload);
+      forgetImageChecks();
+      toast.success(registry ? 'Registry сохранён' : `Registry «${saved.name}» добавлен`);
+      onSaved(saved);
     } catch (cause) {
-      const apiError = getApiError(cause);
-      const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
-      const message = apiError.message || 'Не удалось добавить Registry';
-      setError(details ? `${message}: ${details}` : message);
-      toast.error(message);
+      setError(errorText(cause, 'Не удалось сохранить Registry'));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <Field>
-        <FieldLabel htmlFor="reg-name">Название</FieldLabel>
-        <Input
-          id="reg-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Например: Внутренний Registry Т1"
-          maxLength={255}
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="reg-domain">Домен</FieldLabel>
-        <Input
-          id="reg-domain"
-          value={domain}
-          onChange={(event) => setDomain(event.target.value)}
-          placeholder="registry.example.com:5050"
-          maxLength={255}
-        />
-      </Field>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor="reg-username">Логин (опц.)</FieldLabel>
+          <FieldLabel htmlFor="reg-domain">Домен</FieldLabel>
           <Input
-            id="reg-username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder="deploy-token"
+            id="reg-domain"
+            value={domain}
+            onChange={(event) => setDomain(event.target.value)}
+            placeholder="registry.example.com"
+            maxLength={255}
+            autoFocus={!registry}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="reg-name">Название</FieldLabel>
+          <Input
+            id="reg-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={domain.trim() || 'как домен'}
             maxLength={255}
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="reg-password">Пароль / токен (опц.)</FieldLabel>
+          <FieldLabel htmlFor="reg-username">Логин</FieldLabel>
+          <Input
+            id="reg-username"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            placeholder="пусто – публичный"
+            maxLength={255}
+            autoComplete="off"
+          />
+        </Field>
+        <Field>
+          <span className="flex items-center gap-1.5">
+            <FieldLabel htmlFor="reg-password">Пароль или токен</FieldLabel>
+            <InfoHint>Хранится зашифрованным. Стенд получает его только для docker pull.</InfoHint>
+          </span>
           <Input
             id="reg-password"
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="••••••••"
+            placeholder={registry?.hasPassword ? 'сохранён – пусто, чтобы не менять' : ''}
+            autoComplete="new-password"
+            disabled={!username.trim()}
           />
         </Field>
       </div>
@@ -154,118 +183,370 @@ function AddRegistryForm({ onClose, onCreated }: { onClose: () => void; onCreate
           Отмена
         </Button>
         <Button type="submit" disabled={saving}>
-          {saving ? 'Сохранение…' : 'Добавить Registry'}
+          {saving ? 'Сохраняем…' : registry ? 'Сохранить' : 'Добавить'}
         </Button>
       </DialogFooter>
     </form>
   );
 }
 
-function AddImageForm({
+/* ---------- Образ ---------- */
+
+/**
+ * Тег с пробелом или переносом строки – почти всегда след копирования: перенос съел дефис
+ * или лишний пробел попал в середину. Предлагаем варианты склейки и проверяем каждый в Registry.
+ */
+function tagCandidates(tag: string): string[] {
+  const parts = tag.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return [];
+  return [
+    ...new Set([parts.join('-'), parts.join(''), parts.join('_'), parts.join('.'), parts[0]]),
+  ];
+}
+
+function TagCandidate({
+  base,
+  tag,
+  checkable,
+  onPick,
+}: {
+  base: string;
+  tag: string;
+  checkable: boolean;
+  onPick: () => void;
+}) {
+  const check = useImageCheck(checkable ? { ref: `${base}:${tag}` } : null, 0);
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-background"
+    >
+      {checkable && <ImageCheckDot checking={check.checking} result={check.result} />}
+      <span className="min-w-0 flex-1 font-mono text-xs break-all text-foreground">{tag}</span>
+      {checkable && !check.checking && check.result && (
+        <span
+          className={`shrink-0 text-xs ${check.result.ok ? 'text-emerald-700' : 'text-muted-foreground'}`}
+        >
+          {check.result.ok
+            ? 'есть в Registry'
+            : check.result.code === 'NOT_FOUND'
+              ? 'нет'
+              : 'не проверить'}
+        </span>
+      )}
+    </button>
+  );
+}
+
+export function ImageForm({
   registries,
+  image,
+  initialRef,
   onClose,
-  onCreated,
+  onSaved,
+  onRegistryCreated,
 }: {
   registries: StandRegistry[];
+  image: StandEngineImage | null;
+  /** Ссылка, с которой открыли форму (например, из поля образа у стенда). */
+  initialRef?: string;
   onClose: () => void;
-  onCreated: () => void;
+  onSaved: (image: StandEngineImage) => void;
+  onRegistryCreated?: (registry: StandRegistry) => void;
 }) {
+  const initialParsed = initialRef ? parseImageRef(initialRef) : null;
+  const parsedInitial = initialParsed && 'ref' in initialParsed ? initialParsed.ref : null;
+  const initialRegistry = parsedInitial
+    ? registries.find((item) => sameDomain(item.domain, parsedInitial.domain))
+    : null;
+
   const [registryId, setRegistryId] = useState(() =>
-    registries[0]?.id != null ? String(registries[0].id) : ''
+    image
+      ? String(image.registryId)
+      : parsedInitial
+        ? initialRegistry
+          ? String(initialRegistry.id)
+          : 'new'
+        : registries[0]?.id != null
+          ? String(registries[0].id)
+          : 'new'
   );
-  const [name, setName] = useState('');
-  const [tag, setTag] = useState('latest');
-  const [kind, setKind] = useState<StandEngineImageKind>('GPU');
-  const [arch, setArch] = useState('CUDA 12.x (NVIDIA)');
-  const [summary, setSummary] = useState('');
+  const [newDomain, setNewDomain] = useState(
+    parsedInitial && !initialRegistry ? parsedInitial.domain : ''
+  );
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [name, setName] = useState(image?.name ?? parsedInitial?.repository ?? '');
+  const [tag, setTag] = useState(image?.tag ?? parsedInitial?.tag ?? 'latest');
+  const [kind, setKind] = useState<StandEngineImageKind>(image?.kind ?? 'GPU');
+  const [arch, setArch] = useState(image?.arch ?? '');
+  const [summary, setSummary] = useState(image?.summary ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const isNewRegistry = registryId === 'new';
+  const registry = registries.find((item) => String(item.id) === registryId) ?? null;
+  const domain = isNewRegistry ? newDomain.trim() : (registry?.domain ?? '');
+
+  // Вставили полную ссылку в любое поле – раскладываем по Registry, репозиторию и тегу
+  function applyFullRef(raw: string): boolean {
+    const value = raw.trim();
+    if (!looksLikeImageRef(value)) return false;
+    const firstSegment = value.split('/')[0];
+    const hasDomain = value.includes('/') && /[.:]|^localhost$/.test(firstSegment);
+    const hasTag = value.slice(value.lastIndexOf('/') + 1).includes(':');
+    // «team/vllm» без домена и тега – обычный ввод репозитория, не раскладываем
+    if (!hasDomain && !hasTag) return false;
+    const parsed = parseImageRef(value);
+    if (!('ref' in parsed)) {
+      // Тег с пробелом: имя и домен всё равно разложим, тег оставим как есть – покажем ошибку
+      const spaceIndex = value.search(/\s/);
+      if (spaceIndex > 0 && value.slice(0, spaceIndex).includes(':')) {
+        const head = parseImageRef(value.slice(0, spaceIndex));
+        if ('ref' in head) {
+          applyParts(head.ref.domain, head.ref.repository, value.slice(value.lastIndexOf(':') + 1));
+          return true;
+        }
+      }
+      return false;
+    }
+    const { ref } = parsed;
+    // Без домена в ссылке Registry не трогаем: это может быть «repo:tag» в выбранном Registry
+    const repository =
+      !hasDomain && ref.repository.startsWith('library/') && !value.startsWith('library/')
+        ? ref.repository.slice('library/'.length)
+        : ref.repository;
+    applyParts(hasDomain ? ref.domain : null, repository, hasTag ? ref.tag : tag);
+    return true;
+  }
+
+  function applyParts(nextDomain: string | null, repository: string, nextTag: string) {
+    if (nextDomain) {
+      const known = registries.find((item) => sameDomain(item.domain, nextDomain));
+      if (known) {
+        setRegistryId(String(known.id));
+      } else {
+        setRegistryId('new');
+        setNewDomain(nextDomain);
+      }
+    }
+    setName(repository);
+    setTag(nextTag);
+  }
+
+  const composedRef =
+    domain && name.trim() ? `${domain}/${name.trim()}:${tag.trim() || 'latest'}` : '';
+  const parsed = composedRef ? parseImageRef(composedRef) : null;
+  const parseError = parsed && 'error' in parsed ? parsed.error : '';
+  const candidates = domain && name.trim() ? tagCandidates(tag) : [];
+  // Новый Registry с логином проверим после сохранения – пока у сервиса нет его пароля
+  const canCheckNow = Boolean(composedRef) && !parseError && !(isNewRegistry && newUsername.trim());
+  const check = useImageCheck(canCheckNow ? { ref: composedRef } : null, 700);
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    // Форма может быть в окне поверх формы стенда – submit не должен уйти наверх
+    event.stopPropagation();
     if (saving) return;
-
-    const parsedRegistryId = Number(registryId);
-    const trimmedName = name.trim();
-    if (!Number.isInteger(parsedRegistryId) || parsedRegistryId <= 0) {
-      setError('Выберите Registry');
-      return;
-    }
-    if (!trimmedName) {
-      setError('Укажите имя репозитория образа');
-      return;
-    }
-
-    const payload: StandEngineImageInput = {
-      registryId: parsedRegistryId,
-      name: trimmedName,
-      tag: tag.trim() || 'latest',
-      kind,
-      arch: arch.trim() || null,
-      summary: summary.trim() || null,
-    };
+    if (isNewRegistry && !newDomain.trim()) return setError('Укажите домен Registry');
+    if (!name.trim()) return setError('Укажите репозиторий образа');
+    if (parseError) return setError(parseError);
 
     setError('');
     setSaving(true);
     try {
-      const created = await api.createStandImage(payload);
-      toast.success(`Образ «${created.name}:${created.tag}» добавлен`);
-      onCreated();
+      let targetRegistryId = registry?.id ?? null;
+      if (isNewRegistry) {
+        const created = await api.createStandRegistry({
+          name: newDomain.trim(),
+          domain: newDomain.trim(),
+          username: newUsername.trim() || null,
+          password: newPassword.trim() || null,
+        });
+        onRegistryCreated?.(created);
+        targetRegistryId = created.id;
+        setRegistryId(String(created.id));
+      }
+      if (targetRegistryId == null) {
+        setError('Выберите Registry');
+        return;
+      }
+      const payload: StandEngineImageInput = {
+        registryId: targetRegistryId,
+        name: name.trim(),
+        tag: tag.trim() || 'latest',
+        kind,
+        arch: arch.trim() || null,
+        summary: summary.trim() || null,
+      };
+      const saved = image
+        ? await api.updateStandImage(image.id, payload)
+        : await api.createStandImage(payload);
+      forgetImageChecks();
+      toast.success(image ? 'Образ сохранён' : `Образ ${saved.name}:${saved.tag} добавлен`);
+      onSaved(saved);
     } catch (cause) {
-      const apiError = getApiError(cause);
-      const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
-      const message = apiError.message || 'Не удалось добавить образ движка';
-      setError(details ? `${message}: ${details}` : message);
-      toast.error(message);
+      setError(errorText(cause, 'Не удалось сохранить образ'));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <Field>
-        <FieldLabel htmlFor="img-registry">Docker Registry</FieldLabel>
-        <Select value={registryId} onValueChange={setRegistryId} disabled={registries.length === 0}>
-          <SelectTrigger id="img-registry">
-            <SelectValue placeholder="Выберите Registry" />
-          </SelectTrigger>
-          <SelectContent>
-            {registries.map((registry) => (
-              <SelectItem key={registry.id} value={String(registry.id)}>
-                {registry.name} ({registry.domain})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor="img-name">Репозиторий образа</FieldLabel>
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_2fr]">
+        <Field>
+          <FieldLabel htmlFor="img-registry">Registry</FieldLabel>
+          <Select value={registryId} onValueChange={setRegistryId}>
+            <SelectTrigger id="img-registry">
+              <SelectValue placeholder="Выберите" />
+            </SelectTrigger>
+            <SelectContent>
+              {registries.map((item) => (
+                <SelectItem key={item.id} value={String(item.id)}>
+                  {item.domain}
+                </SelectItem>
+              ))}
+              <SelectItem value="new">Новый Registry…</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <span className="flex items-center gap-1.5">
+            <FieldLabel htmlFor="img-name">Репозиторий</FieldLabel>
+            <InfoHint>
+              Можно вставить ссылку целиком, например registry.example.com/team/vllm:0.9.1 – она
+              сама разложится по полям.
+            </InfoHint>
+          </span>
           <Input
             id="img-name"
             value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="vllm/vllm-openai"
-            maxLength={255}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="img-tag">Тег</FieldLabel>
-          <Input
-            id="img-tag"
-            value={tag}
-            onChange={(event) => setTag(event.target.value)}
-            placeholder="latest"
-            maxLength={100}
+            onChange={(event) => {
+              if (!applyFullRef(event.target.value)) setName(event.target.value);
+            }}
+            placeholder="vllm/vllm-openai или ссылка целиком"
+            maxLength={500}
+            className="font-mono text-sm"
+            autoFocus={!image}
           />
         </Field>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {isNewRegistry && (
+        <div className="grid grid-cols-1 gap-4 rounded-xl border border-dashed border-border p-4 sm:grid-cols-[2fr_1fr_1fr]">
+          <Field>
+            <FieldLabel htmlFor="img-new-domain">Домен Registry</FieldLabel>
+            <Input
+              id="img-new-domain"
+              value={newDomain}
+              onChange={(event) => setNewDomain(event.target.value)}
+              placeholder="registry.example.com"
+              className="font-mono text-sm"
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="img-new-user">Логин</FieldLabel>
+            <Input
+              id="img-new-user"
+              value={newUsername}
+              onChange={(event) => setNewUsername(event.target.value)}
+              placeholder="пусто – публичный"
+              autoComplete="off"
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="img-new-password">Пароль или токен</FieldLabel>
+            <Input
+              id="img-new-password"
+              type="password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              autoComplete="new-password"
+              disabled={!newUsername.trim()}
+            />
+          </Field>
+        </div>
+      )}
+
+      <Field>
+        <FieldLabel htmlFor="img-tag">Тег</FieldLabel>
+        <Input
+          id="img-tag"
+          value={tag}
+          onChange={(event) => {
+            if (!applyFullRef(event.target.value)) setTag(event.target.value);
+          }}
+          placeholder="latest"
+          maxLength={128}
+          className="font-mono text-sm"
+        />
+      </Field>
+
+      {/* Проверка доступа */}
+      {composedRef && (
+        <div className="flex items-start gap-2.5 rounded-lg bg-muted/50 px-3.5 py-2.5 text-sm">
+          {parseError && candidates.length > 0 ? (
+            <div className="w-full space-y-1.5">
+              <p className="text-destructive-text">
+                В теге пробел или перенос строки – так тег не бывает. Похоже, при копировании
+                потерялся символ. Выберите вариант:
+              </p>
+              <div className="space-y-0.5">
+                {candidates.map((candidate) => (
+                  <TagCandidate
+                    key={candidate}
+                    base={`${domain}/${name.trim()}`}
+                    tag={candidate}
+                    checkable={!(isNewRegistry && newUsername.trim())}
+                    onPick={() => setTag(candidate)}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : parseError ? (
+            <span className="text-destructive-text">{parseError}</span>
+          ) : !canCheckNow ? (
+            <span className="text-muted-foreground">
+              Доступ проверим после сохранения – нужен пароль нового Registry.
+            </span>
+          ) : (
+            <>
+              <span className="mt-1.5">
+                <ImageCheckDot checking={check.checking} result={check.result} />
+              </span>
+              <span className="min-w-0 flex-1 break-all">
+                <span className="font-mono text-xs text-muted-foreground">{composedRef}</span>
+                <span
+                  className={`block ${
+                    check.checking
+                      ? 'text-muted-foreground'
+                      : check.result?.ok
+                        ? 'text-emerald-700'
+                        : 'text-destructive-text'
+                  }`}
+                >
+                  {check.checking
+                    ? 'Проверяем доступ…'
+                    : check.result?.ok
+                      ? 'Образ доступен – стенд его скачает'
+                      : check.result?.message}
+                </span>
+              </span>
+              {!check.checking && check.result && !check.result.ok && (
+                <Button type="button" size="xs" variant="ghost" onClick={check.recheck}>
+                  Ещё раз
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor="img-kind">Тип образа</FieldLabel>
+          <FieldLabel htmlFor="img-kind">Тип</FieldLabel>
           <Select value={kind} onValueChange={(value) => setKind(value as StandEngineImageKind)}>
             <SelectTrigger id="img-kind">
               <SelectValue />
@@ -278,32 +559,25 @@ function AddImageForm({
           </Select>
         </Field>
         <Field>
-          <FieldLabel htmlFor="img-arch">Архитектура (опц.)</FieldLabel>
+          <FieldLabel htmlFor="img-arch">Под какие GPU</FieldLabel>
           <Input
             id="img-arch"
             value={arch}
             onChange={(event) => setArch(event.target.value)}
-            placeholder="CUDA 12.x (NVIDIA)"
+            placeholder="CUDA 12.x, ROCm, MetaX…"
             maxLength={100}
           />
         </Field>
       </div>
-
       <Field>
-        <FieldLabel htmlFor="img-summary">Описание (опц.)</FieldLabel>
+        <FieldLabel htmlFor="img-summary">Описание</FieldLabel>
         <Input
           id="img-summary"
           value={summary}
           onChange={(event) => setSummary(event.target.value)}
-          placeholder="Например: OpenAI-совместимый сервер инференса vLLM"
+          placeholder="необязательно"
         />
       </Field>
-
-      {registries.length === 0 && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Сначала добавьте хотя бы один Docker Registry в таблице выше.
-        </p>
-      )}
 
       {error && <FieldError>{error}</FieldError>}
 
@@ -311,26 +585,90 @@ function AddImageForm({
         <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
           Отмена
         </Button>
-        <Button type="submit" disabled={saving || registries.length === 0}>
-          {saving ? 'Сохранение…' : 'Добавить образ'}
+        <Button type="submit" disabled={saving}>
+          {saving ? 'Сохраняем…' : image ? 'Сохранить' : 'Добавить'}
         </Button>
       </DialogFooter>
     </form>
   );
 }
 
+/** Окно добавления или правки образа – используется и в каталоге, и в поле образа у стенда. */
+export function ImageFormDialog({
+  open,
+  registries,
+  image,
+  initialRef,
+  onClose,
+  onSaved,
+  onRegistryCreated,
+}: {
+  open: boolean;
+  registries: StandRegistry[];
+  image: StandEngineImage | null;
+  initialRef?: string;
+  onClose: () => void;
+  onSaved: (image: StandEngineImage) => void;
+  onRegistryCreated?: (registry: StandRegistry) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className={DIALOG_CLASS}>
+        <DialogHeader>
+          <DialogTitle>{image ? 'Образ движка' : 'Добавить образ движка'}</DialogTitle>
+          <DialogDescription>
+            {image
+              ? image.fullImage
+              : 'Вставьте ссылку на образ – Registry, репозиторий и тег заполнятся сами.'}
+          </DialogDescription>
+        </DialogHeader>
+        {open && (
+          <ImageForm
+            registries={registries}
+            image={image}
+            initialRef={initialRef}
+            onClose={onClose}
+            onSaved={onSaved}
+            onRegistryCreated={onRegistryCreated}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ImageRowDot({ image }: { image: StandEngineImage }) {
+  const check = useImageCheck({ ref: image.fullImage }, 0);
+  return <ImageCheckDot checking={check.checking} result={check.result} />;
+}
+
+/* ---------- Вкладка ---------- */
+
+export interface StandRegistryTabProps {
+  registries: StandRegistry[];
+  images: StandEngineImage[];
+  onChanged: () => void;
+}
+
 export default function StandRegistryTab({ registries, images, onChanged }: StandRegistryTabProps) {
   const [regSearch, setRegSearch] = useState('');
   const [imgSearch, setImgSearch] = useState('');
 
-  const [addRegOpen, setAddRegOpen] = useState(false);
-  const [addImgOpen, setAddImgOpen] = useState(false);
+  // null – закрыто, 'new' – добавление, объект – правка
+  const [regForm, setRegForm] = useState<StandRegistry | 'new' | null>(null);
+  const [imgForm, setImgForm] = useState<StandEngineImage | 'new' | null>(null);
 
   const [regToDelete, setRegToDelete] = useState<StandRegistry | null>(null);
-  const [deletingReg, setDeletingReg] = useState(false);
-
   const [imgToDelete, setImgToDelete] = useState<StandEngineImage | null>(null);
-  const [deletingImg, setDeletingImg] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const imagesByRegistry = useMemo(() => {
+    const counts = new Map<number, number>();
+    images.forEach((image) =>
+      counts.set(image.registryId, (counts.get(image.registryId) ?? 0) + 1)
+    );
+    return counts;
+  }, [images]);
 
   const filteredRegistries = useMemo(() => {
     const query = regSearch.trim().toLowerCase();
@@ -356,183 +694,71 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
   }, [images, imgSearch]);
 
   async function confirmDeleteRegistry() {
-    if (!regToDelete || deletingReg || linkedImagesCount > 0) return;
-    setDeletingReg(true);
+    if (!regToDelete || deleting) return;
+    setDeleting(true);
     try {
       await api.deleteStandRegistry(regToDelete.id);
       toast.success(`Registry «${regToDelete.name}» удалён`);
       setRegToDelete(null);
       onChanged();
     } catch (cause) {
-      const apiError = getApiError(cause);
-      toast.error(apiError.message || 'Не удалось удалить Registry');
+      toast.error(getApiError(cause).message || 'Не удалось удалить Registry');
     } finally {
-      setDeletingReg(false);
+      setDeleting(false);
     }
   }
 
   async function confirmDeleteImage() {
-    if (!imgToDelete || deletingImg) return;
-    setDeletingImg(true);
+    if (!imgToDelete || deleting) return;
+    setDeleting(true);
     try {
       await api.deleteStandImage(imgToDelete.id);
-      toast.success(`Образ «${imgToDelete.name}:${imgToDelete.tag}» удалён`);
+      toast.success('Образ удалён');
       setImgToDelete(null);
       onChanged();
     } catch (cause) {
-      const apiError = getApiError(cause);
-      toast.error(apiError.message || 'Не удалось удалить образ');
+      toast.error(getApiError(cause).message || 'Не удалось удалить образ');
     } finally {
-      setDeletingImg(false);
+      setDeleting(false);
     }
   }
 
-  const linkedImagesCount = regToDelete
-    ? images.filter((image) => image.registryId === regToDelete.id).length
-    : 0;
+  const linkedImagesCount = regToDelete ? (imagesByRegistry.get(regToDelete.id) ?? 0) : 0;
 
   return (
     <div className="space-y-6">
-      {/* Card 1: Docker Registry */}
+      {/* Образы – чаще нужны, поэтому первыми */}
       <section className="space-y-4 rounded-xl border border-border bg-background p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-foreground">
-              Docker Registry{' '}
-              <span className="font-normal text-muted-foreground">({registries.length})</span>
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Хранилища контейнеров, откуда берутся образы движков и агентов.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
-              <Icon
-                icon="solar:magnifier-linear"
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                aria-label="Поиск Registry"
-                placeholder="Поиск Registry…"
-                value={regSearch}
-                onChange={(event) => setRegSearch(event.target.value)}
-                className="h-9 pl-8 text-sm"
-              />
-            </div>
-            <Button type="button" size="sm" onClick={() => setAddRegOpen(true)}>
-              <Icon icon="solar:add-circle-linear" aria-hidden="true" />
-              Добавить Registry
-            </Button>
-          </div>
-        </div>
-
-        <div className="min-w-0 overflow-hidden rounded-xl border border-border">
-          <Table aria-label="Список Docker Registry">
-            <TableHeader>
-              <TableRow className="border-b border-navy hover:bg-transparent">
-                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
-                  Название
-                </TableHead>
-                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
-                  Домен
-                </TableHead>
-                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
-                  Логин
-                </TableHead>
-                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
-                  Авторизация
-                </TableHead>
-                <TableHead scope="col" className="w-14 px-3 py-2.5">
-                  <span className="sr-only">Действия</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredRegistries.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                    {registries.length === 0
-                      ? 'Registry ещё не добавлены'
-                      : 'По вашему запросу Registry не найдены'}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredRegistries.map((registry) => (
-                  <TableRow key={registry.id}>
-                    <TableCell className="px-3 py-2.5 font-medium whitespace-normal">
-                      {registry.name}
-                    </TableCell>
-                    <TableCell className="px-3 py-2.5 font-mono text-xs text-muted-foreground">
-                      {registry.domain}
-                    </TableCell>
-                    <TableCell className="px-3 py-2.5 font-mono text-xs">
-                      {registry.username || '–'}
-                    </TableCell>
-                    <TableCell className="px-3 py-2.5">
-                      {registry.hasPassword ? (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-200 bg-emerald-50 text-emerald-800"
-                        >
-                          С паролем / токеном
-                        </Badge>
-                      ) : registry.username ? (
-                        <Badge variant="outline">Только логин</Badge>
-                      ) : (
-                        <Badge variant="secondary">Публичный</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="px-2 py-2.5 text-right">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground hover:text-destructive-text"
-                        aria-label={`Удалить Registry ${registry.name}`}
-                        onClick={() => setRegToDelete(registry)}
-                      >
-                        <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </section>
-
-      {/* Card 2: Engine Images Catalog */}
-      <section className="space-y-4 rounded-xl border border-border bg-background p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-foreground">
-              Каталог образов движков{' '}
+            <h2 className="flex items-center gap-1.5 text-base font-bold text-foreground">
+              Образы движков{' '}
               <span className="font-normal text-muted-foreground">({images.length})</span>
+              <InfoHint>
+                Из них выбирают образ при настройке стенда. Точка у образа – проверка доступа:
+                зелёная значит, что образ есть в Registry и стенд его скачает.
+              </InfoHint>
             </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Готовые образы инференс-движков и агентов, доступные при настройке стендов.
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
-              <Icon
-                icon="solar:magnifier-linear"
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                aria-label="Поиск образа"
-                placeholder="Поиск образа…"
-                value={imgSearch}
-                onChange={(event) => setImgSearch(event.target.value)}
-                className="h-9 pl-8 text-sm"
-              />
-            </div>
-            <Button type="button" size="sm" onClick={() => setAddImgOpen(true)}>
+            {images.length > 5 && (
+              <div className="relative w-56">
+                <Icon
+                  icon="solar:magnifier-linear"
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  aria-label="Поиск образа"
+                  placeholder="Поиск образа…"
+                  value={imgSearch}
+                  onChange={(event) => setImgSearch(event.target.value)}
+                  className="h-9 pl-8 text-sm"
+                />
+              </div>
+            )}
+            <Button type="button" size="sm" onClick={() => setImgForm('new')}>
               <Icon icon="solar:add-circle-linear" aria-hidden="true" />
               Добавить образ
             </Button>
@@ -540,7 +766,7 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
         </div>
 
         <div className="min-w-0 overflow-hidden rounded-xl border border-border">
-          <Table aria-label="Каталог образов движков">
+          <Table aria-label="Образы движков">
             <TableHeader>
               <TableRow className="border-b border-navy hover:bg-transparent">
                 <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
@@ -550,12 +776,9 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
                   Тип
                 </TableHead>
                 <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
-                  Архитектура
+                  Под какие GPU
                 </TableHead>
-                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
-                  Описание
-                </TableHead>
-                <TableHead scope="col" className="w-14 px-3 py-2.5">
+                <TableHead scope="col" className="w-24 px-3 py-2.5">
                   <span className="sr-only">Действия</span>
                 </TableHead>
               </TableRow>
@@ -563,23 +786,31 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
             <TableBody>
               {filteredImages.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                    {images.length === 0
-                      ? 'Образы движков ещё не добавлены'
-                      : 'По вашему запросу образы не найдены'}
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                    {images.length === 0 ? 'Образов пока нет' : 'Ничего не найдено'}
                   </TableCell>
                 </TableRow>
               ) : (
                 filteredImages.map((image) => {
                   const kindView = IMAGE_KIND_VIEW[image.kind];
                   return (
-                    <TableRow key={image.id}>
+                    <TableRow
+                      key={image.id}
+                      className="cursor-pointer"
+                      onClick={() => setImgForm(image)}
+                    >
                       <TableCell className="min-w-52 px-3 py-2.5 whitespace-normal">
-                        <div className="font-medium text-foreground">
-                          {image.name}:{image.tag}
+                        <div className="flex items-center gap-2">
+                          <span onClick={(event) => event.stopPropagation()}>
+                            <ImageRowDot image={image} />
+                          </span>
+                          <span className="font-mono text-sm [overflow-wrap:anywhere] text-foreground">
+                            {image.name}:{image.tag}
+                          </span>
                         </div>
-                        <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                          {image.fullImage}
+                        <div className="mt-0.5 pl-4 text-xs text-muted-foreground">
+                          {image.registryDomain}
+                          {image.summary ? ` · ${image.summary}` : ''}
                         </div>
                       </TableCell>
                       <TableCell className="px-3 py-2.5">
@@ -590,17 +821,30 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
                       <TableCell className="px-3 py-2.5 whitespace-normal text-muted-foreground">
                         {image.arch || '–'}
                       </TableCell>
-                      <TableCell className="min-w-44 px-3 py-2.5 whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
-                        {image.summary || '–'}
-                      </TableCell>
-                      <TableCell className="px-2 py-2.5 text-right">
+                      <TableCell className="px-2 py-2.5 text-right whitespace-nowrap">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground"
+                          aria-label={`Изменить образ ${image.name}:${image.tag}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setImgForm(image);
+                          }}
+                        >
+                          <Icon icon="solar:pen-linear" aria-hidden="true" />
+                        </Button>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-sm"
                           className="text-muted-foreground hover:text-destructive-text"
                           aria-label={`Удалить образ ${image.name}:${image.tag}`}
-                          onClick={() => setImgToDelete(image)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setImgToDelete(image);
+                          }}
                         >
                           <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
                         </Button>
@@ -614,20 +858,145 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
         </div>
       </section>
 
-      {/* Modal: Add Registry */}
-      <Dialog open={addRegOpen} onOpenChange={setAddRegOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-2xl">
+      {/* Registry */}
+      <section className="space-y-4 rounded-xl border border-border bg-background p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-1.5 text-base font-bold text-foreground">
+            Docker Registry{' '}
+            <span className="font-normal text-muted-foreground">({registries.length})</span>
+            <InfoHint>
+              Откуда стенды скачивают образы. Для закрытого Registry укажите логин и пароль или
+              токен – они хранятся зашифрованными.
+            </InfoHint>
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {registries.length > 5 && (
+              <div className="relative w-56">
+                <Icon
+                  icon="solar:magnifier-linear"
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  aria-label="Поиск Registry"
+                  placeholder="Поиск Registry…"
+                  value={regSearch}
+                  onChange={(event) => setRegSearch(event.target.value)}
+                  className="h-9 pl-8 text-sm"
+                />
+              </div>
+            )}
+            <Button type="button" size="sm" variant="outline" onClick={() => setRegForm('new')}>
+              <Icon icon="solar:add-circle-linear" aria-hidden="true" />
+              Добавить Registry
+            </Button>
+          </div>
+        </div>
+
+        <div className="min-w-0 overflow-hidden rounded-xl border border-border">
+          <Table aria-label="Docker Registry">
+            <TableHeader>
+              <TableRow className="border-b border-navy hover:bg-transparent">
+                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
+                  Домен
+                </TableHead>
+                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
+                  Доступ
+                </TableHead>
+                <TableHead scope="col" className="px-3 py-2.5 font-bold text-brand">
+                  Образов
+                </TableHead>
+                <TableHead scope="col" className="w-24 px-3 py-2.5">
+                  <span className="sr-only">Действия</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredRegistries.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                    {registries.length === 0 ? 'Registry пока нет' : 'Ничего не найдено'}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredRegistries.map((registry) => (
+                  <TableRow
+                    key={registry.id}
+                    className="cursor-pointer"
+                    onClick={() => setRegForm(registry)}
+                  >
+                    <TableCell className="px-3 py-2.5 whitespace-normal">
+                      <div className="font-mono text-sm text-foreground">{registry.domain}</div>
+                      {registry.name !== registry.domain && (
+                        <div className="text-xs text-muted-foreground">{registry.name}</div>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-2.5">
+                      {registry.username ? (
+                        <span className="text-sm">
+                          <span className="font-mono">{registry.username}</span>
+                          <span className="text-muted-foreground">
+                            {registry.hasPassword ? ' · пароль сохранён' : ' · без пароля'}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">Публичный</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-2.5 tabular-nums">
+                      {imagesByRegistry.get(registry.id) ?? 0}
+                    </TableCell>
+                    <TableCell className="px-2 py-2.5 text-right whitespace-nowrap">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground"
+                        aria-label={`Изменить Registry ${registry.domain}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setRegForm(registry);
+                        }}
+                      >
+                        <Icon icon="solar:pen-linear" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground hover:text-destructive-text"
+                        aria-label={`Удалить Registry ${registry.domain}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setRegToDelete(registry);
+                        }}
+                      >
+                        <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+
+      <Dialog open={regForm != null} onOpenChange={(open) => !open && setRegForm(null)}>
+        <DialogContent className={DIALOG_CLASS}>
           <DialogHeader>
-            <DialogTitle>Добавить Docker Registry</DialogTitle>
-            <DialogDescription>
-              Укажите адрес Registry и опциональные учётные данные для закрытых репозиториев.
-            </DialogDescription>
+            <DialogTitle>
+              {regForm === 'new' ? 'Добавить Docker Registry' : 'Docker Registry'}
+            </DialogTitle>
+            <DialogDescription>Для публичного Registry логин и пароль не нужны.</DialogDescription>
           </DialogHeader>
-          {addRegOpen && (
-            <AddRegistryForm
-              onClose={() => setAddRegOpen(false)}
-              onCreated={() => {
-                setAddRegOpen(false);
+          {regForm != null && (
+            <RegistryForm
+              registry={regForm === 'new' ? null : regForm}
+              onClose={() => setRegForm(null)}
+              onSaved={() => {
+                setRegForm(null);
                 onChanged();
               }}
             />
@@ -635,81 +1004,80 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Add Image */}
-      <Dialog open={addImgOpen} onOpenChange={setAddImgOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Добавить образ движка</DialogTitle>
-            <DialogDescription>
-              Зарегистрируйте Docker-образ в каталоге для быстрого выбора в мастере стендов.
-            </DialogDescription>
-          </DialogHeader>
-          {addImgOpen && (
-            <AddImageForm
-              registries={registries}
-              onClose={() => setAddImgOpen(false)}
-              onCreated={() => {
-                setAddImgOpen(false);
-                onChanged();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ImageFormDialog
+        open={imgForm != null}
+        registries={registries}
+        image={imgForm === 'new' ? null : imgForm}
+        onClose={() => setImgForm(null)}
+        onRegistryCreated={() => onChanged()}
+        onSaved={() => {
+          setImgForm(null);
+          onChanged();
+        }}
+      />
 
-      {/* AlertDialog: Delete Registry */}
       <AlertDialog
         open={Boolean(regToDelete)}
-        onOpenChange={(open) => !open && !deletingReg && setRegToDelete(null)}
+        onOpenChange={(open) => !open && !deleting && setRegToDelete(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Удалить Registry «{regToDelete?.name}»?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {linkedImagesCount > 0
-                ? `К этому Registry привязано образов: ${linkedImagesCount}. Сначала удалите связанные образы.`
-                : `Домен ${regToDelete?.domain} будет удалён из справочника.`}
+            <AlertDialogTitle>Удалить Registry?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p className="font-mono break-all text-foreground">{regToDelete?.domain}</p>
+                {linkedImagesCount > 0 && (
+                  <p>
+                    Вместе с ним удалятся его образы: {linkedImagesCount}. Стенды, где они выбраны,
+                    продолжат работать – ссылка на образ у них сохранится.
+                  </p>
+                )}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletingReg}>Отмена</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>Отмена</AlertDialogCancel>
             <AlertDialogAction
-              disabled={deletingReg || linkedImagesCount > 0}
+              disabled={deleting}
               onClick={(event) => {
                 event.preventDefault();
                 confirmDeleteRegistry();
               }}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
-              {deletingReg ? 'Удаление…' : 'Удалить'}
+              {deleting ? 'Удаляем…' : 'Удалить'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* AlertDialog: Delete Image */}
       <AlertDialog
         open={Boolean(imgToDelete)}
-        onOpenChange={(open) => !open && !deletingImg && setImgToDelete(null)}
+        onOpenChange={(open) => !open && !deleting && setImgToDelete(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Удалить образ {imgToDelete?.name}:{imgToDelete?.tag}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>{imgToDelete?.fullImage}</AlertDialogDescription>
+            <AlertDialogTitle>Удалить образ?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p className="font-mono text-xs break-all text-foreground">
+                  {imgToDelete?.fullImage}
+                </p>
+                <p>Стенды, где он выбран, продолжат работать – ссылка на образ у них сохранится.</p>
+              </div>
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletingImg}>Отмена</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>Отмена</AlertDialogCancel>
             <AlertDialogAction
-              disabled={deletingImg}
+              disabled={deleting}
               onClick={(event) => {
                 event.preventDefault();
                 confirmDeleteImage();
               }}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
-              {deletingImg ? 'Удаление…' : 'Удалить'}
+              {deleting ? 'Удаляем…' : 'Удалить'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
