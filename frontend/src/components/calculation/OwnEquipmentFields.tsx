@@ -6,6 +6,13 @@ import { displayText } from '@/lib/utils';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const selectClass =
@@ -64,36 +71,56 @@ export default function OwnEquipmentFields({
       {mode === 'catalog' ? (
         <Field data-invalid={!!errors.configuration}>
           <FieldLabel htmlFor="configuration">Сборка</FieldLabel>
-          <select
-            id="configuration"
-            value={configuration}
-            className={selectClass}
-            disabled={loading}
-            aria-invalid={!!errors.configuration}
-            aria-describedby={errors.configuration ? 'configuration-error' : undefined}
-            {...form.register('configuration', {
+          <Controller
+            name="configuration"
+            control={form.control}
+            rules={{
               validate: (value) =>
                 form.getValues('equipment_mode') !== 'catalog' ||
                 builds.some(({ id }) => String(id) === value) ||
                 'Выберите сборку из каталога',
-              onChange: (event) => {
-                const selected = builds.find(({ id }) => String(id) === event.target.value);
-                if (selected?.modelId != null) {
-                  form.setValue('model', String(selected.modelId), { shouldValidate: true });
-                }
-                form.setValue('weight_precision', selected?.weightsPrecision ?? '');
-                form.clearErrors('weight_precision');
-                if (selected?.kvPrecision) form.setValue('kv_precision', selected.kvPrecision);
-              },
-            })}
-          >
-            <option value="">{loading ? 'Загрузка…' : 'Выберите сборку'}</option>
-            {builds.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+            }}
+            render={({ field }) => (
+              <Select
+                name={field.name}
+                value={build ? field.value : ''}
+                disabled={loading}
+                onValueChange={(value) => {
+                  const selected = builds.find(({ id }) => String(id) === value);
+                  field.onChange(selected ? value : '');
+                  if (selected?.modelId != null) {
+                    form.setValue('model', String(selected.modelId), { shouldValidate: true });
+                  }
+                  form.setValue('weight_precision', selected?.weightsPrecision ?? '');
+                  form.clearErrors('weight_precision');
+                  if (selected?.kvPrecision) form.setValue('kv_precision', selected.kvPrecision);
+                }}
+              >
+                <SelectTrigger
+                  id="configuration"
+                  ref={field.ref}
+                  onBlur={field.onBlur}
+                  aria-invalid={!!errors.configuration}
+                  aria-describedby={errors.configuration ? 'configuration-error' : undefined}
+                >
+                  <SelectValue placeholder={loading ? 'Загрузка…' : 'Выберите сборку'} />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  {builds.length === 0 && (
+                    <SelectItem disabled value="empty">
+                      Нет доступных сборок
+                    </SelectItem>
+                  )}
+                  {builds.map(({ id, name }) => (
+                    <SelectItem key={id} value={String(id)}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                  {build && <SelectItem value="clear">Сбросить выбор</SelectItem>}
+                </SelectContent>
+              </Select>
+            )}
+          />
           <FieldError id="configuration-error">{errors.configuration?.message}</FieldError>
           {!loading && !builds.length && (
             <FieldDescription>
