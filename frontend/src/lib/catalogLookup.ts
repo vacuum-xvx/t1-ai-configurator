@@ -104,9 +104,17 @@ async function modelItem(
   const missing = [
     total == null && 'параметры',
     layers == null && 'слои',
+    heads == null && 'головы внимания',
     kvHeads == null && 'KV-головы',
     headSize == null && 'размер головы',
     context == null && 'контекст',
+  ].filter(Boolean) as string[];
+  // Без архитектуры не посчитать KV-кэш – по такой модели расчёт невозможен
+  const architectureMissing = [
+    layers == null && 'слои',
+    heads == null && 'головы внимания',
+    kvHeads == null && 'KV-головы',
+    headSize == null && 'размер головы',
   ].filter(Boolean) as string[];
 
   const [developer, shortName] = repoId.includes('/')
@@ -119,7 +127,9 @@ async function modelItem(
       ? gated
         ? 'Закрытый репозиторий – нужен доступ на Hugging Face'
         : 'В источнике нет числа параметров или контекста'
-      : undefined;
+      : architectureMissing.length
+        ? `В источнике нет: ${architectureMissing.join(', ')} – без них не посчитать память. Добавьте модель в каталоге вручную`
+        : undefined;
 
   return {
     key: `${keyPrefix}:${repoId}`,

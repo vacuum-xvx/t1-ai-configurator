@@ -12,8 +12,11 @@ export interface CatalogLookupProps<T> {
   sourceLabel: string;
   search: (query: string) => Promise<LookupItem<T>[]>;
   /** Сохраняет позицию в каталог и выбирает её. */
-  onAdd: (item: LookupItem<T>) => Promise<void>;
+  /** Сохраняет позицию в каталог и выбирает её. false – не добавили сразу (например, открыли форму дополнить). */
+  onAdd: (item: LookupItem<T>) => Promise<void | boolean>;
   addLabel?: string;
+  /** Данных не хватает для расчёта – кнопка «Дополнить и добавить» вместо добавления как есть. */
+  needsCompletion?: (item: LookupItem<T>) => boolean;
 }
 
 type LookupState<T> =
@@ -34,6 +37,7 @@ export default function CatalogLookup<T>({
   search,
   onAdd,
   addLabel = 'Добавить и выбрать',
+  needsCompletion,
 }: CatalogLookupProps<T>) {
   const [state, setState] = useState<LookupState<T>>({ status: 'idle' });
   const [addingKey, setAddingKey] = useState<string | null>(null);
@@ -56,7 +60,8 @@ export default function CatalogLookup<T>({
     if (addingKey) return;
     setAddingKey(item.key);
     try {
-      await onAdd(item);
+      const added = await onAdd(item);
+      if (added === false) return;
       toast.success(`Добавлено в каталог: ${item.title}`, {
         description: item.missing.length ? `Нет данных: ${item.missing.join(', ')}` : undefined,
       });
@@ -144,7 +149,11 @@ export default function CatalogLookup<T>({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => add(item)}
           >
-            {addingKey === item.key ? 'Добавляем…' : addLabel}
+            {addingKey === item.key
+              ? 'Добавляем…'
+              : needsCompletion?.(item)
+                ? 'Дополнить и добавить'
+                : addLabel}
           </Button>
         </div>
       ))}

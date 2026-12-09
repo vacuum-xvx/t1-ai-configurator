@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { api } from '@/api';
-import type { Gpu } from '@/api-types';
+import type { Gpu, GpuInput } from '@/api-types';
 import GpuVendorLogo from '@/components/GpuVendorLogo';
 import { ComboboxList } from '@/components/ui/combobox-list';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,14 @@ const norm = (value: string) => value.toLowerCase().replace(/[\s_-]+/g, '');
 
 /** Сколько карт показывать в списке: остальные – через поиск, как у моделей. */
 const LIST_LIMIT = 6;
+
+/** Без скорости памяти и мощности сервис не посчитает скорость и энергопотребление. */
+function incompleteForCalculation(input: GpuInput): boolean {
+  return (
+    !(input.memoryBandwidthTbS && input.memoryBandwidthTbS > 0) ||
+    !(input.powerW && input.powerW > 0)
+  );
+}
 
 export interface GpuPickerProps {
   id: string;
@@ -69,8 +77,8 @@ export default function GpuPicker({
   const hidden = matches.length - shown.length;
   const activeIndex = Math.min(active, Math.max(0, shown.length - 1));
 
-  // Название карты для ручного добавления; null – окно закрыто
-  const [manualName, setManualName] = useState<string | null>(null);
+  // Что уже известно о карте для ручного добавления; null – окно закрыто
+  const [manualInitial, setManualInitial] = useState<Partial<GpuInput> | null>(null);
 
   function pick(gpu: Gpu | null) {
     onChange(gpu?.id ?? null, gpu);
@@ -221,7 +229,15 @@ export default function GpuPicker({
               const known = new Set(gpus.map((gpu) => norm(gpu.name)));
               return items.filter((item) => !known.has(norm(item.input.name)));
             }}
+            needsCompletion={(item) => incompleteForCalculation(item.input)}
             onAdd={async (item) => {
+              // В источнике нет того, без чего не посчитать, – откроем форму, заполненную найденным
+              if (incompleteForCalculation(item.input)) {
+                setDraft(null);
+                setOpen(false);
+                setManualInitial(item.input);
+                return false;
+              }
               const created = await api.createGpu(item.input);
               onGpuAdded?.(created);
               pick(created);
@@ -239,7 +255,7 @@ export default function GpuPicker({
           type="button"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
-            setManualName(query.trim());
+            setManualInitial({ name: query.trim() });
             setDraft(null);
             setOpen(false);
           }}
@@ -256,11 +272,11 @@ export default function GpuPicker({
         </button>
       </ComboboxList>
       <GpuQuickAddDialog
-        open={manualName != null}
-        initialName={manualName ?? ''}
-        onClose={() => setManualName(null)}
+        open={manualInitial != null}
+        initial={manualInitial ?? {}}
+        onClose={() => setManualInitial(null)}
         onAdded={(created) => {
-          setManualName(null);
+          setManualInitial(null);
           onGpuAdded?.(created);
           pick(created);
           toast.success(`Добавлено в каталог: ${created.name}`);
