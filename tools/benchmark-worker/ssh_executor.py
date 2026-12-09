@@ -27,6 +27,7 @@ from stand_common.bench_core import (
 )
 from stand_common.env_inspector import (
     cleanup_remote_benchmark,
+    gpu_occupancy,
     inspect_remote_environment,
     sample_remote_gpu_telemetry,
 )
@@ -83,12 +84,24 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
         if fingerprint:
             info["hostFingerprint"] = fingerprint
         info["hostKeyTrustRequired"] = False
+        # Образ скачивает стенд, а не сервис: доступ проверяем с него самого
+        info["imageCheck"] = check_image_on_stand(ssh_cfg, stand, info)
+        logs.append(f"Образ движка со стенда: {info['imageCheck']}")
         logs.append(
             f"Инспекция {ssh_cfg.user}@{ssh_cfg.host}:{ssh_cfg.port}: "
             f"container={info.get('isContainer')}, docker={info.get('hasDocker')}, "
             f"vllm={info.get('hasVllmCli')}, hw={info.get('hardwareDescription')}"
         )
         return info, "\n".join(logs)
+
+    if task_type == "CHECK_IMAGE":
+        # Образ выбран в мастере, но ещё не сохранён: сервис прислал его в stand.engineImageRef
+        ssh_cfg = _build_ssh_config(stand)
+        rc, out, _ = run_ssh_command(ssh_cfg, "command -v docker >/dev/null 2>&1 && echo yes || echo no", timeout=20)
+        has_docker = rc == 0 and out.strip().endswith("yes")
+        check = check_image_on_stand(ssh_cfg, stand, {"hasDocker": has_docker})
+        logs.append(f"Образ движка со стенда: {check}")
+        return {"imageCheck": check}, "\n".join(logs)
 
     if task_type == "CHECK_TUNNEL_API":
         ssh_cfg = _build_ssh_config(stand)
@@ -485,6 +498,68 @@ def hf_token() -> Optional[str]:
     return token or None
 
 
+def image_access_command(image_ref: str, registry_domain: Optional[str], registry_user: Optional[str]) -> str:
+    """Есть ли образ на стенде или доступен ли он в Registry – без скачивания самого образа.
+
+    Логин, как и при pull, во временный DOCKER_CONFIG: пароль на стенде не остаётся.
+    Печатает LOCAL, REMOTE или FAIL и текст ошибки.
+    """
+    image = shlex.quote(image_ref)
+    login = (
+        f"docker --config \"$cfg\" login {shlex.quote(registry_domain)} "
+        f"-u {shlex.quote(registry_user)} --password-stdin >/dev/null 2>\"$cfg/err\" && "
+        if registry_domain and registry_user
+        else ""
+    )
+    return (
+        f"docker image inspect {image} >/dev/null 2>&1 && {{ echo LOCAL; exit 0; }}; "
+        'cfg=$(mktemp -d) && trap \'rm -rf "$cfg"\' EXIT && '
+        f"{{ {login}docker --config \"$cfg\" manifest inspect {image} >/dev/null 2>>\"$cfg/err\" "
+        '&& echo REMOTE || { echo FAIL; tail -c 400 "$cfg/err"; }; }'
+    )
+
+
+def check_image_on_stand(ssh_cfg: SshConfig, stand: dict, info: dict) -> dict:
+    """Доступ к образу движка со стенда: LOCAL – уже скачан, OK – доступен в Registry, FAILED – нет.
+
+    SKIPPED – проверять нечего: Docker нет (движок пойдёт процессом) или образ не задан.
+    """
+    image_ref = stand.get("engineImageRef")
+    if not image_ref:
+        return {"status": "SKIPPED", "image": None, "message": "Образ не выбран"}
+    if not info.get("hasDocker"):
+        return {"status": "SKIPPED", "image": image_ref,
+                "message": "Docker на стенде нет – движок запустим процессом, образ не нужен"}
+    reg_domain = stand.get("registryDomain")
+    reg_user = stand.get("registryUsername")
+    reg_pass = stand.get("registryPassword")
+    try:
+        rc, out, err = run_ssh_command(
+            ssh_cfg,
+            image_access_command(image_ref, reg_domain, reg_user),
+            stdin_data=(reg_pass + "\n") if (reg_domain and reg_user and reg_pass) else None,
+            timeout=60,
+        )
+    except Exception as exc:  # проверка образа не должна ломать проверку SSH
+        return {"status": "FAILED", "image": image_ref, "message": f"Не удалось проверить: {exc}"}
+    text = redact_secrets((out or "") + (err or ""), [reg_pass, ssh_cfg.secret]).strip()
+    if text.startswith("LOCAL"):
+        return {"status": "LOCAL", "image": image_ref, "message": "Образ уже скачан на стенд"}
+    if text.startswith("REMOTE"):
+        return {"status": "OK", "image": image_ref, "message": "Стенд видит образ в Registry"}
+    detail = text.removeprefix("FAIL").strip()
+    lowered = detail.lower()
+    if "unauthorized" in lowered or "denied" in lowered or "authentication required" in lowered:
+        message = "Стенд не может войти в Registry – проверьте логин и пароль"
+    elif "no such manifest" in lowered or "not found" in lowered or "manifest unknown" in lowered:
+        message = "В Registry нет такого образа или тега"
+    elif detail:
+        message = "Стенд не видит образ: " + detail.splitlines()[-1][:200]
+    else:
+        message = "Стенд не видит образ"
+    return {"status": "FAILED", "image": image_ref, "message": message}
+
+
 def docker_pull_command(image_ref: str, registry_domain: Optional[str], registry_user: Optional[str]) -> str:
     """docker login (пароль — через stdin) + pull во временный DOCKER_CONFIG, который сразу удаляется.
 
@@ -825,6 +900,19 @@ def execute_ssh_job(
         return None, {"error": "Отменена пользователем", "log": None, "cancelled": True}
 
     env_info = inspect_remote_environment(ssh_cfg, engine_port=engine_port)
+
+    # Карта занята чужой задачей – замер был бы занижен: не запускаем, заявка подождёт в очереди
+    engine_container = stand.get("sshEngineContainer") or "ai-configurator-engine"
+    occupancy = gpu_occupancy(ssh_cfg, "idle", engine_container)
+    if occupancy.get("busy"):
+        return None, {
+            "error": f"Карта занята другой задачей: {occupancy.get('reason')}",
+            "log": None,
+            "cancelled": False,
+            "requeue": True,
+            "standBusy": True,
+        }
+
     ok, err_msg = _ensure_engine_running_over_ssh(
         ssh_cfg=ssh_cfg,
         stand=stand,
@@ -839,12 +927,20 @@ def execute_ssh_job(
 
     telemetry_samples: list[dict[str, float]] = []
     stop_telemetry = threading.Event()
+    # Чужая задача, появившаяся на карте посреди теста: результат тогда ненадёжен
+    foreign_during_test: list[str] = []
 
     def _telemetry_loop() -> None:
+        tick = 0
         while not stop_telemetry.is_set():
             sample = sample_remote_gpu_telemetry(ssh_cfg)
             if sample:
                 telemetry_samples.append(sample)
+            tick += 1
+            if tick % 3 == 0 and not foreign_during_test:
+                seen = gpu_occupancy(ssh_cfg, "running", engine_container)
+                if seen.get("busy") and seen.get("reason"):
+                    foreign_during_test.append(str(seen["reason"]))
             stop_telemetry.wait(5.0)
 
     telemetry_thread = threading.Thread(target=_telemetry_loop, daemon=True)
@@ -913,6 +1009,16 @@ def execute_ssh_job(
     finally:
         stop_telemetry.set()
         telemetry_thread.join(timeout=2.0)
+
+    if foreign_during_test:
+        return None, {
+            "error": "Во время теста на карте появилась другая задача – результат отброшен: "
+            + foreign_during_test[0],
+            "log": None,
+            "cancelled": False,
+            "requeue": True,
+            "standBusy": True,
+        }
 
     if bench.get("completed", 0) == 0:
         return None, {

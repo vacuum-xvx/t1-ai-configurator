@@ -308,14 +308,18 @@ class WorkerRuntime:
             log_json("INFO", "Результат заявки отправлен", jobId=job_id, executor=executor_name, httpStatus=code, response=body)
         elif fail_payload is not None:
             # Остановка воркера (деплой, перезапуск пода) — не «отмена пользователем»: возвращаем в очередь
-            requeue = self.shutdown_event.is_set()
+            # Карта стенда занята чужой задачей – тоже не ошибка теста: заявка вернётся в очередь
+            stand_busy = bool(fail_payload.get("standBusy"))
+            shutting_down = self.shutdown_event.is_set()
+            requeue = shutting_down or stand_busy
             fail_body = {
                 "workerId": self.config.worker_id,
-                "error": "Исполнитель перезапускался" if requeue else (fail_payload.get("error") or "Ошибка выполнения"),
+                "error": "Исполнитель перезапускался" if shutting_down else (fail_payload.get("error") or "Ошибка выполнения"),
                 "log": fail_payload.get("log"),
                 "cancelled": False if requeue else bool(fail_payload.get("cancelled")),
                 "cleanupRequired": bool(fail_payload.get("cleanupRequired")),
                 "requeue": requeue,
+                "standBusy": stand_busy,
             }
             code, _ = api_call_with_retry(self.config, "POST", f"/worker/jobs/{job_id}/fail", fail_body)
             status_label = "requeued" if requeue else ("cancelled" if fail_body["cancelled"] else "failed")

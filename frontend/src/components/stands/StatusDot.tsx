@@ -7,7 +7,7 @@ export default function StatusDot({
   stand,
   size = 10,
 }: {
-  stand: Pick<Stand, 'status' | 'acceptingJobs' | 'cleanupRequired'>;
+  stand: Pick<Stand, 'status' | 'acceptingJobs' | 'cleanupRequired' | 'gpuBusyReason'>;
   size?: number;
 }) {
   const meta = standStatusMeta(stand);

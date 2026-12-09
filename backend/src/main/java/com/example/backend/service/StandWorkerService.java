@@ -41,6 +41,9 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 public class StandWorkerService {
 
+    /** На сколько откладываем стенд, если карта занята чужой задачей. */
+    private static final java.time.Duration GPU_BUSY_BACKOFF = java.time.Duration.ofMinutes(5);
+
     private final StandJobRepository jobRepository;
     private final StandRepository standRepository;
     private final StandTaskRepository taskRepository;
@@ -142,8 +145,17 @@ public class StandWorkerService {
             job.setAssignedAt(null);
             job.setStartedAt(null);
             job.setProgressPct(0);
-            job.setProgressStage("В очереди: исполнитель перезапускался");
-            job.setRoutingReason("Воркер остановлен во время теста — заявка будет выполнена заново");
+            if (dto.isStandBusy() && previousStand != null) {
+                // Карта занята чужой задачей: замер был бы занижен. Стенд на время не нагружаем
+                previousStand.setGpuBusyUntil(now.plus(GPU_BUSY_BACKOFF));
+                previousStand.setGpuBusyReason(dto.getError());
+                standRepository.save(previousStand);
+                job.setProgressStage("В очереди: карта стенда занята");
+                job.setRoutingReason(dto.getError() + " – заявка подождёт");
+            } else {
+                job.setProgressStage("В очереди: исполнитель перезапускался");
+                job.setRoutingReason("Воркер остановлен во время теста — заявка будет выполнена заново");
+            }
             jobRepository.save(job);
             if (dto.isCleanupRequired()) {
                 standService.requireCleanup(previousStand);
@@ -192,12 +204,17 @@ public class StandWorkerService {
             }
         }
 
+        // Проверка образа с машины – для образа из задачи, а не сохранённого у стенда
+        String imageOverride = task.getTaskType() == StandTaskType.CHECK_IMAGE
+                && payloadNode != null && payloadNode.hasNonNull("imageRef")
+                ? payloadNode.get("imageRef").asText()
+                : null;
         return new WorkerTaskAssignmentDto(
                 task.getId(),
                 stand.getId(),
                 task.getTaskType(),
                 payloadNode,
-                toTargetDto(stand)
+                toTargetDto(stand, imageOverride)
         );
     }
 
@@ -235,6 +252,22 @@ public class StandWorkerService {
             stand.setSshCheckedAt(now);
             stand.setSshLastError(task.getError());
             standRepository.save(stand);
+        } else if (task.getTaskType() == StandTaskType.CHECK_IMAGE) {
+            // Зайти на стенд не удалось – образ с него не проверен; пишем причину для того же образа
+            String ref = null;
+            try {
+                JsonNode payload = task.getPayloadJson() == null ? null : objectMapper.readTree(task.getPayloadJson());
+                ref = payload != null && payload.hasNonNull("imageRef") ? payload.get("imageRef").asText() : null;
+            } catch (JacksonException ignored) {
+                ref = null;
+            }
+            if (ref != null) {
+                stand.setImageCheckRef(ref);
+                stand.setImageCheckStatus("FAILED");
+                stand.setImageCheckMessage("Не удалось проверить с машины: " + task.getError());
+                stand.setImageCheckAt(now);
+                standRepository.save(stand);
+            }
         } else if (task.getTaskType() == StandTaskType.CLEANUP_BENCH) {
             // Стенд остаётся заблокированным, а причина видна на карточке; фон повторит попытку
             stand.setCleanupError(task.getError());
@@ -254,6 +287,14 @@ public class StandWorkerService {
             stand.setCleanupRequired(false);
             stand.setCleanupError(null);
             standRepository.save(stand);
+            return;
+        }
+
+        if (task.getTaskType() == StandTaskType.CHECK_IMAGE) {
+            if (result != null && result.isObject()) {
+                applyImageCheck(stand, result.get("imageCheck"), now);
+                standRepository.save(stand);
+            }
             return;
         }
 
@@ -292,6 +333,8 @@ public class StandWorkerService {
             }
             stand.setSshCheckedAt(now);
 
+            applyImageCheck(stand, result.get("imageCheck"), now);
+
             updateDiscoveredModelsFromJson(stand, result.get("localEngineModels"), now);
             standRepository.save(stand);
         } else if (task.getTaskType() == StandTaskType.CHECK_TUNNEL_API) {
@@ -328,8 +371,25 @@ public class StandWorkerService {
         }
     }
 
+    /** Итог проверки образа со стенда: LOCAL, OK, FAILED или SKIPPED – для образа из imageCheck.image. */
+    private void applyImageCheck(Stand stand, JsonNode imageCheck, OffsetDateTime now) {
+        if (imageCheck == null || !imageCheck.isObject() || !imageCheck.hasNonNull("status")) {
+            return;
+        }
+        stand.setImageCheckRef(imageCheck.hasNonNull("image") ? imageCheck.get("image").asText() : null);
+        stand.setImageCheckStatus(imageCheck.get("status").asText());
+        stand.setImageCheckMessage(imageCheck.hasNonNull("message") ? imageCheck.get("message").asText() : null);
+        stand.setImageCheckAt(now);
+    }
+
     private WorkerJobAssignmentDto.StandTargetDto toTargetDto(Stand stand) {
-        String resolvedImage = stand.getEngineImageRef();
+        return toTargetDto(stand, null);
+    }
+
+    private WorkerJobAssignmentDto.StandTargetDto toTargetDto(Stand stand, String imageOverride) {
+        String resolvedImage = imageOverride != null && !imageOverride.isBlank()
+                ? imageOverride
+                : stand.getEngineImageRef();
         if ((resolvedImage == null || resolvedImage.isBlank()) && stand.getEngineImage() != null) {
             resolvedImage = stand.getEngineImage().getFullImage();
         }

@@ -36,8 +36,10 @@ import { scopeOf, type ModelScope } from './modelScope';
 import StandModelsAndImageFields from './StandModelsAndImageFields';
 import { initialImageChoice, pickDefaultImage, resolveImageSelection } from './standImageHelpers';
 import { buildEngineDockerCommand, buildEngineServeCommand } from './standUtils';
+import ImageCheckDot from './ImageCheckDot';
 import StatusDot from './StatusDot';
-import { useImageCheck } from './useImageCheck';
+import { imageVerdict, useImageCheck } from './useImageCheck';
+import { useImageCheckOnStand } from './useImageCheckOnStand';
 
 export interface StandConnectWizardProps {
   models: AiModel[];
@@ -207,7 +209,30 @@ export default function StandConnectWizard({
       : (stepImage.engineImageRef ?? '')
     : '';
   const imageCheck = useImageCheck(stepImageRef ? { ref: stepImageRef } : null);
-  const imageOk = !stepImageRef || imageCheck.result?.ok === true;
+  // Образ качает машина – решает проверка с неё; сервис лишь подсказывает, пока SSH не готов
+  const savedStand = liveStand ?? created;
+  const imageOnStand = savedStand?.imageOnStand ?? null;
+  const sshReady =
+    scenario === 'SSH' &&
+    Boolean(
+      savedStand?.ssh?.enabled &&
+      savedStand.ssh.status === 'READY' &&
+      savedStand.ssh.hasKnownHostKey
+    );
+  const standImageCheck = useImageCheckOnStand({
+    standId: created?.id,
+    imageRef: stepImageRef,
+    enabled: sshReady,
+    checkedRef: imageOnStand?.image,
+    onStand: setLiveStand,
+  });
+  const imageResult = imageVerdict(
+    stepImageRef,
+    imageCheck,
+    imageOnStand,
+    standImageCheck.checking
+  );
+  const imageOk = !stepImageRef || (imageResult.source === 'stand' && imageResult.state === 'ok');
 
   // Черновик открываем на первом незаполненном шаге: без GPU или с недоступным образом – шаг 2
   const step: 1 | 2 | 3 = stepChoice ?? (r && (r.gpu || r.isSimulator) && imageOk ? 3 : 2);
@@ -399,11 +424,22 @@ export default function StandConnectWizard({
     }
   }
 
-  function handleStep1Next(event: FormEvent) {
+  /** «Далее»: сохраняем черновик и сразу проверяем подключение – к шагу 2 машина уже на связи. */
+  async function handleStep1Next(event: FormEvent) {
     event.preventDefault();
+    if (creating) return;
     const problem = step1Problem();
     setStep1Error(problem);
-    if (!problem) goTo(2);
+    if (problem) return;
+    const saved = await saveStand(created?.draft === false ? false : true, setStep1Error);
+    if (!saved) return;
+    goTo(2);
+    if (saved.ssh?.enabled && saved.ssh.status !== 'READY') {
+      setSshTask(null);
+      void handleInspectSsh(false, saved.id);
+    } else if (saved.api?.enabled && saved.api.status !== 'READY') {
+      void checkApi(saved.id);
+    }
   }
 
   /** Сохранить и сразу проверить – с любого шага, когда всё заполнено. */
@@ -915,6 +951,53 @@ export default function StandConnectWizard({
           onSubmit={handleSaveAndCheck}
           className="space-y-6 rounded-2xl border border-border bg-background p-6 sm:p-8"
         >
+          {/* Подключение проверяется сразу после шага 1 – здесь коротко его состояние */}
+          {scenario === 'SSH' && savedStand?.ssh?.enabled && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-muted/50 px-3.5 py-2.5 text-xs">
+              <StatusDot stand={savedStand} />
+              <span className="font-medium text-foreground">Машина</span>
+              {hostKeyPending && sshTask?.result ? (
+                <>
+                  <span className="text-amber-900">
+                    Подтвердите отпечаток ключа сервера:{' '}
+                    <span className="font-mono break-all">
+                      {String(sshTask.result.hostFingerprint ?? '')}
+                    </span>
+                  </span>
+                  <Button type="button" size="xs" onClick={handleTrustFingerprintAndRetry}>
+                    Доверять
+                  </Button>
+                </>
+              ) : pollingTask || savedStand.ssh.status === 'CHECKING' ? (
+                <span className="text-muted-foreground">Проверяем подключение…</span>
+              ) : sshTask?.status === 'FAILED' && sshTask.error ? (
+                <>
+                  <ErrorText error={sshTask.error} />
+                  <button
+                    type="button"
+                    className="font-medium text-link hover:underline"
+                    onClick={() => setStep(1)}
+                  >
+                    Изменить подключение
+                  </button>
+                </>
+              ) : sshReady ? (
+                <span className="min-w-0 truncate text-emerald-700">
+                  на связи
+                  {savedStand.hardwareDescription ? ` · ${savedStand.hardwareDescription}` : ''}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="font-medium text-link hover:underline"
+                  onClick={() => void handleInspectSsh(false)}
+                >
+                  Проверить подключение
+                </button>
+              )}
+            </div>
+          )}
+
           {!isSimulator && (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[3fr_1fr]">
               <Field>
@@ -966,6 +1049,16 @@ export default function StandConnectWizard({
               registries={registries}
               onImageAdded={onImageAdded}
               onRegistryAdded={onRegistryAdded}
+              imageOnStand={imageOnStand}
+              standChecking={standImageCheck.checking}
+              onRecheckOnStand={
+                scenario !== 'SSH'
+                  ? undefined
+                  : sshReady
+                    ? standImageCheck.recheck
+                    : // SSH ещё не готов: проверяем подключение, образ проверится сам после него
+                      () => void handleInspectSsh(false)
+              }
             />
           ) : (
             <p className="flex items-center gap-2 rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
@@ -1078,23 +1171,46 @@ export default function StandConnectWizard({
             </div>
           )}
 
-          {/* Образ не подтверждён – не блокируем: стенд может видеть Registry, который не видит сервис */}
-          {stepImageRef && !imageCheck.checking && imageCheck.result && !imageCheck.result.ok && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border px-3.5 py-2.5 text-xs">
-              <span className="font-medium text-destructive-text">
-                Образ не проверен: {imageCheck.result.message}
-              </span>
-              <InfoHint>
-                Сервис не смог достучаться до образа. Если стенд видит Registry сам (например, через
-                свой VPN), тест всё равно пройдёт – иначе упадёт на скачивании образа.
-              </InfoHint>
-              <button
-                type="button"
-                className="font-medium whitespace-nowrap text-link hover:underline"
-                onClick={() => setStep(2)}
+          {/* Образ движка: с сервиса сразу, со стенда – после проверки SSH. Не блокируем */}
+          {stepImageRef && imageResult.state !== 'none' && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border px-3.5 py-2.5 text-xs">
+              <ImageCheckDot
+                checking={imageResult.state === 'checking'}
+                result={
+                  imageResult.state === 'checking'
+                    ? null
+                    : { ok: imageResult.state === 'ok', code: 'OK', message: imageResult.message }
+                }
+              />
+              <span className="font-medium text-foreground">Образ движка</span>
+              <span
+                className={`min-w-0 truncate ${
+                  imageResult.state === 'ok'
+                    ? 'text-emerald-700'
+                    : imageResult.state === 'fail'
+                      ? 'text-destructive-text'
+                      : 'text-muted-foreground'
+                }`}
+                title={imageResult.message}
               >
-                Сменить образ
-              </button>
+                {imageResult.source === 'stand' ? 'с машины: ' : 'предварительно, с сервиса: '}
+                {imageResult.message}
+              </span>
+              {imageResult.source === 'service' && (
+                <InfoHint>
+                  Пока проверено только с сервиса. Образ скачивает машина – проверим с неё, как
+                  только подключение будет готово. Решает её результат.
+                </InfoHint>
+              )}
+              {imageResult.state === 'fail' && (
+                <button
+                  type="button"
+                  className="font-medium whitespace-nowrap text-link hover:underline"
+                  onClick={() => setStep(2)}
+                >
+                  Сменить образ
+                </button>
+              )}
             </div>
           )}
 

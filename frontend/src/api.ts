@@ -267,6 +267,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ knownHostKey, fingerprint }),
     }),
+  checkStandImageOnStand: (id: Id, imageRef: string) =>
+    request<StandTask>('/stands/' + encodeURIComponent(id) + '/check-image', {
+      method: 'POST',
+      body: JSON.stringify({ imageRef }),
+    }),
   inspectStandSsh: (id: Id, trustHostKey = false) =>
     request<StandTask>(
       '/stands/' +

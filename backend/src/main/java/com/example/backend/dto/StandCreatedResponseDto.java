@@ -45,6 +45,8 @@ public record StandCreatedResponseDto(
         OffsetDateTime createdAt,
         boolean draft,
         String cleanupError,
+        String gpuBusyReason,
+        StandResponseDto.ImageOnStandDto imageOnStand,
         String agentToken
 ) {
     public static StandCreatedResponseDto from(StandResponseDto stand, String agentToken) {
@@ -84,6 +86,8 @@ public record StandCreatedResponseDto(
                 stand.createdAt(),
                 stand.draft(),
                 stand.cleanupError(),
+                stand.gpuBusyReason(),
+                stand.imageOnStand(),
                 agentToken
         );
     }

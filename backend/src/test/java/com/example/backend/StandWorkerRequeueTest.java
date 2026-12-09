@@ -75,6 +75,27 @@ class StandWorkerRequeueTest {
     }
 
     @Test
+    void busyGpuRequeuesJobAndPausesStand() {
+        StandJobRepository jobs = mock(StandJobRepository.class);
+        StandRepository stands = mock(StandRepository.class);
+        Stand stand = new Stand();
+        StandJob job = runningJob(stand);
+        when(jobs.findById(42L)).thenReturn(Optional.of(job));
+
+        WorkerJobFailRequestDto dto = new WorkerJobFailRequestDto();
+        dto.setWorkerId("worker-1");
+        dto.setError("Карта занята другой задачей: python train.py (PID 4242, 41000 МБ)");
+        dto.setRequeue(true);
+        dto.setStandBusy(true);
+        service(jobs, stands).failJob(42L, dto);
+
+        assertEquals(StandJobStatus.QUEUED, job.getStatus());
+        assertNull(job.getStand());
+        org.junit.jupiter.api.Assertions.assertTrue(stand.isGpuBusy(OffsetDateTime.now()));
+        assertEquals(dto.getError(), stand.getGpuBusyReason());
+    }
+
+    @Test
     void cancellingJobIsStillCancelledOnRequeue() {
         StandJobRepository jobs = mock(StandJobRepository.class);
         StandJob job = runningJob(new Stand());

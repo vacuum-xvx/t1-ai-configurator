@@ -39,6 +39,7 @@ import StandAgentCommands from './StandAgentCommands';
 import StandModelsAndImageFields from './StandModelsAndImageFields';
 import { initialImageChoice, resolveImageSelection } from './standImageHelpers';
 import StatusDot from './StatusDot';
+import { useImageCheckOnStand } from './useImageCheckOnStand';
 
 export interface StandEditDialogProps {
   stand: Stand | null;
@@ -245,6 +246,20 @@ function StandEditBody({
       setSaving(false);
     }
   }
+
+  // Выбранный образ проверяем с самой машины: качать его будет она
+  const selectedImage = resolveImageSelection(imageChoice, customImageRef);
+  const selectedImageRef =
+    selectedImage.engineImageId != null
+      ? (images.find((image) => image.id === selectedImage.engineImageId)?.fullImage ?? '')
+      : (selectedImage.engineImageRef ?? '');
+  const standImageCheck = useImageCheckOnStand({
+    standId: stand.id,
+    imageRef: viaSsh ? selectedImageRef : '',
+    enabled: Boolean(viaSsh && live.ssh?.status === 'READY' && live.ssh?.hasKnownHostKey),
+    checkedRef: live.imageOnStand?.image,
+    onStand: applyRefreshed,
+  });
 
   function applyRefreshed(updated: Stand) {
     setLive(updated);
@@ -537,6 +552,15 @@ function StandEditBody({
             registries={registries}
             onImageAdded={onImageAdded}
             onRegistryAdded={onRegistryAdded}
+            imageOnStand={live.imageOnStand}
+            standChecking={standImageCheck.checking}
+            onRecheckOnStand={
+              !viaSsh
+                ? undefined
+                : live.ssh?.status === 'READY' && live.ssh?.hasKnownHostKey
+                  ? standImageCheck.recheck
+                  : () => void handleCheck()
+            }
           />
         ) : (
           <p className="text-sm text-muted-foreground">

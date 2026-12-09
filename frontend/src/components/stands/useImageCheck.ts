@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, getApiError } from '@/api';
-import type { StandImageCheck } from '@/api-types';
+import type { StandImageCheck, StandImageOnStand } from '@/api-types';
 
 /** Что проверять. Образ из каталога передаём ссылкой (fullImage) – тот же ключ, что у поля ввода. */
 export type ImageCheckTarget = { ref: string } | null;
@@ -92,4 +92,40 @@ export function useImageCheck(target: ImageCheckTarget, delayMs = 600): ImageChe
 
   const result = key ? (cache.get(key)?.result ?? null) : null;
   return { checking: Boolean(key) && result == null, result, recheck };
+}
+
+/** Итог по образу: стенд, если уже проверял этот образ, иначе сервис. */
+export interface ImageVerdict {
+  state: 'ok' | 'fail' | 'checking' | 'none';
+  source: 'stand' | 'service' | null;
+  message: string;
+}
+
+export function imageVerdict(
+  ref: string,
+  service: Pick<ImageCheckState, 'checking' | 'result'>,
+  onStand?: StandImageOnStand | null,
+  standChecking = false
+): ImageVerdict {
+  if (!ref) return { state: 'none', source: null, message: '' };
+  if (standChecking) {
+    return { state: 'checking', source: 'stand', message: 'Проверяем доступ с машины…' };
+  }
+  // Решающее слово у машины: качать образ будет она
+  if (onStand && onStand.image === ref) {
+    const ok = onStand.status !== 'FAILED';
+    return {
+      state: ok ? 'ok' : 'fail',
+      source: 'stand',
+      message: onStand.message || (ok ? 'Машина видит образ' : 'Машина не видит образ'),
+    };
+  }
+  // С сервиса – только предварительно: машина может видеть Registry иначе
+  if (service.checking) {
+    return { state: 'checking', source: 'service', message: 'Проверяем доступ к образу…' };
+  }
+  if (!service.result) return { state: 'none', source: null, message: '' };
+  return service.result.ok
+    ? { state: 'ok', source: 'service', message: 'Образ доступен' }
+    : { state: 'fail', source: 'service', message: service.result.message };
 }
