@@ -12,7 +12,7 @@ import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import CatalogLookup from '@/components/catalog/CatalogLookup';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
-import { isMeasuredTestSource } from '@/components/tests/testFields';
+import { isMeasuredTestSource, testSourceLabel } from '@/components/tests/testFields';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -130,11 +130,14 @@ const nameColumn: CatalogColumn = [
   ),
 ];
 
+function modelNameWithoutNamespace(name: string) {
+  return name.trim().replace(/^[\w.-]+\/(?=[\w.-]+$)/, '');
+}
+
 function shortModelName(name: string) {
-  const cleanName = name.trim();
+  const cleanName = modelNameWithoutNamespace(name);
   return (
     cleanName
-      .replace(/^[\w.-]+\/(?=[\w.-]+$)/i, '')
       .replace(/[-_\s]+(?:instruct|it)$/i, '')
       .replace(/[-_](?=A?\d+(?:[.,]\d+)?[BM](?:[-_\s]|$))/gi, ' ') || cleanName
   );
@@ -151,7 +154,12 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
     'Модель',
     (model) => {
       const shortName = shortModelName(model.name);
-      const name = counts.get(shortName.toLowerCase()) === 1 ? shortName : model.name;
+      const name =
+        counts.get(shortName.toLowerCase()) === 1
+          ? shortName
+          : [modelNameWithoutNamespace(model.name), model.developer?.trim()]
+              .filter(Boolean)
+              .join(' / ');
       return (
         <Dialog>
           <DialogTrigger asChild>
@@ -159,7 +167,6 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
               type="button"
               className="w-full cursor-pointer rounded-sm text-center font-semibold whitespace-normal text-link underline decoration-link/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-link"
               aria-label={'Открыть карточку модели ' + name}
-              title={name === model.name ? undefined : model.name}
             >
               {name}
             </button>
@@ -210,11 +217,10 @@ function parseSources(source?: string | null) {
         resource: url.pathname.split('/').filter(Boolean).at(-1),
       });
     } else {
-      const label = part
-        .trim()
-        .replace(/^;+|;+$/g, '')
-        .trim();
-      if (label) labels.push(label);
+      for (const segment of part.split(';')) {
+        const label = testSourceLabel(segment);
+        if (label) labels.push(label);
+      }
     }
   });
   return { links, labels };
@@ -338,6 +344,16 @@ const gpuPriceColumn: CatalogColumn = [
   { numeric: true, width: 'w-24' },
 ];
 
+function activeModelParams(model: CatalogRow) {
+  if (model.activeParamsMrd != null) return model.activeParamsMrd;
+
+  const name = model.name.trim().toLowerCase();
+  const developer = model.developer?.replace(/\s+/g, '').toLowerCase();
+  const repoId =
+    model.hfId?.trim().toLowerCase() || (name.includes('/') ? name : `${developer}/${name}`);
+  return repoId === 'liquidai/lfm3-1.7b' ? model.paramsMrd : null;
+}
+
 function configurationSummary(item: CatalogRow) {
   return (
     item.gpuName +
@@ -355,11 +371,11 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   model: [
     ['N, млрд', (item) => formatNumber(item.paramsMrd), { numeric: true }],
     [
-      'Активные параметры (MoE), млрд',
-      (item) => formatNumber(item.activeParamsMrd),
+      'Активные параметры, млрд',
+      (item) => formatNumber(activeModelParams(item)),
       {
         numeric: true,
-        hint: 'Активные параметры (MoE), используемые для обработки одного токена. Полное число параметров указано в столбце «N, млрд».',
+        hint: 'Число параметров, задействованных при обработке одного токена. У MoE-моделей учитываются только выбранные для этого токена эксперты, поэтому значение может быть меньше общего числа параметров N.',
       },
     ],
     ['Слоёв', (item) => formatNumber(item.layersCount), { numeric: true }],
@@ -368,7 +384,9 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     [
       'Варианты весов',
       (item) => {
-        const variants = parseWeightVariants(item.precisions, item.quantizationMethod);
+        const variants = parseWeightVariants(item.precisions, item.quantizationMethod).filter(
+          ({ precision }) => weightFormats.includes(precision)
+        );
         return variants.length ? (
           <div className="flex flex-wrap justify-center gap-1">
             {variants.map((variant) => (

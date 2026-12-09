@@ -13,7 +13,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import TestSourceBadge from './TestSourceBadge';
-import { formatTestDate, formatTestNumber as number } from './testFields';
+import { formatTestDate, formatTestNumber as number, testSourceLabel } from './testFields';
 
 const percentileRows = [
   ['TTFT', ['ttftP50Ms', 'ttftP90Ms', 'ttftP99Ms']],
@@ -36,7 +36,7 @@ function SourceLink({ url }: { url?: string | null }) {
       {url}
     </a>
   ) : (
-    <span className="break-all">{url || '–'}</span>
+    <span className="break-all">{testSourceLabel(url) ?? '–'}</span>
   );
 }
 
@@ -69,6 +69,7 @@ function TestPassport({ test }: { test: BenchmarkTest }) {
     ['Источник', <SourceLink url={test.sourceUrl} />],
     ['Дата и время замера', formatTestDate(test.measuredAt, true)],
   ];
+  const comment = test.comment?.replace(/^\s*«оценка»\s*\(([^()\r\n]+)\)\s*$/i, 'Оценка для $1');
   return (
     <section className="space-y-3">
       <h3 className="font-semibold">Паспорт прогона</h3>
@@ -80,7 +81,7 @@ function TestPassport({ test }: { test: BenchmarkTest }) {
           </div>
         ))}
       </dl>
-      {test.comment && <p className="whitespace-pre-wrap break-words text-sm">{test.comment}</p>}
+      {comment && <p className="whitespace-pre-wrap break-words text-sm">{comment}</p>}
       {test.rawJson != null && (
         <details className="rounded-xl border border-border p-3">
           <summary className="cursor-pointer font-medium">Исходные данные (JSON)</summary>
