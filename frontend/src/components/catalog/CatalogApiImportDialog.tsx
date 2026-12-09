@@ -33,6 +33,11 @@ import { Switch } from '@/components/ui/switch';
 import PaginationBar from '@/components/ui/pagination-bar';
 import {
   fetchCustomCatalogJson,
+  applyGpuChanges,
+  applyModelChanges,
+  gpuSourceChanges,
+  modelSourceChanges,
+  type SourceChange,
   searchGpuSpecs,
   searchHuggingFaceModels,
   searchOpenRouterModels,
@@ -108,6 +113,87 @@ export interface CatalogApiImportDialogProps {
   onImported: (target: 'model' | 'gpu', done: boolean) => void;
 }
 
+/** «Было → стало» по полям позиции из каталога. Снятая галочка – поле остаётся как в каталоге. */
+function SourceChangesPanel({
+  changes,
+  rejected,
+  onToggle,
+}: {
+  changes: SourceChange[];
+  rejected: string[];
+  onToggle: (field: string) => void;
+}) {
+  const show = (value: number | null) =>
+    value == null ? 'пусто' : value.toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+  return (
+    <div className="mt-1 ml-11 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
+      <p className="mb-1 text-xs text-muted-foreground">
+        Что запишется в каталог. Снимите галочку, чтобы оставить значение каталога.
+      </p>
+      <ul className="grid gap-1">
+        {changes.map((change) => (
+          <li key={change.field}>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!rejected.includes(change.field)}
+                onChange={() => onToggle(change.field)}
+                className="size-4 accent-primary"
+              />
+              <span className="w-44 shrink-0 text-muted-foreground">{change.label}</span>
+              <span className="tabular-nums">
+                <span className={change.from == null ? 'text-muted-foreground' : 'line-through'}>
+                  {show(change.from)}
+                </span>
+                {' → '}
+                <b>{show(change.to)}</b>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Счётчик-кнопка: клик выделяет ровно эти позиции, повторный клик снимает выделение. */
+function PickCount({
+  label,
+  keys,
+  selected,
+  onSelect,
+  className,
+}: {
+  label: string;
+  keys: string[];
+  selected: string[];
+  onSelect: (keys: string[]) => void;
+  className: string;
+}) {
+  const active =
+    keys.length > 0 &&
+    selected.length === keys.length &&
+    keys.every((key) => selected.includes(key));
+  if (!keys.length) {
+    return (
+      <span className="px-1.5 py-0.5">
+        {label} <b className={className}>0</b>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      title={active ? 'Показать все позиции' : 'Показать и выделить только эти'}
+      onClick={() => onSelect(active ? [] : keys)}
+      className={`rounded-md px-1.5 py-0.5 underline-offset-2 hover:underline ${active ? 'bg-primary/10 text-foreground' : ''}`}
+    >
+      {label} <b className={className}>{keys.length}</b>
+    </button>
+  );
+}
+
 export default function CatalogApiImportDialog({
   open,
   onClose,
@@ -142,6 +228,13 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
   const [error, setError] = useState('');
   const [latency, setLatency] = useState<number | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  // Клик по «можно добавить / дополнить» показывает только эти позиции и выделяет их
+  const [onlyKeys, setOnlyKeys] = useState<string[] | null>(null);
+  const pick = (keys: string[]) => {
+    setSelected(keys);
+    setOnlyKeys(keys.length ? keys : null);
+    setPage(1);
+  };
   const [page, setPage] = useState(1);
   // Неполные записи (нет обязательных полей, закрытые модели) добавить всё равно нельзя – по умолчанию скрыты
   const [hideIncomplete, setHideIncomplete] = useState(true);
@@ -154,15 +247,20 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
   const target: 'gpus' | 'models' =
     group === 'custom' ? customTarget : group === 'prices' ? 'gpus' : group;
 
-  // Что уже есть в каталоге – чтобы не плодить дубли
+  // Что уже есть в каталоге – чтобы не плодить дубли и знать, что можно дополнить
+  const loadExisting = useCallback(
+    () =>
+      Promise.allSettled([api.getModels(), api.getGpus()]).then(([models, gpus]) =>
+        setExisting({
+          models: models.status === 'fulfilled' ? models.value : [],
+          gpus: gpus.status === 'fulfilled' ? gpus.value : [],
+        })
+      ),
+    []
+  );
   useEffect(() => {
-    Promise.allSettled([api.getModels(), api.getGpus()]).then(([models, gpus]) =>
-      setExisting({
-        models: models.status === 'fulfilled' ? models.value : [],
-        gpus: gpus.status === 'fulfilled' ? gpus.value : [],
-      })
-    );
-  }, []);
+    void loadExisting();
+  }, [loadExisting]);
 
   const inCatalog = useCallback(
     (item: Item) => {
@@ -179,6 +277,35 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
     },
     [existing, target]
   );
+
+  // Карта уже в каталоге, но у неё пусты поля, которые есть в источнике (например, TOPS INT8) –
+  // такую можно дополнить: дописываются только пустые поля, ручные значения не меняются
+  // Позиция уже в каталоге: что из источника можно дописать в пустые поля и что там изменилось.
+  // Ручные значения молча не перезаписываем – изменения показываются «было → стало» и принимаются галочкой
+  const changesFor = useCallback(
+    (item: Item): { id: number; changes: SourceChange[] } | null => {
+      if (item.blocked) return null;
+      if (target === 'gpus') {
+        const input = item.input as GpuInput;
+        const current = existing.gpus.find((gpu) => norm(gpu.name) === norm(input.name));
+        if (!current) return null;
+        const changes = gpuSourceChanges(current, input);
+        return changes.length ? { id: current.id, changes } : null;
+      }
+      const input = item.input as AiModelInput;
+      const current = existing.models.find(
+        (m) =>
+          (input.hfId && (m.hfId ?? '').toLowerCase() === input.hfId.toLowerCase()) ||
+          norm(m.name) === norm(input.name)
+      );
+      if (!current) return null;
+      const changes = modelSourceChanges(current, input);
+      return changes.length ? { id: current.id, changes } : null;
+    },
+    [existing, target]
+  );
+  // Снятые галочки у отдельных полей: ключ позиции → поля, которые не принимаем
+  const [rejectedFields, setRejectedFields] = useState<Record<string, string[]>>({});
 
   const load = useCallback(
     async (nextGroup: Group, search: string, source: ModelSource) => {
@@ -209,6 +336,7 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
         );
       } finally {
         setSelected([]);
+        setOnlyKeys(null);
         setPage(1);
         setLoading(false);
       }
@@ -231,18 +359,30 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
     if (next === 'gpus' || next === 'models') void load(next, '', modelSource);
   }
 
-  const selectable = useCallback((item: Item) => !item.blocked && !inCatalog(item), [inCatalog]);
+  const selectable = useCallback(
+    (item: Item) => (!item.blocked && !inCatalog(item)) || changesFor(item) != null,
+    [inCatalog, changesFor]
+  );
   const stats = useMemo(
     () => ({
-      fresh: items.filter(selectable).length,
-      present: items.filter(inCatalog).length,
+      freshKeys: items.filter((item) => !item.blocked && !inCatalog(item)).map((item) => item.key),
+      fillKeys: items
+        .filter((item) => changesFor(item)?.changes.some(({ kind }) => kind === 'fill'))
+        .map((item) => item.key),
+      changeKeys: items
+        .filter((item) => changesFor(item)?.changes.some(({ kind }) => kind === 'change'))
+        .map((item) => item.key),
+      // «Уже в каталоге» – только те, с которыми делать нечего
+      present: items.filter((item) => inCatalog(item) && changesFor(item) == null).length,
       partial: items.filter((item) => item.blocked && !inCatalog(item)).length,
     }),
-    [items, selectable, inCatalog]
+    [items, inCatalog, changesFor]
   );
-  const shownItems = hideIncomplete
-    ? items.filter((item) => !(item.blocked && !inCatalog(item)))
-    : items;
+  const shownItems = onlyKeys
+    ? items.filter((item) => onlyKeys.includes(item.key))
+    : hideIncomplete
+      ? items.filter((item) => !(item.blocked && !inCatalog(item)))
+      : items;
   const pageCount = Math.max(1, Math.ceil(shownItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageItems = shownItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -253,27 +393,61 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
     if (!chosen.length || importing) return;
     setImporting(true);
     let added = 0;
+    let updated = 0;
     const failed: string[] = [];
     for (const item of chosen) {
       try {
-        if (target === 'gpus') await api.createGpu(item.input as GpuInput);
-        else await api.createModel(item.input as AiModelInput);
-        added += 1;
+        const found = changesFor(item);
+        if (found) {
+          const skip = rejectedFields[item.key] ?? [];
+          const accepted = found.changes.filter(({ field }) => !skip.includes(field));
+          if (!accepted.length) continue;
+          const current =
+            target === 'gpus'
+              ? existing.gpus.find(({ id }) => id === found.id)
+              : existing.models.find(({ id }) => id === found.id);
+          if (!current) continue;
+          if (target === 'gpus') {
+            await api.updateGpu(
+              found.id,
+              applyGpuChanges(current as Gpu, item.input as GpuInput, accepted)
+            );
+          } else {
+            await api.updateModel(
+              found.id,
+              applyModelChanges(current as AiModel, item.input as AiModelInput, accepted)
+            );
+          }
+          updated += 1;
+        } else if (target === 'gpus') {
+          await api.createGpu(item.input as GpuInput);
+          added += 1;
+        } else {
+          await api.createModel(item.input as AiModelInput);
+          added += 1;
+        }
       } catch (cause) {
         failed.push(`${item.title}: ${getApiError(cause).message}`);
       }
     }
     setImporting(false);
+    setSelected([]);
+    setOnlyKeys(null);
     const done = failed.length === 0;
-    if (added) {
-      toast.success(`Добавлено в каталог: ${added}`);
+    if (added || updated) {
+      toast.success(
+        [added && `Добавлено в каталог: ${added}`, updated && `Обновлено: ${updated}`]
+          .filter(Boolean)
+          .join(' · ')
+      );
+      void loadExisting();
       onImported(target === 'gpus' ? 'gpu' : 'model', done);
     }
     if (!done) {
       toast.error(`Не добавлено: ${failed.length}`, { description: failed.slice(0, 3).join('\n') });
       return;
     }
-    if (!added) onClose();
+    if (!added && !updated) onClose();
   }
 
   const selectableKeys = items.filter(selectable).map((item) => item.key);
@@ -462,14 +636,50 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
 
           <div className="flex min-h-72 flex-col gap-3">
             {!loading && items.length > 0 && (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <span className="px-1.5 py-0.5">
                   Найдено <b className="text-foreground">{items.length}</b>
                 </span>
-                <span>
-                  можно добавить <b className="text-emerald-700">{stats.fresh}</b>
-                </span>
-                {stats.present > 0 && <span>уже в каталоге: {stats.present}</span>}
+                <PickCount
+                  label="можно добавить"
+                  keys={stats.freshKeys}
+                  selected={selected}
+                  onSelect={pick}
+                  className="text-emerald-700"
+                />
+                {stats.fillKeys.length > 0 && (
+                  <span className="flex items-center gap-1">
+                    <PickCount
+                      label="можно дополнить"
+                      keys={stats.fillKeys}
+                      selected={selected}
+                      onSelect={pick}
+                      className="text-link"
+                    />
+                    <InfoHint>
+                      Карта уже есть в каталоге, но у неё пусты поля, которые есть в источнике.
+                      Дописываются только пустые поля, введённые вручную значения не меняются.
+                    </InfoHint>
+                  </span>
+                )}
+                {stats.changeKeys.length > 0 && (
+                  <span className="flex items-center gap-1">
+                    <PickCount
+                      label="изменилось в источнике"
+                      keys={stats.changeKeys}
+                      selected={selected}
+                      onSelect={pick}
+                      className="text-amber-700"
+                    />
+                    <InfoHint>
+                      В источнике другие значения, чем в каталоге (разница больше 3 %). Отметьте
+                      позицию – под ней появится «было → стало», лишние поля можно снять.
+                    </InfoHint>
+                  </span>
+                )}
+                {stats.present > 0 && (
+                  <span className="px-1.5 py-0.5">уже в каталоге: {stats.present}</span>
+                )}
                 {stats.partial > 0 && (
                   <label className="ml-auto flex cursor-pointer items-center gap-2 text-foreground">
                     <Switch
@@ -491,7 +701,14 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
             )}
 
             {loading ? (
-              <p className="py-16 text-center text-sm text-muted-foreground">Получаем данные…</p>
+              <p className="py-16 text-center text-sm text-muted-foreground">
+                Получаем данные…
+                {group === 'models' && modelSource === 'openrouter' && (
+                  <span className="mt-1 block text-xs">
+                    Первый раз OpenRouter отдаёт список около 15 секунд
+                  </span>
+                )}
+              </p>
             ) : error ? (
               <p
                 role="alert"
@@ -513,6 +730,9 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
               <ul className="flex flex-col gap-2">
                 {pageItems.map((item) => {
                   const present = inCatalog(item);
+                  const found = changesFor(item);
+                  const fills = found?.changes.filter(({ kind }) => kind === 'fill') ?? [];
+                  const diffs = found?.changes.filter(({ kind }) => kind === 'change') ?? [];
                   const can = selectable(item);
                   const checked = selected.includes(item.key);
                   return (
@@ -551,7 +771,17 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
                             >
                               {item.title}
                             </span>
-                            {present ? (
+                            {fills.length > 0 && (
+                              <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] text-link">
+                                дополнить: {fills.map(({ label }) => label).join(', ')}
+                              </span>
+                            )}
+                            {diffs.length > 0 && (
+                              <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800">
+                                изменилось: {diffs.map(({ label }) => label).join(', ')}
+                              </span>
+                            )}
+                            {found ? null : present ? (
                               <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
                                 уже в каталоге
                               </span>
@@ -589,6 +819,23 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
                           </a>
                         )}
                       </label>
+                      {checked && found && (
+                        <SourceChangesPanel
+                          changes={found.changes}
+                          rejected={rejectedFields[item.key] ?? []}
+                          onToggle={(field) =>
+                            setRejectedFields((prev) => {
+                              const current = prev[item.key] ?? [];
+                              return {
+                                ...prev,
+                                [item.key]: current.includes(field)
+                                  ? current.filter((name) => name !== field)
+                                  : [...current, field],
+                              };
+                            })
+                          }
+                        />
+                      )}
                     </li>
                   );
                 })}
@@ -606,14 +853,23 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
               {selected.length > 0
                 ? `Выбрано: ${selected.length} → каталог «${target === 'gpus' ? 'GPU' : 'Модели'}»`
-                : 'Отметьте позиции, которые нужно добавить'}
+                : stats.fillKeys.length + stats.changeKeys.length > 0
+                  ? 'Отметьте позиции, которые нужно добавить или обновить'
+                  : 'Отметьте позиции, которые нужно добавить'}
               {!loading && selectableKeys.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => setSelected(allSelected ? [] : selectableKeys)}
+                  onClick={() => {
+                    setSelected(allSelected ? [] : selectableKeys);
+                    setOnlyKeys(null);
+                  }}
                   className="font-medium text-link underline-offset-2 hover:underline"
                 >
-                  {allSelected ? 'Снять выделение' : `Выбрать все новые (${selectableKeys.length})`}
+                  {allSelected
+                    ? 'Снять выделение'
+                    : stats.fillKeys.length + stats.changeKeys.length > 0
+                      ? `Выбрать все (${selectableKeys.length})`
+                      : `Выбрать все новые (${selectableKeys.length})`}
                 </button>
               )}
             </span>
@@ -623,8 +879,8 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
               </Button>
               <Button type="button" onClick={handleImport} disabled={!selected.length || importing}>
                 {importing
-                  ? 'Добавляем…'
-                  : `Добавить${selected.length ? ` (${selected.length})` : ''}`}
+                  ? 'Сохраняем…'
+                  : `${stats.fillKeys.length + stats.changeKeys.length > 0 ? 'Сохранить' : 'Добавить'}${selected.length ? ` (${selected.length})` : ''}`}
               </Button>
             </div>
           </DialogFooter>

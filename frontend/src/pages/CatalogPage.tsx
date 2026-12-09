@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
-import { ArrowUpRight, Link2 } from 'lucide-react';
+import { ArrowUpRight, FlaskConical, Link2 } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
@@ -12,6 +12,7 @@ import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import CatalogLookup from '@/components/catalog/CatalogLookup';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
+import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
 import { isMeasuredTestSource } from '@/components/tests/testFields';
 import {
   AlertDialog,
@@ -225,6 +226,9 @@ const shortDate = (date: string) =>
  * Один источник открывается сразу, несколько – списком по клику. Раньше каждая ссылка шла
  * отдельной строкой, и ячейка вырастала в башню.
  */
+const catalogChip =
+  'inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-link hover:bg-muted';
+
 function CatalogSourceDetails({
   source,
   date,
@@ -236,8 +240,7 @@ function CatalogSourceDetails({
 }) {
   const { links, labels } = parseSources(source);
   const total = links.length + labels.length;
-  const chip =
-    'inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border px-1.5 py-0.5 font-medium text-link hover:bg-muted';
+  const chip = catalogChip;
 
   return (
     <div
@@ -311,6 +314,95 @@ function CatalogSourceDetails({
   );
 }
 
+/** Сколько тестов показывать в выпадающем списке за раз: у сборки их бывает десятки. */
+const TEST_LINKS_PAGE = 6;
+
+/**
+ * Тесты конфигурации – компактно, как источники: один тест – значок с номером, несколько –
+ * значок со счётчиком и список по страницам. Тест открывается окном с итогами, без ухода из каталога.
+ */
+function CatalogTestLinks({ ids }: { ids: number[] }) {
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(ids.length / TEST_LINKS_PAGE));
+  const current = Math.min(page, pages - 1);
+  const shown = ids.slice(current * TEST_LINKS_PAGE, (current + 1) * TEST_LINKS_PAGE);
+  const open = (id: number) => {
+    setListOpen(false);
+    setOpenId(id);
+  };
+
+  return (
+    <>
+      {ids.length === 1 ? (
+        <button
+          type="button"
+          onClick={() => open(ids[0])}
+          aria-label={'Тест № ' + ids[0]}
+          className={catalogChip}
+        >
+          <FlaskConical aria-hidden="true" className="size-3.5" />№{ids[0]}
+        </button>
+      ) : (
+        <Popover open={listOpen} onOpenChange={setListOpen}>
+          <PopoverTrigger
+            type="button"
+            aria-label={'Тесты: ' + ids.length}
+            title={ids.length <= 12 ? ids.map((id) => '№' + id).join(', ') : undefined}
+            className={catalogChip}
+          >
+            <FlaskConical aria-hidden="true" className="size-3.5" />
+            {ids.length}
+          </PopoverTrigger>
+          <PopoverContent className="w-52 p-2">
+            <ul className="flex flex-col gap-1 text-sm">
+              {shown.map((id) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    onClick={() => open(id)}
+                    className="block w-full rounded-md px-2 py-1 text-left font-medium text-link hover:bg-muted"
+                  >
+                    Тест № {id}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {pages > 1 && (
+              <div className="mt-1 flex items-center justify-between border-t border-border pt-1.5 text-xs text-muted-foreground">
+                <button
+                  type="button"
+                  aria-label="Предыдущие тесты"
+                  disabled={current === 0}
+                  onClick={() => setPage(current - 1)}
+                  className="rounded-md px-2 py-0.5 hover:bg-muted disabled:opacity-30"
+                >
+                  ‹
+                </button>
+                <span className="tabular-nums">
+                  {current * TEST_LINKS_PAGE + 1}–{current * TEST_LINKS_PAGE + shown.length} из{' '}
+                  {ids.length}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Следующие тесты"
+                  disabled={current >= pages - 1}
+                  onClick={() => setPage(current + 1)}
+                  className="rounded-md px-2 py-0.5 hover:bg-muted disabled:opacity-30"
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
+      )}
+      {openId != null && <TestDetailsDialog id={String(openId)} onClose={() => setOpenId(null)} />}
+    </>
+  );
+}
+
 const sourceColumn: CatalogColumn = [
   'Источник',
   (item) => <CatalogSourceDetails source={item.source} date={item.sourceDate} />,
@@ -321,13 +413,21 @@ const gpuPriceColumn: CatalogColumn = [
   ({ priceRub, priceSource, priceDate }) => {
     if (priceRub == null) return <span className="text-muted-foreground">нет данных</span>;
 
+    // Две строки, как у «Источника»: цена со значком источника, под ней дата
     return (
       <div className="flex flex-col items-center gap-0.5">
-        <span title={formatNumber(priceRub) + ' ₽'}>
-          {priceMillionsFormat.format(priceRub / 1_000_000)}
-        </span>
-        {(priceSource?.trim() || priceDate) && (
-          <CatalogSourceDetails source={priceSource} date={priceDate} className="max-w-full" />
+        <div className="flex items-center gap-1.5">
+          <span title={formatNumber(priceRub) + ' ₽'}>
+            {priceMillionsFormat.format(priceRub / 1_000_000)}
+          </span>
+          {priceSource?.trim() && (
+            <CatalogSourceDetails source={priceSource} className="mx-0 max-w-full" />
+          )}
+        </div>
+        {priceDate && (
+          <time dateTime={priceDate} className="text-xs whitespace-nowrap text-muted-foreground">
+            {shortDate(priceDate)}
+          </time>
         )}
       </div>
     );
@@ -393,10 +493,11 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     ],
     [
       'TFLOPS',
-      ({ tflopsFp16, tflopsFp8, tflopsFp4 }) => {
+      ({ tflopsFp16, tflopsFp8, tflopsFp4, topsInt8 }) => {
         const performance = [
           ['FP16', tflopsFp16],
           ['FP8', tflopsFp8],
+          ['INT8', topsInt8],
           ['FP4', tflopsFp4],
         ] as const;
         const available = performance.filter(([, value]) => value != null);
@@ -413,7 +514,10 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
           </dl>
         );
       },
-      { width: 'w-[100px]' },
+      {
+        width: 'w-[100px]',
+        hint: 'Пиковая производительность без разреженности. INT8 – в TOPS, отдельно от FP8: у A100 FP8 нет, а у B300 INT8 в 30 раз медленнее FP8.',
+      },
     ],
     ['Форм-фактор', (item) => item.formFactor || 'нет данных', { width: 'w-[94px]' }],
     ['TDP, Вт', (item) => formatNumber(item.powerW), { numeric: true, width: 'w-[66px]' }],
@@ -432,19 +536,12 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     [
       'Тесты',
       (item) =>
-        item.configurationType === 'BUILD' && item.testIds?.length ? (
-          <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1">
-            {item.testIds.map((id) => (
-              <li key={id}>
-                <Link to={'/tests/' + id} className="text-link hover:underline">
-                  Тест №{id}
-                </Link>
-              </li>
-            ))}
-          </ul>
+        item.testIds?.length ? (
+          <CatalogTestLinks ids={item.testIds} />
         ) : (
-          'нет данных'
+          <span className="text-muted-foreground">нет данных</span>
         ),
+      { width: 'w-[100px]' },
     ],
     sourceColumn,
   ],
@@ -553,7 +650,15 @@ export default function CatalogPage() {
   const [sections, setSections] = useState<Partial<Record<CatalogType, CatalogSection>>>({});
   const [revision, setRevision] = useState(0);
   const [configurationType, setConfigurationType] = useState('all');
-  const [search, setSearch] = useState('');
+  // ?q= в адресе – сразу найти позицию, например карту без цены из результата расчёта
+  const [search, setSearch] = useState(
+    () => new URLSearchParams(window.location.search).get('q') ?? ''
+  );
+  // Пришли по ссылке на конкретную позицию (например, из результата расчёта) – она точно есть
+  // в каталоге, поэтому «Не то? Найти в gpu-specs» не предлагаем, пока человек сам не сменит поиск
+  const [searchFromLink, setSearchFromLink] = useState(
+    () => !!new URLSearchParams(window.location.search).get('q')
+  );
   const [precision, setPrecision] = useState('all');
   const [gpuFormFactor, setGpuFormFactor] = useState('all');
   const [gpuFp8, setGpuFp8] = useState('all');
@@ -825,6 +930,7 @@ export default function CatalogPage() {
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
+                  setSearchFromLink(false);
                   setPage(1);
                 }}
               />
@@ -1158,6 +1264,7 @@ export default function CatalogPage() {
           {canEditCatalog &&
             !loading &&
             search.trim() &&
+            !searchFromLink &&
             (activeTab === 'model' || activeTab === 'gpu') && (
               // Нужной позиции нет – ищем прямо отсюда во внешнем источнике и добавляем в каталог
               <div className="rounded-xl border border-dashed border-border p-1">
