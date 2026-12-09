@@ -1,6 +1,11 @@
 import type { CalculationDetails, CalculationInput } from '@/api-types';
 import { Card } from '@/components/ui/card';
-import { formatMoney, formatNumber, reportedAdditionalRacks } from './result-data';
+import {
+  fittingQuantizationOptions,
+  formatMoney,
+  formatNumber,
+  reportedAdditionalRacks,
+} from './result-data';
 
 export default function OwnEquipmentResult({
   result,
@@ -128,6 +133,17 @@ export default function OwnEquipmentResult({
                 При FP8 требуется {formatNumber(alternatives.fp8.totalGb, 1)} ГБ видеопамяти
                 {alternatives.fp8.fits === true ? '. Модель помещается.' : '.'}
               </li>
+            )}
+            {fittingQuantizationOptions(alternatives).map(
+              ({ weightsPrecision, kvPrecision, detail }) =>
+                weightsPrecision === alternatives.fp8?.weightsPrecision &&
+                kvPrecision === alternatives.fp8?.kvPrecision &&
+                alternatives.fp8?.fits === true &&
+                alternatives.fp8.totalGb != null ? null : (
+                  <li key={weightsPrecision}>
+                    Веса в {weightsPrecision}. {detail}
+                  </li>
+                )
             )}
             {alternatives.maxFittingContextTokens != null && (
               <li>

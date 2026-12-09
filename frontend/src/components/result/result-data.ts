@@ -1,4 +1,9 @@
-import type { CalculationCandidate, CalculationResponse, CalculationTest } from '@/api-types';
+import type {
+  CalculationCandidate,
+  CalculationResponse,
+  CalculationTest,
+  MemoryAlternatives,
+} from '@/api-types';
 
 import { testSourceMeta } from '@/components/tests/testFields';
 import { displayText } from '@/lib/utils';
@@ -18,6 +23,27 @@ export function formatNumber(value: unknown, digits = 0) {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       });
+}
+
+export function fittingQuantizationOptions(alternatives?: MemoryAlternatives | null) {
+  return (alternatives?.quantized ?? []).flatMap((option) => {
+    const { fitsNow, cardsPerServer, gpuSupported, modelHasVariant, totalGb } = option;
+    if (gpuSupported === false || (!fitsNow && cardsPerServer == null)) return [];
+
+    const placement = fitsNow
+      ? totalGb == null
+        ? 'Модель помещается в видеопамять'
+        : `Для размещения модели нужно ${formatNumber(totalGb, 1)} ГБ видеопамяти`
+      : `Для размещения модели нужно ${formatNumber(cardsPerServer)} GPU на сервер`;
+
+    return [
+      {
+        ...option,
+        detail:
+          modelHasVariant === false ? `${placement}. Добавьте вариант весов в каталог.` : placement,
+      },
+    ];
+  });
 }
 
 export function configurationLabel({

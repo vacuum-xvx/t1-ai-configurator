@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn, displayText } from '@/lib/utils';
 import {
+  fittingQuantizationOptions,
   formatMoney,
   formatNumber,
   formatRejectionReason,
@@ -77,15 +78,29 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     existingServers != null && placement?.serverPowerKw != null
       ? existingServers * placement.serverPowerKw
       : null;
+  // Изменение числа серверов или GPU превращает каталожную сборку в ручную конфигурацию.
+  const hardware: Partial<CalculationForm> | undefined =
+    input.gpuId && existingServers && cardsPerServer
+      ? {
+          equipment_mode: 'manual',
+          gpu: String(input.gpuId),
+          server_platform: input.platformId == null ? 'auto' : String(input.platformId),
+          cards_per_server: String(cardsPerServer),
+          existing_servers: String(existingServers),
+        }
+      : undefined;
+
   const alternatives = result?.alternatives;
   const options: Alternative[] = [];
   const fp8 = alternatives?.fp8;
-  if (
+  const fp8Weights = fp8?.weightsPrecision;
+  const fp8Kv = fp8?.kvPrecision;
+  const suggestFp8 =
     fp8?.fits &&
-    fp8.weightsPrecision &&
-    fp8.kvPrecision &&
-    (input.weightsPrecision !== fp8.weightsPrecision || input.kvPrecision !== fp8.kvPrecision)
-  ) {
+    fp8Weights &&
+    fp8Kv &&
+    (input.weightsPrecision !== fp8Weights || input.kvPrecision !== fp8Kv);
+  if (suggestFp8) {
     options.push({
       title: 'Веса и KV-кэш в FP8',
       detail:
@@ -93,11 +108,44 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
           ? `Для размещения модели нужно ${formatNumber(fp8.totalGb, 1)} ГБ видеопамяти`
           : 'Модель помещается в видеопамять',
       capex: 0,
-      changes: formats.includes(fp8.weightsPrecision)
-        ? { weight_precision: fp8.weightsPrecision, kv_precision: fp8.kvPrecision }
+      changes: formats.includes(fp8Weights)
+        ? { weight_precision: fp8Weights, kv_precision: fp8Kv }
         : undefined,
     });
   }
+  for (const option of fittingQuantizationOptions(alternatives)) {
+    const { fitsNow, cardsPerServer: neededCards, detail, modelHasVariant } = option;
+    const weightsPrecision =
+      option.weightsPrecision === 'FP4' && !formats.includes('FP4') && formats.includes('NVFP4')
+        ? 'NVFP4'
+        : option.weightsPrecision;
+    const kvPrecision = option.kvPrecision ?? input.kvPrecision;
+    if (suggestFp8 && weightsPrecision === fp8Weights && kvPrecision === fp8Kv) continue;
+
+    const hardwareChanges =
+      !fitsNow && hardware && neededCards != null
+        ? { ...hardware, cards_per_server: String(neededCards) }
+        : undefined;
+    const canApply =
+      modelHasVariant !== false &&
+      formats.includes(weightsPrecision) &&
+      (fitsNow || hardwareChanges);
+    options.push({
+      title: fitsNow
+        ? `Квантизовать веса до ${weightsPrecision}`
+        : `Квантизовать веса до ${weightsPrecision} и увеличить число GPU`,
+      detail,
+      capex: fitsNow && modelHasVariant !== false ? 0 : undefined,
+      changes: canApply
+        ? {
+            ...hardwareChanges,
+            weight_precision: weightsPrecision,
+            kv_precision: kvPrecision ?? undefined,
+          }
+        : undefined,
+    });
+  }
+
   const inputTokens = alternatives?.maxFittingInputTokens;
   const outputTokens = alternatives?.maxFittingOutputTokens;
   if (
@@ -113,17 +161,6 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     });
   }
 
-  // Изменение числа серверов или GPU превращает каталожную сборку в ручную конфигурацию.
-  const hardware: Partial<CalculationForm> | undefined =
-    input.gpuId && existingServers && cardsPerServer
-      ? {
-          equipment_mode: 'manual',
-          gpu: String(input.gpuId),
-          server_platform: input.platformId == null ? 'auto' : String(input.platformId),
-          cards_per_server: String(cardsPerServer),
-          existing_servers: String(existingServers),
-        }
-      : undefined;
   const recommendedCards = alternatives?.recommendedCardsPerServer;
   if (
     alternatives?.fitsWithRecommendedCards &&
@@ -346,7 +383,9 @@ export default function OwnEquipmentResultPanel({
           role="status"
           className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-sm text-muted-foreground"
         >
-          Параметры изменились. Запустите проверку ещё раз.
+          {loading
+            ? 'Проверяем оборудование…'
+            : 'Параметры изменились. Запустите проверку ещё раз.'}
         </p>
       )}
       <div
