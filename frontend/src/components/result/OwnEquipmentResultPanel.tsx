@@ -92,6 +92,43 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
 
   const alternatives = result?.alternatives;
   const options: Alternative[] = [];
+
+  // Другие точности на том же железе – полный пересчёт потока и сессий. Бесплатно, поэтому первыми
+  for (const change of alternatives?.settingChanges ?? []) {
+    const weightsChanged = change.weightsPrecision !== input.weightsPrecision;
+    const kvChanged = change.kvPrecision !== input.kvPrecision;
+    if (!weightsChanged && !kvChanged) continue;
+    const title = [
+      weightsChanged ? `Веса в ${change.weightsPrecision}` : null,
+      kvChanged ? `KV-кэш в ${change.kvPrecision}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const extra = change.additionalServers ?? 0;
+    const canApply =
+      change.modelHasVariant !== false &&
+      (!weightsChanged || formats.includes(change.weightsPrecision));
+    options.push({
+      title,
+      detail: [
+        change.sufficient
+          ? 'хватит имеющегося оборудования'
+          : `докупить серверов: ${formatNumber(extra)}`,
+        change.ttftMs != null && change.tpotMs != null
+          ? `TTFT / TPOT ${formatNumber(change.ttftMs)} / ${formatNumber(change.tpotMs)} мс`
+          : null,
+        change.modelHasVariant === false ? 'добавьте вариант весов в каталог' : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      rps: change.rps,
+      sessions: change.sessions,
+      capex: change.sufficient && change.modelHasVariant !== false ? 0 : undefined,
+      changes: canApply
+        ? { weight_precision: change.weightsPrecision, kv_precision: change.kvPrecision }
+        : undefined,
+    });
+  }
   const fp8 = alternatives?.fp8;
   const fp8Weights = fp8?.weightsPrecision;
   const fp8Kv = fp8?.kvPrecision;
@@ -154,8 +191,9 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
     inputTokens + outputTokens < (input.load?.contextTokens ?? 0)
   ) {
     options.push({
-      title: 'Сократить контекст',
-      detail: `${formatNumber(inputTokens)} / ${formatNumber(outputTokens)} токенов на запрос и ответ`,
+      // Меняет саму задачу (поля «Токены»), а не настройку движка – так и пишем
+      title: `Сократить запрос и ответ до ${formatNumber(inputTokens)} / ${formatNumber(outputTokens)} токенов`,
+      detail: 'Меняет требования: поля «Токены на запрос и ответ»',
       capex: 0,
       changes: { request: String(inputTokens), response: String(outputTokens) },
     });
