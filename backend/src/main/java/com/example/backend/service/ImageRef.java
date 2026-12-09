@@ -66,7 +66,7 @@ public record ImageRef(String domain, String repository, String tag) {
         }
         if (!REPOSITORY.matcher(repository).matches()) {
             throw new IllegalArgumentException(
-                    "Недопустимое имя репозитория «" + repository + "»: только строчные буквы, цифры, «.», «_», «-» и «/»");
+                    "Недопустимое имя образа «" + repository + "»: только строчные буквы, цифры, «.», «_», «-» и «/»");
         }
         return new ImageRef(domain, repository, tag);
     }

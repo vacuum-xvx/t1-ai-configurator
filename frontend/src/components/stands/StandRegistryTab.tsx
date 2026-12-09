@@ -283,14 +283,14 @@ export function ImageForm({
   const registry = registries.find((item) => String(item.id) === registryId) ?? null;
   const domain = isNewRegistry ? newDomain.trim() : (registry?.domain ?? '');
 
-  // Вставили полную ссылку в любое поле – раскладываем по Registry, репозиторию и тегу
+  // Вставили полную ссылку в любое поле – раскладываем по Registry, имени образа и тегу
   function applyFullRef(raw: string): boolean {
     const value = raw.trim();
     if (!looksLikeImageRef(value)) return false;
     const firstSegment = value.split('/')[0];
     const hasDomain = value.includes('/') && /[.:]|^localhost$/.test(firstSegment);
     const hasTag = value.slice(value.lastIndexOf('/') + 1).includes(':');
-    // «team/vllm» без домена и тега – обычный ввод репозитория, не раскладываем
+    // «team/vllm» без домена и тега – обычный ввод имени образа, не раскладываем
     if (!hasDomain && !hasTag) return false;
     const parsed = parseImageRef(value);
     if (!('ref' in parsed)) {
@@ -343,7 +343,7 @@ export function ImageForm({
     event.stopPropagation();
     if (saving) return;
     if (isNewRegistry && !newDomain.trim()) return setError('Укажите домен Registry');
-    if (!name.trim()) return setError('Укажите репозиторий образа');
+    if (!name.trim()) return setError('Укажите имя образа');
     if (parseError) return setError(parseError);
 
     setError('');
@@ -407,10 +407,10 @@ export function ImageForm({
         </Field>
         <Field>
           <span className="flex items-center gap-1.5">
-            <FieldLabel htmlFor="img-name">Репозиторий</FieldLabel>
+            <FieldLabel htmlFor="img-name">Имя образа</FieldLabel>
             <InfoHint>
-              Можно вставить ссылку целиком, например registry.example.com/team/vllm:0.9.1 – она
-              сама разложится по полям.
+              Можно вставить образ целиком, например registry.example.com/team/vllm:0.9.1 – он сам
+              разложится на Registry, имя и тег.
             </InfoHint>
           </span>
           <Input
@@ -419,7 +419,7 @@ export function ImageForm({
             onChange={(event) => {
               if (!applyFullRef(event.target.value)) setName(event.target.value);
             }}
-            placeholder="vllm/vllm-openai или ссылка целиком"
+            placeholder="vllm/vllm-openai или образ целиком"
             maxLength={500}
             className="font-mono text-sm"
             autoFocus={!image}
@@ -621,7 +621,7 @@ export function ImageFormDialog({
           <DialogDescription>
             {image
               ? image.fullImage
-              : 'Вставьте ссылку на образ – Registry, репозиторий и тег заполнятся сами.'}
+              : 'Вставьте образ целиком – Registry, имя и тег заполнятся сами.'}
           </DialogDescription>
         </DialogHeader>
         {open && (

@@ -51,7 +51,7 @@ export function parseImageRef(raw: string): { ref: ParsedImageRef } | { error: s
     )
   ) {
     return {
-      error: `Недопустимое имя «${repository}»: строчные латинские буквы, цифры, «.», «_», «-», «/»`,
+      error: `Недопустимое имя образа «${repository}»: строчные латинские буквы, цифры, «.», «_», «-», «/»`,
     };
   }
   return { ref: { domain, repository, tag } };
