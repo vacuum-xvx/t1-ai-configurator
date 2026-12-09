@@ -387,7 +387,7 @@ function ResultContent({ data }: { data: ResultState }) {
   }
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1680px] grid-cols-1 gap-5 p-4 md:p-6">
+    <div className="result-page mx-auto grid w-full min-w-0 max-w-[1680px] grid-cols-1 gap-5 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold">{modelName}</h1>
@@ -410,7 +410,7 @@ function ResultContent({ data }: { data: ResultState }) {
             )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 print:hidden">
           <Button
             variant="outline"
             type="button"
@@ -473,7 +473,7 @@ function ResultContent({ data }: { data: ResultState }) {
           </div>
 
           {best && (
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3 print:grid-cols-3">
               {[
                 ['Серверов', formatNumber(best.servers), best.gpuName],
                 [
@@ -520,16 +520,18 @@ function ResultContent({ data }: { data: ResultState }) {
             </h2>
             <p className="text-xs text-muted-foreground">
               {rows.length} по возрастанию TCO
-              {checkedRows.length > 0 && ' · выбрано ' + checkedRows.length}
+              {checkedRows.length > 0 && (
+                <span className="print:hidden">{' · выбрано ' + checkedRows.length}</span>
+              )}
             </p>
             {!matchesSavedResult && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground print:hidden">
                 Повторный расчёт отличается от сохранённого. Создайте новый расчёт для сравнения и
                 экспорта.
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 print:hidden">
             <Button
               variant="outline"
               type="button"
@@ -622,7 +624,7 @@ function ResultContent({ data }: { data: ResultState }) {
                   >
                     Статус скорости
                   </th>
-                  <th scope="col" role="columnheader" className="px-2">
+                  <th scope="col" role="columnheader" className="candidate-actions px-2">
                     <span className="sr-only">Действия</span>
                   </th>
                 </tr>

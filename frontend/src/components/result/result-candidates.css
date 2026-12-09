@@ -158,3 +158,111 @@
     max-width: 9rem;
   }
 }
+
+@page calculation-result {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  body:has(.result-page) {
+    page: calculation-result;
+    overflow: visible !important;
+    margin: 0 !important;
+  }
+
+  body:has(.result-page) > :not(#root),
+  body:has(.result-page) [data-sonner-toaster],
+  [data-slot='app-layout']:has(.result-page) > aside,
+  [data-slot='app-content']:has(.result-page) > header {
+    display: none !important;
+  }
+
+  [data-slot='app-layout']:has(.result-page),
+  [data-slot='app-content']:has(.result-page),
+  [data-slot='app-content']:has(.result-page) > main {
+    display: block;
+    min-height: 0;
+    background: white;
+  }
+
+  .result-page {
+    display: block;
+    max-width: none;
+    padding: 0;
+    color: #161616;
+    font-size: 9pt;
+  }
+
+  .result-page > * + * {
+    margin-top: 3mm;
+  }
+
+  .result-page > header,
+  .result-page h2 {
+    break-after: avoid;
+  }
+
+  .result-page [aria-labelledby='candidate-heading'] {
+    display: block;
+  }
+
+  .result-candidates {
+    container-type: normal;
+    margin-top: 2mm;
+    border: 0;
+  }
+
+  .result-candidates-table {
+    border-collapse: collapse;
+    font-size: 8pt;
+    line-height: 1.25;
+  }
+
+  .result-candidates-table > thead {
+    display: table-header-group;
+    color: #161616;
+  }
+
+  .result-candidates-table tr {
+    break-inside: avoid;
+  }
+
+  .result-candidates-table th,
+  .result-candidates-table td {
+    padding: 1mm;
+    border: 1px solid #cbd5e1;
+    vertical-align: middle;
+  }
+
+  .result-candidates-table > thead [data-column='gpuName'],
+  .result-candidates-table > thead [data-column='platformName'] {
+    width: 13%;
+  }
+
+  .result-candidates-table > thead .candidate-speed {
+    width: 15%;
+  }
+
+  .result-candidates-table .candidate-select,
+  .result-candidates-table .candidate-toggle,
+  .result-candidates-table .candidate-actions,
+  .result-candidates-table .candidate-details-row,
+  .result-candidates-table .candidate-speed [data-slot='popover-trigger'] > svg {
+    display: none;
+  }
+
+  .result-candidates-table .candidate-speed [data-slot='popover-trigger'] {
+    display: contents;
+  }
+
+  .result-candidates-table .candidate-speed [data-slot='badge'] {
+    display: inline;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font-size: inherit;
+    white-space: normal;
+  }
+}

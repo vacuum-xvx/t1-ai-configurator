@@ -60,7 +60,10 @@ export function Layout({ user }: { user: AuthUser }) {
   }
 
   return (
-    <div className="grid grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-[64px_1fr] md:grid-rows-1 lg:grid-cols-[240px_1fr] min-h-screen bg-background text-foreground">
+    <div
+      data-slot="app-layout"
+      className="grid grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-[64px_1fr] md:grid-rows-1 lg:grid-cols-[240px_1fr] min-h-screen bg-background text-foreground"
+    >
       <aside className="flex flex-col gap-3 border-b border-border bg-sidebar px-4 py-2 md:border-r md:border-b-0 md:px-3 md:py-5">
         <div className="hidden flex-col gap-1 text-sm md:flex">
           <ConfiguratorBrand className="px-2 pb-4" collapseText />
@@ -199,7 +202,7 @@ export function Layout({ user }: { user: AuthUser }) {
         </div>
       </aside>
 
-      <div className="flex flex-col min-w-0">
+      <div data-slot="app-content" className="flex flex-col min-w-0">
         <header
           className={
             'flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-6' +
