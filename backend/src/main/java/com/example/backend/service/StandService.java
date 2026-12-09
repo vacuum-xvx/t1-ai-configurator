@@ -485,9 +485,24 @@ public class StandService {
         if ((taskType == StandTaskType.INSPECT_SSH
                 || taskType == StandTaskType.PROVISION_SSH
                 || taskType == StandTaskType.CHECK_TUNNEL_API
-                || taskType == StandTaskType.CLEANUP_BENCH)
+                || taskType == StandTaskType.CLEANUP_BENCH
+                || taskType == StandTaskType.CHECK_IMAGE)
                 && !stand.isSshEnabled()) {
             throw badRequest("Для стенда не настроен SSH-доступ");
+        }
+        if (taskType == StandTaskType.CHECK_IMAGE) {
+            if (stand.getSshKnownHostKey() == null || stand.getSshKnownHostKey().isBlank()) {
+                throw badRequest("Сначала проверьте подключение и подтвердите ключ сервера");
+            }
+            Object ref = payload != null ? payload.get("imageRef") : null;
+            if (!(ref instanceof String text) || text.isBlank()) {
+                throw badRequest("Укажите образ");
+            }
+            try {
+                ImageRef.parse(text);
+            } catch (IllegalArgumentException e) {
+                throw badRequest(e.getMessage());
+            }
         }
         if (taskType == StandTaskType.INSPECT_SSH) {
             stand.setSshStatus(StandChannelStatus.CHECKING);

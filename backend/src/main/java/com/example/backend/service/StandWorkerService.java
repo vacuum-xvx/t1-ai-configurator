@@ -204,12 +204,17 @@ public class StandWorkerService {
             }
         }
 
+        // Проверка образа с машины – для образа из задачи, а не сохранённого у стенда
+        String imageOverride = task.getTaskType() == StandTaskType.CHECK_IMAGE
+                && payloadNode != null && payloadNode.hasNonNull("imageRef")
+                ? payloadNode.get("imageRef").asText()
+                : null;
         return new WorkerTaskAssignmentDto(
                 task.getId(),
                 stand.getId(),
                 task.getTaskType(),
                 payloadNode,
-                toTargetDto(stand)
+                toTargetDto(stand, imageOverride)
         );
     }
 
@@ -247,6 +252,22 @@ public class StandWorkerService {
             stand.setSshCheckedAt(now);
             stand.setSshLastError(task.getError());
             standRepository.save(stand);
+        } else if (task.getTaskType() == StandTaskType.CHECK_IMAGE) {
+            // Зайти на стенд не удалось – образ с него не проверен; пишем причину для того же образа
+            String ref = null;
+            try {
+                JsonNode payload = task.getPayloadJson() == null ? null : objectMapper.readTree(task.getPayloadJson());
+                ref = payload != null && payload.hasNonNull("imageRef") ? payload.get("imageRef").asText() : null;
+            } catch (JacksonException ignored) {
+                ref = null;
+            }
+            if (ref != null) {
+                stand.setImageCheckRef(ref);
+                stand.setImageCheckStatus("FAILED");
+                stand.setImageCheckMessage("Не удалось проверить с машины: " + task.getError());
+                stand.setImageCheckAt(now);
+                standRepository.save(stand);
+            }
         } else if (task.getTaskType() == StandTaskType.CLEANUP_BENCH) {
             // Стенд остаётся заблокированным, а причина видна на карточке; фон повторит попытку
             stand.setCleanupError(task.getError());
@@ -266,6 +287,14 @@ public class StandWorkerService {
             stand.setCleanupRequired(false);
             stand.setCleanupError(null);
             standRepository.save(stand);
+            return;
+        }
+
+        if (task.getTaskType() == StandTaskType.CHECK_IMAGE) {
+            if (result != null && result.isObject()) {
+                applyImageCheck(stand, result.get("imageCheck"), now);
+                standRepository.save(stand);
+            }
             return;
         }
 
@@ -304,14 +333,7 @@ public class StandWorkerService {
             }
             stand.setSshCheckedAt(now);
 
-            JsonNode imageCheck = result.get("imageCheck");
-            if (imageCheck != null && imageCheck.isObject() && imageCheck.hasNonNull("status")) {
-                stand.setImageCheckRef(imageCheck.hasNonNull("image") ? imageCheck.get("image").asText() : null);
-                stand.setImageCheckStatus(imageCheck.get("status").asText());
-                stand.setImageCheckMessage(
-                        imageCheck.hasNonNull("message") ? imageCheck.get("message").asText() : null);
-                stand.setImageCheckAt(now);
-            }
+            applyImageCheck(stand, result.get("imageCheck"), now);
 
             updateDiscoveredModelsFromJson(stand, result.get("localEngineModels"), now);
             standRepository.save(stand);
@@ -349,8 +371,25 @@ public class StandWorkerService {
         }
     }
 
+    /** Итог проверки образа со стенда: LOCAL, OK, FAILED или SKIPPED – для образа из imageCheck.image. */
+    private void applyImageCheck(Stand stand, JsonNode imageCheck, OffsetDateTime now) {
+        if (imageCheck == null || !imageCheck.isObject() || !imageCheck.hasNonNull("status")) {
+            return;
+        }
+        stand.setImageCheckRef(imageCheck.hasNonNull("image") ? imageCheck.get("image").asText() : null);
+        stand.setImageCheckStatus(imageCheck.get("status").asText());
+        stand.setImageCheckMessage(imageCheck.hasNonNull("message") ? imageCheck.get("message").asText() : null);
+        stand.setImageCheckAt(now);
+    }
+
     private WorkerJobAssignmentDto.StandTargetDto toTargetDto(Stand stand) {
-        String resolvedImage = stand.getEngineImageRef();
+        return toTargetDto(stand, null);
+    }
+
+    private WorkerJobAssignmentDto.StandTargetDto toTargetDto(Stand stand, String imageOverride) {
+        String resolvedImage = imageOverride != null && !imageOverride.isBlank()
+                ? imageOverride
+                : stand.getEngineImageRef();
         if ((resolvedImage == null || resolvedImage.isBlank()) && stand.getEngineImage() != null) {
             resolvedImage = stand.getEngineImage().getFullImage();
         }

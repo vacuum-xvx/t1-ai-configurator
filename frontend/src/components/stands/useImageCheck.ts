@@ -104,20 +104,26 @@ export interface ImageVerdict {
 export function imageVerdict(
   ref: string,
   service: Pick<ImageCheckState, 'checking' | 'result'>,
-  onStand?: StandImageOnStand | null
+  onStand?: StandImageOnStand | null,
+  standChecking = false
 ): ImageVerdict {
   if (!ref) return { state: 'none', source: null, message: '' };
-  // Решающее слово у стенда: качать образ будет он
+  if (standChecking) {
+    return { state: 'checking', source: 'stand', message: 'Проверяем доступ с машины…' };
+  }
+  // Решающее слово у машины: качать образ будет она
   if (onStand && onStand.image === ref) {
     const ok = onStand.status !== 'FAILED';
     return {
       state: ok ? 'ok' : 'fail',
       source: 'stand',
-      message: onStand.message || (ok ? 'Стенд видит образ' : 'Стенд не видит образ'),
+      message: onStand.message || (ok ? 'Машина видит образ' : 'Машина не видит образ'),
     };
   }
-  if (service.checking)
+  // С сервиса – только предварительно: машина может видеть Registry иначе
+  if (service.checking) {
     return { state: 'checking', source: 'service', message: 'Проверяем доступ к образу…' };
+  }
   if (!service.result) return { state: 'none', source: null, message: '' };
   return service.result.ok
     ? { state: 'ok', source: 'service', message: 'Образ доступен' }

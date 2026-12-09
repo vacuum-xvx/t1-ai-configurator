@@ -94,6 +94,15 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
         )
         return info, "\n".join(logs)
 
+    if task_type == "CHECK_IMAGE":
+        # Образ выбран в мастере, но ещё не сохранён: сервис прислал его в stand.engineImageRef
+        ssh_cfg = _build_ssh_config(stand)
+        rc, out, _ = run_ssh_command(ssh_cfg, "command -v docker >/dev/null 2>&1 && echo yes || echo no", timeout=20)
+        has_docker = rc == 0 and out.strip().endswith("yes")
+        check = check_image_on_stand(ssh_cfg, stand, {"hasDocker": has_docker})
+        logs.append(f"Образ движка со стенда: {check}")
+        return {"imageCheck": check}, "\n".join(logs)
+
     if task_type == "CHECK_TUNNEL_API":
         ssh_cfg = _build_ssh_config(stand)
         remote_port = int(stand.get("apiRemotePort") or stand.get("sshEnginePort") or 8000)

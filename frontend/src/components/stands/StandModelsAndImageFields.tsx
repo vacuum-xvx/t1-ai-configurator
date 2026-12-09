@@ -25,6 +25,8 @@ function ImageSearchField({
   onImageAdded,
   onRegistryAdded,
   imageOnStand,
+  standChecking = false,
+  onRecheckOnStand,
 }: {
   id: string;
   images: StandEngineImage[];
@@ -36,6 +38,8 @@ function ImageSearchField({
   onImageAdded?: (image: StandEngineImage) => void;
   onRegistryAdded?: (registry: StandRegistry) => void;
   imageOnStand?: StandImageOnStand | null;
+  standChecking?: boolean;
+  onRecheckOnStand?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
@@ -61,7 +65,7 @@ function ImageSearchField({
 
   const currentRef = selectedImage ? selectedImage.fullImage : customRef;
   const check = useImageCheck(currentRef ? { ref: currentRef } : null);
-  const verdict = imageVerdict(currentRef, check, imageOnStand);
+  const verdict = imageVerdict(currentRef, check, imageOnStand, standChecking);
 
   const filteredImages = useMemo(() => {
     const query = (draft ?? '').trim().toLowerCase();
@@ -273,17 +277,28 @@ function ImageSearchField({
           >
             {verdict.state !== 'checking' && (
               <span className="text-muted-foreground">
-                {verdict.source === 'stand' ? 'Со стенда: ' : 'С сервиса: '}
+                {verdict.source === 'stand' ? 'С машины: ' : 'Предварительно, с сервиса: '}
               </span>
             )}
             {verdict.message}
           </span>
+          {verdict.source === 'service' && verdict.state !== 'checking' && (
+            <InfoHint>
+              Пока проверено только с сервиса. Образ скачивает машина, а она может видеть Registry
+              иначе (свой VPN, DNS, firewall) – как только подключение проверено, проверим с неё.
+            </InfoHint>
+          )}
+          {verdict.source === 'stand' && verdict.state === 'fail' && onRecheckOnStand && (
+            <button
+              type="button"
+              className="shrink-0 font-medium whitespace-nowrap text-link hover:underline"
+              onClick={onRecheckOnStand}
+            >
+              Ещё раз
+            </button>
+          )}
           {verdict.source === 'service' && verdict.state === 'fail' && (
             <>
-              <InfoHint>
-                Это проверка с сервиса. Стенд может видеть Registry сам (например, через свой VPN) –
-                с него проверим при проверке SSH, его результат главный.
-              </InfoHint>
               <button
                 type="button"
                 className="shrink-0 font-medium whitespace-nowrap text-link hover:underline"
@@ -344,6 +359,8 @@ export default function StandModelsAndImageFields({
   onImageAdded,
   onRegistryAdded,
   imageOnStand,
+  standChecking,
+  onRecheckOnStand,
 }: {
   idPrefix: string;
   isSimulator: boolean;
@@ -366,6 +383,9 @@ export default function StandModelsAndImageFields({
   onRegistryAdded?: (registry: StandRegistry) => void;
   /** Что ответил сам стенд по этому образу (проверка SSH). */
   imageOnStand?: StandImageOnStand | null;
+  /** Идёт проверка образа с машины. */
+  standChecking?: boolean;
+  onRecheckOnStand?: () => void;
 }) {
   const sortedImages = useMemo(() => {
     const preferredKind = isSimulator ? 'SIMULATOR' : 'GPU';
@@ -407,6 +427,8 @@ export default function StandModelsAndImageFields({
           onImageAdded={onImageAdded}
           onRegistryAdded={onRegistryAdded}
           imageOnStand={imageOnStand}
+          standChecking={standChecking}
+          onRecheckOnStand={onRecheckOnStand}
         />
       )}
     </div>

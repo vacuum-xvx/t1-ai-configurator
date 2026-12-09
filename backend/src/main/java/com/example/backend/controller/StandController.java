@@ -135,6 +135,22 @@ public class StandController {
         return ResponseEntity.ok(standService.checkApiConnection(id));
     }
 
+    @PostMapping("/{id}/check-image")
+    @Operation(
+            summary = "Проверить доступ к образу с самого стенда",
+            description = "Задача воркеру: по SSH смотрит, скачан ли образ на стенде или виден ли он в Registry. "
+                    + "Образ не обязательно сохранять у стенда – передаётся в теле."
+    )
+    public ResponseEntity<StandTaskResponseDto> checkImageOnStand(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        Object ref = body != null ? body.get("imageRef") : null;
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(standService.enqueueStandTask(id, StandTaskType.CHECK_IMAGE,
+                        Map.of("imageRef", ref == null ? "" : String.valueOf(ref).trim())));
+    }
+
     @PostMapping("/{id}/recovery/retry")
     @Operation(summary = "Повторить восстановление стенда после сбоя прямо сейчас")
     public ResponseEntity<StandResponseDto> retryRecovery(@PathVariable Long id) {
