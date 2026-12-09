@@ -609,6 +609,7 @@ function makeReportVariant(
     candidate: variant.candidate,
     calculationId,
     archive,
+    request: variant.response.request,
     settingsVersion: variant.response.settingsVersionNumber ?? variant.settings?.versionNumber,
     settingsVersionId: variant.response.settingsVersionId,
     settingsVersionDate: variant.settings?.createdAt,
@@ -675,7 +676,7 @@ function OfferDocument({
   const validUntil = new Date(form.issuedAt);
   validUntil.setDate(validUntil.getDate() + form.validDays);
 
-  const limits = offerLimits(selectedReport.archive);
+  const limits = offerLimits(selectedReport.archive, selectedReport.request?.load);
   const storedYears = cumulativeCosts(candidate, selected.horizon);
   const estimatedYears = storedYears
     ? null

@@ -1,4 +1,5 @@
 import { api } from '@/api';
+import type { CalculationInput } from '@/api-types';
 import { csvNumber, downloadBlob, downloadCalculationCsv } from './result-data';
 
 const archiveHeader = 'Тип;Раздел;Показатель;Значение;Единица измерения';
@@ -18,15 +19,15 @@ export interface CalculationArchive {
 export function archiveNumber(archive: CalculationArchive, field: string) {
   const value = archive.input.get(field);
   if (!value) return null;
-  const number = Number(value);
+  const number = Number(value.replace(',', '.'));
   return Number.isFinite(number) ? number : null;
 }
 
-export function offerLimits(archive: CalculationArchive) {
-  const ttftSeconds = archiveNumber(archive, 'load.targetTtftSeconds');
+export function offerLimits(archive: CalculationArchive, load: CalculationInput['load']) {
+  const ttftSeconds = load?.targetTtftSeconds ?? archiveNumber(archive, 'load.targetTtftSeconds');
   return {
     ttft: ttftSeconds == null ? null : ttftSeconds * 1000,
-    tpot: archiveNumber(archive, 'load.targetTpotMs'),
+    tpot: load?.targetTpotMs ?? archiveNumber(archive, 'load.targetTpotMs'),
   };
 }
 
