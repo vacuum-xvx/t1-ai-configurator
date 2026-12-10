@@ -171,9 +171,13 @@
   margin-top: 3mm;
 }
 
+.offer-table {
+  table-layout: fixed;
+}
+
 .offer-table th,
 .offer-table td {
-  padding: 1.8mm 2mm;
+  padding: 1.8mm 2.5mm;
   border-bottom: 0.2mm solid var(--offer-line);
   text-align: right;
   vertical-align: top;
@@ -193,11 +197,6 @@
   white-space: normal;
 }
 
-.offer-table th:first-child,
-.offer-table td:first-child {
-  padding-left: 2mm;
-}
-
 .offer-table th:last-child,
 .offer-table td:last-child {
   padding-right: 0;
@@ -210,7 +209,19 @@
 
 .offer-alternatives thead th:first-child {
   text-align: left;
-  width: 44%;
+  width: 43%;
+}
+
+.offer-alternatives thead th:nth-child(2) {
+  width: 11%;
+}
+
+.offer-nowrap {
+  white-space: nowrap;
+}
+
+.offer-muted {
+  color: var(--offer-muted);
 }
 
 .offer-alternatives small {
@@ -281,6 +292,16 @@
   margin: 0 0 0.5mm;
 }
 
+/* Замер перед печатью: документ в ширину листа, вне экрана */
+.comparison-report-measure {
+  display: block !important;
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 186mm;
+  visibility: hidden;
+}
+
 @page comparison-report {
   size: A4 portrait;
   margin: 12mm;
@@ -301,6 +322,19 @@
     display: block;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  /* Ровно один лист: уменьшение из fitOfferToPage, подвал прижат к низу */
+  .comparison-report .comparison-offer-document {
+    zoom: var(--offer-scale, 1);
+    display: flex;
+    flex-direction: column;
+    height: calc(272mm / var(--offer-scale, 1));
+    overflow: hidden;
+  }
+
+  .comparison-report .offer-foot {
+    margin-top: auto;
   }
 
   .comparison-report tr,

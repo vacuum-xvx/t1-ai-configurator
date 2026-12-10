@@ -27,6 +27,25 @@ const vatOptions = [0, 10, 20, 22];
 const optionClassName =
   'h-7 rounded-md text-xs font-medium whitespace-nowrap text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm';
 
+/** Высота и ширина области печати A4 с полями 12 мм (немного с запасом, чтобы не вылезти на 2-й лист). */
+const PRINT_HEIGHT_MM = 272;
+
+/**
+ * КП всегда ровно на одну страницу: меряем документ в ширину листа и, если он выше листа,
+ * равномерно уменьшаем через --offer-scale. Подвал в печати прижат к низу листа.
+ */
+function fitOfferToPage() {
+  const report = document.querySelector<HTMLElement>('body > .comparison-report');
+  const offer = report?.querySelector<HTMLElement>('.comparison-offer-document');
+  if (!report || !offer) return;
+  report.classList.add('comparison-report-measure');
+  const pxPerMm = 96 / 25.4;
+  const heightMm = offer.getBoundingClientRect().height / pxPerMm;
+  report.classList.remove('comparison-report-measure');
+  const scale = heightMm > PRINT_HEIGHT_MM ? PRINT_HEIGHT_MM / heightMm : 1;
+  offer.style.setProperty('--offer-scale', scale.toFixed(4));
+}
+
 export default function ComparisonOfferDialog({
   variants,
   error,
@@ -69,6 +88,7 @@ export default function ComparisonOfferDialog({
   }
 
   function download() {
+    fitOfferToPage();
     const title = document.title;
     document.title = [
       'КП',

@@ -930,7 +930,7 @@ function OfferDocument({
                 </td>
                 <td>{millions(candidate.capexRub)}</td>
                 <td>{millions(candidate.totalTcoRub)}</td>
-                <td>–</td>
+                <td className="offer-muted">база</td>
               </tr>
               {alternatives.map(({ candidate: alternative, horizon }, index) => {
                 const delta =
@@ -1005,9 +1005,15 @@ function offerConfiguration(candidate: CandidateRow) {
   ]
     .filter(Boolean)
     .join(' ');
+  const platform = displayText(candidate.platformName);
+  if (!gpu && !platform) return configurationLabel(candidate);
+  // Перенос – только между картой и платформой, не посреди названия
   return (
-    [gpu, displayText(candidate.platformName)].filter(Boolean).join(' · ') ||
-    configurationLabel(candidate)
+    <>
+      {gpu && <span className="offer-nowrap">{gpu}</span>}
+      {gpu && platform && ' · '}
+      {platform && <span className="offer-nowrap">{platform}</span>}
+    </>
   );
 }
 
