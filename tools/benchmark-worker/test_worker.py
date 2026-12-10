@@ -689,3 +689,38 @@ class HfAccessTest(unittest.TestCase):
             body = runtime.claim_body()
         self.assertEqual(body["hfToken"], True)
         self.assertNotIn("hf_secret", json.dumps(body))
+
+
+class MxSmiTelemetryTest(unittest.TestCase):
+    # Таблица mx-smi в том виде, который разбирает и проверка занятости карты
+    SAMPLE = """+---------------------------------------------------------------------------------+
+| MX-SMI 2.1.9                        Kernel Mode Driver Version: 2.9.8           |
+|------------------------------------+---------------------+----------------------+
+| GPU         NAME                   | Bus-id              | GPU-Util             |
+| Temp        Pwr:Usage/Cap          | Memory-Usage        |                      |
+|====================================+=====================+======================|
+| 0           MXC500                 | 0000:0f:00.0        | 35%                  |
+| 46C         98W / 350W             | 18450/65536 MiB     |                      |
++------------------------------------+---------------------+----------------------+
+| 1           MXC500                 | 0000:10:00.0        | 45%                  |
+| 47C         99W / 350W             | 18000/65536 MiB     |                      |
++------------------------------------+---------------------+----------------------+
+Process:
+|  0  4242  python3  18000  |
+"""
+
+    def test_sums_memory_and_averages_load(self):
+        from stand_common.env_inspector import parse_mx_smi_telemetry
+
+        self.assertEqual(
+            parse_mx_smi_telemetry(self.SAMPLE),
+            {"peakVramGb": round((18450 + 18000) / 1024, 2), "gpuUtilizationPct": 40.0},
+        )
+
+    def test_mx_smi_used_when_no_nvidia(self):
+        from stand_common import env_inspector
+
+        out = "__MX_SMI__\n" + self.SAMPLE
+        with patch.object(env_inspector, "run_ssh_command", return_value=(0, out, "")):
+            sample = env_inspector.sample_remote_gpu_telemetry(MagicMock())
+        self.assertEqual(sample["gpuUtilizationPct"], 40.0)
