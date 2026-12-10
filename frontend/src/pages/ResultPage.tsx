@@ -391,6 +391,8 @@ function ResultContent({ data }: { data: ResultState }) {
   const horizon = best?.cost?.horizonYears ?? response.result?.cost?.horizonYears;
   const columns = candidateColumns(horizon);
   const checkedRows = rows.filter((row) => checked.includes(row.key));
+  // Одна конфигурация (своё оборудование, один подходящий GPU): выбирать и сравнивать не из чего
+  const single = rows.length === 1;
   const modelName =
     displayText(data.modelName) ??
     displayText(best?.modelName) ??
@@ -596,14 +598,16 @@ function ResultContent({ data }: { data: ResultState }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="candidate-heading" className="text-lg font-semibold">
-              Кандидаты
+              {single ? 'Конфигурация' : 'Кандидаты'}
             </h2>
-            <p className="text-xs text-muted-foreground">
-              {rows.length} по возрастанию TCO
-              {checkedRows.length > 0 && (
-                <span className="print:hidden">{' · выбрано ' + checkedRows.length}</span>
-              )}
-            </p>
+            {!single && (
+              <p className="text-xs text-muted-foreground">
+                {rows.length} по возрастанию TCO
+                {checkedRows.length > 0 && (
+                  <span className="print:hidden">{' · выбрано ' + checkedRows.length}</span>
+                )}
+              </p>
+            )}
             {!matchesSavedResult && (
               <p className="text-xs text-muted-foreground print:hidden">
                 Повторный расчёт отличается от сохранённого. Создайте новый расчёт для сравнения и
@@ -612,27 +616,35 @@ function ResultContent({ data }: { data: ResultState }) {
             )}
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
-            <Button
-              variant="outline"
-              type="button"
-              disabled={!canCompare || checkedRows.length !== 2}
-              onClick={() => openComparison(checkedRows)}
-            >
-              <Columns3 aria-hidden="true" /> Сравнить
-            </Button>
-            <Button
-              variant="outline"
-              type="button"
-              disabled={!canCompare}
-              onClick={() => openComparison(rows.slice(0, 2))}
-            >
-              Сравнить два лучших
-            </Button>
+            {rows.length > 1 && (
+              <>
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={!canCompare || checkedRows.length !== 2}
+                  onClick={() => openComparison(checkedRows)}
+                >
+                  <Columns3 aria-hidden="true" /> Сравнить
+                </Button>
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={!canCompare}
+                  onClick={() => openComparison(rows.slice(0, 2))}
+                >
+                  Сравнить два лучших
+                </Button>
+              </>
+            )}
             <Button
               variant="outline"
               type="button"
               disabled={!canExport}
-              title="Скачать сохранённый расчёт со всеми кандидатами"
+              title={
+                single
+                  ? 'Скачать сохранённый расчёт'
+                  : 'Скачать сохранённый расчёт со всеми кандидатами'
+              }
               onClick={exportCalculation}
             >
               <Download aria-hidden="true" /> {exporting ? 'Скачиваем…' : 'Экспорт CSV'}
@@ -658,7 +670,7 @@ function ResultContent({ data }: { data: ResultState }) {
           >
             <table
               role="table"
-              aria-label="Кандидаты по возрастанию TCO"
+              aria-label={single ? 'Конфигурация' : 'Кандидаты по возрастанию TCO'}
               className="result-candidates-table w-full text-xs"
             >
               <thead
@@ -666,24 +678,26 @@ function ResultContent({ data }: { data: ResultState }) {
                 className="rounded-t-xl bg-muted/60 text-xs text-muted-foreground"
               >
                 <tr role="row">
-                  <th scope="col" role="columnheader" className="candidate-select p-2">
-                    <Checkbox
-                      aria-label="Выбрать всех кандидатов"
-                      checked={
-                        checkedRows.length === rows.length
-                          ? true
-                          : checkedRows.length > 0
-                            ? 'indeterminate'
-                            : false
-                      }
-                      onCheckedChange={(value) =>
-                        setChecked(value ? rows.map(({ key }) => key) : [])
-                      }
-                    />
-                    <span className="candidate-select-label" aria-hidden="true">
-                      Выбрать всех
-                    </span>
-                  </th>
+                  {!single && (
+                    <th scope="col" role="columnheader" className="candidate-select p-2">
+                      <Checkbox
+                        aria-label="Выбрать всех кандидатов"
+                        checked={
+                          checkedRows.length === rows.length
+                            ? true
+                            : checkedRows.length > 0
+                              ? 'indeterminate'
+                              : false
+                        }
+                        onCheckedChange={(value) =>
+                          setChecked(value ? rows.map(({ key }) => key) : [])
+                        }
+                      />
+                      <span className="candidate-select-label" aria-hidden="true">
+                        Выбрать всех
+                      </span>
+                    </th>
+                  )}
                   <th scope="col" role="columnheader" className="candidate-toggle px-1">
                     <span className="sr-only">Детали</span>
                   </th>
@@ -732,19 +746,21 @@ function ResultContent({ data }: { data: ResultState }) {
                           (row.isSelected ? 'bg-green-50/80 dark:bg-green-900/20' : '')
                         }
                       >
-                        <td role="cell" className="candidate-select p-2">
-                          <Checkbox
-                            aria-label={'Выбрать ' + label}
-                            checked={checked.includes(row.key)}
-                            onCheckedChange={(value) =>
-                              setChecked((current) =>
-                                value
-                                  ? [...current, row.key]
-                                  : current.filter((key) => key !== row.key)
-                              )
-                            }
-                          />
-                        </td>
+                        {!single && (
+                          <td role="cell" className="candidate-select p-2">
+                            <Checkbox
+                              aria-label={'Выбрать ' + label}
+                              checked={checked.includes(row.key)}
+                              onCheckedChange={(value) =>
+                                setChecked((current) =>
+                                  value
+                                    ? [...current, row.key]
+                                    : current.filter((key) => key !== row.key)
+                                )
+                              }
+                            />
+                          </td>
+                        )}
                         <td role="cell" className="candidate-toggle px-1">
                           <Button
                             variant="ghost"
