@@ -501,7 +501,10 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     ['Производитель', (item) => displayText(item.manufacturer) ?? 'нет данных'],
     ['Форм-фактор', (item) => displayText(item.gpuFormFactor) ?? 'нет данных'],
     ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
-    ['NVLink', (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет')],
+    [
+      'Быстрая связь карт',
+      (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет'),
+    ],
     [
       'Мощность без GPU (Вт)',
       (item) =>
@@ -1055,15 +1058,15 @@ export default function CatalogPage() {
                 })}
               />
               <CatalogFilter
-                label="Любой NVLink"
+                label="Любая связь карт"
                 value={nvlink}
                 onChange={(value) => {
                   setNvlink(value);
                   setPage(1);
                 }}
                 options={[
-                  ['yes', 'С NVLink'],
-                  ['no', 'Без NVLink'],
+                  ['yes', 'С быстрой связью'],
+                  ['no', 'Только PCIe'],
                 ]}
               />
             </div>

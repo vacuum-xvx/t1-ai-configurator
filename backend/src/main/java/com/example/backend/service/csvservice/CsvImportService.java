@@ -506,7 +506,7 @@ public class CsvImportService {
             } else if (nvlink.equalsIgnoreCase("нет") || nvlink.equalsIgnoreCase("false")) {
                 dto.setNvlink(false);
             } else {
-                throw new IllegalArgumentException("NVLink должен иметь значение да/нет");
+                throw new IllegalArgumentException("Быстрая связь карт (nvlink) должна иметь значение да/нет");
             }
         }
 

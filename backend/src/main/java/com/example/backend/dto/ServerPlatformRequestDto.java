@@ -45,7 +45,7 @@ public class ServerPlatformRequestDto {
     )
     private String gpuFormFactor;
 
-    @NotNull(message = "Необходимо указать наличие NVLink")
+    @NotNull(message = "Необходимо указать, есть ли быстрая связь между картами (NVLink или аналог)")
     private Boolean nvlink;
 
     @NotNull(message = "Количество CPU обязательно")

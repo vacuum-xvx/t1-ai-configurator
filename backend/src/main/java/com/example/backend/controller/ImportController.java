@@ -150,7 +150,7 @@ public class ImportController {
             - производитель — производитель;
             - gpuSlots — количество слотов для GPU;
             - gpuFormFactor — поддерживаемый форм-фактор GPU;
-            - nvlink — наличие NVLink;
+            - nvlink — есть ли быстрая связь между картами (NVLink, MetaXLink и аналоги);
             - cpuCount — количество процессоров;
             - cpuTdpW — суммарный TDP процессоров в ваттах;
             - otherPowerW — мощность остальных компонентов в ваттах;

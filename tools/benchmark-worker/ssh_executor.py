@@ -809,10 +809,13 @@ def _ensure_engine_running_over_ssh(
 
     tp = max(1, int(job["variant"].get("tp") or 1))
     weights_prec = (job["variant"].get("weightsPrecision") or "BF16").upper()
-    dtype = "float16" if weights_prec == "FP16" else "bfloat16"
+    kv_prec = (job["variant"].get("kvPrecision") or "").upper()
+    # 16-битная часть: у FP16-весов и у INT8-весов на карте без BF16 (заявка тогда с KV в FP16)
+    dtype = "float16" if weights_prec == "FP16" or kv_prec == "FP16" else "bfloat16"
+    # INT8 – готовые INT8-веса: схему квантования движок берёт из конфига модели, флаг не нужен
     quantization = "fp8" if weights_prec == "FP8" else None
     # Без флага движок держит KV в точности модели – тест с «KV в FP8» был бы записан неверно
-    kv_cache_dtype = "fp8" if (job["variant"].get("kvPrecision") or "").upper() == "FP8" else None
+    kv_cache_dtype = "fp8" if kv_prec == "FP8" else None
     sizing = engine_sizing_args(job)
 
     cname = stand.get("sshEngineContainer") or "ai-configurator-engine"

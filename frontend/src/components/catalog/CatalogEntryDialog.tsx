@@ -172,7 +172,11 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
       required: true,
       options: { SXM: 'SXM', PCIe: 'PCIe', OAM: 'OAM' },
     }),
-    nvlink: text('NVLink', { required: true, options: { true: 'Да', false: 'Нет' } }),
+    nvlink: text('Быстрая связь между картами', {
+      required: true,
+      options: { true: 'Да', false: 'Нет' },
+      hint: 'Прямая связь карт внутри сервера в обход PCIe: NVLink у NVIDIA, MetaXLink у MetaX, HCCS у Huawei Ascend и т. п. Нужна, чтобы модель, разделённая на несколько карт, не упиралась в обмен данными.',
+    }),
     cpuCount: number('Количество CPU', { required: true, max: 2 }),
     cpuTdpW: number('TDP одного CPU (Вт)', { required: true }),
     otherPowerW: number('Прочее энергопотребление (Вт)', { required: true }),
