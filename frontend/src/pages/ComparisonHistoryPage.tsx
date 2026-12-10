@@ -295,11 +295,13 @@ export default function ComparisonHistoryPage() {
                             <Button
                               type="button"
                               variant="ghost"
+                              size="icon"
                               disabled={closing === id}
                               onClick={() => void closeAccess(id)}
-                              title="Сравнение открывается по ссылке без входа. Закрыть – старая ссылка перестанет работать"
+                              aria-label={'Закрыть доступ по ссылке к сравнению № ' + id}
+                              title="Закрыть доступ: сейчас открывается по ссылке без входа"
                             >
-                              <Link2Off aria-hidden="true" /> Закрыть доступ
+                              <Link2Off aria-hidden="true" />
                             </Button>
                           )}
                           <Button variant="outline" asChild>

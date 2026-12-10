@@ -588,7 +588,10 @@ interface ShareControls {
   busy: boolean;
   /** Только что скопировали – пару секунд показываем «Скопировано». */
   copied: boolean;
+  /** Доступ по ссылке включён – рядом кнопка «Закрыть доступ». */
+  shared: boolean;
   onShare: () => void;
+  onUnshare: () => void;
 }
 
 function ComparisonHeader({
@@ -636,6 +639,17 @@ function ComparisonHeader({
               ) : (
                 <Button type="button" variant="outline" onClick={() => void copyComparisonLink()}>
                   <Copy aria-hidden="true" /> Скопировать ссылку
+                </Button>
+              )}
+              {share?.shared && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={share.busy}
+                  onClick={share.onUnshare}
+                  title="Старая ссылка перестанет открываться"
+                >
+                  <Link2Off aria-hidden="true" /> Закрыть доступ
                 </Button>
               )}
               <Button
@@ -1032,6 +1046,25 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
       .finally(() => setShareBusy(false));
   }
 
+  async function unshareComparison() {
+    if (!comparison || shareBusy) return;
+    setShareBusy(true);
+    try {
+      await api.unshareComparison(comparison.id);
+      setState((current) =>
+        current && !('error' in current)
+          ? { ...current, comparison: { ...comparison, shareToken: null } }
+          : current
+      );
+      setCopied(false);
+      toast.success('Доступ по ссылке закрыт');
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось закрыть доступ.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
   async function shareComparison() {
     if (!comparison || shareBusy) return;
     setShareBusy(true);
@@ -1131,7 +1164,9 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
             ? {
                 busy: shareBusy,
                 copied,
+                shared: Boolean(comparison.shareToken),
                 onShare: () => void shareComparison(),
+                onUnshare: () => void unshareComparison(),
               }
             : undefined
         }
