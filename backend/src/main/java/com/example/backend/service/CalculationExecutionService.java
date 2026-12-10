@@ -1334,7 +1334,11 @@ public class CalculationExecutionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Указанного количества стоек недостаточно для размещения имеющихся серверов");
         }
 
-        BigDecimal totalPowerKw = serverPowerKw.multiply(BigDecimal.valueOf(servers));
+        // Мощность по фактическим картам: последний сервер бывает неполным (20 карт – это 2 полных
+        // сервера по 8 и 4 карты в третьем), а «мощность сервера» выше – для полного, под стойку
+        BigDecimal totalPowerKw = gpuPowerW.multiply(BigDecimal.valueOf(totalCards))
+                .add(cpuPowerInServer.add(otherPowerInServer).multiply(BigDecimal.valueOf(servers)))
+                .divide(new BigDecimal("1000"), 6, RoundingMode.HALF_UP);
 
         BigDecimal achievedRps = rpsPerCopy == null
                 ? null

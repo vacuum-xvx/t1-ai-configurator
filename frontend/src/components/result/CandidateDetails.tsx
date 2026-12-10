@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { CostDetails, YearCost } from '@/api-types';
+import { InfoHint } from '@/components/ui/info-hint';
 import { formatMoney, formatNumber, type CandidateRow } from './result-data';
 
 function unit(value: unknown, suffix: string, digits = 1) {
@@ -7,10 +8,21 @@ function unit(value: unknown, suffix: string, digits = 1) {
   return text === '–' ? text : text + ' ' + suffix;
 }
 
-function DetailsGroup({ title, entries }: { title: string; entries: [string, ReactNode][] }) {
+function DetailsGroup({
+  title,
+  hint,
+  entries,
+}: {
+  title: string;
+  hint?: ReactNode;
+  entries: [string, ReactNode][];
+}) {
   return (
     <section className="min-w-0 rounded-xl border border-border bg-background p-4">
-      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
+      <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+        {title}
+        {hint && <InfoHint>{hint}</InfoHint>}
+      </h3>
       <dl className="grid gap-1 text-sm">
         {entries.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3 [overflow-wrap:anywhere]">
@@ -161,6 +173,7 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
         {placement && (
           <DetailsGroup
             title="Копии модели"
+            hint="Копия – один запущенный экземпляр модели со всеми весами. Копий нужно столько, чтобы выдержать нагрузку: по сессиям или по RPS, что больше. Резервная (N+1) подменит упавшую."
             entries={[
               ['По RPS', formatNumber(placement.rpsCopies)],
               ['По сессиям', formatNumber(placement.sessionCopies)],
@@ -171,11 +184,25 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
         )}
         {(placement || performance) && (
           <DetailsGroup
-            title="Размещение и скорость"
+            title="Карты, серверы, стойки"
+            hint={
+              <>
+                Карт всего = копий × карт на копию. Копия не делится между серверами, поэтому
+                серверов = копий ÷ копий в сервере, с округлением вверх: последний сервер может быть
+                неполным. Серверов в стойке – сколько полных серверов влезает в лимит мощности
+                стойки (в настройках или в форме расчёта), стоек = серверов ÷ серверов в стойке,
+                вверх. Общая мощность – по фактическим картам.
+              </>
+            }
             entries={[
+              ['Карт на копию', formatNumber(placement?.cardsPerCopy)],
+              ['Карт всего', formatNumber(placement?.totalCards)],
               ['Копий в сервере', formatNumber(placement?.copiesPerServer)],
-              ['Мощность сервера', unit(placement?.serverPowerKw, 'кВт')],
+              ['Серверов всего', formatNumber(placement?.servers)],
+              ['Мощность полного сервера', unit(placement?.serverPowerKw, 'кВт')],
               ['Серверов в стойке', formatNumber(placement?.serversPerRack)],
+              ['Стоек', formatNumber(placement?.racks)],
+              ['Мощность всего', unit(placement?.totalPowerKw, 'кВт')],
               ['Генерация', unit(performance?.throughput, 'ток/с', 0)],
             ]}
           />
