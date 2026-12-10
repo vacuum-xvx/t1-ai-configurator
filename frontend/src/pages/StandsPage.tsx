@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { useSearchParams } from 'react-router';
+import { useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { api, getApiError } from '@/api';
+import { api, getApiError, type AuthUser } from '@/api';
 import type {
   AiModel,
   Gpu,
@@ -45,6 +45,7 @@ function parseTab(raw: string | null): StandsTab {
 }
 
 export default function StandsPage() {
+  const isAdmin = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseTab(searchParams.get('tab'));
 
@@ -567,6 +568,7 @@ export default function StandsPage() {
                       stand={stand}
                       jobs={jobs}
                       expanded={expanded}
+                      canManage={isAdmin}
                       togglingAccepting={togglingIds.includes(stand.id)}
                       deleting={deletingIds.includes(stand.id)}
                       cancellingJobIds={cancellingJobIds}
@@ -606,7 +608,12 @@ export default function StandsPage() {
           </TabsContent>
 
           <TabsContent value="registry" className="min-w-0">
-            <StandRegistryTab registries={registries} images={images} onChanged={refreshCatalogs} />
+            <StandRegistryTab
+              registries={registries}
+              images={images}
+              canManage={isAdmin}
+              onChanged={refreshCatalogs}
+            />
           </TabsContent>
         </Tabs>
       )}

@@ -123,13 +123,7 @@ public class CalculationExecutionService {
                         .findDetailedById(request.configurationId())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Сборка с ID " + request.configurationId() + " не найдена"));
 
-                if (ownConfiguration.getConfigurationType() != ConfigurationType.BUILD) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для собственного оборудования разрешены только сборки типа BUILD");
-                }
-
-                if (ownConfiguration.getGpu() == null) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В выбранной сборке не указана GPU");
-                }
+                validateOwnConfiguration(ownConfiguration);
 
                 calculationRequest = new CalculationRequestDto(
                         request.scenario(),
@@ -181,15 +175,10 @@ public class CalculationExecutionService {
 
         List<CostItem> costItems = costItemRepository.findAllBySettingsVersionId(settingsVersion.getId());
         List<ServerPlatform> catalogPlatforms = platformRepository.findAllByOrderByNameAsc();
-        List<BenchmarkTest> benchmarkTests;
-
-        if (ownConfiguration != null) {
-            benchmarkTests = ownConfiguration.getTests() == null
-                    ? List.of()
-                    : new ArrayList<>(ownConfiguration.getTests());
-        } else {
-            benchmarkTests = benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc();
-        }
+        List<BenchmarkTest> benchmarkTests = mergeBenchmarkTests(
+                benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc(),
+                ownConfiguration
+        );
 
         if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT) {
             Long selectedGpuId = calculationRequest.gpuId();
@@ -278,6 +267,57 @@ public class CalculationExecutionService {
                 result,
                 calculationRequest
         );
+    }
+
+    /** В «Своём оборудовании» разрешены сборки BUILD и серверы заказчика с картами (fromPlatformId). */
+    public static void validateOwnConfiguration(GpuConfiguration ownConfiguration) {
+        if (ownConfiguration.getConfigurationType() != ConfigurationType.BUILD
+                && ownConfiguration.getFromPlatformId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Для собственного оборудования разрешены только сборки типа BUILD или серверы заказчика"
+            );
+        }
+
+        if (ownConfiguration.getGpu() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В выбранной сборке не указана GPU");
+        }
+    }
+
+    /** Объединяет общий каталог тестов и тесты сборки без дублей (чтобы подхватывались новые замеры со стендов). */
+    public static List<BenchmarkTest> mergeBenchmarkTests(
+            List<BenchmarkTest> catalogTests,
+            GpuConfiguration ownConfiguration
+    ) {
+        List<BenchmarkTest> base = catalogTests == null ? List.of() : catalogTests;
+        if (ownConfiguration == null || ownConfiguration.getTests() == null || ownConfiguration.getTests().isEmpty()) {
+            return base;
+        }
+        Map<Long, BenchmarkTest> merged = new LinkedHashMap<>();
+        List<BenchmarkTest> extra = new ArrayList<>();
+        for (BenchmarkTest test : base) {
+            if (test == null) {
+                continue;
+            }
+            if (test.getId() == null) {
+                extra.add(test);
+            } else {
+                merged.put(test.getId(), test);
+            }
+        }
+        for (BenchmarkTest test : ownConfiguration.getTests()) {
+            if (test == null) {
+                continue;
+            }
+            if (test.getId() == null) {
+                extra.add(test);
+            } else {
+                merged.putIfAbsent(test.getId(), test);
+            }
+        }
+        List<BenchmarkTest> result = new ArrayList<>(merged.values());
+        result.addAll(extra);
+        return result;
     }
 
     /**
@@ -1719,7 +1759,8 @@ public class CalculationExecutionService {
                                         test.getModel().getActiveParamsMrd(),
                                         test.getModel().getLayersCount(),
                                         test.getModel().getKvHeads(),
-                                        test.getModel().getHeadSize()
+                                        test.getModel().getHeadSize(),
+                                        test.getModel().getFullAttentionLayersCount()
                                 ))
                                 .toList()
         );

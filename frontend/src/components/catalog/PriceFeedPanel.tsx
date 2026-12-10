@@ -16,6 +16,7 @@ import {
   type PriceProposal,
   type PriceState,
 } from '@/lib/priceFeed';
+import { safeExternalUrl } from '@/lib/utils';
 
 const STATE_VIEW: Record<PriceState, { label: string; className: string }> = {
   applied: { label: 'Обновлено', className: 'border-green-200 bg-green-50 text-green-900' },
@@ -392,24 +393,37 @@ export default function PriceFeedPanel({
                         {p.error && <ErrorText error={p.error} className="mt-0.5" />}
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-0.5">
-                        {p.offers.map((o) => (
-                          <a
-                            key={o.url}
-                            href={o.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(event) => event.stopPropagation()}
-                            title={o.title}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"
-                          >
-                            {status?.sources.find((s) => s.name === o.source)?.title ?? o.source}
-                            <Icon
-                              icon="solar:square-arrow-right-up-linear"
-                              className="size-3.5"
-                              aria-hidden="true"
-                            />
-                          </a>
-                        ))}
+                        {p.offers.map((o) => {
+                          const href = safeExternalUrl(o.url);
+                          const label =
+                            status?.sources.find((s) => s.name === o.source)?.title ?? o.source;
+                          return href ? (
+                            <a
+                              key={o.url}
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(event) => event.stopPropagation()}
+                              title={o.title}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"
+                            >
+                              {label}
+                              <Icon
+                                icon="solar:square-arrow-right-up-linear"
+                                className="size-3.5"
+                                aria-hidden="true"
+                              />
+                            </a>
+                          ) : (
+                            <span
+                              key={o.url}
+                              title={o.title}
+                              className="text-xs text-muted-foreground"
+                            >
+                              {label}
+                            </span>
+                          );
+                        })}
                       </span>
                     </label>
                   </li>

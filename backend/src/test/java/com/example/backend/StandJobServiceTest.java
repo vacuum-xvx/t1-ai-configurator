@@ -116,6 +116,7 @@ class StandJobServiceTest {
     @Test
     void getNextChangesQueuedJobToRunning() {
         StandJob job = createJob(StandJobStatus.QUEUED);
+        job.setId(77L);
 
         AiModel model = mock(AiModel.class);
         Gpu gpu = mock(Gpu.class);
@@ -132,30 +133,74 @@ class StandJobServiceTest {
 
         when(authService.authenticate(AUTHORIZATION))
                 .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.lockNextQueuedWithoutTarget())
+        when(jobRepository.findQueuedBatch())
+                .thenReturn(java.util.List.of(job));
+        when(standRepository.findAllByOrderByCreatedAtDescIdDesc())
+                .thenReturn(java.util.List.of());
+        when(routingEngine.hasLiveVerifiedGpuStandForJob(eq(job), any(), any()))
+                .thenReturn(false);
+        when(jobRepository.lockQueuedById(77L))
                 .thenReturn(java.util.Optional.of(job));
 
         when(jobRepository.save(any(StandJob.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        var response = jobService.getNext(AUTHORIZATION);
+        var response = jobService.getNext(AUTHORIZATION, java.util.List.of(" test/model ", "test/model", ""));
 
         assertNotNull(response);
         assertEquals(StandJobStatus.RUNNING, job.getStatus());
         assertNotNull(job.getStartedAt());
 
-        verify(jobRepository).lockNextQueuedWithoutTarget();
+        verify(jobRepository).lockQueuedById(77L);
         verify(jobRepository).save(job);
+    }
+
+    @Test
+    void legacyAgentYieldsWhenLiveRealStandCanHandleJob() {
+        StandJob job = createJob(StandJobStatus.QUEUED);
+        job.setId(78L);
+
+        AiModel model = mock(AiModel.class);
+        when(model.getHfId()).thenReturn("test/model");
+        job.setModel(model);
+
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
+        when(jobRepository.findQueuedBatch())
+                .thenReturn(java.util.List.of(job));
+        when(standRepository.findAllByOrderByCreatedAtDescIdDesc())
+                .thenReturn(java.util.List.of());
+        when(routingEngine.hasLiveVerifiedGpuStandForJob(eq(job), any(), any()))
+                .thenReturn(true);
+
+        assertNull(jobService.getNext(AUTHORIZATION, java.util.List.of("test/model")));
+
+        verify(jobRepository, never()).lockQueuedById(any());
+        verify(jobRepository, never()).save(any());
+    }
+
+    @Test
+    void legacyAgentWithoutModelsGetsNothingFromSharedPool() {
+        // Общий агент-симулятор забирал любую заявку (MetaX C550 × 2) и ронял её с «модель не развёрнута»
+        when(authService.authenticate(AUTHORIZATION))
+                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
+
+        assertNull(jobService.getNext(AUTHORIZATION));
+        assertNull(jobService.getNext(AUTHORIZATION, java.util.List.of(" ")));
+
+        verify(jobRepository, never()).lockNextQueuedWithoutTarget();
+        verify(jobRepository, never()).findQueuedBatch();
+        verify(jobRepository, never()).save(any());
     }
 
     @Test
     void getNextReturnsNullWhenQueueIsEmpty() {
         when(authService.authenticate(AUTHORIZATION))
                 .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.lockNextQueuedWithoutTarget())
-                .thenReturn(java.util.Optional.empty());
+        when(jobRepository.findQueuedBatch())
+                .thenReturn(java.util.List.of());
 
-        var response = jobService.getNext(AUTHORIZATION);
+        var response = jobService.getNext(AUTHORIZATION, java.util.List.of("test/model"));
 
         assertNull(response);
         verify(jobRepository, never()).save(any());

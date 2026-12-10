@@ -459,4 +459,61 @@ class BenchmarkCalibrationServiceTest {
 
         assertTrue(result.canSendToTest());
     }
+
+    @Test
+    void explainsWhySameModelTestDidNotMatchExactOrSimilar() {
+        gpu.setName("MetaX C550");
+        BenchmarkTest c550Test = createTest(
+                107L,
+                model,
+                gpu,
+                1024,
+                256,
+                8,
+                1,
+                2311.67,
+                51.02,
+                TestSourceType.OUR_SERVICE
+        );
+        CalculationRequestDto metaxRequest = new CalculationRequestDto(
+                CalculationRequestDto.Scenario.NEW_SELECTION,
+                request.model(),
+                "FP16",
+                "FP16",
+                new CalculationRequestDto.LoadInput(
+                        2000,
+                        500,
+                        2500,
+                        100,
+                        100,
+                        new BigDecimal("0.5"),
+                        new BigDecimal("50"),
+                        new BigDecimal("10")
+                ),
+                null,
+                null,
+                null,
+                "test",
+                null
+        );
+
+        BenchmarkCalibrationService.CalibrationResult result = service.calibrate(
+                model,
+                gpu,
+                metaxRequest,
+                2,
+                List.of(c550Test),
+                new BigDecimal("192.86"),
+                new BigDecimal("19.551")
+        );
+
+        assertEquals("Оценка", result.ttftLevel());
+        assertEquals("Оценка", result.tpotLevel());
+        assertTrue(result.ttftStatus().contains("MetaX C550"));
+        assertTrue(result.ttftStatus().contains("№107"));
+        assertTrue(result.ttftStatus().contains("TP 1 вместо 2"));
+        assertTrue(result.ttftStatus().contains("параллельность 8 вместо 100"));
+        assertTrue(result.ttftStatus().contains("50–200"));
+        assertTrue(result.tpotStatus().contains("TP 1 вместо 2"));
+    }
 }

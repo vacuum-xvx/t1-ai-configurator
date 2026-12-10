@@ -8,6 +8,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -16,11 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -79,6 +83,10 @@ public class StandService {
             StandJobStatus.RUNNING,
             StandJobStatus.CANCELLING
     );
+    private static final Pattern SAFE_REMOTE_DIR_PATTERN =
+            Pattern.compile("^(?:\\$HOME|~)?/[A-Za-z0-9._/-]+$");
+    private static final Pattern SAFE_CONTAINER_NAME_PATTERN =
+            Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$");
 
     private final StandRepository standRepository;
     private final StandRegistryRepository registryRepository;
@@ -254,6 +262,7 @@ public class StandService {
 
     public StandResponseDto update(Long id, StandRequestDto dto) {
         Stand stand = findStandWithDetails(id);
+        requireAdminIfNotDraft(stand);
         String name = dto.getName().trim();
 
         if (standRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
@@ -301,6 +310,7 @@ public class StandService {
 
     public StandResponseDto trustHostKey(Long id, StandTrustHostKeyRequestDto dto) {
         Stand stand = findStandWithDetails(id);
+        requireAdminIfNotDraft(stand);
         stand.setSshKnownHostKey(dto.getKnownHostKey().trim());
         if (dto.getFingerprint() != null && !dto.getFingerprint().isBlank()) {
             stand.setSshHostFingerprint(dto.getFingerprint().trim());
@@ -482,6 +492,10 @@ public class StandService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Очередь задач воркера недоступна");
         }
         Stand stand = findStandWithDetails(standId);
+        if (taskType != StandTaskType.INSPECT_SSH
+                || (payload != null && Boolean.TRUE.equals(payload.get("trustHostKey")))) {
+            requireAdminIfNotDraft(stand);
+        }
         if ((taskType == StandTaskType.INSPECT_SSH
                 || taskType == StandTaskType.PROVISION_SSH
                 || taskType == StandTaskType.CHECK_TUNNEL_API
@@ -549,6 +563,7 @@ public class StandService {
     public void delete(Long id) {
         Stand stand = standRepository.findById(id)
                 .orElseThrow(() -> notFound("Стенд с ID " + id + " не найден"));
+        requireAdminIfNotDraft(stand);
 
         if (countActiveJobsForStand(id) > 0) {
             throw conflict("Нельзя удалить стенд: на нём выполняются заявки");
@@ -1077,13 +1092,13 @@ public class StandService {
             stand.setSshInstallAgent(dto.getSshInstallAgent());
         }
         if (dto.getSshWorkDir() != null) {
-            stand.setSshWorkDir(trimToNull(dto.getSshWorkDir()));
+            stand.setSshWorkDir(validateRemoteDir(dto.getSshWorkDir()));
         }
         if (dto.getSshHfCacheDir() != null) {
-            stand.setSshHfCacheDir(trimToNull(dto.getSshHfCacheDir()));
+            stand.setSshHfCacheDir(validateRemoteDir(dto.getSshHfCacheDir()));
         }
         if (dto.getSshEngineContainer() != null) {
-            stand.setSshEngineContainer(trimToNull(dto.getSshEngineContainer()));
+            stand.setSshEngineContainer(validateContainerName(dto.getSshEngineContainer()));
         }
         if (dto.getSshEnginePort() != null) {
             stand.setSshEnginePort(dto.getSshEnginePort());
@@ -1440,6 +1455,47 @@ public class StandService {
             return "Не удалось подключиться к API";
         }
         return message.length() > 500 ? message.substring(0, 500) : message;
+    }
+
+    private void requireAdminIfNotDraft(Stand stand) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return;
+        }
+        boolean isAdmin = auth.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+        if (!isAdmin && !stand.isDraft()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Управлять подключённым стендом может только администратор"
+            );
+        }
+    }
+
+    private String validateRemoteDir(String raw) {
+        String trimmed = trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
+        if (trimmed.length() > 255
+                || !SAFE_REMOTE_DIR_PATTERN.matcher(trimmed).matches()
+                || Arrays.asList(trimmed.split("/")).contains("..")) {
+            throw badRequest(
+                    "Некорректный путь на стенде: используйте абсолютный путь или $HOME/... без двоеточий и '..'"
+            );
+        }
+        return trimmed;
+    }
+
+    private String validateContainerName(String raw) {
+        String trimmed = trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
+        if (!SAFE_CONTAINER_NAME_PATTERN.matcher(trimmed).matches()) {
+            throw badRequest("Некорректное имя Docker-контейнера движка");
+        }
+        return trimmed;
     }
 
     private ResponseStatusException badRequest(String message) {

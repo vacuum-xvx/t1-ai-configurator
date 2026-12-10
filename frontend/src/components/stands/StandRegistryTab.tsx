@@ -648,10 +648,16 @@ function ImageRowDot({ image }: { image: StandEngineImage }) {
 export interface StandRegistryTabProps {
   registries: StandRegistry[];
   images: StandEngineImage[];
+  canManage?: boolean;
   onChanged: () => void;
 }
 
-export default function StandRegistryTab({ registries, images, onChanged }: StandRegistryTabProps) {
+export default function StandRegistryTab({
+  registries,
+  images,
+  canManage = true,
+  onChanged,
+}: StandRegistryTabProps) {
   const [regSearch, setRegSearch] = useState('');
   const [imgSearch, setImgSearch] = useState('');
 
@@ -797,8 +803,8 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
                   return (
                     <TableRow
                       key={image.id}
-                      className="cursor-pointer"
-                      onClick={() => setImgForm(image)}
+                      className={canManage ? 'cursor-pointer' : undefined}
+                      onClick={canManage ? () => setImgForm(image) : undefined}
                     >
                       <TableCell className="min-w-52 px-3 py-2.5 whitespace-normal">
                         <div className="flex items-center gap-2">
@@ -823,32 +829,36 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
                         {image.arch || '–'}
                       </TableCell>
                       <TableCell className="px-2 py-2.5 text-right whitespace-nowrap">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-muted-foreground"
-                          aria-label={`Изменить образ ${image.name}:${image.tag}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setImgForm(image);
-                          }}
-                        >
-                          <Icon icon="solar:pen-linear" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-muted-foreground hover:text-destructive-text"
-                          aria-label={`Удалить образ ${image.name}:${image.tag}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setImgToDelete(image);
-                          }}
-                        >
-                          <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                        </Button>
+                        {canManage && (
+                          <>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground"
+                              aria-label={`Изменить образ ${image.name}:${image.tag}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setImgForm(image);
+                              }}
+                            >
+                              <Icon icon="solar:pen-linear" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground hover:text-destructive-text"
+                              aria-label={`Удалить образ ${image.name}:${image.tag}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setImgToDelete(image);
+                              }}
+                            >
+                              <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
+                            </Button>
+                          </>
+                        )}
                       </TableCell>
                     </TableRow>
                   );
@@ -924,8 +934,8 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
                 filteredRegistries.map((registry) => (
                   <TableRow
                     key={registry.id}
-                    className="cursor-pointer"
-                    onClick={() => setRegForm(registry)}
+                    className={canManage ? 'cursor-pointer' : undefined}
+                    onClick={canManage ? () => setRegForm(registry) : undefined}
                   >
                     <TableCell className="px-3 py-2.5 whitespace-normal">
                       <div className="font-mono text-sm text-foreground">{registry.domain}</div>
@@ -949,32 +959,36 @@ export default function StandRegistryTab({ registries, images, onChanged }: Stan
                       {imagesByRegistry.get(registry.id) ?? 0}
                     </TableCell>
                     <TableCell className="px-2 py-2.5 text-right whitespace-nowrap">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground"
-                        aria-label={`Изменить Registry ${registry.domain}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setRegForm(registry);
-                        }}
-                      >
-                        <Icon icon="solar:pen-linear" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground hover:text-destructive-text"
-                        aria-label={`Удалить Registry ${registry.domain}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setRegToDelete(registry);
-                        }}
-                      >
-                        <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                      </Button>
+                      {canManage && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground"
+                            aria-label={`Изменить Registry ${registry.domain}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setRegForm(registry);
+                            }}
+                          >
+                            <Icon icon="solar:pen-linear" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground hover:text-destructive-text"
+                            aria-label={`Удалить Registry ${registry.domain}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setRegToDelete(registry);
+                            }}
+                          >
+                            <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
+                          </Button>
+                        </>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

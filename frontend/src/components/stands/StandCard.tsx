@@ -74,6 +74,7 @@ export interface StandCardProps {
   stand: Stand;
   jobs: StandJob[];
   expanded: boolean;
+  canManage?: boolean;
   togglingAccepting: boolean;
   deleting: boolean;
   cancellingJobIds: number[];
@@ -202,6 +203,7 @@ export default function StandCard({
   stand,
   jobs,
   expanded,
+  canManage = true,
   togglingAccepting,
   deleting,
   cancellingJobIds,
@@ -386,10 +388,12 @@ export default function StandCard({
                   <Icon icon="solar:bolt-linear" aria-hidden="true" />
                   Запустить тест
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => onEdit(stand)}>
-                  <Icon icon="solar:settings-linear" aria-hidden="true" />
-                  <span className="hidden sm:inline">Настройки</span>
-                </Button>
+                {canManage && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => onEdit(stand)}>
+                    <Icon icon="solar:settings-linear" aria-hidden="true" />
+                    <span className="hidden sm:inline">Настройки</span>
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -441,26 +445,28 @@ export default function StandCard({
               </InfoHint>
               {stand.cleanupError && <ErrorText error={stand.cleanupError} className="min-w-0" />}
             </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={recovering != null}
-                onClick={() => handleRecovery('retry')}
-              >
-                {recovering === 'retry' ? 'Ставим…' : 'Проверить снова'}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                disabled={recovering != null}
-                onClick={() => handleRecovery('release')}
-              >
-                Снять блокировку
-              </Button>
-            </span>
+            {canManage && (
+              <span className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={recovering != null}
+                  onClick={() => handleRecovery('retry')}
+                >
+                  {recovering === 'retry' ? 'Ставим…' : 'Проверить снова'}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  disabled={recovering != null}
+                  onClick={() => handleRecovery('release')}
+                >
+                  Снять блокировку
+                </Button>
+              </span>
+            )}
           </div>
         )}
 
@@ -555,9 +561,11 @@ export default function StandCard({
                 />
                 {connectingInfo.text}
               </span>
-              <Button type="button" variant="outline" size="xs" onClick={() => onEdit(stand)}>
-                {connectingInfo.action}
-              </Button>
+              {canManage && (
+                <Button type="button" variant="outline" size="xs" onClick={() => onEdit(stand)}>
+                  {connectingInfo.action}
+                </Button>
+              )}
             </div>
           )}
 
@@ -588,7 +596,12 @@ export default function StandCard({
           )}
 
           {stand.ssh?.enabled && (
-            <StandStorage stand={stand} busy={stand.runningJobsCount > 0} onChanged={onChanged} />
+            <StandStorage
+              stand={stand}
+              busy={stand.runningJobsCount > 0}
+              canDeleteModel={canManage}
+              onChanged={onChanged}
+            />
           )}
 
           <div className="space-y-2">
@@ -707,9 +720,10 @@ export default function StandCard({
                       const progress = jobProgressLabel(job.progressStage);
                       const cancelling = cancellingJobIds.includes(job.id);
                       const canCancel =
-                        job.status === 'QUEUED' ||
-                        job.status === 'ASSIGNED' ||
-                        job.status === 'RUNNING';
+                        canManage &&
+                        (job.status === 'QUEUED' ||
+                          job.status === 'ASSIGNED' ||
+                          job.status === 'RUNNING');
                       const loadText = [
                         job.load?.inputTokens != null || job.load?.outputTokens != null
                           ? `${number(job.load?.inputTokens)} / ${number(job.load?.outputTokens)} ток.`
@@ -809,51 +823,53 @@ export default function StandCard({
           </div>
 
           {/* Спокойная панель управления стендом */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={togglingAccepting}
-              onClick={() => onToggleAccepting(stand)}
-            >
-              <Icon
-                icon={
-                  stand.acceptingJobs ? 'solar:pause-circle-linear' : 'solar:play-circle-linear'
-                }
-                aria-hidden="true"
-              />
-              {stand.acceptingJobs ? 'Поставить на паузу' : 'Возобновить приём'}
-            </Button>
-
-            {stand.runningJobsCount > 0 ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex" tabIndex={0}>
-                    <Button type="button" variant="ghost" size="sm" disabled>
-                      <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                      Удалить стенд
-                    </Button>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  Нельзя удалить стенд, пока на нём выполняются тесты ({stand.runningJobsCount})
-                </TooltipContent>
-              </Tooltip>
-            ) : (
+          {canManage && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                disabled={deleteDisabled}
-                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text"
-                onClick={() => setConfirmDeleteOpen(true)}
+                disabled={togglingAccepting}
+                onClick={() => onToggleAccepting(stand)}
               >
-                <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                Удалить стенд
+                <Icon
+                  icon={
+                    stand.acceptingJobs ? 'solar:pause-circle-linear' : 'solar:play-circle-linear'
+                  }
+                  aria-hidden="true"
+                />
+                {stand.acceptingJobs ? 'Поставить на паузу' : 'Возобновить приём'}
               </Button>
-            )}
-          </div>
+
+              {stand.runningJobsCount > 0 ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex" tabIndex={0}>
+                      <Button type="button" variant="ghost" size="sm" disabled>
+                        <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
+                        Удалить стенд
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Нельзя удалить стенд, пока на нём выполняются тесты ({stand.runningJobsCount})
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={deleteDisabled}
+                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                >
+                  <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
+                  Удалить стенд
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

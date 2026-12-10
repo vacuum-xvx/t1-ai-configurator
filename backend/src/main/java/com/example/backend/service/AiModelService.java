@@ -1,6 +1,7 @@
 package com.example.backend.service;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,39 @@ import lombok.RequiredArgsConstructor;
 @Transactional
 public class AiModelService {
 
+    private static final Pattern HF_ID_PATTERN =
+            Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$");
+
     private final AiModelRepository aiModelRepository;
+
+    public static String normalizeAndValidateHfId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("https://huggingface.co/")) {
+            trimmed = trimmed.substring("https://huggingface.co/".length());
+        } else if (trimmed.startsWith("http://huggingface.co/")) {
+            trimmed = trimmed.substring("http://huggingface.co/".length());
+        }
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        String[] parts = trimmed.split("/", -1);
+        if (parts.length != 2
+                || !HF_ID_PATTERN.matcher(trimmed).matches()
+                || ".".equals(parts[0]) || "..".equals(parts[0])
+                || ".".equals(parts[1]) || "..".equals(parts[1])) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Некорректный Hugging Face ID модели: ожидается формат org/repo"
+            );
+        }
+        return trimmed;
+    }
 
     @Transactional(readOnly = true)
     public List<AiModel> getAll(String search) {
@@ -61,7 +94,7 @@ public class AiModelService {
         model.setSourceDate(dto.getSourceDate());
 
         model.setActiveParamsMrd(dto.getActiveParamsMrd());
-        model.setHfId( dto.getHfId() == null || dto.getHfId().isBlank() ? null : dto.getHfId().trim());
+        model.setHfId(normalizeAndValidateHfId(dto.getHfId()));
         return aiModelRepository.save(model);
     }
 
@@ -95,8 +128,7 @@ public class AiModelService {
         model.setSource(dto.getSource());
         model.setSourceDate(dto.getSourceDate());
         model.setActiveParamsMrd(dto.getActiveParamsMrd());
-        model.setHfId(dto.getHfId() == null || dto.getHfId().isBlank() ? null : dto.getHfId().trim()
-        );
+        model.setHfId(normalizeAndValidateHfId(dto.getHfId()));
 
         return aiModelRepository.save(model);
     }
@@ -135,7 +167,7 @@ public class AiModelService {
         model.setActiveParamsMrd(dto.getActiveParamsMrd());
 
         if (dto.getHfId() != null && !dto.getHfId().isBlank()) {
-            model.setHfId(dto.getHfId().trim());
+            model.setHfId(normalizeAndValidateHfId(dto.getHfId()));
         }
         return aiModelRepository.save(model);
     }

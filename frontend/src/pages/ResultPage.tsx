@@ -7,6 +7,7 @@ import {
   Columns3,
   Copy,
   Download,
+  Info,
   RotateCw,
   Search,
 } from 'lucide-react';
@@ -91,7 +92,51 @@ function SpeedBadge({ row, onOpenTest }: { row: CandidateRow; onOpenTest: (id: s
   ));
 
   if (count === 0) {
-    return <div className="flex flex-col items-start gap-1">{badges}</div>;
+    const ttftReason = displayText(row.performance?.ttftStatus);
+    const tpotReason = displayText(row.performance?.tpotStatus);
+    const fallbackReason = displayText(row.performance?.speedStatus ?? row.speedStatus);
+    const reasons =
+      ttftReason || tpotReason
+        ? ttftReason === tpotReason
+          ? [{ label: '', text: ttftReason! }]
+          : [
+              ...(ttftReason ? [{ label: 'TTFT', text: ttftReason }] : []),
+              ...(tpotReason ? [{ label: 'TPOT', text: tpotReason }] : []),
+            ]
+        : fallbackReason
+          ? [{ label: '', text: fallbackReason }]
+          : [];
+
+    if (reasons.length === 0) {
+      return <div className="flex flex-col items-start gap-1">{badges}</div>;
+    }
+
+    const reasonTitle = reasons
+      .map(({ label, text }) => (label ? `${label}: ${text}` : text))
+      .join('\n');
+
+    return (
+      <Popover>
+        <PopoverTrigger
+          type="button"
+          aria-label="Причина статуса скорости"
+          title={reasonTitle}
+          className="flex items-center gap-1 rounded-md text-left focus-visible:outline-ring"
+        >
+          <span className="flex flex-col items-start gap-1">{badges}</span>
+          <Info aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 space-y-1.5 p-3 text-xs leading-relaxed">
+          <p className="font-medium text-foreground">Почему такой статус</p>
+          {reasons.map(({ label, text }) => (
+            <p key={label || 'reason'} className="text-muted-foreground">
+              {label && <span className="font-medium text-foreground">{label}: </span>}
+              {text}
+            </p>
+          ))}
+        </PopoverContent>
+      </Popover>
+    );
   }
 
   return (
@@ -181,6 +226,80 @@ function workloadLabel(
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+function buildCopiedFormFromInput(
+  input?: CalculationInput | null,
+  scenario?: string | null
+): Partial<CalculationForm> | undefined {
+  if (!input) return undefined;
+  const isOwn = (scenario ?? input.scenario) === 'OWN_EQUIPMENT';
+  const form: Partial<CalculationForm> = {};
+
+  if (input.model?.modelId != null) {
+    form.model = String(input.model.modelId);
+  } else if (!isOwn && input.model?.modelName) {
+    form.model = 'manual';
+    form.manualModel = {
+      modelName: input.model.modelName,
+      paramsMrd: input.model.paramsMrd != null ? String(input.model.paramsMrd) : '',
+      activeParamsMrd:
+        input.model.activeParamsMrd != null ? String(input.model.activeParamsMrd) : '',
+      layersCount: input.model.layersCount != null ? String(input.model.layersCount) : '',
+      attentionHeads: input.model.attentionHeads != null ? String(input.model.attentionHeads) : '',
+      kvHeads: input.model.kvHeads != null ? String(input.model.kvHeads) : '',
+      headSize: input.model.headSize != null ? String(input.model.headSize) : '',
+      maxContextTokens:
+        input.model.maxContextTokens != null ? String(input.model.maxContextTokens) : '',
+    };
+  }
+
+  if (input.weightsPrecision) form.weight_precision = input.weightsPrecision;
+  if (input.kvPrecision) form.kv_precision = input.kvPrecision;
+
+  const load = input.load;
+  if (load) {
+    if (load.inputTokens != null) form.request = String(load.inputTokens);
+    if (load.outputTokens != null) form.response = String(load.outputTokens);
+    if (load.totalSessions != null) form.sessions = String(load.totalSessions);
+    if (load.targetTtftSeconds != null) {
+      form.ttft_ms = String(Math.round(load.targetTtftSeconds * 1000));
+    }
+    if (load.targetTpotMs != null) form.tpot_ms = String(load.targetTpotMs);
+    if (load.targetRps != null) form.rps = String(load.targetRps);
+    if (load.autoBatch != null) {
+      form.batch_mode = load.autoBatch ? 'auto' : 'manual';
+    }
+    if (load.sessionsPerCopy != null) form.batch_size = String(load.sessionsPerCopy);
+    if (load.rpsReservePercent != null) form.reserve_percent = String(load.rpsReservePercent);
+    if (load.rackPowerLimitKw != null) form.rack_limit = String(load.rackPowerLimitKw);
+    if (load.nPlusOne != null) form.n_plus_one = load.nPlusOne;
+  }
+
+  if (isOwn) {
+    if (input.configurationId != null) {
+      form.equipment_mode = 'catalog';
+      form.configuration = String(input.configurationId);
+    } else {
+      form.equipment_mode = 'manual';
+      form.gpu = input.gpuId != null ? String(input.gpuId) : 'auto';
+      form.server_platform = input.platformId != null ? String(input.platformId) : 'auto';
+      if (input.equipment?.cardsPerServer != null) {
+        form.cards_per_server = String(input.equipment.cardsPerServer);
+      }
+      if (input.equipment?.servers != null) {
+        form.existing_servers = String(input.equipment.servers);
+      }
+    }
+    if (input.equipment?.racks != null) {
+      form.existing_racks = String(input.equipment.racks);
+    }
+  } else {
+    form.gpu = input.gpuId != null ? String(input.gpuId) : 'auto';
+    form.server_platform = input.platformId != null ? String(input.platformId) : 'auto';
+  }
+
+  return form;
 }
 
 /** Кандидатов бывает за полсотни, отсеянных – за сотню: поиск и страницы по 10. */
@@ -332,7 +451,9 @@ function ResultContent({ data }: { data: ResultState }) {
   const [version, setVersion] = useState<{ id: number; number: number | null } | null>(null);
 
   const { formData, calculationInput } = data;
-  const ownEquipment = (response.scenario ?? calculationInput?.scenario) === 'OWN_EQUIPMENT';
+  const effectiveInput = calculationInput ?? response.request ?? undefined;
+  const copiedForm = formData ?? buildCopiedFormFromInput(effectiveInput, response.scenario);
+  const ownEquipment = (response.scenario ?? effectiveInput?.scenario) === 'OWN_EQUIPMENT';
 
   useLayoutEffect(() => {
     setOwnEquipmentResult(ownEquipment);
@@ -518,10 +639,10 @@ function ResultContent({ data }: { data: ResultState }) {
           <Button
             variant="outline"
             type="button"
-            disabled={!formData}
+            disabled={!copiedForm}
             onClick={() =>
               navigate(ownEquipment ? '/own' : '/', {
-                state: { copiedForm: formData },
+                state: { copiedForm },
               })
             }
           >
@@ -550,10 +671,8 @@ function ResultContent({ data }: { data: ResultState }) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={!formData}
-            onClick={() =>
-              navigate(ownEquipment ? '/own' : '/', { state: { copiedForm: formData } })
-            }
+            disabled={!copiedForm}
+            onClick={() => navigate(ownEquipment ? '/own' : '/', { state: { copiedForm } })}
           >
             <Copy aria-hidden="true" /> Посчитать заново
           </Button>

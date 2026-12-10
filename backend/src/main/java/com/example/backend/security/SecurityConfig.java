@@ -160,6 +160,41 @@ public class SecurityConfig {
                         ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/stands", "/stands/**"
+                        ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(
+                                "/stands/registries/*",
+                                "/stands/images/*",
+                                "/stands/*/cached-models",
+                                "/stands/*/accepting",
+                                "/stands/*/rotate-token",
+                                "/stands/*/recovery/*",
+                                "/stands/*/provision-ssh"
+                        ).hasRole("ADMIN")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/stands",
+                                "/stands/*/inspect-ssh",
+                                "/stands/*/trust-host-key",
+                                "/stands/*/check-api",
+                                "/stands/*/check-tunnel-api",
+                                "/stands/*/check-image",
+                                "/stands/images/check",
+                                "/stands/images",
+                                "/stands/registries"
+                        ).hasAnyRole("USER", "ADMIN")
+                        // Правка/удаление активного стенда ограничены для не-админа в StandService (разрешены только для draft)
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/stands/*"
+                        ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/stands/*"
+                        ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers("/stands", "/stands/**").hasRole("ADMIN")
+                        .requestMatchers(
+                                HttpMethod.GET,
                                 "/settings", "/settings/**"
                         ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers(

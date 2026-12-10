@@ -25,6 +25,9 @@ public class BenchmarkCalibrationService {
     private static final BigDecimal THOUSAND = new BigDecimal("1000");
     private static final BigDecimal DEFAULT_K = BigDecimal.ONE;
     private static final int SCALE = 12;
+    private static final Comparator<BenchmarkTest> LATEST_TEST_COMPARATOR = Comparator
+            .comparing(BenchmarkTest::getMeasuredAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(BenchmarkTest::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     public record CalibrationResult(
             BigDecimal ttftMs,
@@ -65,15 +68,7 @@ public class BenchmarkCalibrationService {
                 .filter(test -> isExact(test, model, gpu, request, tp))
                 .filter(test -> test.getTtftP99Ms() != null)
                 .filter(test -> test.getTpotP99Ms() != null)
-                .max(Comparator
-                        .comparing(
-                                BenchmarkTest::getMeasuredAt,
-                                Comparator.nullsFirst(Comparator.naturalOrder())
-                        )
-                        .thenComparing(
-                                BenchmarkTest::getId,
-                                Comparator.nullsFirst(Comparator.naturalOrder())
-                        ))
+                .max(LATEST_TEST_COMPARATOR)
                 .orElse(null);
 
         if (exact != null) {
@@ -92,7 +87,10 @@ public class BenchmarkCalibrationService {
             );
         }
 
-        List<BenchmarkTest> similar = available.stream().filter(test -> isSimilar(test, model, gpu, request)).toList();
+        List<BenchmarkTest> gpuTests = available.stream()
+                .filter(test -> Objects.equals(test.getGpu().getId(), gpu.getId()))
+                .toList();
+        List<BenchmarkTest> similar = gpuTests.stream().filter(test -> isSimilar(test, model, gpu, request)).toList();
         boolean coarseCorrection = available.stream().filter(test -> isComparableByLoad(test, gpu, request)).anyMatch(test -> hasCoarseModelDifference(test.getModel(), model));
         String coarseWarning = coarseCorrection ? "Предупреждение: поправка грубая — тестовая модель отличается по архитектуре или размеру более чем в 2 раза." : "";
         List<BenchmarkTest> ttftTests = similar.stream().filter(test -> test.getTtftP99Ms() != null).filter(test -> formulaTtftForTest(test) != null).toList();
@@ -103,8 +101,8 @@ public class BenchmarkCalibrationService {
         BigDecimal tpot = formulaTpotMs;
         String ttftLevel = "Оценка";
         String tpotLevel = "Оценка";
-        String ttftStatus = "Недостаточно похожих тестов; используется формула";
-        String tpotStatus = "Недостаточно похожих тестов; используется формула";
+        String ttftStatus = explainEstimateReason(model, gpu, request, tp, gpuTests, ttftTests, "TTFT");
+        String tpotStatus = explainEstimateReason(model, gpu, request, tp, gpuTests, tpotTests, "TPOT");
 
         List<BenchmarkTest> usedTests = new ArrayList<>();
 
@@ -369,5 +367,144 @@ public class BenchmarkCalibrationService {
         BigDecimal ratio = testSize.divide(targetSize, SCALE, RoundingMode.HALF_UP);
 
         return ratio.compareTo(TWO) > 0 || ratio.compareTo(BigDecimal.ONE.divide(TWO, SCALE, RoundingMode.HALF_UP)) < 0;
+    }
+
+    private String explainEstimateReason(
+            AiModel model,
+            Gpu gpu,
+            CalculationRequestDto request,
+            int tp,
+            List<BenchmarkTest> gpuTests,
+            List<BenchmarkTest> metricTests,
+            String metricName
+    ) {
+        String gpuName = gpu.getName() != null && !gpu.getName().isBlank() ? gpu.getName() : "этой GPU";
+        if (gpuTests.isEmpty()) {
+            return "Для " + gpuName + " нет эталонных тестов в каталоге — используется формула";
+        }
+        if (metricTests.size() >= 3) {
+            return "Найдены похожие тесты (" + metricTests.size() + "), но для расчёта формулы " + metricName + " не хватает характеристик GPU";
+        }
+
+        StringBuilder similarPart = new StringBuilder("подходящих похожих тестов: ")
+                .append(metricTests.size())
+                .append(" из 3");
+        if (metricTests.size() < gpuTests.size()) {
+            List<String> rejectReasons = collectSimilarRejectReasons(model, request, gpuTests, metricTests, metricName);
+            if (!rejectReasons.isEmpty()) {
+                similarPart.append(" (остальные отсеяны: ").append(String.join(", ", rejectReasons)).append(")");
+            }
+        }
+
+        BenchmarkTest sameModelTest = gpuTests.stream()
+                .filter(test -> Objects.equals(test.getModel().getId(), model.getId()))
+                .max(LATEST_TEST_COMPARATOR)
+                .orElse(null);
+
+        if (sameModelTest != null) {
+            List<String> diffs = collectExactMismatches(sameModelTest, request, tp, metricName);
+            if (!diffs.isEmpty()) {
+                return "На " + gpuName + " есть тест этой модели (№" + sameModelTest.getId()
+                        + "), но для точного совпадения не подходит: " + String.join("; ", diffs)
+                        + ". Поправка не применена (" + similarPart + "); используется формула";
+            }
+        }
+
+        return "На " + gpuName + " есть тесты (" + gpuTests.size()
+                + "), но точного теста этой модели нет; " + similarPart + "; используется формула";
+    }
+
+    private List<String> collectExactMismatches(
+            BenchmarkTest test,
+            CalculationRequestDto request,
+            int tp,
+            String metricName
+    ) {
+        List<String> diffs = new ArrayList<>();
+        boolean missingMetric = "TTFT".equals(metricName)
+                ? test.getTtftP99Ms() == null
+                : test.getTpotP99Ms() == null;
+        if (missingMetric) {
+            diffs.add("нет значения " + metricName + " p99");
+        }
+        if (!Objects.equals(test.getTp(), tp)) {
+            diffs.add("TP " + valueOrMissing(test.getTp()) + " вместо " + tp);
+        }
+        if (!same(test.getWeightsPrecision(), request.weightsPrecision())
+                || !same(test.getKvPrecision(), request.kvPrecision())) {
+            diffs.add("точность " + precisionPair(test.getWeightsPrecision(), test.getKvPrecision())
+                    + " вместо " + precisionPair(request.weightsPrecision(), request.kvPrecision()));
+        }
+        if (!withinTenPercent(test.getInputTokens(), request.load().inputTokens())
+                || !withinTenPercent(test.getOutputTokens(), request.load().outputTokens())) {
+            diffs.add("запрос/ответ " + tokensPair(test.getInputTokens(), test.getOutputTokens())
+                    + " вместо " + tokensPair(request.load().inputTokens(), request.load().outputTokens()) + " (±10%)");
+        }
+        if (!withinTenPercent(test.getConcurrency(), request.load().sessionsPerCopy())) {
+            diffs.add("параллельность " + valueOrMissing(test.getConcurrency())
+                    + " вместо " + valueOrMissing(request.load().sessionsPerCopy()) + " (±10%)");
+        }
+        return diffs;
+    }
+
+    private List<String> collectSimilarRejectReasons(
+            AiModel model,
+            CalculationRequestDto request,
+            List<BenchmarkTest> gpuTests,
+            List<BenchmarkTest> metricTests,
+            String metricName
+    ) {
+        java.util.Set<BenchmarkTest> acceptedSet = new java.util.HashSet<>(metricTests);
+        java.util.LinkedHashMap<String, Integer> counts = new java.util.LinkedHashMap<>();
+        for (BenchmarkTest test : gpuTests) {
+            if (acceptedSet.contains(test)) {
+                continue;
+            }
+            String reason;
+            if (!same(test.getWeightsPrecision(), request.weightsPrecision())
+                    || !same(test.getKvPrecision(), request.kvPrecision())) {
+                reason = "другая точность";
+            } else if (isMoe(test.getModel()) != isMoe(model)) {
+                reason = "другая архитектура (MoE/Dense)";
+            } else if (!withinRange(test.getInputTokens(), request.load().inputTokens())
+                    || !withinRange(test.getOutputTokens(), request.load().outputTokens())) {
+                reason = "длина запроса/ответа вне диапазона 0,5×–2×";
+            } else if (!withinRange(test.getConcurrency(), request.load().sessionsPerCopy())) {
+                reason = "параллельность вне диапазона " + halfToDoubleRange(request.load().sessionsPerCopy());
+            } else if ("TTFT".equals(metricName)
+                    ? (test.getTtftP99Ms() == null || formulaTtftForTest(test) == null)
+                    : (test.getTpotP99Ms() == null || formulaTpotForTest(test) == null)) {
+                reason = "нет " + metricName + " p99 или данных для формулы";
+            } else {
+                reason = "другие параметры нагрузки";
+            }
+            counts.merge(reason, 1, Integer::sum);
+        }
+        return counts.entrySet().stream()
+                .sorted(java.util.Map.Entry.<String, Integer>comparingByValue().reversed())
+                .limit(3)
+                .map(java.util.Map.Entry::getKey)
+                .toList();
+    }
+
+    private static String valueOrMissing(Integer value) {
+        return value == null ? "нет данных" : String.valueOf(value);
+    }
+
+    private static String precisionPair(String weights, String kv) {
+        return (weights == null ? "?" : weights) + "/" + (kv == null ? "?" : kv);
+    }
+
+    private static String tokensPair(Integer in, Integer out) {
+        return valueOrMissing(in) + "/" + valueOrMissing(out);
+    }
+
+    private static String halfToDoubleRange(Integer expected) {
+        if (expected == null || expected <= 0) {
+            return "0,5×–2×";
+        }
+        BigDecimal min = BigDecimal.valueOf(expected).divide(TWO).stripTrailingZeros();
+        BigDecimal max = BigDecimal.valueOf(expected).multiply(TWO).stripTrailingZeros();
+        return min.toPlainString() + "–" + max.toPlainString();
     }
 }

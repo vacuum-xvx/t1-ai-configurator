@@ -19,9 +19,14 @@ import static org.mockito.ArgumentMatchers.any;
 import org.mockito.Mock;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.CalculationRequestDto;
+import com.example.backend.dto.StandRequestDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Gpu;
@@ -30,6 +35,7 @@ import com.example.backend.entity.StandChannelStatus;
 import com.example.backend.entity.StandExecutorType;
 import com.example.backend.entity.StandJob;
 import com.example.backend.entity.StandJobStatus;
+import com.example.backend.entity.StandOnboardingMode;
 import com.example.backend.entity.StandVerificationLevel;
 import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.AiModelRepository;
@@ -275,5 +281,110 @@ class StandSchedulerAndSecurityTest {
         jobService.cancel(51L);
         assertEquals(StandJobStatus.CANCELLED, assignedJob.getStatus());
         assertNotNull(assignedJob.getFinishedAt());
+    }
+
+    @Test
+    void standUpdateRejectsUnsafeDockerArgsAndBlocksNonAdminOnActiveStand() {
+        StandService standService = new StandService(
+                standRepository, registryRepository, imageRepository, jobRepository,
+                gpuRepository, platformRepository, modelRepository, authService
+        );
+
+        Gpu gpu = new Gpu();
+        gpu.setId(1L);
+        gpu.setName("MetaX C550");
+
+        Stand draftStand = new Stand();
+        draftStand.setId(10L);
+        draftStand.setName("Draft Stand");
+        draftStand.setHost("10.10.20.30");
+        draftStand.setDraft(true);
+        draftStand.setGpu(gpu);
+        draftStand.setGpuCount(1);
+
+        when(standRepository.findWithDetailsById(10L)).thenReturn(Optional.of(draftStand));
+        when(standRepository.existsByNameIgnoreCaseAndIdNot(any(), any())).thenReturn(false);
+        when(gpuRepository.findById(1L)).thenReturn(Optional.of(gpu));
+        when(standRepository.save(any(Stand.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        StandRequestDto badCacheDto = new StandRequestDto();
+        badCacheDto.setName("Draft Stand");
+        badCacheDto.setHost("10.10.20.30");
+        badCacheDto.setGpuId(1L);
+        badCacheDto.setGpuCount(1);
+        badCacheDto.setOnboardingMode(StandOnboardingMode.SSH_HOST);
+        badCacheDto.setSshEnabled(true);
+        badCacheDto.setSshHfCacheDir("/tmp:/host:rw");
+
+        ResponseStatusException badDirEx = assertThrows(
+                ResponseStatusException.class,
+                () -> standService.update(10L, badCacheDto)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, badDirEx.getStatusCode());
+
+        StandRequestDto badContainerDto = new StandRequestDto();
+        badContainerDto.setName("Draft Stand");
+        badContainerDto.setHost("10.10.20.30");
+        badContainerDto.setGpuId(1L);
+        badContainerDto.setGpuCount(1);
+        badContainerDto.setOnboardingMode(StandOnboardingMode.SSH_HOST);
+        badContainerDto.setSshEnabled(true);
+        badContainerDto.setSshEngineContainer("--privileged");
+
+        ResponseStatusException badContainerEx = assertThrows(
+                ResponseStatusException.class,
+                () -> standService.update(10L, badContainerDto)
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, badContainerEx.getStatusCode());
+
+        Stand activeStand = new Stand();
+        activeStand.setId(11L);
+        activeStand.setName("Active Stand");
+        activeStand.setHost("10.10.20.31");
+        activeStand.setDraft(false);
+        activeStand.setGpu(gpu);
+        activeStand.setGpuCount(1);
+
+        when(standRepository.findWithDetailsById(11L)).thenReturn(Optional.of(activeStand));
+        when(standRepository.findById(11L)).thenReturn(Optional.of(activeStand));
+
+        StandRequestDto validFinishDto = new StandRequestDto();
+        validFinishDto.setName("User Stand");
+        validFinishDto.setHost("10.10.20.30");
+        validFinishDto.setGpuId(1L);
+        validFinishDto.setGpuCount(1);
+        validFinishDto.setDraft(false);
+        validFinishDto.setOnboardingMode(StandOnboardingMode.SSH_HOST);
+        validFinishDto.setSshEnabled(true);
+        validFinishDto.setSshHfCacheDir("$HOME/.cache/huggingface");
+        validFinishDto.setSshEngineContainer("ai-configurator-engine");
+
+        try {
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(
+                            "regular-user",
+                            "pw",
+                            List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                    )
+            );
+            // USER может завершить настройку черновика...
+            var finished = standService.update(10L, validFinishDto);
+            assertFalse(finished.draft());
+
+            // ...но не может изменять или удалять уже активный стенд
+            ResponseStatusException forbiddenUpdate = assertThrows(
+                    ResponseStatusException.class,
+                    () -> standService.update(11L, validFinishDto)
+            );
+            assertEquals(HttpStatus.FORBIDDEN, forbiddenUpdate.getStatusCode());
+
+            ResponseStatusException forbiddenDelete = assertThrows(
+                    ResponseStatusException.class,
+                    () -> standService.delete(11L)
+            );
+            assertEquals(HttpStatus.FORBIDDEN, forbiddenDelete.getStatusCode());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }

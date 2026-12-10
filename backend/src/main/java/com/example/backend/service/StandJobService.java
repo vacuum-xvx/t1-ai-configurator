@@ -1,6 +1,7 @@
 package com.example.backend.service;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -106,6 +107,9 @@ public class StandJobService {
 
         AiModel model = modelRepository.findById(dto.getVariant().getModel().getId())
                 .orElseThrow(() -> badRequest("Модель с ID " + dto.getVariant().getModel().getId() + " не найдена"));
+        if (model.getHfId() != null && !model.getHfId().isBlank()) {
+            AiModelService.normalizeAndValidateHfId(model.getHfId());
+        }
 
         // Иначе заявка на стенд только с адресом движка ждала бы в очереди вечно
         String engineOnlyProblem = routingEngine.engineOnlyModelProblem(targetStand, model);
@@ -271,13 +275,54 @@ public class StandJobService {
     }
 
     public StandAgentJobResponseDto getNext(String authorization) {
+        return getNext(authorization, null);
+    }
+
+    /**
+     * @param modelHfIds модели, развёрнутые у агента (симуляторы или /v1/models движка).
+     *                   Общему агенту без стенда отдаём только заявки на эти модели: раньше он
+     *                   забирал любую заявку из общего пула (например, MetaX C550 × 2 без подходящего
+     *                   стенда) и сразу ронял её с «модель не развёрнута на стенде».
+     */
+    public StandAgentJobResponseDto getNext(String authorization, Collection<String> modelHfIds) {
         StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
         OffsetDateTime now = OffsetDateTime.now();
 
         if (principal.legacy() || principal.stand() == null) {
-            return jobRepository.lockNextQueuedWithoutTarget()
-                    .map(job -> claimJob(job, null, StandExecutorType.AGENT, now))
-                    .orElse(null);
+            List<String> hfIds = modelHfIds == null
+                    ? List.of()
+                    : modelHfIds.stream()
+                            .filter(Objects::nonNull)
+                            .map(String::trim)
+                            .filter(id -> !id.isEmpty())
+                            .distinct()
+                            .toList();
+            // Агент не сообщил свои модели (старая версия) – не угадываем, заявку не отдаём
+            if (hfIds.isEmpty()) {
+                return null;
+            }
+            List<StandJob> queuedBatch = jobRepository.findQueuedBatch();
+            if (queuedBatch == null || queuedBatch.isEmpty()) {
+                return null;
+            }
+            List<Stand> allStands = standRepository.findAllByOrderByCreatedAtDescIdDesc();
+            for (StandJob candidate : queuedBatch) {
+                if (candidate.getTargetStand() != null) {
+                    continue;
+                }
+                String jobHfId = candidate.getModel() != null ? candidate.getModel().getHfId() : null;
+                if (jobHfId == null || hfIds.stream().noneMatch(m -> m.equalsIgnoreCase(jobHfId.trim()))) {
+                    continue;
+                }
+                if (routingEngine.hasLiveVerifiedGpuStandForJob(candidate, allStands, now)) {
+                    continue;
+                }
+                var locked = jobRepository.lockQueuedById(candidate.getId());
+                if (locked.isPresent()) {
+                    return claimJob(locked.get(), null, StandExecutorType.AGENT, now);
+                }
+            }
+            return null;
         }
 
         Stand stand = principal.stand();

@@ -14,6 +14,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
@@ -48,6 +49,7 @@ public class CsvExportService {
     private static final DateTimeFormatter EXPORT_DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     private static final DateTimeFormatter EXPORT_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private static final int DECIMAL_SCALE = 3;
+    private static final Pattern PLAIN_DECIMAL_PATTERN = Pattern.compile("^-?\\d+(?:[.,]\\d+)?$");
 
     private static final Set<String> INTERNAL_FIELDS = Set.of(
             "scenario",
@@ -362,7 +364,7 @@ public class CsvExportService {
         if (formattedValue.isBlank()) {
             return;
         }
-        printer.printRecord("Метаданные", section, name, formattedValue, "");
+        printer.printRecord("Метаданные", sanitizeCsvCell(section), sanitizeCsvCell(name), sanitizeCsvCell(formattedValue), "");
     }
 
     private void writeSection(CSVPrinter printer, String section, JsonNode node) throws IOException {
@@ -428,7 +430,7 @@ public class CsvExportService {
         if (formattedValue.isBlank()) {
             return;
         }
-        printer.printRecord("Данные", section, displayLabel(path), formattedValue, unit(path));
+        printer.printRecord("Данные", sanitizeCsvCell(section), sanitizeCsvCell(displayLabel(path)), sanitizeCsvCell(formattedValue), unit(path));
     }
 
     private String formatNodeValue(String path, JsonNode node) {
@@ -461,6 +463,24 @@ public class CsvExportService {
             return formatNumber(new BigDecimal(number.toString()));
         }
         return value.toString();
+    }
+
+    public static String sanitizeCsvCell(String value) {
+        if (value == null || value.isEmpty() || PLAIN_DECIMAL_PATTERN.matcher(value).matches()) {
+            return value;
+        }
+        char first = value.charAt(0);
+        if (first == '\t' || first == '\r') {
+            return "'" + value;
+        }
+        String leading = value.stripLeading();
+        if (!leading.isEmpty()) {
+            char firstVisible = leading.charAt(0);
+            if (firstVisible == '=' || firstVisible == '+' || firstVisible == '-' || firstVisible == '@') {
+                return "'" + value;
+            }
+        }
+        return value;
     }
 
     private String formatNumber(BigDecimal number) {
