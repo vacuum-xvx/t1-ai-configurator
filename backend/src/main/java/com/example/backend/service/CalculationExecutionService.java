@@ -1070,7 +1070,8 @@ public class CalculationExecutionService {
                     ),
                     new CalculationResponseDto.PlacementDto(
                             null, null, null, null, null, null,
-                            null, null, null, null, null, null, null, null, null, null
+                            null, null, null, null, null, null, null, null, null, null,
+                            null, null, null, null
                     ),
                     new CalculationResponseDto.CostDto(
                             null, null, null, null, null, null, null
@@ -1276,11 +1277,28 @@ public class CalculationExecutionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Мощность одного сервера (" + serverPowerKw + " кВт) превышает лимит стойки (" + rackPowerLimitKw + " кВт)");
         }
 
-        int serversPerRack = rackPowerLimitKw.divideToIntegralValue(serverPowerKw).intValue();
+        int serversPerRackByPower = rackPowerLimitKw.divideToIntegralValue(serverPowerKw).intValue();
 
-        if (serversPerRack <= 0) {
+        if (serversPerRackByPower <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Невозможно разместить сервер в стойке с заданным лимитом мощности");
         }
+
+        // Стойка ограничена и местом: 42U минус коммутатор, патч-панель и PDU
+        boolean serverHeightEstimated = selectedPlatform == null || selectedPlatform.getHeightU() == null;
+        int serverHeightU = serverHeightEstimated
+                ? estimateServerHeightU(selectedPlatform, cardsPerServer)
+                : selectedPlatform.getHeightU();
+        int usableRackUnits = setting(settings, new BigDecimal("42"), "rack_units")
+                .subtract(setting(settings, new BigDecimal("2"), "rack_reserved_units"))
+                .intValue();
+        int serversPerRackBySpace = usableRackUnits / serverHeightU;
+        if (serversPerRackBySpace <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Сервер высотой " + serverHeightU + "U не помещается в стойку: под серверы в ней " + usableRackUnits + "U");
+        }
+
+        int serversPerRack = Math.min(serversPerRackByPower, serversPerRackBySpace);
+
+        warnings.addAll(serverConfigWarnings(selectedPlatform, selectedGpu, cardsPerServer, selected.weightsGb()));
 
         int calculatedRacks = divideCeiling(BigDecimal.valueOf(calculatedServers), BigDecimal.valueOf(serversPerRack));
 
@@ -1334,7 +1352,11 @@ public class CalculationExecutionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Указанного количества стоек недостаточно для размещения имеющихся серверов");
         }
 
-        BigDecimal totalPowerKw = serverPowerKw.multiply(BigDecimal.valueOf(servers));
+        // Мощность по фактическим картам: последний сервер бывает неполным (20 карт – это 2 полных
+        // сервера по 8 и 4 карты в третьем), а «мощность сервера» выше – для полного, под стойку
+        BigDecimal totalPowerKw = gpuPowerW.multiply(BigDecimal.valueOf(totalCards))
+                .add(cpuPowerInServer.add(otherPowerInServer).multiply(BigDecimal.valueOf(servers)))
+                .divide(new BigDecimal("1000"), 6, RoundingMode.HALF_UP);
 
         BigDecimal achievedRps = rpsPerCopy == null
                 ? null
@@ -1379,7 +1401,11 @@ public class CalculationExecutionService {
                         existingServers,
                         additionalServers,
                         additionalCards,
-                        equipmentSufficient
+                        equipmentSufficient,
+                        serversPerRackByPower,
+                        serversPerRackBySpace,
+                        serverHeightU,
+                        serverHeightEstimated
                 );
 
         // 6. CAPEX
@@ -2085,7 +2111,8 @@ public class CalculationExecutionService {
                         null, null, null, null,
                         memoryResult.selectedGpuCount(),
                         null, null, null, null, null, null, null,
-                        null, null, null, false
+                        null, null, null, false,
+                        null, null, null, null
                 );
 
         CalculationResponseDto.CostDto cost =
@@ -2386,4 +2413,47 @@ public class CalculationExecutionService {
             return null;
         }
     }
+
+    /**
+     * Высота сервера, если в каталоге её нет: GPU-серверы на SXM/OAM на 8 карт – 8U (HGX, OAM-платы),
+     * на 4 – 4U; PCIe на 5–8 карт – 4U, на 3–4 – 2U, меньше – 2U (с запасом: бывают и 1U).
+     */
+    static int estimateServerHeightU(ServerPlatform platform, int cardsPerServer) {
+        int slots = platform != null && platform.getGpuSlots() != null ? platform.getGpuSlots() : cardsPerServer;
+        String formFactor = platform != null && platform.getGpuFormFactor() != null ? platform.getGpuFormFactor() : "PCIe";
+        if ("SXM".equalsIgnoreCase(formFactor) || "OAM".equalsIgnoreCase(formFactor)) {
+            return slots >= 8 ? 8 : 4;
+        }
+        return slots >= 5 ? 4 : 2;
+    }
+
+
+    /**
+     * Полная конфигурация сервера заказчика: хватит ли ОЗУ и дисков под выбранные карты и модель.
+     * Только предупреждения – подбор от них не меняется. Нет данных – молчим.
+     */
+    public static List<String> serverConfigWarnings(ServerPlatform platform, Gpu gpu, int cardsPerServer, BigDecimal weightsGb) {
+        List<String> result = new ArrayList<>();
+        if (platform == null) {
+            return result;
+        }
+        if (platform.getRamGb() != null && gpu != null && gpu.getVramGb() != null) {
+            long vramInServer = (long) gpu.getVramGb() * cardsPerServer;
+            if (platform.getRamGb() < vramInServer) {
+                result.add("ОЗУ сервера (" + platform.getRamGb() + " ГБ) меньше видеопамяти карт в нём ("
+                        + vramInServer + " ГБ): веса грузятся через ОЗУ, запуск модели будет медленным или не пройдёт."
+                        + " Обычно ставят ОЗУ не меньше суммарной видеопамяти");
+            }
+        }
+        if (platform.getStorageTb() != null && weightsGb != null) {
+            // Веса плюс запас на кэш движка, токенизатор и систему – не больше 80% дисков
+            BigDecimal usableGb = platform.getStorageTb().multiply(new BigDecimal("1000")).multiply(new BigDecimal("0.8"));
+            if (weightsGb.compareTo(usableGb) > 0) {
+                result.add("Веса модели (≈ " + weightsGb.setScale(0, RoundingMode.HALF_UP) + " ГБ) не поместятся на диски сервера ("
+                        + platform.getStorageTb().stripTrailingZeros().toPlainString() + " ТБ): нужен накопитель больше");
+            }
+        }
+        return result;
+    }
+
 }

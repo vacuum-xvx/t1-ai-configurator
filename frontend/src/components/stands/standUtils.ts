@@ -13,6 +13,19 @@ export interface StandStatusMeta {
   dotClassName: string;
 }
 
+/**
+ * Стенд подключён только по адресу движка: сервис не может скачать и запустить другую модель,
+ * тест идёт только на той, что уже запущена. Возвращает её (их) или null, если ограничения нет.
+ * Пока движок не ответил списком моделей – не знаем, ограничивать нечем.
+ */
+export function engineOnlyModels(stand: Stand): string[] | null {
+  if (stand.isSimulator || !stand.api?.enabled || stand.ssh?.enabled || stand.agentEnabled) {
+    return null;
+  }
+  const running = stand.api.discoveredModels ?? [];
+  return running.length > 0 ? running : null;
+}
+
 export function defaultApiUrl(): string {
   if (typeof window === 'undefined') return 'http://localhost:8080/api';
   return `${window.location.origin}/api`;

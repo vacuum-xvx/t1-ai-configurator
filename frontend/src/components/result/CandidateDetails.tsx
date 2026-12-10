@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import type { CostDetails, YearCost } from '@/api-types';
+import type { CostDetails, PlacementDetails, YearCost } from '@/api-types';
+import { InfoHint } from '@/components/ui/info-hint';
 import { formatMoney, formatNumber, type CandidateRow } from './result-data';
 
 function unit(value: unknown, suffix: string, digits = 1) {
@@ -7,10 +8,35 @@ function unit(value: unknown, suffix: string, digits = 1) {
   return text === '–' ? text : text + ' ' + suffix;
 }
 
-function DetailsGroup({ title, entries }: { title: string; entries: [string, ReactNode][] }) {
+function rackHeight(placement?: PlacementDetails | null) {
+  if (placement?.serverHeightU == null) return '–';
+  return placement.serverHeightU + 'U' + (placement.serverHeightEstimated ? ' (оценка)' : '');
+}
+
+/** «4 – по месту» или «5 – по питанию»: во что упёрлась стойка. */
+function rackFit(placement?: PlacementDetails | null) {
+  const fit = formatNumber(placement?.serversPerRack);
+  const { serversPerRackByPower: power, serversPerRackBySpace: space } = placement ?? {};
+  if (power == null || space == null) return fit;
+  if (power === space) return fit + ' – питание и место';
+  return fit + (space < power ? ' – по месту' : ' – по питанию');
+}
+
+function DetailsGroup({
+  title,
+  hint,
+  entries,
+}: {
+  title: string;
+  hint?: ReactNode;
+  entries: [string, ReactNode][];
+}) {
   return (
     <section className="min-w-0 rounded-xl border border-border bg-background p-4">
-      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
+      <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+        {title}
+        {hint && <InfoHint>{hint}</InfoHint>}
+      </h3>
       <dl className="grid gap-1 text-sm">
         {entries.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3 [overflow-wrap:anywhere]">
@@ -155,28 +181,83 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
               ['KV-кэш', unit(memory.kvGb, 'ГБ')],
               ['Требуется всего', unit(memory.totalGb, 'ГБ')],
               ['Доступно', unit(memory.availableGb, 'ГБ')],
+              [
+                'Свободно',
+                unit(
+                  memory.availableGb != null && memory.totalGb != null
+                    ? memory.availableGb - memory.totalGb
+                    : null,
+                  'ГБ'
+                ),
+              ],
+              [
+                'Занято',
+                unit(
+                  memory.availableGb && memory.totalGb != null
+                    ? (memory.totalGb / memory.availableGb) * 100
+                    : null,
+                  '%',
+                  0
+                ),
+              ],
+              [
+                'Доступно на карту',
+                unit(
+                  memory.availableGb != null && placement?.cardsPerCopy
+                    ? memory.availableGb / placement.cardsPerCopy
+                    : null,
+                  'ГБ'
+                ),
+              ],
             ]}
           />
         )}
         {placement && (
           <DetailsGroup
-            title="Копии модели"
+            title="Копии и скорость"
+            hint="Копия – один запущенный экземпляр модели со всеми весами. Копий нужно столько, чтобы выдержать нагрузку: по сессиям или по RPS, что больше. Резервная (N+1) подменит упавшую."
             entries={[
               ['По RPS', formatNumber(placement.rpsCopies)],
               ['По сессиям', formatNumber(placement.sessionCopies)],
               ['Резервные', formatNumber(placement.reserveCopies)],
               ['Всего', formatNumber(placement.totalCopies)],
+              ['Сессий на копию', formatNumber(row.sessionsPerCopy)],
+              ['RPS одной копии', formatNumber(performance?.rps, 1)],
+              [
+                'RPS всего / цель',
+                formatNumber(performance?.achievedRps ?? row.achievedRps, 1) +
+                  ' / ' +
+                  formatNumber(performance?.targetRps, 1),
+              ],
+              ['TTFT p99', unit(row.ttftMs, 'мс', 0)],
+              ['TPOT p99', unit(row.tpotMs, 'мс', 1)],
+              ['Генерация', unit(performance?.throughput, 'ток/с', 0)],
             ]}
           />
         )}
         {(placement || performance) && (
           <DetailsGroup
-            title="Размещение и скорость"
+            title="Карты, серверы, стойки"
+            hint={
+              <>
+                Карт всего = копий × карт на копию. Копия не делится между серверами, поэтому
+                серверов = копий ÷ копий в сервере, с округлением вверх: последний сервер может быть
+                неполным. Серверов в стойке – меньшее из двух: сколько полных серверов влезает в
+                лимит мощности стойки (в форме расчёта или в настройках) и сколько по месту (высота
+                стойки минус место под сеть и питание, делённое на высоту сервера). Стоек = серверов
+                ÷ серверов в стойке, вверх. Общая мощность – по фактическим картам.
+              </>
+            }
             entries={[
+              ['Карт на копию', formatNumber(placement?.cardsPerCopy)],
+              ['Карт всего', formatNumber(placement?.totalCards)],
               ['Копий в сервере', formatNumber(placement?.copiesPerServer)],
-              ['Мощность сервера', unit(placement?.serverPowerKw, 'кВт')],
-              ['Серверов в стойке', formatNumber(placement?.serversPerRack)],
-              ['Генерация', unit(performance?.throughput, 'ток/с', 0)],
+              ['Серверов всего', formatNumber(placement?.servers)],
+              ['Мощность полного сервера', unit(placement?.serverPowerKw, 'кВт')],
+              ['Высота сервера', rackHeight(placement)],
+              ['Серверов в стойке', rackFit(placement)],
+              ['Стоек', formatNumber(placement?.racks)],
+              ['Мощность всего', unit(placement?.totalPowerKw, 'кВт')],
             ]}
           />
         )}

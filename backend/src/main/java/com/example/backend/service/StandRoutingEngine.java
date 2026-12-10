@@ -93,6 +93,29 @@ public class StandRoutingEngine {
         return new RoutingDecision(true, "OK");
     }
 
+    /**
+     * Стенд подключён только по адресу движка: сервис не может скачать и запустить другую модель,
+     * тест возможен лишь на той, что уже запущена. Возвращает причину отказа или null.
+     * Пока движок не отдал список моделей, ограничивать нечем.
+     */
+    public String engineOnlyModelProblem(Stand stand, AiModel model) {
+        if (stand == null || model == null || stand.isSimulator()
+                || !stand.isApiEnabled() || stand.isSshEnabled() || stand.isAgentEnabled()) {
+            return null;
+        }
+        List<String> running = standService.parseDiscoveredModels(stand);
+        if (running.isEmpty()) {
+            return null;
+        }
+        String hfId = model.getHfId() == null ? "" : model.getHfId().trim();
+        if (running.stream().anyMatch(id -> id.equalsIgnoreCase(hfId))) {
+            return null;
+        }
+        return "Стенд «" + stand.getName() + "» подключён только по адресу движка, а в движке запущена "
+                + String.join(", ", running)
+                + ". Другую модель сервис сюда не скачает: выберите запущенную или добавьте стенду SSH-доступ";
+    }
+
     public RoutingDecision evaluate(
             Stand stand,
             StandJob job,

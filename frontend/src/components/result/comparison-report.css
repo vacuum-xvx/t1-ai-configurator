@@ -3,69 +3,336 @@
 }
 
 .comparison-offer-document {
+  --offer-text: #151515;
+  --offer-muted: #5b6b7a;
+  --offer-line: #d5dfea;
+  --offer-brand: #1daff7;
+  --offer-link: #005fd6;
+  --offer-surface: #ecf2f9;
   font:
-    10pt/1.3 Inter,
+    9.5pt/1.4 Inter,
     Arial,
     sans-serif;
-  color: #151515;
+  color: var(--offer-text);
   background: white;
 }
 
 .comparison-offer-document h1 {
-  margin-bottom: 2mm;
-  font-size: 18pt;
+  margin: 0 0 1.5mm;
+  font-size: 19pt;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 
 .comparison-offer-document h2 {
-  margin-bottom: 2mm;
-  font-size: 12pt;
+  margin: 0 0 2mm;
+  font-size: 11pt;
+  font-weight: 700;
   break-after: avoid;
 }
 
 .comparison-offer-document > section {
-  margin-top: 4mm;
+  margin-top: 6mm;
 }
 
 .comparison-offer-document p {
-  margin-bottom: 1mm;
+  margin: 0 0 1mm;
   overflow-wrap: anywhere;
 }
 
 .comparison-offer-document a {
+  color: var(--offer-link);
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
 
-.comparison-report-data {
+/* Шапка: знак продукта слева, реквизиты справа, фирменная линия снизу */
+.offer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4mm;
+  padding-bottom: 3mm;
+  border-bottom: 0.6mm solid var(--offer-brand);
+}
+
+.offer-meta {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.6mm 4mm;
+  margin: 0;
+  font-size: 8.5pt;
+}
+
+.offer-meta dt {
+  color: var(--offer-muted);
+}
+
+.offer-meta dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.offer-title {
+  margin-top: 6mm;
+}
+
+.offer-title p {
+  color: var(--offer-muted);
+}
+
+.offer-title strong {
+  color: var(--offer-text);
+}
+
+.offer-to {
+  margin-top: 1.5mm !important;
+}
+
+/* Таблица «параметр – значение»: без рамок и заливок, тонкая линия между строками */
+.offer-kv {
   width: 100%;
-  table-layout: fixed;
   border-collapse: collapse;
 }
 
-.comparison-report-data th,
-.comparison-report-data td {
-  padding: 1.2mm 1.5mm;
-  border: 0.2mm solid #d5dfea;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-
-.comparison-report-data thead {
-  background: #ecf2f9;
-}
-
-.comparison-offer-task th {
-  width: 29%;
-  background: #f7fafd;
+.offer-kv th,
+.offer-kv td {
+  padding: 1.6mm 0;
+  border-bottom: 0.2mm solid var(--offer-line);
   text-align: left;
+  vertical-align: top;
 }
 
-.comparison-offer-alternatives th:first-child {
-  width: 36%;
+.offer-kv tr:first-child th,
+.offer-kv tr:first-child td {
+  border-top: 0.2mm solid var(--offer-line);
+}
+
+.offer-kv th {
+  width: 34%;
+  padding-right: 4mm;
+  color: var(--offer-muted);
+  font-weight: 400;
+}
+
+/* Ключевые цифры одной строкой, разделены тонкими линиями */
+.offer-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 4mm 0 0;
+  border-top: 0.2mm solid var(--offer-line);
+  border-bottom: 0.2mm solid var(--offer-line);
+}
+
+.offer-figures > div {
+  padding: 2.5mm 3mm;
+}
+
+.offer-figures > div + div {
+  border-left: 0.2mm solid var(--offer-line);
+}
+
+.offer-figures dt {
+  color: var(--offer-muted);
+  font-size: 8pt;
+}
+
+.offer-figures dd {
+  margin: 0;
+}
+
+.offer-figure {
+  font-size: 12.5pt;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.offer-limit {
+  color: var(--offer-muted);
+  font-size: 8pt;
+}
+
+/* Таблицы с данными по правилам Т1: цветная шапка, линия под ней, без вертикалей и зебры */
+.offer-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* Моноширинные цифры – только в ячейках с числами: в названиях они раздвигают дефисы */
+.offer-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.offer-table + .offer-table {
+  margin-top: 3mm;
+}
+
+.offer-table {
+  table-layout: fixed;
+}
+
+.offer-table th,
+.offer-table td {
+  padding: 1.8mm 2.5mm;
+  border-bottom: 0.2mm solid var(--offer-line);
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.offer-table thead th {
+  white-space: normal;
+  vertical-align: bottom;
+  color: #017fad;
+  font-size: 8.5pt;
+  font-weight: 700;
+  border-bottom: 0.3mm solid var(--offer-text);
+}
+
+.offer-table tbody th {
+  font-weight: 500;
+  text-align: left;
+  white-space: normal;
+}
+
+.offer-table th:last-child,
+.offer-table td:last-child {
+  padding-right: 0;
+}
+
+.offer-years th,
+.offer-years td {
+  text-align: center;
+}
+
+.offer-alternatives thead th:first-child {
+  text-align: left;
+  width: 43%;
+}
+
+.offer-alternatives thead th:nth-child(2) {
+  width: 11%;
+}
+
+/* Последний столбец не прижимаем к краю листа */
+.offer-alternatives th:last-child,
+.offer-alternatives td:last-child {
+  padding-right: 4mm;
+}
+
+.offer-unit {
+  margin: -1mm 0 1.5mm !important;
+  color: var(--offer-muted);
+  font-size: 8pt;
+}
+
+.offer-nowrap {
+  white-space: nowrap;
+}
+
+.offer-muted {
+  color: var(--offer-muted);
+}
+
+.offer-alternatives small {
+  display: block;
+  color: var(--offer-muted);
+  font-size: 7.5pt;
+  font-weight: 400;
+}
+
+.offer-selected th,
+.offer-selected td {
+  background: var(--offer-surface);
+  font-weight: 700;
+}
+
+.offer-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4mm;
+  margin-top: 6mm !important;
+  padding: 2.5mm 3mm;
+  border-left: 0.6mm solid var(--offer-brand);
+  background: var(--offer-surface);
+  font-size: 8.5pt;
+}
+
+.offer-link p {
+  display: grid;
+  gap: 0.6mm;
+  min-width: 0;
+  margin: 0 !important;
+}
+
+.offer-link p > span:first-child {
+  font-weight: 600;
+}
+
+.offer-link-hint {
+  color: var(--offer-muted);
+}
+
+.offer-qr {
+  flex: none;
+  width: 18mm;
+  height: 18mm;
+}
+
+.offer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4mm 8mm;
+  margin-top: 8mm;
+  padding-top: 3mm;
+  border-top: 0.2mm solid var(--offer-line);
+  font-size: 7.5pt;
+  color: var(--offer-muted);
+  break-inside: avoid;
+}
+
+.offer-notes {
+  flex: 1 1 60mm;
+  min-width: 0;
+}
+
+.offer-sign {
+  min-width: 45mm;
+  text-align: right;
+}
+
+.offer-sign-name {
+  color: var(--offer-text);
+  font-size: 9pt;
+  font-weight: 600;
+}
+
+.offer-sign-line {
+  margin-top: 6mm !important;
+  padding-top: 1mm;
+  border-top: 0.2mm solid var(--offer-muted);
+  text-align: center;
 }
 
 .comparison-offer-document footer p {
-  margin: 0;
+  margin: 0 0 0.5mm;
+}
+
+/* Замер перед печатью: документ в ширину листа, вне экрана */
+.comparison-report-measure {
+  display: block !important;
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 186mm;
+  visibility: hidden;
 }
 
 @page comparison-report {
@@ -90,13 +357,31 @@
     -webkit-print-color-adjust: exact;
   }
 
-  .comparison-report tr,
-  .comparison-report .comparison-offer-document footer,
-  .comparison-report .comparison-offer-highlights {
-    break-inside: avoid;
+  /* Ровно один лист: уменьшение из fitOfferToPage, подвал прижат к низу */
+  .comparison-report .comparison-offer-document {
+    zoom: var(--offer-scale, 1);
+    display: flex;
+    flex-direction: column;
+    height: calc(264mm / var(--offer-scale, 1));
+    overflow: hidden;
   }
 
-  .comparison-report .comparison-offer-highlights {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Лист A4 минус поля – 273 мм; берём с запасом и обрезаем, чтобы округление
+     браузера не выталкивало пустой второй лист */
+  .comparison-report {
+    height: 266mm;
+    overflow: hidden;
+    break-after: avoid;
+  }
+
+  .comparison-report .offer-foot {
+    margin-top: auto;
+  }
+
+  .comparison-report tr,
+  .comparison-report .offer-foot,
+  .comparison-report .offer-figures,
+  .comparison-report .offer-link {
+    break-inside: avoid;
   }
 }

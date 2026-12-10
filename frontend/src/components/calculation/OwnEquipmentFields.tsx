@@ -253,6 +253,20 @@ export function OwnEquipmentOptions({
   );
 }
 
+/** Конфигурация сервера одной строкой: «2 × Xeon 6430 · 1 024 ГБ ОЗУ · 2 × 3,84 ТБ NVMe · 2 × 100 GbE». */
+function platformSummary(platform?: ServerPlatform) {
+  if (!platform) return '';
+  return [
+    platform.cpuModel &&
+      (platform.cpuCount != null ? platform.cpuCount + ' × ' : '') + platform.cpuModel,
+    platform.ramGb != null && platform.ramGb.toLocaleString('ru-RU') + ' ГБ ОЗУ',
+    platform.storage,
+    platform.network,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function OwnEquipmentPlacementFields({
   form,
   platforms,
@@ -277,7 +291,24 @@ export function OwnEquipmentPlacementFields({
             className={selectClass}
             aria-invalid={!!errors.server_platform}
             aria-describedby={errors.server_platform ? 'own-platform-error' : undefined}
-            {...form.register('server_platform')}
+            {...form.register('server_platform', {
+              // Сервер заказчика уже с картами – подставляем их, менять можно вручную
+              onChange: (event: { target: { value: string } }) => {
+                const server = platforms.find(({ id }) => String(id) === event.target.value);
+                if (server?.gpuId == null) return;
+                form.setValue('gpu', String(server.gpuId), { shouldValidate: true });
+                form.setValue(
+                  'cards_per_server',
+                  String(server.gpuCount ?? server.gpuSlots ?? ''),
+                  { shouldValidate: true }
+                );
+                if (server.serverCount != null) {
+                  form.setValue('existing_servers', String(server.serverCount), {
+                    shouldValidate: true,
+                  });
+                }
+              },
+            })}
           >
             <option value="auto">Без платформы</option>
             {platforms.map(({ id, name }) => (
@@ -287,8 +318,14 @@ export function OwnEquipmentPlacementFields({
             ))}
           </select>
           <FieldError id="own-platform-error">{errors.server_platform?.message}</FieldError>
-          {platform === 'auto' && (
+          {platform === 'auto' ? (
             <FieldDescription>В мощности сервера учитываются только GPU.</FieldDescription>
+          ) : (
+            platformSummary(platforms.find(({ id }) => String(id) === platform)) && (
+              <FieldDescription>
+                {platformSummary(platforms.find(({ id }) => String(id) === platform))}
+              </FieldDescription>
+            )
           )}
         </Field>
       )}

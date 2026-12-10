@@ -45,7 +45,10 @@ public record WorkerJobAssignmentDto(
             List<String> apiDiscoveredModels,
             String registryDomain,
             String registryUsername,
-            String registryPassword
+            String registryPassword,
+            /** Карт на стенде и память одной карты по каталогу: воркер не качает модель, которая не влезет в них. */
+            Integer gpuCount,
+            Integer gpuVramGb
     ) {
     }
 }

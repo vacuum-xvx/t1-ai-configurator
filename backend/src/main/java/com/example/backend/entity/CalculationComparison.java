@@ -35,6 +35,10 @@ public class CalculationComparison {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    /** Токен публичной ссылки; null – по ссылке не открывается. */
+    @Column(name = "share_token", length = 64, unique = true)
+    private String shareToken;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "snapshot", nullable = false, columnDefinition = "jsonb")
     private String snapshot;

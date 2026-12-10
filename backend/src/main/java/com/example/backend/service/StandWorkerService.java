@@ -439,7 +439,9 @@ public class StandWorkerService {
                 standService.parseDiscoveredModels(stand),
                 registry != null ? registry.getDomain() : null,
                 registry != null ? registry.getUsername() : null,
-                registry != null ? cryptoService.decrypt(registry.getPassword()) : null
+                registry != null ? cryptoService.decrypt(registry.getPassword()) : null,
+                stand.getGpuCount(),
+                stand.getGpu() != null ? stand.getGpu().getVramGb() : null
         );
     }
 

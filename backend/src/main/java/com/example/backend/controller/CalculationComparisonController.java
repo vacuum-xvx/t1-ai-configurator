@@ -3,6 +3,7 @@ package com.example.backend.controller;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -75,4 +76,20 @@ public class CalculationComparisonController {
     public ResponseEntity<CalculationComparisonResponseDto> getById(@PathVariable Long id) {
         return ResponseEntity.ok(comparisonService.getById(id));
     }
+
+    @PostMapping("/{id}/share")
+    @Operation(summary = "Включить доступ к сравнению по ссылке",
+            description = "Возвращает сравнение с токеном shareToken; ссылка – /shared/compare/{shareToken}. Повторный вызов вернёт тот же токен.",
+            security = {@SecurityRequirement(name = "csrfToken")})
+    public ResponseEntity<CalculationComparisonResponseDto> share(@PathVariable Long id) {
+        return ResponseEntity.ok(comparisonService.share(id));
+    }
+
+    @DeleteMapping("/{id}/share")
+    @Operation(summary = "Закрыть доступ к сравнению по ссылке", security = {@SecurityRequirement(name = "csrfToken")})
+    public ResponseEntity<Void> unshare(@PathVariable Long id) {
+        comparisonService.unshare(id);
+        return ResponseEntity.noContent().build();
+    }
+
 }

@@ -45,6 +45,24 @@ export interface ServerPlatform {
   gpuSlots?: number | null;
   gpuFormFactor?: string | null;
   nvlink?: boolean | null;
+  /** Высота в юнитах; null – расчёт оценит по слотам и форм-фактору. */
+  heightU?: number | null;
+  /** Полная конфигурация заказчика – все поля необязательные. */
+  cpuModel?: string | null;
+  ramGb?: number | null;
+  storage?: string | null;
+  storageTb?: number | null;
+  network?: string | null;
+  interconnect?: string | null;
+  customer?: string | null;
+  /** Карты, которые уже стоят в сервере заказчика; null – карты подбирает расчёт. */
+  gpuId?: number | null;
+  gpuName?: string | null;
+  /** Цена одной карты из каталога – для цены сервера с картами. */
+  gpuPriceRub?: number | null;
+  gpuCount?: number | null;
+  /** Сколько таких серверов у заказчика. */
+  serverCount?: number | null;
   cpuCount?: number | null;
   cpuTdpW?: number | null;
   otherPowerW?: number | null;
@@ -74,6 +92,8 @@ export interface GpuConfiguration {
   kvPrecision?: string | null;
   quantizationMethod?: string | null;
   testIds?: number[] | null;
+  /** Сборка заведена из сервера заказчика (платформы с картами). */
+  fromPlatformId?: number | null;
 }
 
 export interface BenchmarkTest {
@@ -257,6 +277,17 @@ export interface CalculationComparison {
     absoluteDifference: number | null;
     percentageDifference: number | null;
   }[];
+  /** Токен публичной ссылки; null – по ссылке не открывается. */
+  shareToken?: string | null;
+}
+
+/** Сравнение по публичной ссылке: снимок и оба расчёта с версиями настроек. */
+export interface PublicComparison {
+  comparison: CalculationComparison;
+  calculationA: CalculationResponse;
+  calculationB: CalculationResponse;
+  settingsA?: SettingsVersion | null;
+  settingsB?: SettingsVersion | null;
 }
 
 export interface ComparisonHistory {
@@ -434,6 +465,10 @@ export interface PlacementDetails {
   additionalServers?: number | null;
   additionalCards?: number | null;
   equipmentSufficient?: boolean | null;
+  serversPerRackByPower?: number | null;
+  serversPerRackBySpace?: number | null;
+  serverHeightU?: number | null;
+  serverHeightEstimated?: boolean | null;
 }
 
 export interface CostDetails {

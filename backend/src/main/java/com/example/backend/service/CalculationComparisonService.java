@@ -52,7 +52,8 @@ public class CalculationComparisonService {
                         createdAt,
                         variantA,
                         variantB,
-                        differences
+                        differences,
+                        null
                 );
 
         CalculationComparison entity = new CalculationComparison();
@@ -70,7 +71,8 @@ public class CalculationComparisonService {
                 saved.getCreatedAt(),
                 variantA,
                 variantB,
-                differences
+                differences,
+                null
         );
     }
 
@@ -78,6 +80,37 @@ public class CalculationComparisonService {
     public CalculationComparisonResponseDto getById(Long id) {
         return readResponse(findComparison(id));
     }
+
+    /** Включает доступ по ссылке: токен один на сравнение, повторный вызов вернёт тот же. */
+    public CalculationComparisonResponseDto share(Long id) {
+        CalculationComparison comparison = findComparison(id);
+        if (comparison.getShareToken() == null) {
+            byte[] bytes = new byte[24];
+            SHARE_RANDOM.nextBytes(bytes);
+            comparison.setShareToken(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
+            comparisonRepository.save(comparison);
+        }
+        return readResponse(comparison);
+    }
+
+    /** Закрывает доступ: старая ссылка перестаёт работать, новая будет с другим токеном. */
+    public void unshare(Long id) {
+        CalculationComparison comparison = findComparison(id);
+        comparison.setShareToken(null);
+        comparisonRepository.save(comparison);
+    }
+
+    @Transactional(readOnly = true)
+    public CalculationComparisonResponseDto getByShareToken(String token) {
+        if (token == null || token.isBlank() || token.length() > 64) {
+            throw PublicComparisonService.linkNotWorking();
+        }
+        return comparisonRepository.findByShareToken(token)
+                .map(this::readResponse)
+                .orElseThrow(PublicComparisonService::linkNotWorking);
+    }
+
+    private static final java.security.SecureRandom SHARE_RANDOM = new java.security.SecureRandom();
 
     @Transactional(readOnly = true)
     public HistoryDto getHistory(int page, int size) {
@@ -199,7 +232,8 @@ public class CalculationComparisonService {
                     entity.getCreatedAt(),
                     saved.variantA(),
                     saved.variantB(),
-                    saved.differences()
+                    saved.differences(),
+                    entity.getShareToken()
             );
 
         } catch (Exception ex) {

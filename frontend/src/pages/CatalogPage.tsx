@@ -13,7 +13,7 @@ import CatalogLookup from '@/components/catalog/CatalogLookup';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
 import ConfigurationTestLinks from '@/components/tests/ConfigurationTestLinks';
-import { isMeasuredTestSource, testSourceLabel } from '@/components/tests/testFields';
+import { isMeasuredTestSource } from '@/components/tests/testFields';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +48,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
 import GpuModelsDialog from '@/components/catalog/GpuModelsDialog';
+import PlatformDetailsDialog from '@/components/catalog/PlatformDetailsDialog';
+import { parseSources } from '@/lib/sources';
 import { groupByPrecision, parseWeightVariants } from '@/lib/weightVariants';
 import { cn, displayText } from '@/lib/utils';
 
@@ -78,9 +80,15 @@ const types = {
 };
 
 const configurationTypes = {
-  PRESET: 'Пресет',
-  BUILD: 'Сборка',
+  PRESET: 'Без тестов',
+  BUILD: 'С тестами',
 };
+
+/** Чем является сборка: с тестами, сервер заказчика (из платформы с картами) или сохранённый вариант. */
+function configurationKindLabel(item: CatalogRow) {
+  if (item.configurationType === 'BUILD') return 'С тестами';
+  return item.fromPlatformId != null ? 'Сервер заказчика' : 'Сохранённый вариант';
+}
 
 const defaultCatalogTab: CatalogType = 'model';
 const catalogTypes = Object.keys(types) as CatalogType[];
@@ -178,7 +186,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
           </DialogTrigger>
           <DialogContent
             aria-describedby={undefined}
-            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
           >
             <DialogTitle className="pr-7 [overflow-wrap:anywhere]">{name}</DialogTitle>
             <dl className="grid gap-3">
@@ -207,27 +215,6 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
       );
     },
   ];
-}
-
-function parseSources(source?: string | null) {
-  const links: { url: string; host: string; resource?: string }[] = [];
-  const labels: string[] = [];
-  source?.split(/(https?:\/\/[^\s;<>"'«»]+)/gi).forEach((part, index) => {
-    if (index % 2 === 1 && URL.canParse(part)) {
-      const url = new URL(part);
-      links.push({
-        url: part,
-        host: url.host.replace(/^www\./, ''),
-        resource: url.pathname.split('/').filter(Boolean).at(-1),
-      });
-    } else {
-      for (const segment of part.split(';')) {
-        const label = testSourceLabel(segment);
-        if (label) labels.push(label);
-      }
-    }
-  });
-  return { links, labels };
 }
 
 const shortDate = (date: string) =>
@@ -474,14 +461,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   ],
   config: [
     nameColumn,
-    [
-      'Тип',
-      (item) => (
-        <Badge variant="outline">
-          {configurationTypes[item.configurationType ?? 'PRESET'] ?? 'нет данных'}
-        </Badge>
-      ),
-    ],
+    ['Тип', (item) => <Badge variant="outline">{configurationKindLabel(item)}</Badge>],
     ['Платформа', ({ platformName }) => displayText(platformName) ?? 'нет данных'],
     ['Характеристики', configurationSummary],
     [
@@ -501,13 +481,58 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     ['Производитель', (item) => displayText(item.manufacturer) ?? 'нет данных'],
     ['Форм-фактор', (item) => displayText(item.gpuFormFactor) ?? 'нет данных'],
     ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
-    ['NVLink', (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет')],
+    ['Высота', (item) => (item.heightU == null ? 'оценка' : formatNumber(item.heightU) + 'U')],
+    [
+      'Карты',
+      (item) =>
+        item.gpuName ? (
+          formatNumber(item.gpuCount ?? item.gpuSlots) + ' × ' + item.gpuName
+        ) : (
+          <span className="text-muted-foreground">подбор</span>
+        ),
+    ],
+    [
+      'CPU и ОЗУ',
+      (item) =>
+        [
+          displayText(item.cpuModel) &&
+            (item.cpuCount != null ? item.cpuCount + ' × ' : '') + item.cpuModel,
+          item.ramGb != null && formatNumber(item.ramGb) + ' ГБ',
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'нет данных',
+    ],
+    [
+      'Быстрая связь карт',
+      (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет'),
+    ],
     [
       'Мощность без GPU (Вт)',
       (item) =>
         formatNumber(Number(item.cpuCount) * Number(item.cpuTdpW) + Number(item.otherPowerW)),
     ],
-    ['Цена без GPU (₽)', (item) => formatNumber(item.priceWithoutGpuRub)],
+    [
+      'Цена сервера, ₽',
+      (item) => {
+        const cards =
+          item.gpuName && item.gpuPriceRub != null
+            ? (item.gpuCount ?? item.gpuSlots ?? 0) * item.gpuPriceRub
+            : null;
+        if (item.priceWithoutGpuRub == null) return 'нет данных';
+        return cards == null ? (
+          formatNumber(item.priceWithoutGpuRub)
+        ) : (
+          <div className="flex flex-col items-center">
+            <span>{formatNumber(item.priceWithoutGpuRub + cards)}</span>
+            <span className="text-xs text-muted-foreground">с картами</span>
+          </div>
+        );
+      },
+      {
+        numeric: true,
+        hint: 'Сервер целиком: шасси, процессоры, ОЗУ, сеть и накопители. Если в сервере уже стоят карты – вместе с ними. В новом подборе карты расчёт добавляет сам.',
+      },
+    ],
     sourceColumn,
   ],
 };
@@ -627,6 +652,7 @@ export default function CatalogPage() {
   const [editingItem, setEditingItem] = useState<CatalogRow | null>(null);
   // Карта, для которой открыт список «какие модели потянет»
   const [modelsGpu, setModelsGpu] = useState<CatalogRow | null>(null);
+  const [openPlatform, setOpenPlatform] = useState<CatalogRow | null>(null);
   const [itemToDelete, setItemToDelete] = useState<CatalogRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -849,7 +875,24 @@ export default function CatalogPage() {
             gpuTestsColumn(gpuTestCounts, gpuTestsFailed),
             ...columnsByType.gpu,
           ]
-        : columnsByType[activeTab];
+        : activeTab === 'platform'
+          ? [
+              [
+                'Название',
+                (item) => (
+                  <button
+                    type="button"
+                    className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+                    title={'Полная конфигурация ' + item.name}
+                    onClick={() => setOpenPlatform(item)}
+                  >
+                    {item.name}
+                  </button>
+                ),
+              ],
+              ...columnsByType.platform.slice(1),
+            ]
+          : columnsByType[activeTab];
   const emptyTableMessage = loading
     ? 'Загрузка…'
     : failed
@@ -1055,15 +1098,15 @@ export default function CatalogPage() {
                 })}
               />
               <CatalogFilter
-                label="Любой NVLink"
+                label="Любая связь карт"
                 value={nvlink}
                 onChange={(value) => {
                   setNvlink(value);
                   setPage(1);
                 }}
                 options={[
-                  ['yes', 'С NVLink'],
-                  ['no', 'Без NVLink'],
+                  ['yes', 'С быстрой связью'],
+                  ['no', 'Только PCIe'],
                 ]}
               />
             </div>
@@ -1202,23 +1245,43 @@ export default function CatalogPage() {
                         )}
                       >
                         <div className="flex justify-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={'Редактировать ' + item.name}
-                            onClick={() => setEditingItem(item)}
-                          >
-                            <Icon icon="solar:pen-linear" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="hover:text-destructive"
-                            aria-label={'Удалить ' + item.name}
-                            onClick={() => setItemToDelete(item)}
-                          >
-                            <Icon icon="solar:trash-bin-trash-linear" />
-                          </Button>
+                          {item.type === 'config' && item.fromPlatformId != null ? (
+                            // Сборка ведётся платформой: правят и удаляют сервер, а не её
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={'Открыть сервер ' + item.name}
+                              title="Сборка из сервера заказчика – меняется в «Платформах»"
+                              onClick={() => {
+                                const server = sections.platform?.rows.find(
+                                  ({ id }) => id === item.fromPlatformId
+                                );
+                                if (server) setOpenPlatform(server);
+                              }}
+                            >
+                              <Icon icon="solar:server-square-linear" />
+                            </Button>
+                          ) : (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={'Редактировать ' + item.name}
+                                onClick={() => setEditingItem(item)}
+                              >
+                                <Icon icon="solar:pen-linear" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="hover:text-destructive"
+                                aria-label={'Удалить ' + item.name}
+                                onClick={() => setItemToDelete(item)}
+                              >
+                                <Icon icon="solar:trash-bin-trash-linear" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     )}
@@ -1293,6 +1356,20 @@ export default function CatalogPage() {
       </Tabs>
 
       {modelsGpu && <GpuModelsDialog gpu={modelsGpu} onClose={() => setModelsGpu(null)} />}
+      {openPlatform && (
+        <PlatformDetailsDialog
+          platform={openPlatform}
+          onClose={() => setOpenPlatform(null)}
+          onEdit={
+            canEditCatalog
+              ? () => {
+                  setEditingItem(openPlatform);
+                  setOpenPlatform(null);
+                }
+              : undefined
+          }
+        />
+      )}
       {showEntryDialog &&
         (entryType !== 'config' || sections.platform ? (
           <CatalogEntryDialog
@@ -1301,7 +1378,7 @@ export default function CatalogPage() {
             platforms={sections.platform?.rows ?? []}
             gpus={sections.gpu?.rows ?? []}
             models={sections.model?.rows ?? []}
-            initialConfigurationKind={configurationType === 'PRESET' ? 'PRESET' : 'BUILD'}
+            initialConfigurationKind="BUILD"
             item={editingItem}
             onSave={saveItem}
             onClose={closeModal}

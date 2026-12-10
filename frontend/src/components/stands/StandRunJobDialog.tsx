@@ -27,9 +27,12 @@ import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
 import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
 import { isHfGated } from '@/lib/catalogLookup';
+import { engineOnlyModels } from './standUtils';
+import { checkEngineMemory, formatGb } from './engineMemory';
 
-// Бенч запускает движок только в этих точностях: FP8 весов – квантованием при запуске, KV – флагом
-const BENCH_PRECISIONS = ['BF16', 'FP16', 'FP8'];
+// Бенч запускает движок только в этих точностях: FP8 весов – квантованием при запуске, KV – флагом,
+// INT8 – только готовые INT8-веса (сам движок в INT8 не квантует)
+const BENCH_PRECISIONS = ['BF16', 'FP16', 'FP8', 'INT8'];
 
 const formatList = (value?: string | null) =>
   (value ?? '')
@@ -53,9 +56,16 @@ function testWeightPrecisions(model?: AiModel, gpu?: Gpu) {
     : BENCH_PRECISIONS;
   // BF16 и FP16 – одни и те же 2 байта: движок приведёт одно к другому (--dtype)
   const has16 = modelWeights.some((value) => ['BF16', 'FP16', 'FP32'].includes(value));
+  // INT8 – если сама запись модели и есть INT8-веса (…-W8A8, …-GPTQ-Int8): при 16-битных вариантах
+  // под тем же ID движок скачал бы 16-битные веса, и тест был бы подписан неверно
+  const int8Checkpoint = modelWeights.includes('INT8') && !has16;
   return BENCH_PRECISIONS.filter(
     (precision) =>
-      (precision === 'FP8' ? modelWeights.includes('FP8') : has16) &&
+      (precision === 'FP8'
+        ? modelWeights.includes('FP8')
+        : precision === 'INT8'
+          ? int8Checkpoint
+          : has16) &&
       (!card.length || card.includes(precision))
   );
 }
@@ -66,8 +76,10 @@ function testWeightPrecisions(model?: AiModel, gpu?: Gpu) {
  */
 function testKvPrecisions(weights: string, gpu?: Gpu) {
   const card = formatList(gpu?.supportedPrecisions);
+  // У INT8-весов вычисления и KV в 16 битах: BF16, а если карта его не умеет (MetaX C550) – FP16
+  const int8Kv = card.length && !card.includes('BF16') ? 'FP16' : 'BF16';
   return [
-    weights === 'FP16' ? 'FP16' : 'BF16',
+    weights === 'FP16' ? 'FP16' : weights === 'INT8' ? int8Kv : 'BF16',
     ...(!card.length || card.includes('FP8') ? ['FP8'] : []),
   ];
 }
@@ -191,6 +203,14 @@ function StandRunJobForm({
   const missingHfToken =
     downloadsWeights && gated?.hfId === hfId && gated.value === true && hfTokenConfigured === false;
 
+  // Стенд только с адресом движка: другую модель сервис запустить не может – заявка ждала бы вечно
+  const runningModels = engineOnlyModels(stand);
+  const notRunning =
+    targetOnly &&
+    runningModels != null &&
+    hfId !== '' &&
+    !runningModels.some((id) => id.toLowerCase() === hfId.toLowerCase());
+
   // Сменили модель или карту – выбранная точность могла стать недоступной: берём первую доступную
   const selectedGpu = gpus.find((g) => g.id === gpuId);
   const weightOptions = testWeightPrecisions(
@@ -222,16 +242,17 @@ function StandRunJobForm({
     setTp(raw);
   }
 
-  // Грубая оценка, как в мокапе: веса × байт на параметр (+ ~7% на служебное) против 90% VRAM
-  const memoryRisk = (() => {
-    const model = models.find((m) => m.id === modelId);
-    const gpu = gpus.find((g) => g.id === gpuId);
-    const count = parsePositiveInt(gpuCount) ?? 1;
-    if (!model?.paramsMrd || !gpu?.vramGb) return null;
-    const needGb = Math.ceil(model.paramsMrd * (weightsPrecision === 'FP8' ? 1.15 : 2.15));
-    const haveGb = Math.round(gpu.vramGb * count * 0.9);
-    return needGb > haveGb ? { needGb, haveGb } : null;
-  })();
+  // Влезет ли тест: веса без запаса расчёта, служебное движка и остаток под KV-кэш
+  const memory = checkEngineMemory({
+    model: models.find((m) => m.id === modelId),
+    vramGb: gpus.find((g) => g.id === gpuId)?.vramGb,
+    gpuCount: parsePositiveInt(gpuCount) ?? 1,
+    weightsPrecision,
+    kvPrecision,
+    inputTokens: parsePositiveInt(inputTokens) ?? 0,
+    outputTokens: parsePositiveInt(outputTokens) ?? 0,
+    concurrency: parsePositiveInt(concurrency) ?? 1,
+  });
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -428,7 +449,8 @@ function StandRunJobForm({
                 <FieldLabel htmlFor="job-weights-precision">Точность весов</FieldLabel>
                 <InfoHint>
                   Только то, что есть у модели и умеет карта. FP8 из 16-битных весов движок делает
-                  сам при запуске.
+                  сам при запуске. INT8 – только для модели, которая сама в INT8 (например, …-W8A8
+                  или …-GPTQ-Int8): добавьте её в каталог отдельно.
                 </InfoHint>
               </span>
               <Select value={weightsPrecision} onValueChange={setWeightsPrecision}>
@@ -498,16 +520,27 @@ function StandRunJobForm({
         </div>
       </details>
 
-      {memoryRisk && (
-        <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
+      {memory && (
+        <p
+          className={
+            'flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-sm ' +
+            (memory.kind === 'tight'
+              ? 'border-amber-200 bg-amber-50 text-amber-950'
+              : 'border-red-200 bg-red-50 text-red-950')
+          }
+        >
           <Icon
             icon="solar:danger-triangle-linear"
             className="mt-0.5 size-4 shrink-0"
             aria-hidden="true"
           />
           <span>
-            Может не влезть в память: веса ≈ {memoryRisk.needGb} ГБ, а доступно ≈{' '}
-            {memoryRisk.haveGb} ГБ. Возьмите FP8, больше GPU или модель поменьше.
+            {memory.kind === 'no-fit' &&
+              `Не влезет в память: веса ≈ ${formatGb(memory.weightsGb)} ГБ и служебное движка ≈ ${formatGb(memory.overheadGb)} ГБ, а движку доступно ≈ ${formatGb(memory.availableGb)} ГБ. Возьмите FP8 или INT8, больше GPU или модель поменьше.`}
+            {memory.kind === 'no-start' &&
+              `Веса влезут, но под KV-кэш останется ≈ ${formatGb(memory.kvGb)} ГБ, а на один запрос длиной ${memory.maxModelLen.toLocaleString('ru-RU')} токенов нужно ≈ ${formatGb(memory.oneRequestGb)} ГБ – движок не запустится. Возьмите KV-кэш в FP8, больше GPU или запрос покороче.`}
+            {memory.kind === 'tight' &&
+              `Влезет впритык: под KV-кэш ≈ ${formatGb(memory.kvGb)} ГБ, одновременно поместится ≈ ${memory.fitRequests} из ${memory.concurrency} запросов. Остальные подождут, и скорость в замере выйдет ниже.`}
           </span>
         </p>
       )}
@@ -518,13 +551,21 @@ function StandRunJobForm({
           HF_TOKEN исполнителя тестов и примите условия модели на huggingface.co.
         </FieldError>
       )}
+      {notRunning && runningModels && (
+        <FieldError>
+          Стенд подключён только по адресу движка, а в движке запущена{' '}
+          {runningModels.map((id) => id.split('/').pop() ?? id).join(', ')}. Другую модель сервис
+          сюда не скачает. Выберите запущенную, добавьте стенду SSH-доступ или выключите «Только на
+          этом стенде».
+        </FieldError>
+      )}
       {error && <FieldError>{error}</FieldError>}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
           Отмена
         </Button>
-        <Button type="submit" disabled={submitting || missingHfToken}>
+        <Button type="submit" disabled={submitting || missingHfToken || notRunning}>
           <Icon icon="solar:bolt-linear" aria-hidden="true" />
           {submitting ? 'Отправка…' : 'Запустить тест'}
         </Button>

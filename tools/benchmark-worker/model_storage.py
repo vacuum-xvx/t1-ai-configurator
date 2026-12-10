@@ -241,3 +241,35 @@ def disk_space_error(report: Optional[dict], need_gb: Optional[float]) -> Option
         f"Не хватит места на диске стенда: весам нужно ≈ {_gb(need_gb)} ГБ, "
         f"свободно {_gb(free)} ГБ в {report.get('path') or 'папке загрузки'}.{hint}"
     )
+
+
+def stand_vram_gb(env_info: Optional[dict], stand: dict) -> Optional[float]:
+    """Сколько видеопамяти на всех картах стенда, ГБ. None – не знаем, не ограничиваем.
+
+    Берём то, что показал сам стенд (nvidia-smi), а если он объём не дал (MetaX, AMD) –
+    карточку стенда: память карты по каталогу × карт на стенде.
+    """
+    gpus = (env_info or {}).get("gpus") or []
+    measured = [g.get("vramGb") for g in gpus]
+    if measured and all(isinstance(v, (int, float)) and v > 0 for v in measured):
+        return round(float(sum(measured)), 1)
+    per_card = stand.get("gpuVramGb")
+    count = stand.get("gpuCount")
+    if isinstance(per_card, (int, float)) and per_card > 0 and isinstance(count, int) and count > 0:
+        return float(per_card * count)
+    return None
+
+
+def vram_error(total_vram_gb: Optional[float], weights_gb: Optional[float]) -> Optional[str]:
+    """Веса больше всей видеопамяти стенда – модель не запустится ни при каком TP: не качаем.
+
+    Сравниваем только веса с полной памятью, без запаса: впритык (как 27B на 64 ГБ) пробуем,
+    движок сам скажет, хватило ли места под KV-кэш.
+    """
+    if total_vram_gb is None or weights_gb is None or weights_gb <= total_vram_gb:
+        return None
+    return (
+        f"Модель не влезет в видеопамять стенда: веса ≈ {_gb(weights_gb)} ГБ, "
+        f"а на всех картах стенда {_gb(total_vram_gb)} ГБ. Веса не скачиваем – возьмите "
+        f"модель поменьше, вариант в FP8, INT8 или INT4, либо стенд с большим числом карт."
+    )

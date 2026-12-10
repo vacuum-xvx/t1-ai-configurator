@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CalculationInput } from '@/api-types';
 import { archiveNumber, offerLimits, type CalculationArchive } from './calculation-archive';
 import { formatNumber, type CandidateRow } from './result-data';
@@ -17,7 +18,7 @@ function measurement(value: number | null, unit: string, digits = 0) {
   return value == null ? null : formatNumber(value, digits) + ' ' + unit;
 }
 
-export function OfferTask({ variant }: { variant: ReportVariant }) {
+export function OfferTask({ variant, heading }: { variant: ReportVariant; heading?: ReactNode }) {
   const { archive, candidate, request } = variant;
   const load = request?.load;
   const model = archive.model.get('name') ?? candidate.modelName;
@@ -37,21 +38,26 @@ export function OfferTask({ variant }: { variant: ReportVariant }) {
     ['Модель', [model, weights && 'веса ' + weights, kv && 'KV-кэш ' + kv]],
     [
       'Нагрузка',
-      [measurement(targetRps, 'запросов/с', 1), measurement(totalSessions, 'сессий'), tokens],
+      [
+        measurement(targetRps, 'запросов/с', 1),
+        measurement(totalSessions, 'одновременных сессий'),
+        tokens && 'запрос и ответ ' + tokens,
+      ],
     ],
     [
       'Требования к скорости',
       [
-        limits.ttft != null && 'TTFT ≤ ' + formatNumber(limits.ttft, 2) + ' мс',
-        limits.tpot != null && 'TPOT ≤ ' + formatNumber(limits.tpot, 2) + ' мс',
+        limits.ttft != null && 'TTFT ≤ ' + formatNumber(limits.ttft) + ' мс',
+        limits.tpot != null &&
+          'TPOT ≤ ' + formatNumber(limits.tpot, Number.isInteger(limits.tpot) ? 0 : 1) + ' мс',
       ],
     ],
   ] as const;
 
   return (
     <section>
-      <h2>Задача</h2>
-      <table className="comparison-report-data comparison-offer-task">
+      {heading ?? <h2>Задача</h2>}
+      <table className="offer-kv">
         <tbody>
           {details.map(([label, values]) => (
             <tr key={label}>
@@ -93,7 +99,7 @@ export function OfferSources({
   const calculationReference = [
     'Расчёт по методике Т1',
     settingsReference,
-    catalogDate && 'снимок каталога на ' + catalogDate,
+    catalogDate && 'цены и характеристики из каталога на ' + catalogDate,
   ]
     .filter(Boolean)
     .join(', ');

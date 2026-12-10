@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,8 @@ export interface OfferForm {
   validDays: number;
   vat: number;
   includeAlternative: boolean;
+  /** Ссылка на сравнение онлайн в документе; для печати на бумаге её снимают. */
+  includeLink: boolean;
   comment: string;
   issuedAt: Date;
 }
@@ -25,6 +27,25 @@ const vatOptions = [0, 10, 20, 22];
 const optionClassName =
   'h-7 rounded-md text-xs font-medium whitespace-nowrap text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm';
 
+/** Высота документа на листе A4 с полями 12 мм: 273 мм минус запас на округление браузера. */
+const PRINT_HEIGHT_MM = 264;
+
+/**
+ * КП всегда ровно на одну страницу: меряем документ в ширину листа и, если он выше листа,
+ * равномерно уменьшаем через --offer-scale. Подвал в печати прижат к низу листа.
+ */
+function fitOfferToPage() {
+  const report = document.querySelector<HTMLElement>('body > .comparison-report');
+  const offer = report?.querySelector<HTMLElement>('.comparison-offer-document');
+  if (!report || !offer) return;
+  report.classList.add('comparison-report-measure');
+  const pxPerMm = 96 / 25.4;
+  const heightMm = offer.getBoundingClientRect().height / pxPerMm;
+  report.classList.remove('comparison-report-measure');
+  const scale = heightMm > PRINT_HEIGHT_MM ? PRINT_HEIGHT_MM / heightMm : 1;
+  offer.style.setProperty('--offer-scale', scale.toFixed(4));
+}
+
 export default function ComparisonOfferDialog({
   variants,
   error,
@@ -32,8 +53,11 @@ export default function ComparisonOfferDialog({
   onRetry,
   onClose,
   renderDocument,
+  onIncludeLink,
 }: {
   variants: Record<OfferVariant, string>;
+  /** Сравнение сохранено – можно дать ссылку; вызывается, пока галочка стоит (включает доступ). */
+  onIncludeLink?: () => void;
   error?: string;
   ready: boolean;
   onRetry: () => void;
@@ -46,6 +70,7 @@ export default function ComparisonOfferDialog({
     validDays: 30,
     vatInput: '22',
     includeAlternative: true,
+    includeLink: Boolean(onIncludeLink),
     comment: '',
     issuedAt: new Date(),
   }));
@@ -53,11 +78,23 @@ export default function ComparisonOfferDialog({
   const form: OfferForm = { ...offer, vat: Math.min(50, Math.max(0, Number(vatInput) || 0)) };
   const documentPreview = ready ? renderDocument(form) : null;
 
+  // Печать из меню браузера (Ctrl+P) тоже ровно на один лист, не только кнопкой «Скачать PDF»
+  useEffect(() => {
+    window.addEventListener('beforeprint', fitOfferToPage);
+    return () => window.removeEventListener('beforeprint', fitOfferToPage);
+  }, []);
+
+  const wantsLink = fields.includeLink;
+  useEffect(() => {
+    if (wantsLink) onIncludeLink?.();
+  }, [wantsLink, onIncludeLink]);
+
   function update(patch: Partial<OfferFields>) {
     setFields((previous) => ({ ...previous, ...patch }));
   }
 
   function download() {
+    fitOfferToPage();
     const title = document.title;
     document.title = [
       'КП',
@@ -133,6 +170,22 @@ export default function ComparisonOfferDialog({
               />
               Показать 2 альтернативы
             </label>
+
+            {onIncludeLink && (
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={form.includeLink}
+                  onCheckedChange={(checked) => update({ includeLink: checked === true })}
+                />
+                <span>
+                  Ссылка на сравнение
+                  <span className="block text-xs text-muted-foreground">
+                    Откроется без входа. Для печати на бумаге снимите галочку.
+                  </span>
+                </span>
+              </label>
+            )}
 
             <div className="grid gap-1.5 text-sm">
               <span className="text-muted-foreground">НДС</span>

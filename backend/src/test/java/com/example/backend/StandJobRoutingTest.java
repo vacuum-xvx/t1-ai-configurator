@@ -699,6 +699,55 @@ class StandJobRoutingTest {
     }
 
     @Test
+    void createJobRejectsModelNotRunningOnEngineOnlyStand() {
+        Gpu rtx = gpu(1L, "GeForce RTX 4090");
+        AiModel qwen3 = model(10L, "Qwen3-8B", "Qwen/Qwen3-8B");
+        Stand engineOnly = new Stand();
+        engineOnly.setId(42L);
+        engineOnly.setName("Vast 4090");
+        engineOnly.setGpu(rtx);
+        engineOnly.setGpuCount(1);
+        engineOnly.setSupportsAllModels(true);
+        engineOnly.setAgentEnabled(false);
+        engineOnly.setApiEnabled(true);
+        engineOnly.setApiDiscoveredModels("[\"Qwen/Qwen3.5-9B\"]");
+
+        StandJobCreateRequestDto dto = new StandJobCreateRequestDto();
+        dto.setTargetStandId(42L);
+        var variant = new StandJobCreateRequestDto.VariantDto();
+        var modelDto = new StandJobCreateRequestDto.ModelDto();
+        modelDto.setId(10L);
+        var gpuDto = new StandJobCreateRequestDto.GpuDto();
+        gpuDto.setId(1L);
+        variant.setModel(modelDto);
+        variant.setGpu(gpuDto);
+        variant.setGpuCount(1);
+        variant.setTp(1);
+        variant.setWeightsPrecision("BF16");
+        variant.setKvPrecision("BF16");
+        dto.setVariant(variant);
+        var load = new StandJobCreateRequestDto.LoadDto();
+        load.setInputTokens(1024);
+        load.setOutputTokens(256);
+        load.setConcurrency(8);
+        dto.setLoad(load);
+
+        when(standRepository.findById(42L)).thenReturn(Optional.of(engineOnly));
+        when(modelRepository.findById(10L)).thenReturn(Optional.of(qwen3));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> jobService.create(dto));
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertTrue(error.getReason().contains("Qwen/Qwen3.5-9B"));
+        verify(jobRepository, never()).save(any());
+
+        // Запущенную модель – можно
+        assertNull(routingEngine.engineOnlyModelProblem(engineOnly, model(11L, "Qwen3.5-9B", "qwen/qwen3.5-9b")));
+        // С SSH сервис скачает сам – не ограничиваем
+        engineOnly.setSshEnabled(true);
+        assertNull(routingEngine.engineOnlyModelProblem(engineOnly, qwen3));
+    }
+
+    @Test
     void controllerEndpointsExposeRoutingStandFilterAndJsonContract() throws Exception {
         StandJobService mockJobService = mock(StandJobService.class);
         StandAgentAuthService mockAuthService = mock(StandAgentAuthService.class);

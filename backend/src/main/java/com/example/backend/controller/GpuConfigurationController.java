@@ -161,7 +161,8 @@ public class GpuConfigurationController {
                         : configuration.getTests().stream()
                                 .map(test -> test.getId())
                                 .sorted()
-                                .toList()
+                                .toList(),
+                configuration.getFromPlatformId()
         );
     }
 }

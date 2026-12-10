@@ -29,6 +29,8 @@ const KEY_LABELS: Record<string, string> = {
   rps_reserve: 'Запас по RPS',
   n_plus_one: 'Запасной экземпляр (N+1)',
   rack_power_limit_kw: 'Лимит стойки',
+  rack_units: 'Высота стойки',
+  rack_reserved_units: 'Место под сеть и питание',
   horizon_years: 'Горизонт TCO',
   pue: 'PUE',
   electricity_tariff: 'Тариф на электроэнергию без НДС',
@@ -38,7 +40,10 @@ const KEY_LABELS: Record<string, string> = {
 const GROUPS = {
   memory: { title: 'ПАМЯТЬ', keys: ['card_memory_share', 'activation_runtime_reserve'] },
   speed: { title: 'СКОРОСТЬ', keys: ['ttft_k', 'tpot_k'] },
-  scaling: { title: 'МАСШТАБИРОВАНИЕ', keys: ['rps_reserve', 'n_plus_one', 'rack_power_limit_kw'] },
+  scaling: {
+    title: 'МАСШТАБИРОВАНИЕ',
+    keys: ['rps_reserve', 'n_plus_one', 'rack_power_limit_kw', 'rack_units', 'rack_reserved_units'],
+  },
   cost: {
     title: 'СТОИМОСТЬ',
     keys: ['horizon_years', 'pue', 'electricity_tariff', 'warranty_rate'],

@@ -107,6 +107,12 @@ public class StandJobService {
         AiModel model = modelRepository.findById(dto.getVariant().getModel().getId())
                 .orElseThrow(() -> badRequest("Модель с ID " + dto.getVariant().getModel().getId() + " не найдена"));
 
+        // Иначе заявка на стенд только с адресом движка ждала бы в очереди вечно
+        String engineOnlyProblem = routingEngine.engineOnlyModelProblem(targetStand, model);
+        if (engineOnlyProblem != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, engineOnlyProblem);
+        }
+
         Gpu gpu = gpuRepository.findById(dto.getVariant().getGpu().getId())
                 .orElseThrow(() -> badRequest("GPU с ID " + dto.getVariant().getGpu().getId() + " не найден"));
 

@@ -324,6 +324,8 @@ function ResultContent({ data }: { data: ResultState }) {
     };
   }, [hasActiveJobs]);
   const [rerunning, setRerunning] = useState(false);
+  // Тесты, появившиеся после расчёта: сохранённый результат их не учитывает
+  const [newTests, setNewTests] = useState<{ id: string; testIds: number[] } | null>(null);
   const [savingComparison, setSavingComparison] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [matchesSavedResult, setMatchesSavedResult] = useState(true);
@@ -442,6 +444,17 @@ function ResultContent({ data }: { data: ResultState }) {
     }
   }
 
+  useEffect(() => {
+    if (calculationId == null) return;
+    const controller = new AbortController();
+    api.getCalculationNewTests(calculationId, controller.signal).then(
+      ({ testIds }) => setNewTests({ id: String(calculationId), testIds }),
+      () => undefined
+    );
+    return () => controller.abort();
+  }, [calculationId]);
+  const freshTests = newTests?.id === String(calculationId) ? newTests.testIds : [];
+
   async function rerun() {
     if (calculationId == null) return;
     setRerunning(true);
@@ -516,6 +529,36 @@ function ResultContent({ data }: { data: ResultState }) {
           </Button>
         </div>
       </header>
+
+      {freshTests.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <CircleAlert aria-hidden="true" className="size-5 shrink-0" />
+          <p className="min-w-0 flex-1">
+            После этого расчёта для его модели и карт появились тесты:{' '}
+            {freshTests.slice(0, 5).map((id, index) => (
+              <span key={id}>
+                {index > 0 && ', '}
+                <Link to={'/tests/' + id} className="font-medium text-link hover:underline">
+                  № {id}
+                </Link>
+              </span>
+            ))}
+            {freshTests.length > 5 && ' и ещё ' + (freshTests.length - 5)}. Сохранённый расчёт их не
+            учитывает – посчитайте заново.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!formData}
+            onClick={() =>
+              navigate(ownEquipment ? '/own' : '/', { state: { copiedForm: formData } })
+            }
+          >
+            <Copy aria-hidden="true" /> Посчитать заново
+          </Button>
+        </div>
+      )}
 
       {ownEquipment ? (
         <OwnEquipmentResult

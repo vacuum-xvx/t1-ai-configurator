@@ -167,16 +167,61 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
   },
   platform: {
     manufacturer: text('Производитель', { required: true, maxLength: 255 }),
+    customer: text('Заказчик', {
+      showOnCreate: true,
+      maxLength: 255,
+      hint: 'Если это сервер заказчика – чей. Карты к нему подберёт расчёт.',
+    }),
     gpuSlots: number('Слоты GPU', { required: true, max: 8 }),
     gpuFormFactor: text('Форм-фактор GPU', {
       required: true,
       options: { SXM: 'SXM', PCIe: 'PCIe', OAM: 'OAM' },
     }),
-    nvlink: text('NVLink', { required: true, options: { true: 'Да', false: 'Нет' } }),
+    nvlink: text('Быстрая связь между картами', {
+      required: true,
+      options: { true: 'Да', false: 'Нет' },
+      hint: 'Прямая связь карт внутри сервера в обход PCIe: NVLink у NVIDIA, MetaXLink у MetaX, HCCS у Huawei Ascend и т. п. Нужна, чтобы модель, разделённая на несколько карт, не упиралась в обмен данными.',
+    }),
+    heightU: number('Высота, U', {
+      showOnCreate: true,
+      min: 1,
+      max: 20,
+      hint: 'Сколько юнитов сервер занимает в стойке. По ней считается, сколько серверов влезет в стойку по месту. Не знаете – оставьте пустым, оценим по слотам: SXM и OAM на 8 карт – 8U, PCIe на 8 карт – 4U, меньше – 2U.',
+    }),
+    interconnect: text('Тип связи карт', {
+      showOnCreate: true,
+      maxLength: 100,
+      hint: 'NVLink, MetaXLink, HCCS и т. п. Пусто – только «да/нет» выше.',
+    }),
+    cpuModel: text('Модель CPU', { showOnCreate: true, maxLength: 255 }),
     cpuCount: number('Количество CPU', { required: true, max: 2 }),
     cpuTdpW: number('TDP одного CPU (Вт)', { required: true }),
     otherPowerW: number('Прочее энергопотребление (Вт)', { required: true }),
-    priceWithoutGpuRub: number('Цена без GPU (₽)', { required: true, step: '0.01' }),
+    ramGb: number('ОЗУ, ГБ', {
+      showOnCreate: true,
+      min: 1,
+      hint: 'Расчёт предупредит, если ОЗУ меньше видеопамяти карт в сервере: веса грузятся через ОЗУ.',
+    }),
+    storage: text('Накопители', {
+      showOnCreate: true,
+      maxLength: 255,
+      hint: 'Как у заказчика, например «2 × 3,84 ТБ NVMe».',
+    }),
+    storageTb: number('Объём дисков, ТБ', {
+      showOnCreate: true,
+      step: 'any',
+      hint: 'Всего. Расчёт предупредит, если веса модели не поместятся.',
+    }),
+    network: text('Сеть', {
+      showOnCreate: true,
+      maxLength: 255,
+      hint: 'Например «2 × 100 GbE» или «4 × 400G InfiniBand».',
+    }),
+    priceWithoutGpuRub: number('Цена сервера без GPU (₽)', {
+      required: true,
+      step: '0.01',
+      hint: 'Сервер целиком, кроме карт: шасси, процессоры, ОЗУ, диски и сеть. Карты расчёт добавит сам. В CAPEX: цена сервера × серверов + цена карт.',
+    }),
     source: text('Источник (ссылка)', { required: true }),
     sourceDate,
     comment: text('Комментарий', { type: 'textarea', showOnCreate: true }),
@@ -310,6 +355,32 @@ function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredM
   return optional <= required ? 'optional' : 'required';
 }
 
+/** Разделы формы платформы: сервер целиком – так поля не тонут в одном длинном списке. */
+const PLATFORM_GROUPS: { title: string; names: string[] }[] = [
+  { title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
+  { title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
+  { title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
+  { title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
+  { title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
+  { title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
+  { title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
+  { title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
+];
+
+function groupPlatformFields(fields: Record<string, CatalogFieldDefinition>) {
+  const used = new Set<string>();
+  const groups = PLATFORM_GROUPS.map(({ title, names }) => ({
+    title,
+    entries: names
+      .filter((name) => fields[name] && !used.has(name) && used.add(name))
+      .map((name) => [name, fields[name]] as [string, CatalogFieldDefinition]),
+  }));
+  // Поле, которого нет в разделах (новое), не теряем – в последний раздел
+  const rest = Object.entries(fields).filter(([name]) => !used.has(name));
+  groups[groups.length - 1].entries.push(...rest);
+  return groups.filter(({ entries }) => entries.length > 0);
+}
+
 function CatalogField({
   name,
   field,
@@ -319,6 +390,7 @@ function CatalogField({
   register,
   error,
   lookup,
+  wide,
 }: {
   name: string;
   field: CatalogFieldDefinition;
@@ -328,6 +400,8 @@ function CatalogField({
   register: UseFormRegister<FormValues>;
   error?: FormError;
   lookup?: CatalogLookupData;
+  /** Поле на всю ширину раздела (комментарий в форме платформы). */
+  wide?: boolean;
 }) {
   if (field.hidden) return null;
   const inputProps = {
@@ -368,7 +442,11 @@ function CatalogField({
     <Field
       data-invalid={!!error}
       className={
-        field.type === 'textarea' || field.variants || field.gpuFormats ? 'sm:col-span-2' : ''
+        wide
+          ? 'sm:col-span-full'
+          : field.type === 'textarea' || field.variants || field.gpuFormats
+            ? 'sm:col-span-2'
+            : ''
       }
     >
       {field.hint ? (
@@ -493,7 +571,7 @@ function CatalogField({
 
 type CatalogEntryDialogProps = {
   platforms: Pick<ServerPlatform, 'id' | 'name'>[];
-  gpus?: Pick<Gpu, 'name'>[];
+  gpus?: (Pick<Gpu, 'name'> & { id?: number })[];
   models?: Pick<AiModel, 'id' | 'name'>[];
   initialConfigurationKind?: ConfigurationKind;
   onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
@@ -549,12 +627,11 @@ export default function CatalogEntryDialog({
     onGpuAdded: (gpu) => setAddedGpus((prev) => [...prev, gpu]),
     onModelAdded: (model) => setAddedModels((prev) => [...prev, model]),
   };
-  const [configurationKind, modelId] = useWatch({
-    control,
-    name: ['configurationType', 'modelId'],
-  });
+  const modelId = useWatch({ control, name: 'modelId' });
   const addingConfiguration = type === 'config' && !item && !preset;
-  const addingBuild = addingConfiguration && configurationKind === 'BUILD';
+  // В каталоге добавляют только сборки с тестами: сервер заказчика с картами заводится
+  // в «Платформах» (сборка появится сама), вариант из расчёта – кнопкой в результате
+  const addingBuild = addingConfiguration;
   const editingBuild = item?.type === 'config' && item.configurationType === 'BUILD';
   const buildModelId = addingBuild && modelId ? Number(modelId) : null;
   const [testState, setTestState] = useState<{
@@ -603,18 +680,33 @@ export default function CatalogEntryDialog({
   );
 
   const fields: Record<string, CatalogFieldDefinition> = {
-    ...(addingConfiguration && {
-      configurationType: text('Вид конфигурации', {
-        required: true,
-        options: { PRESET: 'Пресет', BUILD: 'Сборка' },
-      }),
-    }),
     name: text('Название', { required: true, maxLength: 255 }),
     ...Object.fromEntries(
       Object.entries(fieldsByType[type]).filter(
         ([, field]) => item || field.required || field.showOnCreate
       )
     ),
+    ...(type === 'platform' && {
+      gpuId: number('GPU в сервере', {
+        showOnCreate: true,
+        options: Object.fromEntries(
+          gpus.filter(({ id }) => id != null).map(({ id, name }) => [String(id), name])
+        ),
+        hint: 'Если сервер уже с картами. Тогда он появится и в «Сборках»: в «Своём оборудовании» видно, что можно сделать на нём. Пусто – карты подберёт расчёт.',
+      }),
+      gpuCount: number('Карт в сервере', {
+        showOnCreate: true,
+        min: 1,
+        max: 8,
+        hint: 'Сколько карт уже стоит. Пусто – все слоты заняты.',
+        validate: (value, values) =>
+          !value ||
+          !values.gpuSlots ||
+          Number(value) <= Number(values.gpuSlots) ||
+          'Карт больше, чем слотов GPU',
+      }),
+      serverCount: number('Таких серверов у заказчика', { showOnCreate: true, min: 1 }),
+    }),
     ...(type === 'config' && {
       platformId: number('Серверная платформа', {
         required: true,
@@ -695,7 +787,9 @@ export default function CatalogEntryDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent
-        className="max-h-[95vh] overflow-y-auto sm:max-w-2xl"
+        className={
+          'max-h-[95vh] overflow-y-auto ' + (type === 'platform' ? 'sm:max-w-5xl' : 'sm:max-w-2xl')
+        }
         aria-describedby={undefined}
         showCloseButton={!isSubmitting}
       >
@@ -705,21 +799,48 @@ export default function CatalogEntryDialog({
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit(save)} className="space-y-4">
-          <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
-            {Object.entries(fields).map(([name, field]) => (
-              <CatalogField
-                key={name}
-                name={name}
-                field={field}
-                mark={mark}
-                storedValue={item?.[name as keyof CatalogRow]}
-                control={control}
-                register={register}
-                error={errors[name]}
-                lookup={lookup}
-              />
-            ))}
-          </fieldset>
+          {type === 'platform' ? (
+            // Платформа – сервер целиком, полей много: разделы по смыслу, по три в ряд
+            <fieldset disabled={isSubmitting} className="grid gap-5">
+              {groupPlatformFields(fields).map(({ title, entries }) => (
+                <section key={title} className="grid gap-3">
+                  <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>
+                  <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+                    {entries.map(([name, field]) => (
+                      <CatalogField
+                        key={name}
+                        name={name}
+                        field={field}
+                        mark={mark}
+                        storedValue={item?.[name as keyof CatalogRow]}
+                        control={control}
+                        register={register}
+                        error={errors[name]}
+                        lookup={lookup}
+                        wide={field.type === 'textarea'}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </fieldset>
+          ) : (
+            <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
+              {Object.entries(fields).map(([name, field]) => (
+                <CatalogField
+                  key={name}
+                  name={name}
+                  field={field}
+                  mark={mark}
+                  storedValue={item?.[name as keyof CatalogRow]}
+                  control={control}
+                  register={register}
+                  error={errors[name]}
+                  lookup={lookup}
+                />
+              ))}
+            </fieldset>
+          )}
           {addingBuild &&
             buildModelId != null &&
             (modelTests?.error ? (

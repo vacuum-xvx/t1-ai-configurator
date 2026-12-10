@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useOutletContext, useParams, useSearchParams } from 'react-router';
-import { CheckCircle2, Copy, Download, Printer } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Link2, Link2Off, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
@@ -35,6 +35,7 @@ import {
   type CalculationArchive,
 } from '@/components/result/calculation-archive';
 import { LineChart, StackedBarChart } from '@/mockup/components/Charts';
+import OfferQr from '@/components/result/OfferQr';
 import '@/components/result/comparison-report.css';
 
 interface Metric {
@@ -450,6 +451,11 @@ async function copyComparisonLink() {
   }
 }
 
+/** Публичная ссылка на сравнение: открывается без входа, только просмотр. */
+function sharedComparisonUrl(token: string) {
+  return window.location.origin + '/shared/compare/' + encodeURIComponent(token);
+}
+
 interface LoadedCalculation {
   response: CalculationResponse;
   settings: SettingsVersion | null;
@@ -533,6 +539,22 @@ async function loadSavedComparison(id: string, signal: AbortSignal): Promise<Com
   };
 }
 
+async function loadPublicComparison(token: string, signal: AbortSignal): Promise<ComparisonData> {
+  const shared = await api.getPublicComparison(token, signal);
+  const { comparison } = shared;
+  return {
+    a: loadSavedVariant(
+      { response: shared.calculationA, settings: shared.settingsA ?? null },
+      comparison.variantA
+    ),
+    b: loadSavedVariant(
+      { response: shared.calculationB, settings: shared.settingsB ?? null },
+      comparison.variantB
+    ),
+    comparison,
+  };
+}
+
 async function loadLegacyComparison(
   id: string,
   aKey: string,
@@ -559,10 +581,24 @@ function warrantyRate(settings: SettingsVersion | null) {
 }
 
 type ComparisonSource =
-  { id: string; aKey?: never; bKey?: never } | { id: string; aKey: string; bKey: string };
+  | { id: string; aKey?: never; bKey?: never; token?: never }
+  | { id: string; aKey: string; bKey: string; token?: never }
+  | { token: string; id?: never; aKey?: never; bKey?: never };
+
+interface ShareControls {
+  busy: boolean;
+  /** Только что скопировали – пару секунд показываем «Скопировано». */
+  copied: boolean;
+  /** Доступ по ссылке включён – рядом кнопка «Закрыть доступ». */
+  shared: boolean;
+  onShare: () => void;
+  onUnshare: () => void;
+}
 
 function ComparisonHeader({
   variants,
+  share,
+  readOnly,
 }: {
   variants?: {
     a: CandidateRow;
@@ -571,6 +607,10 @@ function ComparisonHeader({
     exportCsv: () => void;
     openOffer: () => void;
   };
+  /** Сохранённое сравнение: ссылка без входа. Нет – копируем адрес страницы (нужен вход). */
+  share?: ShareControls;
+  /** Открыто по публичной ссылке: только просмотр, без выгрузок. */
+  readOnly?: boolean;
 }) {
   return (
     <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[720px]:grid-cols-[minmax(0,1fr)_auto]">
@@ -580,26 +620,56 @@ function ComparisonHeader({
           <p className="text-sm font-semibold text-muted-foreground @min-[720px]:col-span-2">
             {configurationLabel(variants.a)} vs {configurationLabel(variants.b)}
           </p>
-          <div className="flex flex-wrap gap-2 @min-[720px]:col-start-2 @min-[720px]:row-start-1">
-            <Button type="button" variant="outline" onClick={copyComparisonLink}>
-              <Copy aria-hidden="true" /> Скопировать ссылку
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={variants.exporting}
-              onClick={variants.exportCsv}
-            >
-              <Download aria-hidden="true" /> {variants.exporting ? 'Скачиваем…' : 'Экспорт CSV'}
-            </Button>
-            <Button
-              type="button"
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={variants.openOffer}
-            >
-              <Printer aria-hidden="true" /> КП в PDF
-            </Button>
-          </div>
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2 @min-[720px]:col-start-2 @min-[720px]:row-start-1">
+              {share ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={share.busy}
+                  onClick={share.onShare}
+                  title="Ссылка откроется без входа, только для просмотра. Закрыть доступ – в истории сравнений"
+                >
+                  {share.copied ? (
+                    <CheckCircle2 aria-hidden="true" className="text-green-700" />
+                  ) : (
+                    <Link2 aria-hidden="true" />
+                  )}
+                  {share.copied ? 'Скопировано' : 'Ссылка'}
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" onClick={() => void copyComparisonLink()}>
+                  <Copy aria-hidden="true" /> Скопировать ссылку
+                </Button>
+              )}
+              {share?.shared && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={share.busy}
+                  onClick={share.onUnshare}
+                  title="Старая ссылка перестанет открываться"
+                >
+                  <Link2Off aria-hidden="true" /> Закрыть доступ
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={variants.exporting}
+                onClick={variants.exportCsv}
+              >
+                <Download aria-hidden="true" /> {variants.exporting ? 'Скачиваем…' : 'Экспорт CSV'}
+              </Button>
+              <Button
+                type="button"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+                onClick={variants.openOffer}
+              >
+                <Printer aria-hidden="true" /> КП в PDF
+              </Button>
+            </div>
+          )}
         </>
       )}
     </header>
@@ -667,10 +737,13 @@ function OfferDocument({
   data,
   report,
   form,
+  shareUrl,
 }: {
   data: ComparisonData;
   report: ComparisonOfferReport;
   form: OfferForm;
+  /** Публичная ссылка на сравнение; null – ещё не включили или сравнение не сохранено. */
+  shareUrl?: string | null;
 }) {
   const { username, department } = useOutletContext<AuthUser>();
   const selected = form.variant === 'A' ? data.a : data.b;
@@ -699,75 +772,108 @@ function OfferDocument({
   const priceNote =
     form.vat === 0
       ? 'Цены без НДС'
-      : 'Цены с НДС ' + form.vat.toLocaleString('ru-RU', { minimumFractionDigits: 1 }) + ' %';
+      : 'Цены с НДС ' + form.vat.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' %';
   const multiplier = 1 + form.vat / 100;
+  /** Миллионы рублей с НДС, без подписи: единица – в заголовке столбца. */
+  const millions = (value: number | null | undefined) =>
+    value == null ? 'нет данных' : formatNumber((value * multiplier) / rublesPerMillion, 2);
   const money = (value: number | null | undefined) =>
     value == null ? 'нет данных' : formatMoney(value * multiplier);
-  const latency = (value: number | null | undefined, digits: number) =>
-    value == null ? 'нет данных' : formatNumber(value, digits) + ' мс';
-  const highlights = [
-    { label: 'Вложения (CAPEX)', value: money(candidate.capexRub) },
-    { label: offerTcoLabel(selected.horizon), value: money(candidate.totalTcoRub) },
-    { label: 'TTFT p99', value: latency(candidate.ttftMs, 2), limit: limits.ttft },
-    { label: 'TPOT p99', value: latency(candidate.tpotMs, 3), limit: limits.tpot },
-  ];
-  const hardware = [
-    candidate.servers == null ? null : 'Серверы: ' + formatNumber(candidate.servers),
-    candidate.totalCards == null ? null : 'GPU: ' + formatNumber(candidate.totalCards),
-    candidate.racks == null ? null : 'Стойки: ' + formatNumber(candidate.racks),
-    candidate.totalPowerKw == null
-      ? null
-      : 'Мощность: ' + formatNumber(candidate.totalPowerKw, 1) + ' кВт',
-  ].filter(Boolean);
-  const speeds =
+  const tcoTitle = offerTcoLabel(selected.horizon);
+  const gpuLine = [
+    candidate.totalCards != null ? formatNumber(candidate.totalCards) + ' ×' : null,
+    displayText(candidate.gpuName),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const speedText = (status: CandidateRow['speed']['ttft']) =>
+    ({
+      'подтверждено тестом': 'подтверждена тестом на стенде',
+      'с поправкой': 'расчётная оценка с поправкой по тестам',
+      оценка: 'расчётная оценка, без теста на стенде',
+    })[status.text] ?? status.text;
+  const speedSource =
     candidate.speed.ttft === candidate.speed.tpot
-      ? candidate.speed.ttft.text
-      : 'TTFT: ' + candidate.speed.ttft.text + ', TPOT: ' + candidate.speed.tpot.text;
+      ? speedText(candidate.speed.ttft)
+      : 'TTFT – ' + speedText(candidate.speed.ttft) + ', TPOT – ' + speedText(candidate.speed.tpot);
+  const solution: [string, string][] = [
+    ['Ускорители', gpuLine || 'нет данных'],
+    ['Серверная платформа', displayText(candidate.platformName) ?? 'нет данных'],
+    [
+      'Размещение',
+      [
+        candidate.servers != null && 'серверов: ' + formatNumber(candidate.servers),
+        candidate.racks != null && 'стоек: ' + formatNumber(candidate.racks),
+        candidate.tp != null && 'TP ' + formatNumber(candidate.tp),
+      ]
+        .filter(Boolean)
+        .join(', ') || 'нет данных',
+    ],
+    [
+      'Потребляемая мощность',
+      candidate.totalPowerKw == null
+        ? 'нет данных'
+        : formatNumber(candidate.totalPowerKw, 1) + ' кВт',
+    ],
+    ['Скорость', speedSource],
+  ];
+  const keyFigures = [
+    { label: 'Вложения (CAPEX)', value: money(candidate.capexRub) },
+    { label: tcoTitle, value: money(candidate.totalTcoRub) },
+    { label: 'TTFT p99', value: offerMs(candidate.ttftMs), limit: limits.ttft },
+    { label: 'TPOT p99', value: offerMs(candidate.tpotMs), limit: limits.tpot },
+  ];
+  let section = 1;
+  const heading = (title: string) => <h2>{section++ + '. ' + title}</h2>;
 
   return (
     <article className="comparison-offer-document">
-      <header className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b-2 border-primary pb-2">
+      <header className="offer-head">
         <ConfiguratorBrand />
-        <div className="text-right text-xs text-slate-600">
-          <b>
+        <dl className="offer-meta">
+          <dt>Номер</dt>
+          <dd>
             КП-{data.comparison?.id ?? selectedReport.calculationId}-{form.variant}
-          </b>
-          <div>от {form.issuedAt.toLocaleDateString('ru-RU')}</div>
-          <div>действует до {validUntil.toLocaleDateString('ru-RU')}</div>
-        </div>
+          </dd>
+          <dt>Дата</dt>
+          <dd>{form.issuedAt.toLocaleDateString('ru-RU')}</dd>
+          <dt>Действует до</dt>
+          <dd>{validUntil.toLocaleDateString('ru-RU')}</dd>
+        </dl>
       </header>
-      <h1>Коммерческое предложение</h1>
-      {(model || customer) && (
-        <p>
-          {model && (
-            <>
-              Инфраструктура для инференса <strong>{model}</strong>
-            </>
-          )}
-          {customer && (
-            <>
-              {model ? ' для ' : 'Заказчик '}
-              <strong>{customer}</strong>
-            </>
-          )}
-        </p>
-      )}
 
-      <OfferTask variant={selectedReport} />
-      <section>
-        <h2>Предлагаемое решение</h2>
+      <div className="offer-title">
+        <h1>Коммерческое предложение</h1>
         <p>
-          <strong>{configurationLabel(candidate)}</strong>
+          Инфраструктура для инференса модели <strong>{model}</strong>
         </p>
-        <p>{[...hardware, speeds].join(', ')}</p>
-        <dl className="comparison-offer-highlights grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {highlights.map(({ label, value, limit }) => (
-            <div className="rounded-md border border-slate-200 p-2" key={label}>
-              <dt className="text-xs text-slate-600">{label}</dt>
-              <dd className="font-semibold tabular-nums">{value}</dd>
-              {limit != null && (
-                <dd className="text-xs text-slate-600">Норма ≤ {formatNumber(limit, 2)} мс</dd>
-              )}
+        {customer && (
+          <p className="offer-to">
+            Для: <strong>{customer}</strong>
+          </p>
+        )}
+      </div>
+
+      <OfferTask variant={selectedReport} heading={heading('Задача')} />
+
+      <section>
+        {heading('Предлагаемое решение')}
+        <table className="offer-kv">
+          <tbody>
+            {solution.map(([label, value]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="offer-figures">
+          {keyFigures.map(({ label, value, limit }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className="offer-figure">{value}</dd>
+              {limit != null && <dd className="offer-limit">требование ≤ {offerMs(limit)}</dd>}
             </div>
           ))}
         </dl>
@@ -775,9 +881,11 @@ function OfferDocument({
 
       {yearGroups.length > 0 && (
         <section>
-          <h2>Стоимость владения нарастающим итогом{estimatedYears && ' (оценка)'}</h2>
+          {heading(
+            'Стоимость владения нарастающим итогом, млн ₽' + (estimatedYears ? ' (оценка)' : '')
+          )}
           {yearGroups.map((years, group) => (
-            <table className="comparison-report-data text-center tabular-nums" key={group}>
+            <table className="offer-table offer-years" key={group}>
               <thead>
                 <tr>
                   {years.map((_, index) => (
@@ -790,7 +898,7 @@ function OfferDocument({
               <tbody>
                 <tr>
                   {years.map((value, index) => (
-                    <td key={index}>{money(value * rublesPerMillion)}</td>
+                    <td key={index}>{millions(value * rublesPerMillion)}</td>
                   ))}
                 </tr>
               </tbody>
@@ -801,20 +909,31 @@ function OfferDocument({
 
       {alternatives.length > 0 && (
         <section>
-          <h2>Рассмотренные альтернативы</h2>
-          <table className="comparison-report-data comparison-offer-alternatives text-right">
+          {heading('Рассмотренные варианты')}
+          <p className="offer-unit">Суммы в млн ₽{form.vat ? ' с НДС' : ''}</p>
+          <table className="offer-table offer-alternatives">
             <thead>
               <tr>
-                <th scope="col" className="text-left">
-                  Конфигурация
-                </th>
+                <th scope="col">Конфигурация</th>
                 <th scope="col">Серверов</th>
                 <th scope="col">CAPEX</th>
-                <th scope="col">TCO</th>
+                <th scope="col">{tcoTitle}</th>
                 <th scope="col">Разница TCO</th>
               </tr>
             </thead>
             <tbody>
+              <tr className="offer-selected">
+                <th scope="row">
+                  {offerConfiguration(candidate)}
+                  <small>предлагаемый</small>
+                </th>
+                <td>
+                  {candidate.servers == null ? 'нет данных' : formatNumber(candidate.servers)}
+                </td>
+                <td>{millions(candidate.capexRub)}</td>
+                <td>{millions(candidate.totalTcoRub)}</td>
+                <td className="offer-muted">база</td>
+              </tr>
               {alternatives.map(({ candidate: alternative, horizon }, index) => {
                 const delta =
                   horizon === selected.horizon &&
@@ -825,24 +944,18 @@ function OfferDocument({
                     : null;
                 return (
                   <tr key={index}>
-                    <th scope="row" className="text-left font-medium">
-                      {alternative.totalCards != null &&
-                        formatNumber(alternative.totalCards) + ' × '}
-                      {configurationLabel(alternative)}
+                    <th scope="row">
+                      {offerConfiguration(alternative)}
+                      {horizon !== selected.horizon && <small>{offerTcoLabel(horizon)}</small>}
                     </th>
                     <td>
                       {alternative.servers == null
                         ? 'нет данных'
                         : formatNumber(alternative.servers)}
                     </td>
-                    <td>{money(alternative.capexRub)}</td>
-                    <td>
-                      {money(alternative.totalTcoRub)}
-                      {horizon !== selected.horizon && (
-                        <small className="block">{offerTcoLabel(horizon)}</small>
-                      )}
-                    </td>
-                    <td>{formatDifference(delta, 2, ' млн ₽')}</td>
+                    <td>{millions(alternative.capexRub)}</td>
+                    <td>{millions(alternative.totalTcoRub)}</td>
+                    <td>{formatDifference(delta, 2)}</td>
                   </tr>
                 );
               })}
@@ -853,25 +966,78 @@ function OfferDocument({
 
       {form.comment.trim() && (
         <section>
-          <h2>Комментарий</h2>
+          {heading('Условия и комментарий')}
           <p className="whitespace-pre-line">{form.comment.trim()}</p>
         </section>
       )}
-      <footer className="mt-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
-        <div className="min-w-0 flex-1 basis-64">
+
+      {form.includeLink && shareUrl && (
+        <div className="offer-link">
+          <p>
+            <span>Сравнение вариантов онлайн</span>
+            <span className="offer-link-hint">
+              Таблица, графики и выводы – откроется без входа. Отсканируйте код или перейдите по
+              ссылке:
+            </span>
+            <a href={shareUrl}>{shareUrl}</a>
+          </p>
+          <OfferQr url={shareUrl} label="QR-код ссылки на сравнение" />
+        </div>
+      )}
+
+      <footer className="offer-foot">
+        <div className="offer-notes">
           <OfferSources variant={selectedReport} priceNote={priceNote} />
         </div>
-        <div className="ml-auto min-w-0 max-w-full text-right font-medium text-slate-900">
-          <p>{username}</p>
-          {department?.trim() && <p className="font-normal text-slate-600">{department.trim()}</p>}
+        <div className="offer-sign">
+          <p className="offer-sign-name">{username}</p>
+          {department?.trim() && <p>{department.trim()}</p>}
+          <p className="offer-sign-line">подпись</p>
         </div>
       </footer>
     </article>
   );
 }
 
-function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
-  const [state, setState] = useState<ComparisonData | { error: string } | null>(null);
+/** Задержка для КП: 103 мс, 13,7 мс, 4,25 мс – без хвоста нулей. */
+function offerMs(value: number | null | undefined) {
+  if (value == null) return 'нет данных';
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return value.toLocaleString('ru-RU', { maximumFractionDigits: digits }) + ' мс';
+}
+
+/** «4 × NVIDIA A100 PCIe 40GB · Supermicro SYS-221GE-NR» – без TP, он в характеристиках. */
+function offerConfiguration(candidate: CandidateRow) {
+  const gpu = [
+    candidate.totalCards != null ? formatNumber(candidate.totalCards) + ' ×' : null,
+    displayText(candidate.gpuName),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const platform = displayText(candidate.platformName);
+  if (!gpu && !platform) return configurationLabel(candidate);
+  // Перенос – только между картой и платформой, не посреди названия
+  return (
+    <>
+      {gpu && <span className="offer-nowrap">{gpu}</span>}
+      {gpu && platform && ' · '}
+      {platform && <span className="offer-nowrap">{platform}</span>}
+    </>
+  );
+}
+
+function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
+  const readOnly = token != null;
+  const [state, setState] = useState<ComparisonData | { error: string; notFound?: boolean } | null>(
+    null
+  );
+  const [shareBusy, setShareBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const [exporting, setExporting] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
   const [report, setReport] = useState<ComparisonOfferReport | { error: string } | null>(null);
@@ -885,21 +1051,31 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
     const controller = new AbortController();
     const { signal } = controller;
     const pending =
-      aKey != null && bKey != null
-        ? loadLegacyComparison(id, aKey, bKey, signal)
-        : loadSavedComparison(id, signal);
+      token != null
+        ? loadPublicComparison(token, signal)
+        : aKey != null && bKey != null
+          ? loadLegacyComparison(id, aKey, bKey, signal)
+          : loadSavedComparison(id, signal);
     pending.then(
       (data) => {
         if (!signal.aborted) setState(data);
       },
       (cause: unknown) => {
         if (!signal.aborted) {
-          setState({ error: getApiError(cause).message || 'Не удалось загрузить сравнение.' });
+          const error = getApiError(cause);
+          setState({
+            error: error.message || 'Не удалось загрузить сравнение.',
+            notFound: error.status === 404,
+          });
         }
       }
     );
     return () => controller.abort();
-  }, [id, aKey, bKey]);
+  }, [id, aKey, bKey, token]);
+
+  if (readOnly && state && 'error' in state && state.notFound) {
+    return <BrokenLink />;
+  }
 
   if (!state || 'error' in state) {
     return (
@@ -923,6 +1099,69 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
   const hasMissingMetrics = metrics.some(
     (metric) => metric.read(a.candidate) == null || metric.read(b.candidate) == null
   );
+
+  /** Включает доступ по ссылке (если ещё нет) и возвращает сравнение с токеном. */
+  async function enableShare() {
+    if (!comparison) return null;
+    if (comparison.shareToken) return comparison;
+    const shared = await api.shareComparison(comparison.id);
+    setState((current) =>
+      current && !('error' in current) ? { ...current, comparison: shared } : current
+    );
+    return shared;
+  }
+
+  // Для КП: ссылка нужна, пока стоит галочка; занятость не даёт отправить запрос дважды
+  function ensureShared() {
+    if (shareBusy || !comparison || comparison.shareToken) return;
+    setShareBusy(true);
+    enableShare()
+      .catch((cause: unknown) =>
+        toast.error(getApiError(cause).message || 'Не удалось включить доступ по ссылке.')
+      )
+      .finally(() => setShareBusy(false));
+  }
+
+  async function unshareComparison() {
+    if (!comparison || shareBusy) return;
+    setShareBusy(true);
+    try {
+      await api.unshareComparison(comparison.id);
+      setState((current) =>
+        current && !('error' in current)
+          ? { ...current, comparison: { ...comparison, shareToken: null } }
+          : current
+      );
+      setCopied(false);
+      toast.success('Доступ по ссылке закрыт');
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось закрыть доступ.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function shareComparison() {
+    if (!comparison || shareBusy) return;
+    setShareBusy(true);
+    try {
+      const shared = await enableShare();
+      if (!shared) return;
+      if (shared.shareToken) {
+        const url = sharedComparisonUrl(shared.shareToken);
+        try {
+          await navigator.clipboard.writeText(url);
+          setCopied(true);
+        } catch {
+          toast.error('Не удалось скопировать. Ссылка: ' + url);
+        }
+      }
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось включить доступ по ссылке.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
 
   async function exportComparison() {
     if (!comparison) {
@@ -957,8 +1196,8 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
     reportRequest.current = controller;
     setReport(null);
     try {
-      const firstId = comparison?.variantA.calculationId ?? id;
-      const secondId = comparison?.variantB.calculationId ?? id;
+      const firstId = comparison?.variantA.calculationId ?? id ?? '';
+      const secondId = comparison?.variantB.calculationId ?? id ?? '';
       const first = loadCalculationArchive(firstId, signal);
       const second = firstId === secondId ? first : loadCalculationArchive(secondId, signal);
       const [firstArchive, secondArchive] = await Promise.all([first, second]);
@@ -995,6 +1234,18 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
   return (
     <>
       <ComparisonHeader
+        readOnly={readOnly}
+        share={
+          comparison && !readOnly
+            ? {
+                busy: shareBusy,
+                copied,
+                shared: Boolean(comparison.shareToken),
+                onShare: () => void shareComparison(),
+                onUnshare: () => void unshareComparison(),
+              }
+            : undefined
+        }
         variants={{
           a: a.candidate,
           b: b.candidate,
@@ -1003,6 +1254,12 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
           openOffer,
         }}
       />
+      {readOnly && comparison && (
+        <p className="-mt-2 text-sm text-muted-foreground">
+          Только просмотр · сохранено {new Date(comparison.createdAt).toLocaleDateString('ru-RU')} ·{' '}
+          {comparison.author}. Цены и характеристики – на дату расчёта.
+        </p>
+      )}
       <ComparisonSummary a={a} b={b} period={period} />
       <div className="grid min-w-0 gap-5 @min-[1020px]:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <section className="min-w-0 rounded-2xl border border-border p-4 sm:p-5">
@@ -1023,12 +1280,55 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
           error={report && 'error' in report ? report.error : undefined}
           onClose={closeOffer}
           onRetry={prepareOffer}
+          onIncludeLink={comparison && !readOnly ? ensureShared : undefined}
           renderDocument={(form) =>
-            offerReport && <OfferDocument data={state} report={offerReport} form={form} />
+            offerReport && (
+              <OfferDocument
+                data={state}
+                report={offerReport}
+                form={form}
+                shareUrl={
+                  comparison?.shareToken ? sharedComparisonUrl(comparison.shareToken) : null
+                }
+              />
+            )
           }
         />
       )}
     </>
+  );
+}
+
+function BrokenLink() {
+  return (
+    <div className="mx-auto mt-8 flex max-w-md flex-col items-center gap-2 rounded-2xl border border-border bg-background p-10 text-center">
+      <Link2Off aria-hidden="true" className="size-8 text-muted-foreground" />
+      <p className="font-semibold">Ссылка не работает</p>
+      <p className="text-sm text-muted-foreground">
+        Автор закрыл доступ к сравнению или ссылка скопирована не полностью. Попросите прислать её
+        ещё раз.
+      </p>
+    </div>
+  );
+}
+
+/** Сравнение по публичной ссылке: без входа и без меню, только просмотр. */
+export function SharedComparePage() {
+  const { token } = useParams();
+  return (
+    <div className="min-h-screen bg-muted/40">
+      <header className="border-b border-border bg-background">
+        <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-3 px-4 py-3 md:px-6">
+          <ConfiguratorBrand />
+          <a href="/login" className="text-sm font-medium text-link hover:underline">
+            Войти
+          </a>
+        </div>
+      </header>
+      <section className="@container mx-auto grid w-full min-w-0 max-w-[1680px] gap-5 p-4 md:p-6">
+        {token ? <SavedComparison key={token} token={token} /> : <BrokenLink />}
+      </section>
+    </div>
   );
 }
 

@@ -369,7 +369,9 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         const builds =
           buildsResponse.status === 'fulfilled'
             ? (buildsResponse.value ?? []).filter(
-                ({ configurationType }) => configurationType === 'BUILD'
+                // Сборки с тестами и серверы заказчиков с картами: на имеющемся железе
+                ({ configurationType, fromPlatformId }) =>
+                  configurationType === 'BUILD' || fromPlatformId != null
               )
             : [];
         if (

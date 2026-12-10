@@ -123,7 +123,8 @@ public class GpuMemoryCalculator {
                         + missingGb.stripTrailingZeros().toPlainString()
                         + " ГБ видеопамяти при размещении на "
                         + largestDivisibleAttempt.gpuCount()
-                        + " GPU.";
+                        + " GPU."
+                        + tightFitNote(input, allowed);
 
         return new PlacementCalculation(
                 false,
@@ -397,4 +398,30 @@ public class GpuMemoryCalculator {
             String message
 
     ) {}
+
+    /**
+     * Методика закладывает на веса запас (×1,2 по умолчанию), а движок грузит их без запаса.
+     * Не поместилось с запасом, но помещается впритык – так и пишем: это можно проверить тестом.
+     */
+    String tightFitNote(MemoryCalculationInput input, List<Integer> allowedCounts) {
+        if (input.weightsReserve().compareTo(BigDecimal.ONE) <= 0) {
+            return "";
+        }
+        MemoryCalculationInput tight = new MemoryCalculationInput(
+                input.parametersCount(), input.layersCount(), input.attentionHeads(), input.kvHeads(),
+                input.headSize(), input.maxContextTokens(), input.sessions(), input.inputTokens(),
+                input.outputTokens(), input.contextTokens(), input.weightsPrecision(), input.kvPrecision(),
+                input.maxCardsInServer(), input.vramGbPerCard(), input.gpuSupportedPrecisions(),
+                BigDecimal.ONE, input.gpuMemoryUtilization());
+        for (int count : allowedCounts) {
+            if (calculateForGpuCount(tight, count).fits()) {
+                return " По методике веса считаются с запасом ×"
+                        + input.weightsReserve().stripTrailingZeros().toPlainString().replace('.', ',')
+                        + "; впритык, как грузит движок, модель помещается на " + count
+                        + " GPU – можно проверить тестом на стенде.";
+            }
+        }
+        return "";
+    }
+
 }
