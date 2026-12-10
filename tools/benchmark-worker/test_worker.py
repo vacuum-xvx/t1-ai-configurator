@@ -724,3 +724,88 @@ Process:
         with patch.object(env_inspector, "run_ssh_command", return_value=(0, out, "")):
             sample = env_inspector.sample_remote_gpu_telemetry(MagicMock())
         self.assertEqual(sample["gpuUtilizationPct"], 40.0)
+
+
+class ModelStorageTest(unittest.TestCase):
+    REPORT = {
+        "freeGb": 60.0,
+        "path": "/root/.cache/huggingface",
+        "models": [{"hfId": "meta-llama/Llama-3.3-70B-Instruct", "sizeGb": 131.4, "complete": True}],
+    }
+
+    def test_enough_space_passes(self):
+        from model_storage import disk_space_error
+
+        self.assertIsNone(disk_space_error(self.REPORT, 15.3))
+
+    def test_not_enough_space_lists_models(self):
+        from model_storage import disk_space_error
+
+        error = disk_space_error(self.REPORT, 140.2)
+        self.assertIn("140,2", error)
+        self.assertIn("Llama-3.3-70B-Instruct (131,4 ГБ)", error)
+
+    def test_unknown_size_or_free_space_does_not_block(self):
+        from model_storage import disk_space_error
+
+        self.assertIsNone(disk_space_error(self.REPORT, None))
+        self.assertIsNone(disk_space_error({"freeGb": None}, 100))
+
+    def test_weights_size_counts_root_safetensors_only(self):
+        import model_storage
+
+        info = {"siblings": [
+            {"rfilename": "model-00001.safetensors", "size": 5 * 1024 ** 3},
+            {"rfilename": "model-00002.safetensors", "size": 3 * 1024 ** 3},
+            {"rfilename": "original/consolidated.pth", "size": 16 * 1024 ** 3},
+            {"rfilename": "pytorch_model.bin", "size": 8 * 1024 ** 3},
+        ]}
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(info).encode()
+        with patch("model_storage.urllib.request.urlopen", return_value=response):
+            self.assertEqual(model_storage.hf_weights_gb("org/name", None), 8.0)
+
+    def test_delete_rejects_paths(self):
+        from model_storage import delete_cached_model
+
+        for bad in ("../etc", "org/../x", "/etc/passwd", "org"):
+            with self.assertRaises(ValueError):
+                delete_cached_model(MagicMock(), {}, bad)
+
+
+class DeleteModelTaskTest(unittest.TestCase):
+    TASK = {
+        "id": 9,
+        "taskType": "DELETE_MODEL",
+        "payload": {"hfId": "Qwen/Qwen3-8B"},
+        "stand": {"sshHost": "10.0.0.5", "sshPort": 22, "sshUser": "root", "sshKnownHostKey": "k"},
+    }
+
+    def run_task(self, engine_models, engine_state):
+        import ssh_executor
+
+        with patch.object(ssh_executor, "inspect_remote_environment",
+                          return_value={"localEngineModels": engine_models, "hasDocker": True}), \
+                patch.object(ssh_executor, "_read_engine_state", return_value=engine_state), \
+                patch.object(ssh_executor, "_stop_our_engine") as stop, \
+                patch.object(ssh_executor, "delete_cached_model",
+                             return_value={"deleted": ["/x/models--Qwen--Qwen3-8B"], "freedGb": 15.3}) as delete, \
+                patch.object(ssh_executor, "storage_report", return_value={"freeGb": 80, "models": []}):
+            result = ssh_executor.execute_stand_task(self.TASK, TunnelManager())
+        return result, stop, delete
+
+    def test_deletes_and_returns_fresh_storage(self):
+        (result, _), stop, delete = self.run_task([], None)
+        stop.assert_not_called()
+        delete.assert_called_once()
+        self.assertEqual(result["freedGb"], 15.3)
+        self.assertEqual(result["storage"]["freeGb"], 80)
+
+    def test_stops_our_idle_engine_first(self):
+        _, stop, delete = self.run_task(["Qwen/Qwen3-8B"], {"model": "Qwen/Qwen3-8B"})
+        stop.assert_called_once()
+        delete.assert_called_once()
+
+    def test_refuses_when_foreign_engine_serves_model(self):
+        with self.assertRaises(RuntimeError):
+            self.run_task(["Qwen/Qwen3-8B"], None)

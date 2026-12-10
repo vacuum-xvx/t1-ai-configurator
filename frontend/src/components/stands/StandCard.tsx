@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
+import StandStorage from './StandStorage';
 import { api, getApiError } from '@/api';
 import type { Stand, StandJob, StandJobStatus } from '@/api-types';
 import {
@@ -575,6 +576,10 @@ export default function StandCard({
                 ))}
               </div>
             </div>
+          )}
+
+          {stand.ssh?.enabled && (
+            <StandStorage stand={stand} busy={stand.runningJobsCount > 0} onChanged={onChanged} />
           )}
 
           <div className="space-y-2">

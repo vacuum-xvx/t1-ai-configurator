@@ -486,7 +486,8 @@ public class StandService {
                 || taskType == StandTaskType.PROVISION_SSH
                 || taskType == StandTaskType.CHECK_TUNNEL_API
                 || taskType == StandTaskType.CLEANUP_BENCH
-                || taskType == StandTaskType.CHECK_IMAGE)
+                || taskType == StandTaskType.CHECK_IMAGE
+                || taskType == StandTaskType.DELETE_MODEL)
                 && !stand.isSshEnabled()) {
             throw badRequest("Для стенда не настроен SSH-доступ");
         }
@@ -503,6 +504,9 @@ public class StandService {
             } catch (IllegalArgumentException e) {
                 throw badRequest(e.getMessage());
             }
+        }
+        if (taskType == StandTaskType.DELETE_MODEL) {
+            validateModelDeletion(stand, payload);
         }
         if (taskType == StandTaskType.INSPECT_SSH) {
             stand.setSshStatus(StandChannelStatus.CHECKING);
@@ -1301,8 +1305,66 @@ public class StandService {
                 stand.isDraft(),
                 stand.isCleanupRequired() ? stand.getCleanupError() : null,
                 stand.isGpuBusy(now) ? stand.getGpuBusyReason() : null,
-                imageOnStand(stand)
+                imageOnStand(stand),
+                storage(stand)
         );
+    }
+
+    /** org/name с Hugging Face: из него воркер собирает имя папки models--org--name, путь не принимаем. */
+    private static final java.util.regex.Pattern HF_ID = java.util.regex.Pattern.compile("^[A-Za-z0-9][\\w.-]*/[\\w.-]+$");
+
+    /**
+     * Удалять можно только на стенде, которым управляет сервис, и не во время теста: идущий тест
+     * может читать эти веса. Модель должна быть в последнем отчёте о диске – удаляем то, что видели.
+     */
+    private void validateModelDeletion(Stand stand, Map<String, Object> payload) {
+        if (!stand.isSshAutoManage()) {
+            throw badRequest("Стендом управляет владелец: удалять модели с него сервис не может");
+        }
+        Object raw = payload != null ? payload.get("hfId") : null;
+        String hfId = raw instanceof String text ? text.trim() : "";
+        if (!HF_ID.matcher(hfId).matches() || hfId.contains("..")) {
+            throw badRequest("Укажите модель в виде org/name");
+        }
+        StandResponseDto.StorageDto storage = storage(stand);
+        if (storage == null || storage.models().stream().noneMatch(model -> model.hfId().equals(hfId))) {
+            throw badRequest("Модели " + hfId + " нет среди скачанных на стенде – обновите сведения о диске");
+        }
+        if (jobRepository != null && jobRepository.countByStandIdAndStatusIn(stand.getId(),
+                List.of(StandJobStatus.RUNNING)) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "На стенде идёт тест – удалить модель можно после него");
+        }
+    }
+
+    /** Диск стенда из последнего отчёта воркера; битый или пустой JSON – как будто отчёта нет. */
+    private StandResponseDto.StorageDto storage(Stand stand) {
+        if (stand.getStorageJson() == null || stand.getStorageJson().isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(stand.getStorageJson());
+            List<StandResponseDto.CachedModelDto> models = new ArrayList<>();
+            for (JsonNode model : node.path("models")) {
+                String hfId = model.path("hfId").asText("");
+                if (hfId.isBlank()) {
+                    continue;
+                }
+                models.add(new StandResponseDto.CachedModelDto(
+                        hfId,
+                        model.hasNonNull("sizeGb") ? model.get("sizeGb").asDouble() : null,
+                        model.path("complete").asBoolean(true)
+                ));
+            }
+            return new StandResponseDto.StorageDto(
+                    node.hasNonNull("freeGb") ? node.get("freeGb").asDouble() : null,
+                    node.hasNonNull("path") ? node.get("path").asText() : null,
+                    models,
+                    stand.getStorageCheckedAt()
+            );
+        } catch (JacksonException e) {
+            return null;
+        }
     }
 
     /** Результат проверки образа со стенда – только если он про образ, выбранный сейчас. */

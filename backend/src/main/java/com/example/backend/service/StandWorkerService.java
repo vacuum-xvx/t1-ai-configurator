@@ -290,6 +290,17 @@ public class StandWorkerService {
             return;
         }
 
+        // Отчёт о диске приходит с проверкой стенда и после удаления модели
+        if (result != null && result.isObject() && result.hasNonNull("storage") && result.get("storage").isObject()) {
+            stand.setStorageJson(result.get("storage").toString());
+            stand.setStorageCheckedAt(now);
+        }
+
+        if (task.getTaskType() == StandTaskType.DELETE_MODEL) {
+            standRepository.save(stand);
+            return;
+        }
+
         if (task.getTaskType() == StandTaskType.CHECK_IMAGE) {
             if (result != null && result.isObject()) {
                 applyImageCheck(stand, result.get("imageCheck"), now);

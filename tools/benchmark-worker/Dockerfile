@@ -26,7 +26,7 @@ RUN python3 -m venv /opt/guidellm \
 
 WORKDIR /app
 COPY stand_common /app/stand_common
-COPY benchmark-worker/worker.py benchmark-worker/http_executor.py benchmark-worker/ssh_executor.py /app/
+COPY benchmark-worker/worker.py benchmark-worker/http_executor.py benchmark-worker/ssh_executor.py benchmark-worker/model_storage.py /app/
 
 RUN (id -u 10001 >/dev/null 2>&1 || useradd -u 10001 -r -s /usr/sbin/nologin worker) \
     && mkdir -p /tmp /app/.cache \

@@ -35,6 +35,7 @@ from stand_common.env_inspector import (
     sample_remote_gpu_telemetry,
 )
 from stand_common.ssh_client import SshConfig, run_ssh_command, scan_ssh_host_key
+from model_storage import delete_cached_model, disk_space_error, hf_weights_gb, storage_report
 from stand_common.tunnel_manager import TunnelManager
 
 
@@ -90,12 +91,38 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
         # Образ скачивает стенд, а не сервис: доступ проверяем с него самого
         info["imageCheck"] = check_image_on_stand(ssh_cfg, stand, info)
         logs.append(f"Образ движка со стенда: {info['imageCheck']}")
+        # Диск: сколько свободно там, куда качаются веса, и какие модели уже скачаны
+        info["storage"] = storage_report(ssh_cfg, stand, _process_mode(info))
+        logs.append(f"Диск стенда: {info['storage']}")
         logs.append(
             f"Инспекция {ssh_cfg.user}@{ssh_cfg.host}:{ssh_cfg.port}: "
             f"container={info.get('isContainer')}, docker={info.get('hasDocker')}, "
             f"vllm={info.get('hasVllmCli')}, hw={info.get('hardwareDescription')}"
         )
         return info, "\n".join(logs)
+
+    if task_type == "DELETE_MODEL":
+        hf_id = str(payload.get("hfId") or "").strip()
+        ssh_cfg = _build_ssh_config(stand)
+        engine_port = int(stand.get("sshEnginePort") or 8000)
+        env_info = inspect_remote_environment(ssh_cfg, engine_port=engine_port)
+        if hf_id in (env_info.get("localEngineModels") or []):
+            state = _read_engine_state(ssh_cfg)
+            if not (isinstance(state, dict) and state.get("model") == hf_id):
+                # Модель отдаёт чужой движок: удалим файлы – сломаем его
+                raise RuntimeError(f"Модель {hf_id} сейчас запущена на стенде не сервисом – удалять её нельзя")
+            # Наш движок простаивает с этой моделью после прошлого теста – останавливаем
+            _stop_our_engine(ssh_cfg, stand)
+            logs.append(f"Остановлен движок сервиса с моделью {hf_id}")
+        report = delete_cached_model(ssh_cfg, stand, hf_id)
+        logs.append(f"Удалено: {report.get('deleted')}, освобождено {report.get('freedGb')} ГБ")
+        if not report.get("deleted"):
+            # Уже удалили руками: не ошибка – просто обновим список, чтобы строка пропала
+            logs.append(f"Папки модели {hf_id} на стенде уже нет")
+        return {
+            **report,
+            "storage": storage_report(ssh_cfg, stand, _process_mode(env_info)),
+        }, "\n".join(logs)
 
     if task_type == "CHECK_IMAGE":
         # Образ выбран в мастере, но ещё не сохранён: сервис прислал его в stand.engineImageRef
@@ -716,6 +743,25 @@ def _write_engine_state(ssh_cfg: SshConfig, state: Optional[dict]) -> None:
         run_ssh_command(ssh_cfg, f"cat > {_ENGINE_STATE_PATH}", stdin_data=json.dumps(state) + "\n", timeout=30)
 
 
+def _process_mode(env_info: dict) -> bool:
+    """Движок запускается процессом внутри GPU-контейнера (нет Docker), а не в своём контейнере."""
+    return bool(env_info.get("isContainer") or not env_info.get("hasDocker"))
+
+
+def _stop_our_engine(ssh_cfg: SshConfig, stand: dict) -> None:
+    """Останавливает движок, запущенный сервисом (контейнер или группу процессов по PID-файлу)."""
+    cname = shlex.quote(stand.get("sshEngineContainer") or "ai-configurator-engine")
+    run_ssh_command(
+        ssh_cfg,
+        f"docker rm -f {cname} >/dev/null 2>&1; "
+        'p=$(cat "${TMPDIR:-/tmp}/ai-configurator-engine.pid" 2>/dev/null); '
+        '[ -n "$p" ] && kill -TERM -- "-$p" 2>/dev/null; sleep 5; '
+        '[ -n "$p" ] && kill -KILL -- "-$p" 2>/dev/null; true',
+        timeout=120,
+    )
+    _write_engine_state(ssh_cfg, None)
+
+
 def _ensure_engine_running_over_ssh(
     ssh_cfg: SshConfig,
     stand: dict,
@@ -746,7 +792,7 @@ def _ensure_engine_running_over_ssh(
         # Модуль перезагрузили — окружение (GPU, готовность Docker) надо снять заново
         env_info = inspect_remote_environment(ssh_cfg, engine_port=engine_port)
 
-    process_mode = bool(env_info.get("isContainer") or not env_info.get("hasDocker"))
+    process_mode = _process_mode(env_info)
     image_ref = None if process_mode else (stand.get("engineImageRef") or default_engine_image(env_info))
     if not process_mode and not image_ref:
         return False, (
@@ -776,6 +822,13 @@ def _ensure_engine_running_over_ssh(
         access_error = hf_access_error(hf_id)
         if access_error:
             return False, access_error
+        # …и не начинаем качать, если веса не влезут на диск: иначе падение посреди загрузки
+        # и недокачанный кусок, который тоже занимает место
+        space_error = disk_space_error(
+            storage_report(ssh_cfg, stand, process_mode), hf_weights_gb(hf_id, hf_token())
+        )
+        if space_error:
+            return False, space_error
     if process_mode:
         # Сценарий Б: SSH внутрь GPU-контейнера без DinD — движок запускается процессом
         installed = env_info.get("hasSglang") if kind == "sglang" else env_info.get("hasVllmCli")

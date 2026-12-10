@@ -539,7 +539,13 @@ export type StandChannelStatus = 'UNCONFIGURED' | 'CHECKING' | 'READY' | 'ERROR'
 
 export type StandSshAuthType = 'KEY' | 'PASSWORD';
 
-export type StandTaskType = 'INSPECT_SSH' | 'PROVISION_SSH' | 'CHECK_TUNNEL_API' | 'CLEANUP_BENCH';
+export type StandTaskType =
+  | 'INSPECT_SSH'
+  | 'PROVISION_SSH'
+  | 'CHECK_TUNNEL_API'
+  | 'CLEANUP_BENCH'
+  | 'CHECK_IMAGE'
+  | 'DELETE_MODEL';
 
 export type StandTaskStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
 
@@ -623,6 +629,21 @@ export interface StandEngineImage {
 
 /** Проверка образа с самого стенда: LOCAL – уже скачан, OK – виден в Registry, FAILED – нет,
  * SKIPPED – не нужен (Docker нет, движок запускается процессом). */
+/** complete=false – загрузка оборвалась: место занято, запустить модель из этих файлов нельзя. */
+export interface StandCachedModel {
+  hfId: string;
+  sizeGb?: number | null;
+  complete: boolean;
+}
+
+export interface StandStorage {
+  /** Свободно там, куда движок качает веса. */
+  freeGb?: number | null;
+  path?: string | null;
+  models: StandCachedModel[];
+  checkedAt?: string | null;
+}
+
 export interface StandImageOnStand {
   image: string;
   status: 'LOCAL' | 'OK' | 'FAILED' | 'SKIPPED';
@@ -705,6 +726,8 @@ export interface Stand {
   gpuBusyReason?: string | null;
   /** Видит ли образ сам стенд (проверка по SSH) – только для образа, выбранного сейчас. */
   imageOnStand?: StandImageOnStand | null;
+  /** Диск стенда по последней проверке: свободное место и скачанные модели. */
+  storage?: StandStorage | null;
 }
 
 export interface StandCreated extends Stand {
