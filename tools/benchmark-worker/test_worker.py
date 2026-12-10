@@ -809,3 +809,31 @@ class DeleteModelTaskTest(unittest.TestCase):
     def test_refuses_when_foreign_engine_serves_model(self):
         with self.assertRaises(RuntimeError):
             self.run_task(["Qwen/Qwen3-8B"], None)
+
+
+class VramCheckTest(unittest.TestCase):
+    """Не качаем модель, которая не влезет даже во все карты стенда."""
+
+    def test_measured_vram_wins_over_catalog(self):
+        from model_storage import stand_vram_gb
+
+        env = {"gpus": [{"vramGb": 23.5}, {"vramGb": 23.5}]}
+        self.assertEqual(stand_vram_gb(env, {"gpuCount": 8, "gpuVramGb": 80}), 47.0)
+
+    def test_catalog_when_stand_does_not_report_memory(self):
+        from model_storage import stand_vram_gb
+
+        env = {"gpus": [{"vendor": "MetaX", "vramGb": None}]}
+        self.assertEqual(stand_vram_gb(env, {"gpuCount": 2, "gpuVramGb": 64}), 128.0)
+        self.assertIsNone(stand_vram_gb(env, {"gpuCount": None, "gpuVramGb": 64}))
+
+    def test_tight_fit_is_allowed_and_too_big_is_refused(self):
+        from model_storage import vram_error
+
+        # Qwen 27B в BF16 на 64 ГБ – впритык, пробуем
+        self.assertIsNone(vram_error(64.0, 50.3))
+        self.assertIsNone(vram_error(None, 500.0))
+        self.assertIsNone(vram_error(64.0, None))
+        message = vram_error(128.0, 131.4)
+        self.assertIn("не влезет в видеопамять", message)
+        self.assertIn("131,4", message)

@@ -35,7 +35,14 @@ from stand_common.env_inspector import (
     sample_remote_gpu_telemetry,
 )
 from stand_common.ssh_client import SshConfig, run_ssh_command, scan_ssh_host_key
-from model_storage import delete_cached_model, disk_space_error, hf_weights_gb, storage_report
+from model_storage import (
+    delete_cached_model,
+    disk_space_error,
+    hf_weights_gb,
+    stand_vram_gb,
+    storage_report,
+    vram_error,
+)
 from stand_common.tunnel_manager import TunnelManager
 
 
@@ -825,11 +832,14 @@ def _ensure_engine_running_over_ssh(
         access_error = hf_access_error(hf_id)
         if access_error:
             return False, access_error
+        weights_gb = hf_weights_gb(hf_id, hf_token())
+        # …не качаем то, что не влезет даже во все карты стенда: десятки гигабайт впустую
+        too_big = vram_error(stand_vram_gb(env_info, stand), weights_gb)
+        if too_big:
+            return False, too_big
         # …и не начинаем качать, если веса не влезут на диск: иначе падение посреди загрузки
         # и недокачанный кусок, который тоже занимает место
-        space_error = disk_space_error(
-            storage_report(ssh_cfg, stand, process_mode), hf_weights_gb(hf_id, hf_token())
-        )
+        space_error = disk_space_error(storage_report(ssh_cfg, stand, process_mode), weights_gb)
         if space_error:
             return False, space_error
     if process_mode:
