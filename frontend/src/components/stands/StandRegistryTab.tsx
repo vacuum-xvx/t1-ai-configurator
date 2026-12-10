@@ -32,6 +32,7 @@ import {
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import {
   Select,
   SelectContent,
@@ -164,9 +165,8 @@ function RegistryForm({
             <FieldLabel htmlFor="reg-password">Пароль или токен</FieldLabel>
             <InfoHint>Хранится зашифрованным. Стенд получает его только для docker pull.</InfoHint>
           </span>
-          <Input
+          <PasswordInput
             id="reg-password"
-            type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder={registry?.hasPassword ? 'сохранён – пусто, чтобы не менять' : ''}
@@ -451,9 +451,8 @@ export function ImageForm({
           </Field>
           <Field>
             <FieldLabel htmlFor="img-new-password">Пароль или токен</FieldLabel>
-            <Input
+            <PasswordInput
               id="img-new-password"
-              type="password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               autoComplete="new-password"

@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { getApiError, type LoginCredentials } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 
 interface LoginPageProps {
   onLogin: (credentials: LoginCredentials) => Promise<void>;
@@ -79,10 +80,9 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
             <label htmlFor="login-password" className="sr-only">
               Пароль
             </label>
-            <Input
+            <PasswordInput
               id="login-password"
               name="password"
-              type="password"
               autoComplete="current-password"
               placeholder="Пароль"
               required

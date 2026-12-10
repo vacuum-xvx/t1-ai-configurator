@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldError, FieldLabel, FieldTitle } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { PaginationBar } from '@/mockup/components/PaginationBar';
 import {
@@ -228,10 +229,9 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
           </Field>
           <Field data-invalid={!!errors.password} className="gap-2">
             <FieldLabel htmlFor="create-user-password">Пароль</FieldLabel>
-            <Input
+            <PasswordInput
               id="create-user-password"
               className="rounded-lg focus-visible:border-foreground focus-visible:ring-0"
-              type="password"
               autoComplete="new-password"
               aria-invalid={!!errors.password}
               aria-describedby={
