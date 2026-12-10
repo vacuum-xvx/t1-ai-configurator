@@ -25,6 +25,24 @@ public final class PrecisionSupport {
         };
     }
 
+    /**
+     * Можно ли запустить модель с весами в этой точности. Кроме готовых вариантов из каталога –
+     * FP8 из 16- или 32-битных весов: движок (vLLM, SGLang) квантует их сам при запуске
+     * ({@code --quantization fp8}), готовый FP8-чекпойнт не нужен. Так же запускает и бенч стенда.
+     * INT4 и INT8 так не получить: им нужна калибровка, то есть готовые веса (AWQ, GPTQ).
+     * Обе стороны – нормализованные значения. Умеет ли FP8 карта, проверяется отдельно.
+     */
+    public static boolean modelOffers(Set<String> modelPrecisions, String precision) {
+        return modelPrecisions.contains(precision)
+                || ("FP4".equals(precision) && modelPrecisions.contains("NVFP4"))
+                || ("FP8".equals(precision) && quantizableToFp8(modelPrecisions));
+    }
+
+    /** Есть веса, из которых движок сделает FP8 при запуске. */
+    public static boolean quantizableToFp8(Set<String> modelPrecisions) {
+        return modelPrecisions.contains("BF16") || modelPrecisions.contains("FP16") || modelPrecisions.contains("FP32");
+    }
+
     /** gpuPrecisions и precision – нормализованные (верхний регистр, без пробелов). */
     public static boolean supports(Set<String> gpuPrecisions, String precision) {
         return gpuPrecisions.contains(precision) || gpuPrecisions.contains(computePrecision(precision));

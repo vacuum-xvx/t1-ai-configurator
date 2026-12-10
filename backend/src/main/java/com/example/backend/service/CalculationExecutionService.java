@@ -371,8 +371,7 @@ public class CalculationExecutionService {
             String weightsPrecision = variant[0];
             String kvPrecision = variant[1];
             boolean modelHasVariant = weightsPrecision.equalsIgnoreCase(weights)
-                    || modelPrecisions.contains(weightsPrecision)
-                    || ("FP4".equals(weightsPrecision) && modelPrecisions.contains("NVFP4"));
+                    || PrecisionSupport.modelOffers(modelPrecisions, weightsPrecision);
             AiModel subject = modelHasVariant ? model : withWeightVariant(model, weightsPrecision);
             CalculationRequestDto changed = new CalculationRequestDto(
                     request.scenario(), request.model(), weightsPrecision, kvPrecision, request.load(),
@@ -2260,9 +2259,11 @@ public class CalculationExecutionService {
             if (bytesPerWeight(precision) >= currentBytes) {
                 continue;
             }
-            boolean gpuSupported = PrecisionSupport.supports(gpuPrecisions, precision);
-            boolean modelHasVariant = modelPrecisions.contains(precision)
-                    || ("FP4".equals(precision) && modelPrecisions.contains("NVFP4"));
+            // Карта должна не только уметь точность, но и иметь для неё TFLOPS/TOPS – иначе полный
+            // расчёт в этой точности не пройдёт, и совет «поместится» вёл бы в тупик
+            boolean gpuSupported = PrecisionSupport.supports(gpuPrecisions, precision)
+                    && getGpuDataError(gpu, precision, false) == null;
+            boolean modelHasVariant = PrecisionSupport.modelOffers(modelPrecisions, precision);
             BigDecimal totalGb = null;
             boolean fitsNow = false;
             Integer cardsNeeded = null;

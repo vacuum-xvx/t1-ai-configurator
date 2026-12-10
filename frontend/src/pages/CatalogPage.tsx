@@ -47,7 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
-import { parseWeightVariants, variantLabel } from '@/lib/weightVariants';
+import { groupByPrecision, parseWeightVariants } from '@/lib/weightVariants';
 import { cn, displayText } from '@/lib/utils';
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 20 });
@@ -412,9 +412,12 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
         );
         return variants.length ? (
           <div className="flex flex-wrap justify-center gap-1">
-            {variants.map((variant) => (
-              <Badge key={variantLabel(variant)} variant="outline">
-                {variantLabel(variant)}
+            {groupByPrecision(variants).map(({ precision, methods }) => (
+              <Badge key={precision} variant="outline">
+                {precision}
+                {methods.length > 0 && (
+                  <span className="font-normal text-muted-foreground">{methods.join(', ')}</span>
+                )}
               </Badge>
             ))}
           </div>
@@ -423,7 +426,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
         );
       },
       {
-        hint: 'Разрядность весов (влияет на память и скорость) и метод квантования, если веса сжаты',
+        hint: 'В каких разрядностях есть готовые веса. Рядом серым – чем сжаты (AWQ, GPTQ). FP8 из 16-битных весов движок делает сам при запуске, добавлять его не нужно',
       },
     ],
     sourceColumn,

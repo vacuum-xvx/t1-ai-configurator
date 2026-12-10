@@ -14,7 +14,6 @@ export interface WeightVariant {
 
 /** Методы квантования, которые имеют смысл для разрядности. Пустой список – выбирать нечего. */
 export const methodsByPrecision: Record<string, string[]> = {
-  FP8: ['FP8'],
   INT4: ['AWQ', 'GPTQ', 'GGUF'],
   INT8: ['GPTQ', 'GGUF'],
   FP4: ['NVFP4', 'MXFP4'],
@@ -83,20 +82,41 @@ export function serializeWeightVariants(variants: WeightVariant[]): {
   };
 }
 
+/** «INT4 · AWQ». Метод, совпадающий с разрядностью (FP8 · FP8), не повторяем: это просто «FP8». */
 export function variantLabel({ precision, method }: WeightVariant) {
-  if (!method) return precision;
-  return method === precision ? `${precision} (квантование)` : `${precision} · ${method}`;
+  return method && method !== precision ? `${precision} · ${method}` : precision;
 }
 
-/** Для формы расчёта: одна строка на разрядность, методы через запятую («INT4 · AWQ, GPTQ»). */
-export function precisionChoices(variants: WeightVariant[]): { value: string; label: string }[] {
+/** Методы по разрядностям: FP8 → [], INT4 → [AWQ, GPTQ]. Метод, равный разрядности, не метод. */
+export function groupByPrecision(
+  variants: WeightVariant[]
+): { precision: string; methods: string[] }[] {
   const byPrecision = new Map<string, string[]>();
   for (const { precision, method } of variants) {
     const list = byPrecision.get(precision) ?? [];
-    if (method) list.push(method);
+    if (method && method !== precision && !list.includes(method)) list.push(method);
     byPrecision.set(precision, list);
   }
-  return [...byPrecision].map(([precision, methods]) => ({
+  return [...byPrecision].map(([precision, methods]) => ({ precision, methods }));
+}
+
+const fullPrecisions = ['FP32', 'BF16', 'FP16'];
+
+/**
+ * Для формы расчёта: одна строка на разрядность, методы через запятую («INT4 · AWQ, GPTQ»).
+ * FP8 есть всегда, когда есть 16- или 32-битные веса: движок квантует их сам при запуске
+ * (--quantization fp8), так же запускает и бенч стенда. Умеет ли FP8 карта – проверяет форма.
+ */
+export function precisionChoices(variants: WeightVariant[]): { value: string; label: string }[] {
+  const groups = groupByPrecision(variants);
+  const lastFull = groups.reduce(
+    (last, { precision }, index) => (fullPrecisions.includes(precision) ? index : last),
+    -1
+  );
+  if (lastFull >= 0 && !groups.some(({ precision }) => precision === 'FP8')) {
+    groups.splice(lastFull + 1, 0, { precision: 'FP8', methods: [] });
+  }
+  return groups.map(({ precision, methods }) => ({
     value: precision,
     label: methods.length ? `${precision} · ${methods.join(', ')}` : precision,
   }));
