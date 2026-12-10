@@ -5,6 +5,7 @@ import type {
   BenchmarkTest,
   BenchmarkTestPayload,
   CalculationComparison,
+  PublicComparison,
   CalculationHistory,
   CalculationInput,
   CalculationResponse,
@@ -420,6 +421,14 @@ export const api = {
     ),
   getComparison: (id: Id, signal?: AbortSignal) =>
     request<CalculationComparison>('/comparisons/' + encodeURIComponent(id), { signal }),
+  shareComparison: (id: Id) =>
+    request<CalculationComparison>('/comparisons/' + encodeURIComponent(id) + '/share', {
+      method: 'POST',
+    }),
+  unshareComparison: (id: Id) =>
+    request<void>('/comparisons/' + encodeURIComponent(id) + '/share', { method: 'DELETE' }),
+  getPublicComparison: (token: string, signal?: AbortSignal) =>
+    request<PublicComparison>('/public/comparisons/' + encodeURIComponent(token), { signal }),
   exportComparisonCsv: (id: Id) =>
     requestCsv('/comparisons/' + encodeURIComponent(id) + '/export/csv'),
   calculate: (payload: CalculationInput) =>

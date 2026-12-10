@@ -5,4 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import com.example.backend.entity.CalculationComparison;
 
 public interface CalculationComparisonRepository extends JpaRepository<CalculationComparison, Long> {
+
+    java.util.Optional<CalculationComparison> findByShareToken(String shareToken);
 }

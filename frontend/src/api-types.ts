@@ -259,6 +259,17 @@ export interface CalculationComparison {
     absoluteDifference: number | null;
     percentageDifference: number | null;
   }[];
+  /** Токен публичной ссылки; null – по ссылке не открывается. */
+  shareToken?: string | null;
+}
+
+/** Сравнение по публичной ссылке: снимок и оба расчёта с версиями настроек. */
+export interface PublicComparison {
+  comparison: CalculationComparison;
+  calculationA: CalculationResponse;
+  calculationB: CalculationResponse;
+  settingsA?: SettingsVersion | null;
+  settingsB?: SettingsVersion | null;
 }
 
 export interface ComparisonHistory {

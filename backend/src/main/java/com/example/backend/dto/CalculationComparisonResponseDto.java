@@ -15,7 +15,10 @@ public record CalculationComparisonResponseDto(
         VariantDto variantA,
         VariantDto variantB,
 
-        List<MetricDifferenceDto> differences
+        List<MetricDifferenceDto> differences,
+
+        /** Токен публичной ссылки; null – доступа по ссылке нет. */
+        String shareToken
 
 ) {
     public record VariantDto(

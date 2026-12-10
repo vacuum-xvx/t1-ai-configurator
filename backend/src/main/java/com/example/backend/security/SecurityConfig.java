@@ -139,11 +139,16 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/calculations", "/calculations/**"
                         ).hasAnyRole("USER", "ADMIN")
+                        // Сравнение по ссылке, которой поделился автор: только чтение, без входа
+                        .requestMatchers(HttpMethod.GET, "/public/comparisons/*").permitAll()
                         .requestMatchers(
                                 HttpMethod.GET, "/comparisons", "/comparisons/**"
                         ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers(
                                 HttpMethod.POST, "/comparisons", "/comparisons/**"
+                        ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.DELETE, "/comparisons/*/share"
                         ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers(
                                 HttpMethod.POST,

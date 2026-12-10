@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useOutletContext, useParams, useSearchParams } from 'react-router';
-import { CheckCircle2, Copy, Download, Printer } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Link2, Link2Off, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
@@ -441,13 +441,18 @@ function ComparisonCharts({
   );
 }
 
-async function copyComparisonLink() {
+async function copyComparisonLink(url = window.location.href, done = 'Ссылка скопирована') {
   try {
-    await navigator.clipboard.writeText(window.location.href);
-    toast.success('Ссылка скопирована');
+    await navigator.clipboard.writeText(url);
+    toast.success(done);
   } catch {
-    toast.error('Скопируйте ссылку из адресной строки браузера.');
+    toast.error('Не удалось скопировать. Ссылка: ' + url);
   }
+}
+
+/** Публичная ссылка на сравнение: открывается без входа, только просмотр. */
+function sharedComparisonUrl(token: string) {
+  return window.location.origin + '/shared/compare/' + encodeURIComponent(token);
 }
 
 interface LoadedCalculation {
@@ -533,6 +538,22 @@ async function loadSavedComparison(id: string, signal: AbortSignal): Promise<Com
   };
 }
 
+async function loadPublicComparison(token: string, signal: AbortSignal): Promise<ComparisonData> {
+  const shared = await api.getPublicComparison(token, signal);
+  const { comparison } = shared;
+  return {
+    a: loadSavedVariant(
+      { response: shared.calculationA, settings: shared.settingsA ?? null },
+      comparison.variantA
+    ),
+    b: loadSavedVariant(
+      { response: shared.calculationB, settings: shared.settingsB ?? null },
+      comparison.variantB
+    ),
+    comparison,
+  };
+}
+
 async function loadLegacyComparison(
   id: string,
   aKey: string,
@@ -559,10 +580,21 @@ function warrantyRate(settings: SettingsVersion | null) {
 }
 
 type ComparisonSource =
-  { id: string; aKey?: never; bKey?: never } | { id: string; aKey: string; bKey: string };
+  | { id: string; aKey?: never; bKey?: never; token?: never }
+  | { id: string; aKey: string; bKey: string; token?: never }
+  | { token: string; id?: never; aKey?: never; bKey?: never };
+
+interface ShareControls {
+  shared: boolean;
+  busy: boolean;
+  onShare: () => void;
+  onUnshare: () => void;
+}
 
 function ComparisonHeader({
   variants,
+  share,
+  readOnly,
 }: {
   variants?: {
     a: CandidateRow;
@@ -571,6 +603,10 @@ function ComparisonHeader({
     exportCsv: () => void;
     openOffer: () => void;
   };
+  /** Сохранённое сравнение: ссылка без входа. Нет – копируем адрес страницы (нужен вход). */
+  share?: ShareControls;
+  /** Открыто по публичной ссылке: только просмотр, без выгрузок. */
+  readOnly?: boolean;
 }) {
   return (
     <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[720px]:grid-cols-[minmax(0,1fr)_auto]">
@@ -580,26 +616,54 @@ function ComparisonHeader({
           <p className="text-sm font-semibold text-muted-foreground @min-[720px]:col-span-2">
             {configurationLabel(variants.a)} vs {configurationLabel(variants.b)}
           </p>
-          <div className="flex flex-wrap gap-2 @min-[720px]:col-start-2 @min-[720px]:row-start-1">
-            <Button type="button" variant="outline" onClick={copyComparisonLink}>
-              <Copy aria-hidden="true" /> Скопировать ссылку
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={variants.exporting}
-              onClick={variants.exportCsv}
-            >
-              <Download aria-hidden="true" /> {variants.exporting ? 'Скачиваем…' : 'Экспорт CSV'}
-            </Button>
-            <Button
-              type="button"
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={variants.openOffer}
-            >
-              <Printer aria-hidden="true" /> КП в PDF
-            </Button>
-          </div>
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2 @min-[720px]:col-start-2 @min-[720px]:row-start-1">
+              {share ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={share.busy}
+                    onClick={share.onShare}
+                    title="Ссылка откроется без входа, только для просмотра"
+                  >
+                    <Link2 aria-hidden="true" />{' '}
+                    {share.shared ? 'Скопировать ссылку' : 'Поделиться'}
+                  </Button>
+                  {share.shared && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={share.busy}
+                      onClick={share.onUnshare}
+                      title="Старая ссылка перестанет открываться"
+                    >
+                      <Link2Off aria-hidden="true" /> Закрыть доступ
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <Button type="button" variant="outline" onClick={() => void copyComparisonLink()}>
+                  <Copy aria-hidden="true" /> Скопировать ссылку
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={variants.exporting}
+                onClick={variants.exportCsv}
+              >
+                <Download aria-hidden="true" /> {variants.exporting ? 'Скачиваем…' : 'Экспорт CSV'}
+              </Button>
+              <Button
+                type="button"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+                onClick={variants.openOffer}
+              >
+                <Printer aria-hidden="true" /> КП в PDF
+              </Button>
+            </div>
+          )}
         </>
       )}
     </header>
@@ -870,8 +934,12 @@ function OfferDocument({
   );
 }
 
-function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
-  const [state, setState] = useState<ComparisonData | { error: string } | null>(null);
+function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
+  const readOnly = token != null;
+  const [state, setState] = useState<ComparisonData | { error: string; notFound?: boolean } | null>(
+    null
+  );
+  const [shareBusy, setShareBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
   const [report, setReport] = useState<ComparisonOfferReport | { error: string } | null>(null);
@@ -885,21 +953,31 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
     const controller = new AbortController();
     const { signal } = controller;
     const pending =
-      aKey != null && bKey != null
-        ? loadLegacyComparison(id, aKey, bKey, signal)
-        : loadSavedComparison(id, signal);
+      token != null
+        ? loadPublicComparison(token, signal)
+        : aKey != null && bKey != null
+          ? loadLegacyComparison(id, aKey, bKey, signal)
+          : loadSavedComparison(id, signal);
     pending.then(
       (data) => {
         if (!signal.aborted) setState(data);
       },
       (cause: unknown) => {
         if (!signal.aborted) {
-          setState({ error: getApiError(cause).message || 'Не удалось загрузить сравнение.' });
+          const error = getApiError(cause);
+          setState({
+            error: error.message || 'Не удалось загрузить сравнение.',
+            notFound: error.status === 404,
+          });
         }
       }
     );
     return () => controller.abort();
-  }, [id, aKey, bKey]);
+  }, [id, aKey, bKey, token]);
+
+  if (readOnly && state && 'error' in state && state.notFound) {
+    return <BrokenLink />;
+  }
 
   if (!state || 'error' in state) {
     return (
@@ -923,6 +1001,45 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
   const hasMissingMetrics = metrics.some(
     (metric) => metric.read(a.candidate) == null || metric.read(b.candidate) == null
   );
+
+  async function shareComparison() {
+    if (!comparison || shareBusy) return;
+    setShareBusy(true);
+    try {
+      const shared = comparison.shareToken ? comparison : await api.shareComparison(comparison.id);
+      setState((current) =>
+        current && !('error' in current) ? { ...current, comparison: shared } : current
+      );
+      if (shared.shareToken) {
+        await copyComparisonLink(
+          sharedComparisonUrl(shared.shareToken),
+          'Ссылка скопирована – откроется без входа'
+        );
+      }
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось включить доступ по ссылке.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function unshareComparison() {
+    if (!comparison || shareBusy) return;
+    setShareBusy(true);
+    try {
+      await api.unshareComparison(comparison.id);
+      setState((current) =>
+        current && !('error' in current)
+          ? { ...current, comparison: { ...comparison, shareToken: null } }
+          : current
+      );
+      toast.success('Доступ по ссылке закрыт');
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось закрыть доступ.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
 
   async function exportComparison() {
     if (!comparison) {
@@ -957,8 +1074,8 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
     reportRequest.current = controller;
     setReport(null);
     try {
-      const firstId = comparison?.variantA.calculationId ?? id;
-      const secondId = comparison?.variantB.calculationId ?? id;
+      const firstId = comparison?.variantA.calculationId ?? id ?? '';
+      const secondId = comparison?.variantB.calculationId ?? id ?? '';
       const first = loadCalculationArchive(firstId, signal);
       const second = firstId === secondId ? first : loadCalculationArchive(secondId, signal);
       const [firstArchive, secondArchive] = await Promise.all([first, second]);
@@ -995,6 +1112,17 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
   return (
     <>
       <ComparisonHeader
+        readOnly={readOnly}
+        share={
+          comparison && !readOnly
+            ? {
+                shared: Boolean(comparison.shareToken),
+                busy: shareBusy,
+                onShare: () => void shareComparison(),
+                onUnshare: () => void unshareComparison(),
+              }
+            : undefined
+        }
         variants={{
           a: a.candidate,
           b: b.candidate,
@@ -1003,6 +1131,12 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
           openOffer,
         }}
       />
+      {readOnly && comparison && (
+        <p className="-mt-2 text-sm text-muted-foreground">
+          Только просмотр · сохранено {new Date(comparison.createdAt).toLocaleDateString('ru-RU')} ·{' '}
+          {comparison.author}. Цены и характеристики – на дату расчёта.
+        </p>
+      )}
       <ComparisonSummary a={a} b={b} period={period} />
       <div className="grid min-w-0 gap-5 @min-[1020px]:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <section className="min-w-0 rounded-2xl border border-border p-4 sm:p-5">
@@ -1029,6 +1163,39 @@ function SavedComparison({ id, aKey, bKey }: ComparisonSource) {
         />
       )}
     </>
+  );
+}
+
+function BrokenLink() {
+  return (
+    <div className="mx-auto mt-8 flex max-w-md flex-col items-center gap-2 rounded-2xl border border-border bg-background p-10 text-center">
+      <Link2Off aria-hidden="true" className="size-8 text-muted-foreground" />
+      <p className="font-semibold">Ссылка не работает</p>
+      <p className="text-sm text-muted-foreground">
+        Автор закрыл доступ к сравнению или ссылка скопирована не полностью. Попросите прислать её
+        ещё раз.
+      </p>
+    </div>
+  );
+}
+
+/** Сравнение по публичной ссылке: без входа и без меню, только просмотр. */
+export function SharedComparePage() {
+  const { token } = useParams();
+  return (
+    <div className="min-h-screen bg-muted/40">
+      <header className="border-b border-border bg-background">
+        <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-3 px-4 py-3 md:px-6">
+          <ConfiguratorBrand />
+          <a href="/login" className="text-sm font-medium text-link hover:underline">
+            Войти
+          </a>
+        </div>
+      </header>
+      <section className="@container mx-auto grid w-full min-w-0 max-w-[1680px] gap-5 p-4 md:p-6">
+        {token ? <SavedComparison key={token} token={token} /> : <BrokenLink />}
+      </section>
+    </div>
   );
 }
 
