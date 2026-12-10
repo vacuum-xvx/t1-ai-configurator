@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,8 @@ export interface OfferForm {
   validDays: number;
   vat: number;
   includeAlternative: boolean;
+  /** Ссылка на сравнение онлайн в документе; для печати на бумаге её снимают. */
+  includeLink: boolean;
   comment: string;
   issuedAt: Date;
 }
@@ -32,8 +34,11 @@ export default function ComparisonOfferDialog({
   onRetry,
   onClose,
   renderDocument,
+  onIncludeLink,
 }: {
   variants: Record<OfferVariant, string>;
+  /** Сравнение сохранено – можно дать ссылку; вызывается, пока галочка стоит (включает доступ). */
+  onIncludeLink?: () => void;
   error?: string;
   ready: boolean;
   onRetry: () => void;
@@ -46,12 +51,18 @@ export default function ComparisonOfferDialog({
     validDays: 30,
     vatInput: '22',
     includeAlternative: true,
+    includeLink: Boolean(onIncludeLink),
     comment: '',
     issuedAt: new Date(),
   }));
   const { vatInput, ...offer } = fields;
   const form: OfferForm = { ...offer, vat: Math.min(50, Math.max(0, Number(vatInput) || 0)) };
   const documentPreview = ready ? renderDocument(form) : null;
+
+  const wantsLink = fields.includeLink;
+  useEffect(() => {
+    if (wantsLink) onIncludeLink?.();
+  }, [wantsLink, onIncludeLink]);
 
   function update(patch: Partial<OfferFields>) {
     setFields((previous) => ({ ...previous, ...patch }));
@@ -133,6 +144,22 @@ export default function ComparisonOfferDialog({
               />
               Показать 2 альтернативы
             </label>
+
+            {onIncludeLink && (
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={form.includeLink}
+                  onCheckedChange={(checked) => update({ includeLink: checked === true })}
+                />
+                <span>
+                  Ссылка на сравнение
+                  <span className="block text-xs text-muted-foreground">
+                    Откроется без входа. Для печати на бумаге снимите галочку.
+                  </span>
+                </span>
+              </label>
+            )}
 
             <div className="grid gap-1.5 text-sm">
               <span className="text-muted-foreground">НДС</span>

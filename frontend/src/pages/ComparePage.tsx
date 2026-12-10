@@ -722,10 +722,13 @@ function OfferDocument({
   data,
   report,
   form,
+  shareUrl,
 }: {
   data: ComparisonData;
   report: ComparisonOfferReport;
   form: OfferForm;
+  /** Публичная ссылка на сравнение; null – ещё не включили или сравнение не сохранено. */
+  shareUrl?: string | null;
 }) {
   const { username, department } = useOutletContext<AuthUser>();
   const selected = form.variant === 'A' ? data.a : data.b;
@@ -912,6 +915,14 @@ function OfferDocument({
           <p className="whitespace-pre-line">{form.comment.trim()}</p>
         </section>
       )}
+      {form.includeLink && shareUrl && (
+        <p className="mt-3 text-[11px] text-slate-700">
+          Сравнение вариантов онлайн:{' '}
+          <a href={shareUrl} className="break-all text-sky-700 underline">
+            {shareUrl}
+          </a>
+        </p>
+      )}
       <footer className="mt-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
         <div className="min-w-0 flex-1 basis-64">
           <OfferSources variant={selectedReport} priceNote={priceNote} />
@@ -999,14 +1010,34 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
     (metric) => metric.read(a.candidate) == null || metric.read(b.candidate) == null
   );
 
+  /** Включает доступ по ссылке (если ещё нет) и возвращает сравнение с токеном. */
+  async function enableShare() {
+    if (!comparison) return null;
+    if (comparison.shareToken) return comparison;
+    const shared = await api.shareComparison(comparison.id);
+    setState((current) =>
+      current && !('error' in current) ? { ...current, comparison: shared } : current
+    );
+    return shared;
+  }
+
+  // Для КП: ссылка нужна, пока стоит галочка; занятость не даёт отправить запрос дважды
+  function ensureShared() {
+    if (shareBusy || !comparison || comparison.shareToken) return;
+    setShareBusy(true);
+    enableShare()
+      .catch((cause: unknown) =>
+        toast.error(getApiError(cause).message || 'Не удалось включить доступ по ссылке.')
+      )
+      .finally(() => setShareBusy(false));
+  }
+
   async function shareComparison() {
     if (!comparison || shareBusy) return;
     setShareBusy(true);
     try {
-      const shared = comparison.shareToken ? comparison : await api.shareComparison(comparison.id);
-      setState((current) =>
-        current && !('error' in current) ? { ...current, comparison: shared } : current
-      );
+      const shared = await enableShare();
+      if (!shared) return;
       if (shared.shareToken) {
         const url = sharedComparisonUrl(shared.shareToken);
         try {
@@ -1138,8 +1169,18 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
           error={report && 'error' in report ? report.error : undefined}
           onClose={closeOffer}
           onRetry={prepareOffer}
+          onIncludeLink={comparison && !readOnly ? ensureShared : undefined}
           renderDocument={(form) =>
-            offerReport && <OfferDocument data={state} report={offerReport} form={form} />
+            offerReport && (
+              <OfferDocument
+                data={state}
+                report={offerReport}
+                form={form}
+                shareUrl={
+                  comparison?.shareToken ? sharedComparisonUrl(comparison.shareToken) : null
+                }
+              />
+            )
           }
         />
       )}
