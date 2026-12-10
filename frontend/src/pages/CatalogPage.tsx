@@ -186,7 +186,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
           </DialogTrigger>
           <DialogContent
             aria-describedby={undefined}
-            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
           >
             <DialogTitle className="pr-7 [overflow-wrap:anywhere]">{name}</DialogTitle>
             <dl className="grid gap-3">
