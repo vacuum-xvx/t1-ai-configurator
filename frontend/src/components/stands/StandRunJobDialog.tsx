@@ -94,15 +94,41 @@ function parsePositiveDecimal(raw: string): number | null {
   return Number.isFinite(num) && num > 0 ? num : NaN;
 }
 
+/** Свежие записи каталога поверх списка страницы; добавленные в этом окне – тоже на месте. */
+function mergeById<T extends { id: number }>(fresh: T[] | undefined, page: T[]): T[] {
+  if (!fresh) return page;
+  const ids = new Set(fresh.map(({ id }) => id));
+  return [...fresh, ...page.filter(({ id }) => !ids.has(id))];
+}
+
 function StandRunJobForm({
   stand,
-  models,
-  gpus,
+  models: pageModels,
+  gpus: pageGpus,
   onClose,
   onCreated,
   onModelAdded,
   onGpuAdded,
 }: Omit<StandRunJobDialogProps, 'stand'> & { stand: Stand }) {
+  // Страница стендов грузит каталог один раз; если форматы карты или веса модели поправили
+  // в каталоге, окно должно видеть новое – перечитываем при каждом открытии
+  const [fresh, setFresh] = useState<{ models?: AiModel[]; gpus?: Gpu[] }>({});
+  useEffect(() => {
+    let active = true;
+    api.getModels().then(
+      (items) => active && setFresh((current) => ({ ...current, models: items })),
+      () => undefined
+    );
+    api.getGpus().then(
+      (items) => active && setFresh((current) => ({ ...current, gpus: items })),
+      () => undefined
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  const models = mergeById(fresh.models, pageModels);
+  const gpus = mergeById(fresh.gpus, pageGpus);
   const defaultGpuId =
     stand.gpu?.id != null ? String(stand.gpu.id) : gpus[0]?.id != null ? String(gpus[0].id) : '';
   const initialGpuCount = stand.gpuCount > 0 ? stand.gpuCount : 1;

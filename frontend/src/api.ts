@@ -294,6 +294,12 @@ export const api = {
     }),
   getStandTasks: (id: Id, signal?: AbortSignal) =>
     request<StandTask[]>('/stands/' + encodeURIComponent(id) + '/tasks', { signal }),
+  /** Удалить скачанную модель со стенда – задача воркеру, ждать её через getStandTask. */
+  deleteStandCachedModel: (id: Id, hfId: string) =>
+    request<StandTask>(
+      '/stands/' + encodeURIComponent(id) + '/cached-models?hfId=' + encodeURIComponent(hfId),
+      { method: 'DELETE' }
+    ),
   getStandTask: (taskId: Id, signal?: AbortSignal) =>
     request<StandTask>('/stands/tasks/' + encodeURIComponent(taskId), { signal }),
   deleteStand: (id: Id) =>

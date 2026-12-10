@@ -220,6 +220,13 @@ public class Stand {
     @Column(name = "image_check_at")
     private OffsetDateTime imageCheckAt;
 
+    /** Диск стенда от воркера: {freeGb, path, models: [{hfId, sizeGb, complete}]}. */
+    @Column(name = "storage_json", columnDefinition = "TEXT")
+    private String storageJson;
+
+    @Column(name = "storage_checked_at")
+    private OffsetDateTime storageCheckedAt;
+
     public boolean isGpuBusy(OffsetDateTime now) {
         return gpuBusyUntil != null && gpuBusyUntil.isAfter(now);
     }

@@ -48,7 +48,8 @@ public record StandResponseDto(
         boolean draft,
         String cleanupError,
         String gpuBusyReason,
-        ImageOnStandDto imageOnStand
+        ImageOnStandDto imageOnStand,
+        StorageDto storage
 ) {
     public StandResponseDto(
             Long id,
@@ -86,11 +87,28 @@ public record StandResponseDto(
                 status == StandStatus.ONLINE ? List.of(StandExecutorType.AGENT) : List.of(),
                 gpu, gpuCount, platform, hardwareDescription, engineImage, engineImageRef,
                 runtime, runtimeVersion, agentVersion, true, models, tokenPrefix, lastSeenAt,
-                null, null, runningJobsCount, completedJobsCount, comment, createdAt, false, null, null, null
+                null, null, runningJobsCount, completedJobsCount, comment, createdAt, false, null, null, null, null
         );
     }
 
     /** Видит ли образ сам стенд; только для образа, который выбран у стенда сейчас. */
+    /** Диск стенда: свободное место там, куда движок качает веса, и уже скачанные модели. */
+    public record StorageDto(
+            Double freeGb,
+            String path,
+            List<CachedModelDto> models,
+            OffsetDateTime checkedAt
+    ) {
+    }
+
+    /** complete=false – загрузка оборвалась: файлы занимают место, но запустить модель из них нельзя. */
+    public record CachedModelDto(
+            String hfId,
+            Double sizeGb,
+            boolean complete
+    ) {
+    }
+
     public record ImageOnStandDto(
             String image,
             String status,

@@ -151,6 +151,20 @@ public class StandController {
                         Map.of("imageRef", ref == null ? "" : String.valueOf(ref).trim())));
     }
 
+    @DeleteMapping("/{id}/cached-models")
+    @Operation(
+            summary = "Удалить скачанную модель со стенда",
+            description = "Задача воркеру: по SSH удаляет папку models--org--name из кэша Hugging Face на стенде. "
+                    + "Только для стендов, которыми управляет сервис, и не во время теста."
+    )
+    public ResponseEntity<StandTaskResponseDto> deleteCachedModel(
+            @PathVariable Long id,
+            @RequestParam String hfId
+    ) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(standService.enqueueStandTask(id, StandTaskType.DELETE_MODEL, Map.of("hfId", hfId.trim())));
+    }
+
     @PostMapping("/{id}/recovery/retry")
     @Operation(summary = "Повторить восстановление стенда после сбоя прямо сейчас")
     public ResponseEntity<StandResponseDto> retryRecovery(@PathVariable Long id) {
