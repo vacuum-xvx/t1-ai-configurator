@@ -185,6 +185,8 @@
 }
 
 .offer-table thead th {
+  white-space: normal;
+  vertical-align: bottom;
   color: #017fad;
   font-size: 8.5pt;
   font-weight: 700;
@@ -214,6 +216,18 @@
 
 .offer-alternatives thead th:nth-child(2) {
   width: 11%;
+}
+
+/* Последний столбец не прижимаем к краю листа */
+.offer-alternatives th:last-child,
+.offer-alternatives td:last-child {
+  padding-right: 4mm;
+}
+
+.offer-unit {
+  margin: -1mm 0 1.5mm !important;
+  color: var(--offer-muted);
+  font-size: 8pt;
 }
 
 .offer-nowrap {
@@ -329,8 +343,16 @@
     zoom: var(--offer-scale, 1);
     display: flex;
     flex-direction: column;
-    height: calc(272mm / var(--offer-scale, 1));
+    height: calc(264mm / var(--offer-scale, 1));
     overflow: hidden;
+  }
+
+  /* Лист A4 минус поля – 273 мм; берём с запасом и обрезаем, чтобы округление
+     браузера не выталкивало пустой второй лист */
+  .comparison-report {
+    height: 266mm;
+    overflow: hidden;
+    break-after: avoid;
   }
 
   .comparison-report .offer-foot {

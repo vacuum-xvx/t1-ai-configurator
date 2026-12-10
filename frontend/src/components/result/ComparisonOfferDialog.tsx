@@ -27,8 +27,8 @@ const vatOptions = [0, 10, 20, 22];
 const optionClassName =
   'h-7 rounded-md text-xs font-medium whitespace-nowrap text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm';
 
-/** Высота и ширина области печати A4 с полями 12 мм (немного с запасом, чтобы не вылезти на 2-й лист). */
-const PRINT_HEIGHT_MM = 272;
+/** Высота документа на листе A4 с полями 12 мм: 273 мм минус запас на округление браузера. */
+const PRINT_HEIGHT_MM = 264;
 
 /**
  * КП всегда ровно на одну страницу: меряем документ в ширину листа и, если он выше листа,

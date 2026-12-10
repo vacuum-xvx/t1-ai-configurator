@@ -909,14 +909,15 @@ function OfferDocument({
       {alternatives.length > 0 && (
         <section>
           {heading('Рассмотренные варианты')}
+          <p className="offer-unit">Суммы в млн ₽{form.vat ? ' с НДС' : ''}</p>
           <table className="offer-table offer-alternatives">
             <thead>
               <tr>
                 <th scope="col">Конфигурация</th>
                 <th scope="col">Серверов</th>
-                <th scope="col">CAPEX, млн ₽</th>
-                <th scope="col">{tcoTitle}, млн ₽</th>
-                <th scope="col">Разница, млн ₽</th>
+                <th scope="col">CAPEX</th>
+                <th scope="col">{tcoTitle}</th>
+                <th scope="col">Разница TCO</th>
               </tr>
             </thead>
             <tbody>
