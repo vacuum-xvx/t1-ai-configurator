@@ -21,6 +21,7 @@ import com.example.backend.calculator.GpuMemoryCalculator.PlacementCalculation;
 import com.example.backend.calculator.GpuPerformanceCalculator;
 import com.example.backend.calculator.MemoryCalculation;
 import com.example.backend.calculator.MemoryCalculationInput;
+import com.example.backend.calculator.PrecisionSupport;
 import com.example.backend.dto.GpuComparisonResult;
 import com.example.backend.dto.MemoryCalculationRequest;
 import com.example.backend.dto.MemoryCalculationResult;
@@ -733,7 +734,7 @@ public class MemoryCalculationService {
                 .filter(value -> !value.isBlank())
                 .collect(Collectors.toSet());
 
-        if (!available.contains(normalize(requested))) {
+        if (!PrecisionSupport.modelOffers(available, normalize(requested))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Модель не поддерживает точность весов " + requested);
         }
     }
@@ -799,6 +800,10 @@ public class MemoryCalculationService {
         }
         if ("BF16".equals(normalizedRequested) && available.contains("FP16")) {
             return "FP16";
+        }
+        // FP8 из 16-битных весов движок делает сам при запуске
+        if ("FP8".equals(normalizedRequested) && PrecisionSupport.quantizableToFp8(available)) {
+            return "FP8";
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Модель не поддерживает точность весов " + requested + ". Доступные точности: " + String.join(", ", available));
     }
