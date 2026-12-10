@@ -43,11 +43,14 @@ export interface PriceProposal {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const isPost = (init?.method ?? 'GET').toUpperCase() === 'POST';
   const response = await fetch(BASE + path, {
     ...init,
+    credentials: 'same-origin',
     headers: {
       Accept: 'application/json',
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(isPost || init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(isPost ? { 'X-Requested-With': 'price-feed' } : {}),
     },
   });
   const text = await response.text();

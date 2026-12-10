@@ -368,9 +368,12 @@ public class StandJobController {
     })
     public ResponseEntity<StandAgentJobResponseDto> getNext(
             @RequestHeader(value = "Authorization", required = false)
-            String authorization) {
+            String authorization,
+            @Parameter(description = "Модели (hfId), развёрнутые у агента; общий агент без стенда получает только заявки на них")
+            @RequestParam(value = "model", required = false)
+            java.util.List<String> models) {
 
-        StandAgentJobResponseDto job = jobService.getNext(authorization);
+        StandAgentJobResponseDto job = jobService.getNext(authorization, models);
 
         if (job == null) {
             return ResponseEntity.noContent().build();

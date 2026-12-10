@@ -438,6 +438,14 @@ class HttpApiTest(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as user:
                     post("/api/price-feed/refresh", cookie="AI_SESSION=user")
                 self.assertEqual(user.exception.code, 403)  # обычный пользователь только смотрит
+                with self.assertRaises(urllib.error.HTTPError) as csrf_blocked:
+                    urllib.request.urlopen(urllib.request.Request(
+                        base + "/api/price-feed/refresh",
+                        data=b"x=1",
+                        method="POST",
+                        headers={"Content-Type": "text/plain", "Cookie": "AI_SESSION=admin"},
+                    ))
+                self.assertEqual(csrf_blocked.exception.code, 403)
                 feed.last_run = {"finishedAt": "2999-01-01T00:00:00+00:00"}  # только что обновлялись
                 with self.assertRaises(urllib.error.HTTPError) as cooldown:
                     post("/api/price-feed/refresh")

@@ -7,3 +7,14 @@ export function displayText(value: string | number | null | undefined): string |
   const text = value?.trim();
   return text && !missingDisplayValue.test(text) ? text : null;
 }
+
+export function safeExternalUrl(raw: string | null | undefined): string | null {
+  const text = raw?.trim();
+  if (!text) return null;
+  try {
+    const parsed = new URL(text);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}

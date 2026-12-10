@@ -37,18 +37,20 @@ async function waitForTask(task: StandTask): Promise<StandTask> {
 export default function StandStorage({
   stand,
   busy,
+  canDeleteModel = true,
   onChanged,
 }: {
   stand: Stand;
   /** На стенде идёт тест – удалять нельзя (бэкенд тоже не даст). */
   busy: boolean;
+  canDeleteModel?: boolean;
   onChanged?: (stand: Stand) => void;
 }) {
   const [refreshing, setRefreshing] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<StandCachedModel | null>(null);
   const storage = stand.storage;
-  const canDelete = Boolean(stand.ssh?.autoManage);
+  const canDelete = Boolean(stand.ssh?.autoManage) && canDeleteModel;
 
   async function reload() {
     onChanged?.(await api.getStand(stand.id));

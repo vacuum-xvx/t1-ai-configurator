@@ -23,7 +23,10 @@ import com.example.backend.dto.CalculationRequestDto;
 import com.example.backend.dto.GpuComparisonResult;
 import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
+import com.example.backend.entity.BenchmarkTest;
+import com.example.backend.entity.ConfigurationType;
 import com.example.backend.entity.Gpu;
+import com.example.backend.entity.GpuConfiguration;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.repository.ServerPlatformRepository;
 import com.example.backend.service.BenchmarkCalibrationService;
@@ -320,6 +323,49 @@ class CalculationExecutionServiceOwnEquipmentTest {
                 result.rejected().stream().anyMatch(r -> r.reason() != null && r.reason().contains("нет цены")),
                 "rejected = " + result.rejected()
         );
+    }
+
+    @Test
+    void customerServerPresetWithPlatformIdIsAllowedInOwnEquipment() {
+        GpuConfiguration customerServer = new GpuConfiguration();
+        customerServer.setConfigurationType(ConfigurationType.PRESET);
+        customerServer.setFromPlatformId(42L);
+        customerServer.setGpu(gpu);
+
+        CalculationExecutionService.validateOwnConfiguration(customerServer);
+
+        GpuConfiguration plainPreset = new GpuConfiguration();
+        plainPreset.setConfigurationType(ConfigurationType.PRESET);
+        plainPreset.setFromPlatformId(null);
+        plainPreset.setGpu(gpu);
+
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> CalculationExecutionService.validateOwnConfiguration(plainPreset)
+        );
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
+    void ownConfigurationMergesCatalogTestsWithoutDuplicates() {
+        BenchmarkTest catalogOnly = new BenchmarkTest();
+        catalogOnly.setId(10L);
+        BenchmarkTest shared = new BenchmarkTest();
+        shared.setId(20L);
+        BenchmarkTest buildExtra = new BenchmarkTest();
+        buildExtra.setId(30L);
+
+        GpuConfiguration ownBuild = new GpuConfiguration();
+        ownBuild.setConfigurationType(ConfigurationType.BUILD);
+        ownBuild.setGpu(gpu);
+        ownBuild.setTests(java.util.Set.of(shared, buildExtra));
+
+        List<BenchmarkTest> merged = CalculationExecutionService.mergeBenchmarkTests(
+                List.of(catalogOnly, shared),
+                ownBuild
+        );
+
+        assertEquals(List.of(10L, 20L, 30L), merged.stream().map(BenchmarkTest::getId).toList());
     }
 
     private void mockMemory(boolean fits, int cards) {

@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
+import { safeExternalUrl } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import PaginationBar from '@/components/ui/pagination-bar';
@@ -805,19 +806,24 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
                             {item.blocked && !present ? item.blocked : item.summary}
                           </span>
                         </span>
-                        {item.origin && (
-                          <a
-                            href={item.origin}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(event) => event.stopPropagation()}
-                            aria-label="Открыть источник"
-                            title="Открыть источник"
-                            className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-                          >
-                            <Icon icon="solar:square-arrow-right-up-linear" aria-hidden="true" />
-                          </a>
-                        )}
+                        {(() => {
+                          const originHref = safeExternalUrl(item.origin);
+                          return (
+                            originHref && (
+                              <a
+                                href={originHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(event) => event.stopPropagation()}
+                                aria-label="Открыть источник"
+                                title="Открыть источник"
+                                className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                              >
+                                <Icon icon="solar:square-arrow-right-up-linear" aria-hidden="true" />
+                              </a>
+                            )
+                          );
+                        })()}
                       </label>
                       {checked && found && (
                         <SourceChangesPanel

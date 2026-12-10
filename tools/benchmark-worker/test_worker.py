@@ -837,3 +837,24 @@ class VramCheckTest(unittest.TestCase):
         message = vram_error(128.0, 131.4)
         self.assertIn("не влезет в видеопамять", message)
         self.assertIn("131,4", message)
+
+
+class SshDockerArgValidationTest(unittest.TestCase):
+    def test_rejects_docker_container_and_volume_injection(self):
+        import ssh_executor
+
+        self.assertEqual(ssh_executor._safe_container_name(None), "ai-configurator-engine")
+        self.assertEqual(ssh_executor._safe_container_name("vllm-c550_1"), "vllm-c550_1")
+        with self.assertRaises(ValueError):
+            ssh_executor._safe_container_name("--privileged")
+        with self.assertRaises(ValueError):
+            ssh_executor._safe_container_name("bad name")
+
+        self.assertEqual(ssh_executor._safe_volume_host_path("$HOME/.cache/huggingface"), "$HOME/.cache/huggingface")
+        with self.assertRaises(ValueError):
+            ssh_executor._safe_volume_host_path("/tmp:/host:rw")
+        with self.assertRaises(ValueError):
+            ssh_executor._safe_volume_host_path("/var/../etc")
+        with self.assertRaises(ValueError):
+            ssh_executor._safe_volume_host_path("-v")
+

@@ -521,6 +521,14 @@ class RunJobTests(unittest.TestCase):
 
         fail_mock.assert_called_once_with(42, "Тест остановлен пользователем", config=cfg)
 
+    def test_next_job_path_encodes_available_models(self):
+        self.assertEqual(agent.next_job_path(None), "/stand/jobs/next")
+        self.assertEqual(agent.next_job_path(["", "  "]), "/stand/jobs/next")
+        self.assertEqual(
+            agent.next_job_path(["meta-llama/Llama-3.1-8B-Instruct", "Qwen/Qwen3-30B-A3B"]),
+            "/stand/jobs/next?model=meta-llama%2FLlama-3.1-8B-Instruct&model=Qwen%2FQwen3-30B-A3B",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

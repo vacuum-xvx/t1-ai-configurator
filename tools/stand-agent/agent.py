@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Mapping, Optional
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # Поддержка импорта общего ядра stand_common как из репозитория, так и внутри контейнера (/app)
@@ -226,6 +227,20 @@ def resolve_target(
     return simulator["baseUrl"], simulator["tokenizer"]
 
 
+def available_model_hf_ids(config: AgentConfig) -> list[str]:
+    if config.engine_url is not None:
+        return discover_engine_models(config.engine_url)
+    return list(config.simulators.keys())
+
+
+def next_job_path(model_hf_ids: Optional[list[str]] = None) -> str:
+    cleaned = [m.strip() for m in (model_hf_ids or []) if m and m.strip()]
+    if not cleaned:
+        return "/stand/jobs/next"
+    query = urllib.parse.urlencode([("model", m) for m in cleaned])
+    return f"/stand/jobs/next?{query}"
+
+
 def send_heartbeat(
     config: AgentConfig,
     model_hf_ids: Optional[list[str]] = None,
@@ -233,10 +248,7 @@ def send_heartbeat(
 ):
     """Отправляет heartbeat агента и список доступных моделей на бэкенд."""
     if model_hf_ids is None:
-        if config.engine_url is not None:
-            model_hf_ids = discover_engine_models(config.engine_url)
-        else:
-            model_hf_ids = list(config.simulators.keys())
+        model_hf_ids = available_model_hf_ids(config)
 
     payload = {
         "runtime": config.runtime,
@@ -464,16 +476,18 @@ def main() -> None:
         f"runtime={config.runtime}, {target_desc}, метрики на :{config.metrics_port}/metrics"
     )
 
-    send_heartbeat(config)
+    current_models = available_model_hf_ids(config)
+    send_heartbeat(config, model_hf_ids=current_models)
     last_heartbeat = time.monotonic()
 
     while True:
         if time.monotonic() - last_heartbeat >= max(0.0, config.heartbeat_seconds - 0.5):
-            send_heartbeat(config)
+            current_models = available_model_hf_ids(config)
+            send_heartbeat(config, model_hf_ids=current_models)
             last_heartbeat = time.monotonic()
 
         try:
-            code, job = api("GET", "/stand/jobs/next", config=config)
+            code, job = api("GET", next_job_path(current_models), config=config)
         except (urllib.error.URLError, OSError) as error:
             log(f"нет связи с API: {error}")
             code, job = None, None

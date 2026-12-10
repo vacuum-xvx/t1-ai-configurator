@@ -364,6 +364,10 @@ def make_handler(feed: PriceFeed):
             path = route(self.path)
             if path not in ("/refresh", "/apply"):
                 return self._json(404, {"error": "not found"})
+            content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            has_csrf_header = bool(self.headers.get("X-Requested-With") or self.headers.get("X-XSRF-TOKEN"))
+            if content_type != "application/json" and not has_csrf_header:
+                return self._json(403, {"error": "Требуется заголовок Content-Type: application/json"})
             if not self._allowed(admin=True):
                 return None
             if path == "/refresh":

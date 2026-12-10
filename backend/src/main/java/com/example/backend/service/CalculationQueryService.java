@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -62,6 +63,12 @@ public class CalculationQueryService {
         Calculation calculation = findCalculation(id);
         try {
             JsonNode result = objectMapper.readTree(calculation.getResult());
+            JsonNode snapshot = calculation.getCatalogSnapshot() != null
+                    ? objectMapper.readTree(calculation.getCatalogSnapshot())
+                    : null;
+            JsonNode input = calculation.getInputData() != null
+                    ? objectMapper.readTree(calculation.getInputData())
+                    : null;
             java.util.Set<Long> modelIds = new java.util.HashSet<>();
             java.util.Set<Long> gpuIds = new java.util.HashSet<>();
             java.util.List<JsonNode> candidates = new java.util.ArrayList<>();
@@ -71,6 +78,9 @@ public class CalculationQueryService {
             if (result != null && result.get("candidates") != null && result.get("candidates").isArray()) {
                 result.get("candidates").forEach(candidates::add);
             }
+            if (result != null && result.get("rejectedCandidates") != null && result.get("rejectedCandidates").isArray()) {
+                result.get("rejectedCandidates").forEach(candidates::add);
+            }
             for (JsonNode candidate : candidates) {
                 if (candidate.hasNonNull("modelId")) {
                     modelIds.add(candidate.get("modelId").asLong());
@@ -79,9 +89,20 @@ public class CalculationQueryService {
                     gpuIds.add(candidate.get("gpuId").asLong());
                 }
             }
+            if (snapshot != null && snapshot.hasNonNull("model") && snapshot.get("model").hasNonNull("id")) {
+                modelIds.add(snapshot.get("model").get("id").asLong());
+            }
+            if (input != null) {
+                if (input.hasNonNull("model") && input.get("model").hasNonNull("modelId")) {
+                    modelIds.add(input.get("model").get("modelId").asLong());
+                }
+                if (input.hasNonNull("gpuId")) {
+                    gpuIds.add(input.get("gpuId").asLong());
+                }
+            }
             java.util.Set<Long> known = new java.util.HashSet<>();
-            if (calculation.getCatalogSnapshot() != null) {
-                JsonNode tests = objectMapper.readTree(calculation.getCatalogSnapshot()).get("tests");
+            if (snapshot != null) {
+                JsonNode tests = snapshot.get("tests");
                 if (tests != null && tests.isArray()) {
                     tests.forEach(test -> {
                         if (test.hasNonNull("id")) {
@@ -92,6 +113,8 @@ public class CalculationQueryService {
             }
             java.util.List<Long> fresh = benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc().stream()
                     .filter(test -> !known.contains(test.getId()))
+                    .filter(test -> test.getSourceType() != TestSourceType.SIMULATOR
+                            && test.getSourceType() != TestSourceType.UNVERIFIED_API)
                     .filter(test -> modelIds.contains(test.getModel().getId()))
                     .filter(test -> gpuIds.contains(test.getGpu().getId()))
                     .map(com.example.backend.entity.BenchmarkTest::getId)
@@ -281,24 +304,27 @@ public class CalculationQueryService {
             }
 
             JsonNode platformNodes = snapshot.get("platforms");
+            boolean isOwnEquipment = request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT;
 
-            if (platformNodes == null || !platformNodes.isArray()) {
+            if (!isOwnEquipment && (platformNodes == null || !platformNodes.isArray())) {
                 throw new IllegalStateException("В снимке расчёта отсутствует список серверных платформ");
             }
 
             List<ServerPlatform> platforms = new ArrayList<>();
 
-            for (JsonNode platformNode : platformNodes) {
-                platforms.add(objectMapper.treeToValue(platformNode, ServerPlatform.class));
+            if (platformNodes != null && platformNodes.isArray()) {
+                for (JsonNode platformNode : platformNodes) {
+                    platforms.add(objectMapper.treeToValue(platformNode, ServerPlatform.class));
+                }
             }
 
-            if (platforms.isEmpty()) {
+            if (platforms.isEmpty() && !isOwnEquipment) {
                 throw new IllegalStateException("Список серверных платформ в снимке пуст");
             }
 
             Map<String, BigDecimal> settings = readSnapshotSettings(snapshot);
             List<CostItem> costItems = readSnapshotCostItems(snapshot);
-            List<BenchmarkTest> benchmarkTests = restoreBenchmarkTests(snapshot, gpus);
+            List<BenchmarkTest> benchmarkTests = restoreBenchmarkTests(snapshot, gpus, model);
 
             CalculationExecutionService.CalculationData data =
                     calculationExecutionService.calculate(
@@ -411,7 +437,7 @@ public class CalculationQueryService {
         return objectMapper.treeToValue(gpuNode, Gpu.class);
     }
 
-    private List<BenchmarkTest> restoreBenchmarkTests(JsonNode snapshot, List<Gpu> gpus) throws Exception {
+    private List<BenchmarkTest> restoreBenchmarkTests(JsonNode snapshot, List<Gpu> gpus, AiModel snapshotModel) throws Exception {
 
         JsonNode testsNode = snapshot.get("tests");
 
@@ -444,6 +470,13 @@ public class CalculationQueryService {
             testModel.setLayersCount(saved.modelLayersCount());
             testModel.setKvHeads(saved.modelKvHeads());
             testModel.setHeadSize(saved.modelHeadSize());
+            Integer fullAttentionLayers = saved.modelFullAttentionLayersCount();
+            if (fullAttentionLayers == null
+                    && snapshotModel != null
+                    && Objects.equals(snapshotModel.getId(), saved.modelId())) {
+                fullAttentionLayers = snapshotModel.getFullAttentionLayersCount();
+            }
+            testModel.setFullAttentionLayersCount(fullAttentionLayers);
 
             test.setModel(testModel);
             test.setGpu(gpu);

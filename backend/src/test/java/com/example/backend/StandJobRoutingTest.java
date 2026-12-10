@@ -828,7 +828,7 @@ class StandJobRoutingTest {
                 .andExpect(jsonPath("$.stands[0].isSimulator").value(false))
                 .andExpect(jsonPath("$.stands[0].eligible").value(true));
 
-        when(mockJobService.getNext("Bearer stnd_empty")).thenReturn(null);
+        when(mockJobService.getNext("Bearer stnd_empty", null)).thenReturn(null);
         when(mockAuthService.authenticate("Bearer stnd_empty"))
                 .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
         mockMvc.perform(get("/stand/jobs/next")

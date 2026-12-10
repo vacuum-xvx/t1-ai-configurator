@@ -239,6 +239,29 @@ def summarize_engine_failure(log_text: str) -> str:
 
 
 _SAFE_PATH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
+_SAFE_CONTAINER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def _safe_container_name(raw: Optional[str]) -> str:
+    name = (raw or "ai-configurator-engine").strip()
+    if not _SAFE_CONTAINER_RE.match(name):
+        raise ValueError("Некорректное имя Docker-контейнера движка")
+    return name
+
+
+def _safe_volume_host_path(path: str) -> str:
+    cleaned = (path or "").strip()
+    if (
+        not cleaned
+        or ":" in cleaned
+        or "\n" in cleaned
+        or "\r" in cleaned
+        or "\x00" in cleaned
+        or cleaned.startswith("-")
+        or ".." in cleaned.split("/")
+    ):
+        raise ValueError("Некорректный путь для монтирования в Docker volume")
+    return cleaned
 
 
 def remote_path_arg(path: str) -> str:
@@ -757,7 +780,7 @@ def _process_mode(env_info: dict) -> bool:
 
 def _stop_our_engine(ssh_cfg: SshConfig, stand: dict) -> None:
     """Останавливает движок, запущенный сервисом (контейнер или группу процессов по PID-файлу)."""
-    cname = shlex.quote(stand.get("sshEngineContainer") or "ai-configurator-engine")
+    cname = shlex.quote(_safe_container_name(stand.get("sshEngineContainer")))
     run_ssh_command(
         ssh_cfg,
         f"docker rm -f {cname} >/dev/null 2>&1; "
@@ -825,7 +848,7 @@ def _ensure_engine_running_over_ssh(
     kv_cache_dtype = "fp8" if kv_prec == "FP8" else None
     sizing = engine_sizing_args(job)
 
-    cname = stand.get("sshEngineContainer") or "ai-configurator-engine"
+    cname = _safe_container_name(stand.get("sshEngineContainer"))
     cache_dir = _find_model_cache_dir(ssh_cfg, hf_id, stand.get("sshHfCacheDir"))
     if not cache_dir:
         # Весов на стенде нет – их скачает движок: закрытую модель без доступа отсекаем сразу
@@ -904,7 +927,7 @@ def _ensure_engine_running_over_ssh(
             return False, f"Не удалось запустить vLLM внутри контейнера: {err}"
     else:
         # Сценарий А: Полноценный GPU-сервер с Docker
-        hf_cache = stand.get("sshHfCacheDir") or "$HOME/.cache/huggingface"
+        hf_cache = _safe_volume_host_path(stand.get("sshHfCacheDir") or "$HOME/.cache/huggingface")
         reg_domain = stand.get("registryDomain")
         reg_user = stand.get("registryUsername")
         reg_pass = stand.get("registryPassword")
@@ -935,7 +958,7 @@ def _ensure_engine_running_over_ssh(
         report_progress(f"Запуск Docker-контейнера движка {cname}", 25, None, None)
         if cache_dir:
             # Нашли уже скачанную модель — монтируем этот каталог и указываем его движку
-            volume = f"-v {remote_path_arg(cache_dir)}:/models-cache "
+            volume = f"-v {remote_path_arg(_safe_volume_host_path(cache_dir))}:/models-cache "
         else:
             volume = f"-v {remote_path_arg(hf_cache)}:/root/.cache/huggingface "
         # Точка входа задаётся явно: у образов vLLM и SGLang она разная, а команда у нас одна
@@ -1045,7 +1068,7 @@ def execute_ssh_job(
     env_info = inspect_remote_environment(ssh_cfg, engine_port=engine_port)
 
     # Карта занята чужой задачей – замер был бы занижен: не запускаем, заявка подождёт в очереди
-    engine_container = stand.get("sshEngineContainer") or "ai-configurator-engine"
+    engine_container = _safe_container_name(stand.get("sshEngineContainer"))
     occupancy = gpu_occupancy(ssh_cfg, "idle", engine_container)
     if occupancy.get("busy"):
         return None, {

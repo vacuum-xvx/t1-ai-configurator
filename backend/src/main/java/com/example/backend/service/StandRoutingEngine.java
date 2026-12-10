@@ -116,6 +116,22 @@ public class StandRoutingEngine {
                 + ". Другую модель сервис сюда не скачает: выберите запущенную или добавьте стенду SSH-доступ";
     }
 
+    public boolean hasLiveVerifiedGpuStandForJob(
+            StandJob job,
+            List<Stand> allStands,
+            OffsetDateTime now
+    ) {
+        OffsetDateTime effectiveNow = now != null ? now : OffsetDateTime.now();
+        List<Stand> stands = allStands != null ? allStands : List.of();
+        return stands.stream()
+                .filter(other -> !other.isSimulator()
+                        && other.getVerificationLevel() == StandVerificationLevel.VERIFIED_GPU)
+                .filter(other -> !standService.availableExecutors(other, effectiveNow).isEmpty())
+                .filter(other -> checkBaseCapability(other, job).eligible())
+                .anyMatch(other -> pickExecutorForStand(
+                        other, job, standService.availableExecutors(other, effectiveNow)) != null);
+    }
+
     public RoutingDecision evaluate(
             Stand stand,
             StandJob job,
@@ -167,14 +183,7 @@ public class StandRoutingEngine {
         // Приоритет подтверждённых реальных GPU над симуляторами и неподтверждёнными API
         if ((stand.isSimulator() || stand.getVerificationLevel() == StandVerificationLevel.UNVERIFIED_API)
                 && job.getTargetStand() == null) {
-            boolean hasLiveVerifiedGpuStand = stands.stream()
-                    .filter(other -> !other.isSimulator()
-                            && other.getVerificationLevel() == StandVerificationLevel.VERIFIED_GPU)
-                    .filter(other -> !standService.availableExecutors(other, effectiveNow).isEmpty())
-                    .filter(other -> checkBaseCapability(other, job).eligible())
-                    .anyMatch(other -> pickExecutorForStand(
-                            other, job, standService.availableExecutors(other, effectiveNow)) != null);
-            if (hasLiveVerifiedGpuStand) {
+            if (hasLiveVerifiedGpuStandForJob(job, stands, effectiveNow)) {
                 return new RoutingDecision(false, "Есть живой реальный GPU-стенд");
             }
         }
