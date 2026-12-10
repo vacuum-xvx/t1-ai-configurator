@@ -125,6 +125,8 @@ export default function GpuModelsDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         aria-describedby={undefined}
+        // Иначе фокус встаёт на «?» в заголовке и подсказка открывается сама
+        onOpenAutoFocus={(event) => event.preventDefault()}
         className="max-h-[92vh] gap-5 overflow-y-auto [--dialog-pad:2rem] sm:max-w-4xl"
       >
         <DialogHeader>

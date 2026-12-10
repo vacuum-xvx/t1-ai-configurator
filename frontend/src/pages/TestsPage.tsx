@@ -73,11 +73,14 @@ const columns: [string, (test: BenchmarkTest, search: string) => ReactNode][] = 
       '–',
   ],
   ['Точность весов / KV', (test) => formatTestPrecisions(test.weightsPrecision, test.kvPrecision)],
-  ['T_in / T_out', (test) => number(test.inputTokens) + ' / ' + number(test.outputTokens)],
-  ['S', (test) => number(test.concurrency)],
+  [
+    'Запрос / ответ, токенов',
+    (test) => number(test.inputTokens) + ' / ' + number(test.outputTokens),
+  ],
+  ['Параллельно', (test) => number(test.concurrency)],
   ['TTFT p99, мс', (test) => number(test.ttftP99Ms)],
   ['TPOT p99, мс', (test) => number(test.tpotP99Ms)],
-  ['Throughput, ток/с', (test) => number(test.outputThroughput)],
+  ['Генерация, ток/с', (test) => number(test.outputThroughput)],
   ['RPS', (test) => number(test.requestThroughput)],
   ['Тип источника', (test) => <TestSourceBadge source={test.sourceType} />],
   [

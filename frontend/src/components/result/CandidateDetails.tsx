@@ -176,7 +176,7 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
               ['Копий в сервере', formatNumber(placement?.copiesPerServer)],
               ['Мощность сервера', unit(placement?.serverPowerKw, 'кВт')],
               ['Серверов в стойке', formatNumber(placement?.serversPerRack)],
-              ['Throughput', unit(performance?.throughput, 'ток/с', 0)],
+              ['Генерация', unit(performance?.throughput, 'ток/с', 0)],
             ]}
           />
         )}

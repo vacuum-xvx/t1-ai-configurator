@@ -29,10 +29,15 @@ const percentileRows = [
 ] as const;
 
 function SourceLink({ url }: { url?: string | null }) {
+  // stand://jobs/26 – внутренняя метка бэкенда для теста, снятого нашим сервисом: не ссылка
+  const job = url?.match(/^stand:\/\/jobs\/(\w+)$/)?.[1];
+  if (job) {
+    return <span>{/^\d+$/.test(job) ? `Заявка №${job} на стенде` : 'Заявка на стенде'}</span>;
+  }
   let href;
   try {
     const parsed = new URL(url ?? '');
-    if (['http:', 'https:', 'stand:'].includes(parsed.protocol)) href = parsed.href;
+    if (['http:', 'https:'].includes(parsed.protocol)) href = parsed.href;
   } catch {
     href = null;
   }
@@ -58,13 +63,13 @@ function TestPassport({ test }: { test: BenchmarkTest }) {
     ['Версия рантайма', test.runtimeVersion],
     ['Точность весов', test.weightsPrecision],
     ['Точность KV-кэша', test.kvPrecision],
-    ['T_in, токенов', number(test.inputTokens)],
-    ['T_out, токенов', number(test.outputTokens)],
-    ['S, одновременных запросов', number(test.concurrency)],
+    ['Запрос, токенов', number(test.inputTokens)],
+    ['Ответ, токенов', number(test.outputTokens)],
+    ['Параллельных запросов', number(test.concurrency)],
     ['Заданная частота запросов, запр/с', number(test.requestRate)],
     ['Количество запросов', number(test.numRequests)],
     ['Прогревочных запросов', number(test.numWarmups)],
-    ['Throughput, ток/с', number(test.outputThroughput)],
+    ['Генерация, токенов/с', number(test.outputThroughput)],
     ['RPS, запр/с', number(test.requestThroughput)],
     ...(test.successRate != null
       ? ([['Успешных запросов, %', number(test.successRate)]] as [string, ReactNode][])

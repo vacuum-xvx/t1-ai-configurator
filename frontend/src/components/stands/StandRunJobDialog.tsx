@@ -246,7 +246,7 @@ function StandRunJobForm({
       return;
     }
     if (!parsedInput || !parsedOutput || !parsedConcurrency) {
-      setError('Параметры нагрузки (T_in, T_out, concurrency) должны быть целыми числами больше 0');
+      setError('Токены запроса и ответа и число параллельных запросов – целые числа больше 0');
       return;
     }
     if (Number.isNaN(parsedRate)) {
