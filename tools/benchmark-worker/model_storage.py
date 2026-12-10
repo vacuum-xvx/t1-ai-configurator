@@ -47,16 +47,30 @@ STORAGE_SCRIPT = _ROOTS + r"""
 WEIGHTS = (".safetensors", ".bin", ".gguf", ".pt")
 
 def size_of(path):
-    # Снапшоты HF – ссылки на blobs: считаем только настоящие файлы, ссылки не повторяем
-    total = 0
-    for base, dirs, files in os.walk(path):
-        for name in files:
-            full = os.path.join(base, name)
-            if not os.path.islink(full):
-                try:
-                    total += os.lstat(full).st_size
-                except OSError:
-                    pass
+    # Размер того, на что указывают файлы: снапшоты HF – ссылки на blobs, а blobs или веса могут
+    # лежать на другом диске (вынесенный кэш, смонтированный том). Каждый настоящий файл – один раз
+    total, seen_files, seen_dirs = 0, set(), set()
+    stack = [path]
+    while stack:
+        current = stack.pop()
+        real = os.path.realpath(current)
+        if real in seen_dirs:
+            continue
+        seen_dirs.add(real)
+        try:
+            entries = list(os.scandir(current))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                st = os.stat(entry.path)  # по ссылке – размер цели
+            except OSError:
+                continue  # битая ссылка
+            if entry.is_dir():
+                stack.append(entry.path)
+            elif (st.st_dev, st.st_ino) not in seen_files:
+                seen_files.add((st.st_dev, st.st_ino))
+                total += st.st_size
     return total
 
 def complete(path):
