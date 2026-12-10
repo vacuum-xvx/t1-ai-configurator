@@ -119,6 +119,13 @@ public class ServerPlatformService {
         platform.setGpuFormFactor(dto.getGpuFormFactor());
         platform.setNvlink(dto.getNvlink());
         platform.setHeightU(dto.getHeightU());
+        platform.setCpuModel(blankToNull(dto.getCpuModel()));
+        platform.setRamGb(dto.getRamGb());
+        platform.setStorage(blankToNull(dto.getStorage()));
+        platform.setStorageTb(dto.getStorageTb());
+        platform.setNetwork(blankToNull(dto.getNetwork()));
+        platform.setInterconnect(blankToNull(dto.getInterconnect()));
+        platform.setCustomer(blankToNull(dto.getCustomer()));
         platform.setCpuCount(dto.getCpuCount());
         platform.setCpuTdpW(dto.getCpuTdpW());
         platform.setOtherPowerW(dto.getOtherPowerW());
@@ -144,4 +151,9 @@ public class ServerPlatformService {
         fill(platform, dto);
         return repository.save(platform);
     }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
 }

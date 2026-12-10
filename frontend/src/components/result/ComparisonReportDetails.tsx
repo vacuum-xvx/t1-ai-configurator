@@ -99,7 +99,7 @@ export function OfferSources({
   const calculationReference = [
     'Расчёт по методике Т1',
     settingsReference,
-    catalogDate && 'снимок каталога на ' + catalogDate,
+    catalogDate && 'цены и характеристики из каталога на ' + catalogDate,
   ]
     .filter(Boolean)
     .join(', ');

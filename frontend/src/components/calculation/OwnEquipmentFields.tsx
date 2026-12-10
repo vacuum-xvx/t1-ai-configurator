@@ -253,6 +253,20 @@ export function OwnEquipmentOptions({
   );
 }
 
+/** Конфигурация сервера одной строкой: «2 × Xeon 6430 · 1 024 ГБ ОЗУ · 2 × 3,84 ТБ NVMe · 2 × 100 GbE». */
+function platformSummary(platform?: ServerPlatform) {
+  if (!platform) return '';
+  return [
+    platform.cpuModel &&
+      (platform.cpuCount != null ? platform.cpuCount + ' × ' : '') + platform.cpuModel,
+    platform.ramGb != null && platform.ramGb.toLocaleString('ru-RU') + ' ГБ ОЗУ',
+    platform.storage,
+    platform.network,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function OwnEquipmentPlacementFields({
   form,
   platforms,
@@ -287,8 +301,14 @@ export function OwnEquipmentPlacementFields({
             ))}
           </select>
           <FieldError id="own-platform-error">{errors.server_platform?.message}</FieldError>
-          {platform === 'auto' && (
+          {platform === 'auto' ? (
             <FieldDescription>В мощности сервера учитываются только GPU.</FieldDescription>
+          ) : (
+            platformSummary(platforms.find(({ id }) => String(id) === platform)) && (
+              <FieldDescription>
+                {platformSummary(platforms.find(({ id }) => String(id) === platform))}
+              </FieldDescription>
+            )
           )}
         </Field>
       )}

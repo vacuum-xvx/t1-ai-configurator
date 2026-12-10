@@ -48,6 +48,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
 import GpuModelsDialog from '@/components/catalog/GpuModelsDialog';
+import PlatformDetailsDialog from '@/components/catalog/PlatformDetailsDialog';
 import { groupByPrecision, parseWeightVariants } from '@/lib/weightVariants';
 import { cn, displayText } from '@/lib/utils';
 
@@ -503,6 +504,17 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
     ['Высота', (item) => (item.heightU == null ? 'оценка' : formatNumber(item.heightU) + 'U')],
     [
+      'CPU и ОЗУ',
+      (item) =>
+        [
+          displayText(item.cpuModel) &&
+            (item.cpuCount != null ? item.cpuCount + ' × ' : '') + item.cpuModel,
+          item.ramGb != null && formatNumber(item.ramGb) + ' ГБ',
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'нет данных',
+    ],
+    [
       'Быстрая связь карт',
       (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет'),
     ],
@@ -631,6 +643,7 @@ export default function CatalogPage() {
   const [editingItem, setEditingItem] = useState<CatalogRow | null>(null);
   // Карта, для которой открыт список «какие модели потянет»
   const [modelsGpu, setModelsGpu] = useState<CatalogRow | null>(null);
+  const [openPlatform, setOpenPlatform] = useState<CatalogRow | null>(null);
   const [itemToDelete, setItemToDelete] = useState<CatalogRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -853,7 +866,24 @@ export default function CatalogPage() {
             gpuTestsColumn(gpuTestCounts, gpuTestsFailed),
             ...columnsByType.gpu,
           ]
-        : columnsByType[activeTab];
+        : activeTab === 'platform'
+          ? [
+              [
+                'Название',
+                (item) => (
+                  <button
+                    type="button"
+                    className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+                    title={'Полная конфигурация ' + item.name}
+                    onClick={() => setOpenPlatform(item)}
+                  >
+                    {item.name}
+                  </button>
+                ),
+              ],
+              ...columnsByType.platform.slice(1),
+            ]
+          : columnsByType[activeTab];
   const emptyTableMessage = loading
     ? 'Загрузка…'
     : failed
@@ -1297,6 +1327,20 @@ export default function CatalogPage() {
       </Tabs>
 
       {modelsGpu && <GpuModelsDialog gpu={modelsGpu} onClose={() => setModelsGpu(null)} />}
+      {openPlatform && (
+        <PlatformDetailsDialog
+          platform={openPlatform}
+          onClose={() => setOpenPlatform(null)}
+          onEdit={
+            canEditCatalog
+              ? () => {
+                  setEditingItem(openPlatform);
+                  setOpenPlatform(null);
+                }
+              : undefined
+          }
+        />
+      )}
       {showEntryDialog &&
         (entryType !== 'config' || sections.platform ? (
           <CatalogEntryDialog

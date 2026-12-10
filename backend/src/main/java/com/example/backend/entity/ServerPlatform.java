@@ -41,6 +41,33 @@ public class ServerPlatform {
     @Column(name = "height_u")
     private Integer heightU;
 
+    /** Модель процессора, например «Intel Xeon Gold 6430». */
+    @Column(name = "cpu_model", length = 255)
+    private String cpuModel;
+
+    @Column(name = "ram_gb")
+    private Integer ramGb;
+
+    /** Накопители как у заказчика, текстом: «2 × 3,84 ТБ NVMe». */
+    @Column(length = 255)
+    private String storage;
+
+    /** Объём накопителей всего – для проверки, влезут ли веса. */
+    @Column(name = "storage_tb", precision = 10, scale = 2)
+    private BigDecimal storageTb;
+
+    /** Сеть текстом: «2 × 100 GbE», «4 × 400G InfiniBand». */
+    @Column(length = 255)
+    private String network;
+
+    /** Быстрая связь карт по названию: NVLink, MetaXLink, HCCS. */
+    @Column(length = 100)
+    private String interconnect;
+
+    /** Чья это конфигурация – если платформу завели по данным заказчика. */
+    @Column(length = 255)
+    private String customer;
+
     @Column(name = "cpu_count", nullable = false)
     private Integer cpuCount;
 

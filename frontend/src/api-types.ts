@@ -47,6 +47,14 @@ export interface ServerPlatform {
   nvlink?: boolean | null;
   /** Высота в юнитах; null – расчёт оценит по слотам и форм-фактору. */
   heightU?: number | null;
+  /** Полная конфигурация заказчика – все поля необязательные. */
+  cpuModel?: string | null;
+  ramGb?: number | null;
+  storage?: string | null;
+  storageTb?: number | null;
+  network?: string | null;
+  interconnect?: string | null;
+  customer?: string | null;
   cpuCount?: number | null;
   cpuTdpW?: number | null;
   otherPowerW?: number | null;

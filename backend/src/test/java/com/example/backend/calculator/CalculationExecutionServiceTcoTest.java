@@ -123,6 +123,24 @@ class CalculationExecutionServiceTcoTest {
         assertEquals(5, byEstimate.serversPerRack());
     }
 
+    @Test
+    void warnsWhenCustomerServerHasTooLittleRamOrDisk() {
+        ServerPlatform server = platform();
+        Gpu gpu = gpu();
+        assertTrue(CalculationExecutionService.serverConfigWarnings(server, gpu, 8, new BigDecimal("140")).isEmpty());
+
+        server.setRamGb(256);
+        server.setStorageTb(new BigDecimal("0.15"));
+        List<String> warnings = CalculationExecutionService.serverConfigWarnings(server, gpu, 8, new BigDecimal("140"));
+        assertEquals(2, warnings.size());
+        assertTrue(warnings.get(0).contains("256 ГБ") && warnings.get(0).contains("640 ГБ"));
+        assertTrue(warnings.get(1).contains("0.15 ТБ"));
+
+        server.setRamGb(1024);
+        server.setStorageTb(new BigDecimal("3.84"));
+        assertTrue(CalculationExecutionService.serverConfigWarnings(server, gpu, 8, new BigDecimal("140")).isEmpty());
+    }
+
     private static CalculationRequestDto request() {
         return new CalculationRequestDto(
                 CalculationRequestDto.Scenario.NEW_SELECTION,

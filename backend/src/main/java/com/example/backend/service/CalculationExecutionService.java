@@ -1298,6 +1298,8 @@ public class CalculationExecutionService {
 
         int serversPerRack = Math.min(serversPerRackByPower, serversPerRackBySpace);
 
+        warnings.addAll(serverConfigWarnings(selectedPlatform, selectedGpu, cardsPerServer, selected.weightsGb()));
+
         int calculatedRacks = divideCeiling(BigDecimal.valueOf(calculatedServers), BigDecimal.valueOf(serversPerRack));
 
         // Для сценария собственного оборудования используем
@@ -2423,6 +2425,35 @@ public class CalculationExecutionService {
             return slots >= 8 ? 8 : 4;
         }
         return slots >= 5 ? 4 : 2;
+    }
+
+
+    /**
+     * Полная конфигурация сервера заказчика: хватит ли ОЗУ и дисков под выбранные карты и модель.
+     * Только предупреждения – подбор от них не меняется. Нет данных – молчим.
+     */
+    public static List<String> serverConfigWarnings(ServerPlatform platform, Gpu gpu, int cardsPerServer, BigDecimal weightsGb) {
+        List<String> result = new ArrayList<>();
+        if (platform == null) {
+            return result;
+        }
+        if (platform.getRamGb() != null && gpu != null && gpu.getVramGb() != null) {
+            long vramInServer = (long) gpu.getVramGb() * cardsPerServer;
+            if (platform.getRamGb() < vramInServer) {
+                result.add("ОЗУ сервера (" + platform.getRamGb() + " ГБ) меньше видеопамяти карт в нём ("
+                        + vramInServer + " ГБ): веса грузятся через ОЗУ, запуск модели будет медленным или не пройдёт."
+                        + " Обычно ставят ОЗУ не меньше суммарной видеопамяти");
+            }
+        }
+        if (platform.getStorageTb() != null && weightsGb != null) {
+            // Веса плюс запас на кэш движка, токенизатор и систему – не больше 80% дисков
+            BigDecimal usableGb = platform.getStorageTb().multiply(new BigDecimal("1000")).multiply(new BigDecimal("0.8"));
+            if (weightsGb.compareTo(usableGb) > 0) {
+                result.add("Веса модели (≈ " + weightsGb.setScale(0, RoundingMode.HALF_UP) + " ГБ) не поместятся на диски сервера ("
+                        + platform.getStorageTb().stripTrailingZeros().toPlainString() + " ТБ): нужен накопитель больше");
+            }
+        }
+        return result;
     }
 
 }

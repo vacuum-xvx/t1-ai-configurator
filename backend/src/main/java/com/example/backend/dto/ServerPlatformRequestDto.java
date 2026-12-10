@@ -53,6 +53,29 @@ public class ServerPlatformRequestDto {
     @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer heightU;
 
+    @Size(max = 255, message = "Модель CPU – не длиннее 255 символов")
+    private String cpuModel;
+
+    @Positive(message = "ОЗУ должно быть больше 0")
+    @Max(value = 65536, message = "ОЗУ – не больше 65 536 ГБ")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    private Integer ramGb;
+
+    @Size(max = 255, message = "Накопители – не длиннее 255 символов")
+    private String storage;
+
+    @DecimalMin(value = "0.0", inclusive = false, message = "Объём накопителей должен быть больше 0")
+    private BigDecimal storageTb;
+
+    @Size(max = 255, message = "Сеть – не длиннее 255 символов")
+    private String network;
+
+    @Size(max = 100, message = "Тип связи карт – не длиннее 100 символов")
+    private String interconnect;
+
+    @Size(max = 255, message = "Заказчик – не длиннее 255 символов")
+    private String customer;
+
     @NotNull(message = "Количество CPU обязательно")
     @Min(value = 1, message = "Количество CPU должно быть 1 или 2")
     @Max(value = 2, message = "Количество CPU должно быть 1 или 2")

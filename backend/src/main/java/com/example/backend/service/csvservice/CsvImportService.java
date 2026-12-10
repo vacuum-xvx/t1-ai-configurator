@@ -203,6 +203,13 @@ public class CsvImportService {
                 "форм_фактор_gpu", "gpuFormFactor",
                 "nvlink",
                 "высота_u", "heightU",
+                "модель_cpu", "cpuModel",
+                "озу_гб", "ramGb",
+                "накопители", "storage",
+                "объём_дисков_тб", "объем_дисков_тб", "storageTb",
+                "сеть", "network",
+                "связь_карт", "interconnect",
+                "заказчик", "customer",
                 "число_cpu", "cpuCount",
                 "tdp_cpu_вт", "cpuTdpW",
                 "прочая_мощность_вт", "otherPowerW",
@@ -515,6 +522,19 @@ public class CsvImportService {
         if (!heightU.isBlank()) {
             dto.setHeightU(parseInteger(heightU, "Высота сервера, U"));
         }
+        dto.setCpuModel(value(record, headers, "модель_cpu", "cpuModel"));
+        String ramGb = value(record, headers, "озу_гб", "ramGb");
+        if (!ramGb.isBlank()) {
+            dto.setRamGb(parseInteger(ramGb, "ОЗУ, ГБ"));
+        }
+        dto.setStorage(value(record, headers, "накопители", "storage"));
+        String storageTb = value(record, headers, "объём_дисков_тб", "объем_дисков_тб", "storageTb");
+        if (!storageTb.isBlank()) {
+            dto.setStorageTb(parseBigDecimal(storageTb));
+        }
+        dto.setNetwork(value(record, headers, "сеть", "network"));
+        dto.setInterconnect(value(record, headers, "связь_карт", "interconnect"));
+        dto.setCustomer(value(record, headers, "заказчик", "customer"));
         dto.setCpuCount(parseInteger(value(record, headers, "число_cpu", "cpuCount"), "Количество CPU"));
         dto.setCpuTdpW(parseInteger(value(record, headers, "tdp_cpu_вт", "cpuTdpW"), "TDP CPU"));
         dto.setOtherPowerW(parseInteger(value(record, headers, "прочая_мощность_вт", "otherPowerW"), "Прочая мощность"));

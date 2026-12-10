@@ -167,6 +167,11 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
   },
   platform: {
     manufacturer: text('Производитель', { required: true, maxLength: 255 }),
+    customer: text('Заказчик', {
+      showOnCreate: true,
+      maxLength: 255,
+      hint: 'Если это сервер заказчика – чей. Карты к нему подберёт расчёт.',
+    }),
     gpuSlots: number('Слоты GPU', { required: true, max: 8 }),
     gpuFormFactor: text('Форм-фактор GPU', {
       required: true,
@@ -183,9 +188,35 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
       max: 20,
       hint: 'Сколько юнитов сервер занимает в стойке. По ней считается, сколько серверов влезет в стойку по месту. Не знаете – оставьте пустым, оценим по слотам: SXM и OAM на 8 карт – 8U, PCIe на 8 карт – 4U, меньше – 2U.',
     }),
+    interconnect: text('Тип связи карт', {
+      showOnCreate: true,
+      maxLength: 100,
+      hint: 'NVLink, MetaXLink, HCCS и т. п. Пусто – только «да/нет» выше.',
+    }),
+    cpuModel: text('Модель CPU', { showOnCreate: true, maxLength: 255 }),
     cpuCount: number('Количество CPU', { required: true, max: 2 }),
     cpuTdpW: number('TDP одного CPU (Вт)', { required: true }),
     otherPowerW: number('Прочее энергопотребление (Вт)', { required: true }),
+    ramGb: number('ОЗУ, ГБ', {
+      showOnCreate: true,
+      min: 1,
+      hint: 'Расчёт предупредит, если ОЗУ меньше видеопамяти карт в сервере: веса грузятся через ОЗУ.',
+    }),
+    storage: text('Накопители', {
+      showOnCreate: true,
+      maxLength: 255,
+      hint: 'Как у заказчика, например «2 × 3,84 ТБ NVMe».',
+    }),
+    storageTb: number('Объём дисков, ТБ', {
+      showOnCreate: true,
+      step: 'any',
+      hint: 'Всего. Расчёт предупредит, если веса модели не поместятся.',
+    }),
+    network: text('Сеть', {
+      showOnCreate: true,
+      maxLength: 255,
+      hint: 'Например «2 × 100 GbE» или «4 × 400G InfiniBand».',
+    }),
     priceWithoutGpuRub: number('Цена без GPU (₽)', { required: true, step: '0.01' }),
     source: text('Источник (ссылка)', { required: true }),
     sourceDate,
