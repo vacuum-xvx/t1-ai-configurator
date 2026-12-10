@@ -229,7 +229,13 @@ public record CalculationResponseDto(
             Integer existingServers,
             Integer additionalServers,
             Integer additionalCards,
-            Boolean equipmentSufficient
+            Boolean equipmentSufficient,
+            /** Серверов в стойке по питанию и по месту; в стойку идёт меньшее. */
+            Integer serversPerRackByPower,
+            Integer serversPerRackBySpace,
+            Integer serverHeightU,
+            /** Высота платформы не указана в каталоге – оценена по слотам и форм-фактору. */
+            Boolean serverHeightEstimated
     ) {}
 
     public record CostDto(

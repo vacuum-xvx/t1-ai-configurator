@@ -202,6 +202,7 @@ public class CsvImportService {
                 "слотов_gpu", "gpuSlots",
                 "форм_фактор_gpu", "gpuFormFactor",
                 "nvlink",
+                "высота_u", "heightU",
                 "число_cpu", "cpuCount",
                 "tdp_cpu_вт", "cpuTdpW",
                 "прочая_мощность_вт", "otherPowerW",
@@ -510,6 +511,10 @@ public class CsvImportService {
             }
         }
 
+        String heightU = value(record, headers, "высота_u", "heightU");
+        if (!heightU.isBlank()) {
+            dto.setHeightU(parseInteger(heightU, "Высота сервера, U"));
+        }
         dto.setCpuCount(parseInteger(value(record, headers, "число_cpu", "cpuCount"), "Количество CPU"));
         dto.setCpuTdpW(parseInteger(value(record, headers, "tdp_cpu_вт", "cpuTdpW"), "TDP CPU"));
         dto.setOtherPowerW(parseInteger(value(record, headers, "прочая_мощность_вт", "otherPowerW"), "Прочая мощность"));

@@ -85,6 +85,44 @@ class CalculationExecutionServiceTcoTest {
         assertEquals(5, calculation.result().yearlyCosts().size());
     }
 
+    @Test
+    void rackHoldsFewerServersWhenSpaceRunsOutBeforePower() {
+        MemoryCalculationService memoryService = mock(MemoryCalculationService.class);
+        CalculationExecutionService service = new CalculationExecutionService(
+                null, null, null, null, null,
+                null, memoryService, null, null, null, new BenchmarkCalibrationService(), null
+        );
+        AiModel model = model();
+        Gpu gpu = gpu();
+        when(memoryService.calculateSnapshot(any(MemoryCalculationRequest.class), eq(model), eq(List.of(gpu)), any()))
+                .thenReturn(new GpuComparisonResult("Test model", 1, 1, List.of(memoryResult())));
+
+        // Сервер 8 × 350 + 2 × 270 + 360 = 3,7 кВт: в 20 кВт по питанию влезает 5
+        Map<String, BigDecimal> settings = new java.util.HashMap<>(settings(5));
+        settings.put("rack_power_limit_kw", new BigDecimal("20"));
+        settings.put("rack_units", new BigDecimal("42"));
+        settings.put("rack_reserved_units", new BigDecimal("2"));
+
+        ServerPlatform tall = platform();
+        tall.setHeightU(10);
+        CalculationResponseDto.PlacementDto byTall = service
+                .calculate(request(), model, List.of(gpu), List.of(tall), settings, List.of(), List.of())
+                .result().placement();
+        assertEquals(5, byTall.serversPerRackByPower());
+        assertEquals(4, byTall.serversPerRackBySpace());
+        assertEquals(4, byTall.serversPerRack());
+        assertEquals(false, byTall.serverHeightEstimated());
+
+        // Высота не указана: PCIe на 8 карт – 4U, по месту 10, упираемся в питание
+        CalculationResponseDto.PlacementDto byEstimate = service
+                .calculate(request(), model, List.of(gpu), List.of(platform()), settings, List.of(), List.of())
+                .result().placement();
+        assertEquals(4, byEstimate.serverHeightU());
+        assertEquals(true, byEstimate.serverHeightEstimated());
+        assertEquals(10, byEstimate.serversPerRackBySpace());
+        assertEquals(5, byEstimate.serversPerRack());
+    }
+
     private static CalculationRequestDto request() {
         return new CalculationRequestDto(
                 CalculationRequestDto.Scenario.NEW_SELECTION,

@@ -10,6 +10,7 @@ public record ServerPlatformResponseDto(
         Integer gpuSlots,
         String gpuFormFactor,
         Boolean nvlink,
+        Integer heightU,
         Integer cpuCount,
         Integer cpuTdpW,
         Integer otherPowerW,

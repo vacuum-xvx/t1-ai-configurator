@@ -45,6 +45,8 @@ export interface ServerPlatform {
   gpuSlots?: number | null;
   gpuFormFactor?: string | null;
   nvlink?: boolean | null;
+  /** Высота в юнитах; null – расчёт оценит по слотам и форм-фактору. */
+  heightU?: number | null;
   cpuCount?: number | null;
   cpuTdpW?: number | null;
   otherPowerW?: number | null;
@@ -434,6 +436,10 @@ export interface PlacementDetails {
   additionalServers?: number | null;
   additionalCards?: number | null;
   equipmentSufficient?: boolean | null;
+  serversPerRackByPower?: number | null;
+  serversPerRackBySpace?: number | null;
+  serverHeightU?: number | null;
+  serverHeightEstimated?: boolean | null;
 }
 
 export interface CostDetails {

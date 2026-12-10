@@ -37,6 +37,10 @@ public class ServerPlatform {
     @Column(nullable = false)
     private Boolean nvlink;
 
+    /** Высота в юнитах; null – не знаем, расчёт оценит по слотам и форм-фактору. */
+    @Column(name = "height_u")
+    private Integer heightU;
+
     @Column(name = "cpu_count", nullable = false)
     private Integer cpuCount;
 

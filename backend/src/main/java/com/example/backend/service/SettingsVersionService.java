@@ -133,6 +133,14 @@ public class SettingsVersionService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Лимит мощности стойки должен быть от 8 до 20 кВт");
             }
 
+            if ("rack_units".equals(key) && (setting.value().compareTo(new java.math.BigDecimal("10")) < 0 || setting.value().compareTo(new java.math.BigDecimal("60")) > 0)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Высота стойки должна быть от 10 до 60U");
+            }
+
+            if ("rack_reserved_units".equals(key) && setting.value().compareTo(new java.math.BigDecimal("10")) > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Место под сеть и питание – не больше 10U");
+            }
+
             if ("n_plus_one".equals(key) && setting.value().compareTo(java.math.BigDecimal.ONE) > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "N+1 должен иметь значение 0 или 1");
             }

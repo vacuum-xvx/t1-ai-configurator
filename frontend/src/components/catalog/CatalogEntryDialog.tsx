@@ -177,6 +177,12 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
       options: { true: 'Да', false: 'Нет' },
       hint: 'Прямая связь карт внутри сервера в обход PCIe: NVLink у NVIDIA, MetaXLink у MetaX, HCCS у Huawei Ascend и т. п. Нужна, чтобы модель, разделённая на несколько карт, не упиралась в обмен данными.',
     }),
+    heightU: number('Высота, U', {
+      showOnCreate: true,
+      min: 1,
+      max: 20,
+      hint: 'Сколько юнитов сервер занимает в стойке. По ней считается, сколько серверов влезет в стойку по месту. Не знаете – оставьте пустым, оценим по слотам: SXM и OAM на 8 карт – 8U, PCIe на 8 карт – 4U, меньше – 2U.',
+    }),
     cpuCount: number('Количество CPU', { required: true, max: 2 }),
     cpuTdpW: number('TDP одного CPU (Вт)', { required: true }),
     otherPowerW: number('Прочее энергопотребление (Вт)', { required: true }),

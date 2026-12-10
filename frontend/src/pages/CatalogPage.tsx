@@ -501,6 +501,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     ['Производитель', (item) => displayText(item.manufacturer) ?? 'нет данных'],
     ['Форм-фактор', (item) => displayText(item.gpuFormFactor) ?? 'нет данных'],
     ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
+    ['Высота', (item) => (item.heightU == null ? 'оценка' : formatNumber(item.heightU) + 'U')],
     [
       'Быстрая связь карт',
       (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет'),

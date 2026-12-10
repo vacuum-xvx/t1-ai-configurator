@@ -1070,7 +1070,8 @@ public class CalculationExecutionService {
                     ),
                     new CalculationResponseDto.PlacementDto(
                             null, null, null, null, null, null,
-                            null, null, null, null, null, null, null, null, null, null
+                            null, null, null, null, null, null, null, null, null, null,
+                            null, null, null, null
                     ),
                     new CalculationResponseDto.CostDto(
                             null, null, null, null, null, null, null
@@ -1276,11 +1277,26 @@ public class CalculationExecutionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Мощность одного сервера (" + serverPowerKw + " кВт) превышает лимит стойки (" + rackPowerLimitKw + " кВт)");
         }
 
-        int serversPerRack = rackPowerLimitKw.divideToIntegralValue(serverPowerKw).intValue();
+        int serversPerRackByPower = rackPowerLimitKw.divideToIntegralValue(serverPowerKw).intValue();
 
-        if (serversPerRack <= 0) {
+        if (serversPerRackByPower <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Невозможно разместить сервер в стойке с заданным лимитом мощности");
         }
+
+        // Стойка ограничена и местом: 42U минус коммутатор, патч-панель и PDU
+        boolean serverHeightEstimated = selectedPlatform == null || selectedPlatform.getHeightU() == null;
+        int serverHeightU = serverHeightEstimated
+                ? estimateServerHeightU(selectedPlatform, cardsPerServer)
+                : selectedPlatform.getHeightU();
+        int usableRackUnits = setting(settings, new BigDecimal("42"), "rack_units")
+                .subtract(setting(settings, new BigDecimal("2"), "rack_reserved_units"))
+                .intValue();
+        int serversPerRackBySpace = usableRackUnits / serverHeightU;
+        if (serversPerRackBySpace <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Сервер высотой " + serverHeightU + "U не помещается в стойку: под серверы в ней " + usableRackUnits + "U");
+        }
+
+        int serversPerRack = Math.min(serversPerRackByPower, serversPerRackBySpace);
 
         int calculatedRacks = divideCeiling(BigDecimal.valueOf(calculatedServers), BigDecimal.valueOf(serversPerRack));
 
@@ -1383,7 +1399,11 @@ public class CalculationExecutionService {
                         existingServers,
                         additionalServers,
                         additionalCards,
-                        equipmentSufficient
+                        equipmentSufficient,
+                        serversPerRackByPower,
+                        serversPerRackBySpace,
+                        serverHeightU,
+                        serverHeightEstimated
                 );
 
         // 6. CAPEX
@@ -2089,7 +2109,8 @@ public class CalculationExecutionService {
                         null, null, null, null,
                         memoryResult.selectedGpuCount(),
                         null, null, null, null, null, null, null,
-                        null, null, null, false
+                        null, null, null, false,
+                        null, null, null, null
                 );
 
         CalculationResponseDto.CostDto cost =
@@ -2390,4 +2411,18 @@ public class CalculationExecutionService {
             return null;
         }
     }
+
+    /**
+     * Высота сервера, если в каталоге её нет: GPU-серверы на SXM/OAM на 8 карт – 8U (HGX, OAM-платы),
+     * на 4 – 4U; PCIe на 5–8 карт – 4U, на 3–4 – 2U, меньше – 2U (с запасом: бывают и 1U).
+     */
+    static int estimateServerHeightU(ServerPlatform platform, int cardsPerServer) {
+        int slots = platform != null && platform.getGpuSlots() != null ? platform.getGpuSlots() : cardsPerServer;
+        String formFactor = platform != null && platform.getGpuFormFactor() != null ? platform.getGpuFormFactor() : "PCIe";
+        if ("SXM".equalsIgnoreCase(formFactor) || "OAM".equalsIgnoreCase(formFactor)) {
+            return slots >= 8 ? 8 : 4;
+        }
+        return slots >= 5 ? 4 : 2;
+    }
+
 }

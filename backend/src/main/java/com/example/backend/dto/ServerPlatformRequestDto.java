@@ -48,6 +48,11 @@ public class ServerPlatformRequestDto {
     @NotNull(message = "Необходимо указать, есть ли быстрая связь между картами (NVLink или аналог)")
     private Boolean nvlink;
 
+    @Min(value = 1, message = "Высота сервера должна быть от 1 до 20U")
+    @Max(value = 20, message = "Высота сервера должна быть от 1 до 20U")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    private Integer heightU;
+
     @NotNull(message = "Количество CPU обязательно")
     @Min(value = 1, message = "Количество CPU должно быть 1 или 2")
     @Max(value = 2, message = "Количество CPU должно быть 1 или 2")

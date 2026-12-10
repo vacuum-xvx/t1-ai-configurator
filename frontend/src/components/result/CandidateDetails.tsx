@@ -1,11 +1,25 @@
 import type { ReactNode } from 'react';
-import type { CostDetails, YearCost } from '@/api-types';
+import type { CostDetails, PlacementDetails, YearCost } from '@/api-types';
 import { InfoHint } from '@/components/ui/info-hint';
 import { formatMoney, formatNumber, type CandidateRow } from './result-data';
 
 function unit(value: unknown, suffix: string, digits = 1) {
   const text = formatNumber(value, digits);
   return text === '–' ? text : text + ' ' + suffix;
+}
+
+function rackHeight(placement?: PlacementDetails | null) {
+  if (placement?.serverHeightU == null) return '–';
+  return placement.serverHeightU + 'U' + (placement.serverHeightEstimated ? ' (оценка)' : '');
+}
+
+/** «4 – по месту» или «5 – по питанию»: во что упёрлась стойка. */
+function rackFit(placement?: PlacementDetails | null) {
+  const fit = formatNumber(placement?.serversPerRack);
+  const { serversPerRackByPower: power, serversPerRackBySpace: space } = placement ?? {};
+  if (power == null || space == null) return fit;
+  if (power === space) return fit + ' – питание и место';
+  return fit + (space < power ? ' – по месту' : ' – по питанию');
 }
 
 function DetailsGroup({
@@ -228,9 +242,10 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
               <>
                 Карт всего = копий × карт на копию. Копия не делится между серверами, поэтому
                 серверов = копий ÷ копий в сервере, с округлением вверх: последний сервер может быть
-                неполным. Серверов в стойке – сколько полных серверов влезает в лимит мощности
-                стойки (в настройках или в форме расчёта), стоек = серверов ÷ серверов в стойке,
-                вверх. Общая мощность – по фактическим картам.
+                неполным. Серверов в стойке – меньшее из двух: сколько полных серверов влезает в
+                лимит мощности стойки (в форме расчёта или в настройках) и сколько по месту (высота
+                стойки минус место под сеть и питание, делённое на высоту сервера). Стоек = серверов
+                ÷ серверов в стойке, вверх. Общая мощность – по фактическим картам.
               </>
             }
             entries={[
@@ -239,7 +254,8 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
               ['Копий в сервере', formatNumber(placement?.copiesPerServer)],
               ['Серверов всего', formatNumber(placement?.servers)],
               ['Мощность полного сервера', unit(placement?.serverPowerKw, 'кВт')],
-              ['Серверов в стойке', formatNumber(placement?.serversPerRack)],
+              ['Высота сервера', rackHeight(placement)],
+              ['Серверов в стойке', rackFit(placement)],
               ['Стоек', formatNumber(placement?.racks)],
               ['Мощность всего', unit(placement?.totalPowerKw, 'кВт')],
             ]}

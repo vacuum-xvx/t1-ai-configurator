@@ -118,6 +118,7 @@ public class ServerPlatformService {
         platform.setGpuSlots(dto.getGpuSlots());
         platform.setGpuFormFactor(dto.getGpuFormFactor());
         platform.setNvlink(dto.getNvlink());
+        platform.setHeightU(dto.getHeightU());
         platform.setCpuCount(dto.getCpuCount());
         platform.setCpuTdpW(dto.getCpuTdpW());
         platform.setOtherPowerW(dto.getOtherPowerW());

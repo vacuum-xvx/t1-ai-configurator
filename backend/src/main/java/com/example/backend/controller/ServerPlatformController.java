@@ -94,6 +94,7 @@ public class ServerPlatformController {
                 platform.getGpuSlots(),
                 platform.getGpuFormFactor(),
                 platform.getNvlink(),
+                platform.getHeightU(),
                 platform.getCpuCount(),
                 platform.getCpuTdpW(),
                 platform.getOtherPowerW(),
