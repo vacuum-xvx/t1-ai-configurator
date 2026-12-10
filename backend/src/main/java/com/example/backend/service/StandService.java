@@ -432,10 +432,6 @@ public class StandService {
 
     public boolean retryCleanup(Long standId) {
         Stand stand = findStandWithDetails(standId);
-        if (taskType != StandTaskType.INSPECT_SSH
-                || (payload != null && Boolean.TRUE.equals(payload.get("trustHostKey")))) {
-            requireAdminIfNotDraft(stand);
-        }
         if (!stand.isCleanupRequired()) {
             return false;
         }
@@ -481,10 +477,6 @@ public class StandService {
             return false;
         }
         Stand stand = findStandWithDetails(standId);
-        if (taskType != StandTaskType.INSPECT_SSH
-                || (payload != null && Boolean.TRUE.equals(payload.get("trustHostKey")))) {
-            requireAdminIfNotDraft(stand);
-        }
         StandTask task = new StandTask();
         task.setStand(stand);
         task.setTaskType(StandTaskType.INSPECT_SSH);
