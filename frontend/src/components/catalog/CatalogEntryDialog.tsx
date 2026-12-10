@@ -93,6 +93,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     developer: text('Разработчик', { required: true, maxLength: 255 }),
     paramsMrd: number('Параметры (млрд)', { required: true, step: 'any' }),
     activeParamsMrd: number('Активные параметры (MoE), млрд', {
+      showOnCreate: true,
       hint: 'Число параметров, используемых для обработки одного токена. Полное число параметров указано в поле «Параметры (млрд)».',
       step: 'any',
       validate: (value, { paramsMrd }) =>
@@ -115,23 +116,29 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
         );
       },
     }),
-    layersCount: number('Слои'),
-    attentionHeads: number('Головы'),
-    kvHeads: number('KV-головы'),
-    headSize: number('Размер головы'),
-    hfId: text('ID на Hugging Face', { maxLength: 255 }),
+    // Без слоёв и голов не посчитать KV-кэш – как и при добавлении с Hugging Face, без них модель не берём
+    layersCount: number('Слои', { required: true }),
+    attentionHeads: number('Головы', { required: true }),
+    kvHeads: number('KV-головы', { required: true }),
+    headSize: number('Размер головы', { required: true }),
+    hfId: text('ID на Hugging Face', {
+      required: true,
+      maxLength: 255,
+      hint: 'Например, Qwen/Qwen3-8B. По нему стенд скачивает веса и токенизатор для теста, а у стенда по API – находит модель среди запущенных.',
+    }),
     source,
     sourceDate,
   },
   gpu: {
     vramGb: number('Память (ГБ)', { required: true }),
-    memoryBandwidthTbS: number('Пропускная способность (ТБ/с)', { step: 'any' }),
+    // Без скорости памяти и TDP не посчитать TPOT и энергопотребление – карта в расчёт не попадёт
+    memoryBandwidthTbS: number('Пропускная способность (ТБ/с)', { required: true, step: 'any' }),
     // Пиковые TFLOPS вводятся в поле «Форматы и производительность»
     tflopsFp16: number('16 бит, TFLOPS', { step: 'any', hidden: true }),
     tflopsFp8: number('8 бит, TFLOPS', { step: 'any', hidden: true }),
     tflopsFp4: number('4 бита, TFLOPS', { step: 'any', hidden: true }),
     topsInt8: number('INT8, TOPS', { step: 'any', hidden: true }),
-    powerW: number('Мощность (Вт)'),
+    powerW: number('Мощность (Вт)', { required: true }),
     formFactor: text('Форм-фактор', { required: true, maxLength: 50 }),
     supportedPrecisions: text('Форматы и производительность', {
       required: true,
@@ -141,7 +148,11 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     }),
     source,
     sourceDate,
-    priceRub: number('Цена (₽)', { step: '0.01' }),
+    priceRub: number('Цена (₽)', {
+      step: '0.01',
+      showOnCreate: true,
+      hint: 'Нужна для нового подбора и TCO. Для расчёта на своём оборудовании можно не указывать.',
+    }),
     priceSource: text('Источник цены', { required: true }),
     priceDate: text('Дата сверки цены', { type: 'date', required: true }),
   },
@@ -168,7 +179,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     priceWithoutGpuRub: number('Цена без GPU (₽)', { required: true, step: '0.01' }),
     source: text('Источник (ссылка)', { required: true }),
     sourceDate,
-    comment: text('Комментарий', { type: 'textarea' }),
+    comment: text('Комментарий', { type: 'textarea', showOnCreate: true }),
   },
 };
 
@@ -285,9 +296,24 @@ interface CatalogLookupData {
   onModelAdded: (model: AiModel) => void;
 }
 
+/**
+ * Что помечать у подписи: если необязательных полей меньше – их («необязательно»),
+ * если меньше обязательных – их. Все поля одного вида – не помечаем ничего.
+ */
+type RequiredMark = 'optional' | 'required' | null;
+
+function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredMark {
+  const visible = Object.values(fields).filter(({ hidden }) => !hidden);
+  const required = visible.filter((field) => field.required).length;
+  const optional = visible.length - required;
+  if (!required || !optional) return null;
+  return optional <= required ? 'optional' : 'required';
+}
+
 function CatalogField({
   name,
   field,
+  mark,
   storedValue,
   control,
   register,
@@ -296,6 +322,7 @@ function CatalogField({
 }: {
   name: string;
   field: CatalogFieldDefinition;
+  mark: RequiredMark;
   storedValue?: FormValues[string];
   control: Control<FormValues>;
   register: UseFormRegister<FormValues>;
@@ -314,7 +341,18 @@ function CatalogField({
     'aria-describedby': error ? 'catalog-' + name + '-error' : undefined,
   };
   const controlClass = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5';
-  const label = <FieldLabel htmlFor={inputProps.id}>{field.label}</FieldLabel>;
+  const markText =
+    mark === 'optional' && !field.required
+      ? 'необязательно'
+      : mark === 'required' && field.required
+        ? 'обязательно'
+        : null;
+  const label = (
+    <FieldLabel htmlFor={inputProps.id}>
+      {field.label}
+      {markText && <span className="text-xs font-normal text-muted-foreground">{markText}</span>}
+    </FieldLabel>
+  );
   const formats = field.formats;
   const options = field.options && Object.entries(field.options);
   if (
@@ -610,6 +648,8 @@ export default function CatalogEntryDialog({
     }),
   };
 
+  const mark = requiredMark(fields);
+
   const save = async (values: FormValues) => {
     const { testId, ...payload }: CatalogPayload = Object.fromEntries(
       Object.entries(fields).map(([name, field]) => {
@@ -671,6 +711,7 @@ export default function CatalogEntryDialog({
                 key={name}
                 name={name}
                 field={field}
+                mark={mark}
                 storedValue={item?.[name as keyof CatalogRow]}
                 control={control}
                 register={register}

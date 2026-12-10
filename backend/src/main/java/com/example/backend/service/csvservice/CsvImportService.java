@@ -71,7 +71,8 @@ public class CsvImportService {
                 "параметры_млрд", "paramsMrd",
                 "макс_контекст_токенов", "maxContextTokens",
                 "модальность", "модальность_входа", "модальность_выхода",
-                "варианты_точности", "вариант_точности",
+                // «точность_весов» – старое название колонки, так подписаны data/1models.csv и выгрузки до переименования
+                "варианты_точности", "вариант_точности", "точность_весов", "precisions",
                 "число_слоёв", "число_слоев", "layersCount",
                 "число_слоёв_полным_вниманием",
                 "число_слоев_полным_вниманием",
@@ -537,7 +538,7 @@ public class CsvImportService {
         }
 
         dto.setModality(modality);
-        dto.setPrecisions(collectValues(record, headers, "варианты_точности", "вариант_точности"));
+        dto.setPrecisions(collectValues(record, headers, "варианты_точности", "вариант_точности", "точность_весов", "precisions"));
         dto.setQuantizationMethod(value(record, headers, "метод_квантования", "quantization_method", "quantizationMethod"));
         dto.setLayersCount(parseInteger(value(record, headers, "число_слоёв", "число_слоев", "layersCount"), "Число слоёв"));
         dto.setFullAttentionLayersCount(parseInteger(value(record, headers, "число_слоёв_полным_вниманием", "число_слоев_полным_вниманием", "fullAttentionLayersCount"), "Число слоёв полного внимания"));
