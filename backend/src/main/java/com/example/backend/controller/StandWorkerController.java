@@ -18,6 +18,7 @@ import com.example.backend.dto.WorkerJobProgressResponseDto;
 import com.example.backend.dto.WorkerTaskAssignmentDto;
 import com.example.backend.dto.WorkerTaskResultRequestDto;
 import com.example.backend.service.StandWorkerService;
+import com.example.backend.service.WorkerPresenceService;
 
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
@@ -30,9 +31,11 @@ import lombok.RequiredArgsConstructor;
 public class StandWorkerController {
 
     private final StandWorkerService workerService;
+    private final WorkerPresenceService presenceService;
 
     @PostMapping("/jobs/claim")
     public ResponseEntity<WorkerJobAssignmentDto> claimJob(@Valid @RequestBody WorkerJobClaimRequestDto dto) {
+        presenceService.seen(dto.getWorkerId(), dto.getHfToken());
         WorkerJobAssignmentDto assignment = workerService.claimNextJob(dto.getWorkerId());
         if (assignment == null) {
             return ResponseEntity.noContent().build();
@@ -68,6 +71,7 @@ public class StandWorkerController {
 
     @PostMapping("/tasks/claim")
     public ResponseEntity<WorkerTaskAssignmentDto> claimTask(@Valid @RequestBody WorkerJobClaimRequestDto dto) {
+        presenceService.seen(dto.getWorkerId(), dto.getHfToken());
         WorkerTaskAssignmentDto task = workerService.claimNextTask(dto.getWorkerId());
         if (task == null) {
             return ResponseEntity.noContent().build();

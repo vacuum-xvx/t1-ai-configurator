@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 from typing import Callable, Optional
 
 from stand_common.bench_core import (
@@ -11,6 +12,8 @@ from stand_common.bench_core import (
     build_bench_command,
     read_bench_result,
     discover_openai_models,
+    engine_busy_reason,
+    fetch_engine_load,
     fetch_engine_version,
     measure_http_rtt_ms,
     now_iso,
@@ -59,6 +62,17 @@ def execute_http_job(
                 "cancelled": False,
             }
 
+        # Движок уже занят чужими запросами – замер был бы занижен: не запускаем, заявка подождёт в очереди
+        busy = engine_busy_reason(base_url, api_key)
+        if busy:
+            return None, {
+                "error": f"Стенд занят другой задачей: {busy}",
+                "log": None,
+                "cancelled": False,
+                "requeue": True,
+                "standBusy": True,
+            }
+
         rtt_ms = measure_http_rtt_ms(base_url, api_key=api_key, samples=3, timeout=5)
         engine_version = fetch_engine_version(base_url, api_key)
         tool_name, tool_version = bench_tool_info(job)
@@ -100,14 +114,40 @@ def execute_http_job(
             def _should_cancel() -> bool:
                 return report_progress(progress_state["stage"], progress_state["pct"], None, rtt_ms)
 
-            outcome = run_interruptible_command(
-                command=command,
-                env=env,
-                timeout=run_timeout,
-                should_cancel=_should_cancel,
-                tick_interval_s=5.0,
-                on_progress=_on_progress,
-            )
+            # Во время теста: запросов у движка больше, чем шлёт наш бенч, – пришёл кто-то ещё.
+            # Два замера подряд, чтобы не сработать на миг, когда наш запрос уже в метриках, а ответ ещё в пути
+            concurrency = max(1, int(job["load"]["concurrency"]))
+            foreign_during_test: list[str] = []
+            stop_watch = threading.Event()
+
+            def _watch_engine() -> None:
+                over = 0
+                while not stop_watch.wait(10.0):
+                    load = fetch_engine_load(base_url, api_key, timeout=3)
+                    if load is None:
+                        continue
+                    total = load["running"] + load["waiting"]
+                    over = over + 1 if total > concurrency else 0
+                    if over >= 2:
+                        foreign_during_test.append(
+                            f"у движка {total} запросов при параллельности теста {concurrency}"
+                        )
+                        return
+
+            watcher = threading.Thread(target=_watch_engine, daemon=True)
+            watcher.start()
+            try:
+                outcome = run_interruptible_command(
+                    command=command,
+                    env=env,
+                    timeout=run_timeout,
+                    should_cancel=_should_cancel,
+                    tick_interval_s=5.0,
+                    on_progress=_on_progress,
+                )
+            finally:
+                stop_watch.set()
+                watcher.join(timeout=5.0)
 
             if outcome.cancelled:
                 return None, {"error": "Тест остановлен пользователем", "log": None, "cancelled": True}
@@ -125,6 +165,16 @@ def execute_http_job(
                 }
 
             bench = read_bench_result(job, result_dir)
+
+        if foreign_during_test:
+            return None, {
+                "error": "Во время теста движку начал слать запросы кто-то ещё – результат отброшен: "
+                + foreign_during_test[0],
+                "log": None,
+                "cancelled": False,
+                "requeue": True,
+                "standBusy": True,
+            }
 
         if bench.get("completed", 0) == 0:
             return None, {

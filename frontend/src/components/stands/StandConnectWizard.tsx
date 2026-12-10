@@ -970,53 +970,6 @@ export default function StandConnectWizard({
           onSubmit={handleSaveAndCheck}
           className="space-y-6 rounded-2xl border border-border bg-background p-6 sm:p-8"
         >
-          {/* Подключение проверяется сразу после шага 1 – здесь коротко его состояние */}
-          {scenario === 'SSH' && savedStand?.ssh?.enabled && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-muted/50 px-3.5 py-2.5 text-xs">
-              <StatusDot stand={savedStand} />
-              <span className="font-medium text-foreground">Машина</span>
-              {hostKeyPending && sshTask?.result ? (
-                <>
-                  <span className="text-amber-900">
-                    Подтвердите отпечаток ключа сервера:{' '}
-                    <span className="font-mono break-all">
-                      {String(sshTask.result.hostFingerprint ?? '')}
-                    </span>
-                  </span>
-                  <Button type="button" size="xs" onClick={handleTrustFingerprintAndRetry}>
-                    Доверять
-                  </Button>
-                </>
-              ) : pollingTask || savedStand.ssh.status === 'CHECKING' ? (
-                <span className="text-muted-foreground">Проверяем подключение…</span>
-              ) : sshTask?.status === 'FAILED' && sshTask.error ? (
-                <>
-                  <ErrorText error={sshTask.error} />
-                  <button
-                    type="button"
-                    className="font-medium text-link hover:underline"
-                    onClick={() => setStep(1)}
-                  >
-                    Изменить подключение
-                  </button>
-                </>
-              ) : sshReady ? (
-                <span className="min-w-0 truncate text-emerald-700">
-                  на связи
-                  {savedStand.hardwareDescription ? ` · ${savedStand.hardwareDescription}` : ''}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="font-medium text-link hover:underline"
-                  onClick={() => void handleInspectSsh(false)}
-                >
-                  Проверить подключение
-                </button>
-              )}
-            </div>
-          )}
-
           {!isSimulator && (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[3fr_1fr]">
               <Field>

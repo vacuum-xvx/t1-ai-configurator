@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
@@ -25,8 +25,52 @@ import { Switch } from '@/components/ui/switch';
 import { InfoHint } from '@/components/ui/info-hint';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
+import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
+import { isHfGated } from '@/lib/catalogLookup';
 
-const PRECISIONS = ['FP16', 'BF16', 'FP8'] as const;
+// Бенч запускает движок только в этих точностях: FP8 весов – квантованием при запуске, KV – флагом
+const BENCH_PRECISIONS = ['BF16', 'FP16', 'FP8'];
+
+const formatList = (value?: string | null) =>
+  (value ?? '')
+    .toUpperCase()
+    .split(/[;,]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+/**
+ * Точности весов, в которых можно прогнать тест: из вариантов модели (FP8 – и из 16-битных,
+ * движок квантует сам) и только те, что карта умеет сама. В отличие от расчёта BF16 на карте
+ * без BF16 не подменяем: движок с --dtype bfloat16 там не запустится.
+ * Карта без списка форматов – не ограничиваем.
+ */
+function testWeightPrecisions(model?: AiModel, gpu?: Gpu) {
+  const card = formatList(gpu?.supportedPrecisions);
+  const modelWeights = model
+    ? precisionChoices(parseWeightVariants(model.precisions, model.quantizationMethod)).map(
+        ({ value }) => value
+      )
+    : BENCH_PRECISIONS;
+  // BF16 и FP16 – одни и те же 2 байта: движок приведёт одно к другому (--dtype)
+  const has16 = modelWeights.some((value) => ['BF16', 'FP16', 'FP32'].includes(value));
+  return BENCH_PRECISIONS.filter(
+    (precision) =>
+      (precision === 'FP8' ? modelWeights.includes('FP8') : has16) &&
+      (!card.length || card.includes(precision))
+  );
+}
+
+/**
+ * KV-кэш без флага движок держит в той же 16-битной точности, что и веса (у FP8-весов – BF16),
+ * поэтому второй 16-битный вариант был бы записан неверно. Плюс FP8, если его умеет карта.
+ */
+function testKvPrecisions(weights: string, gpu?: Gpu) {
+  const card = formatList(gpu?.supportedPrecisions);
+  return [
+    weights === 'FP16' ? 'FP16' : 'BF16',
+    ...(!card.length || card.includes('FP8') ? ['FP8'] : []),
+  ];
+}
 
 export interface StandRunJobDialogProps {
   stand: Stand | null;
@@ -79,8 +123,8 @@ function StandRunJobForm({
   const [gpuId, setGpuId] = useState<number | null>(defaultGpuId ? Number(defaultGpuId) : null);
   const [gpuCount, setGpuCount] = useState(String(initialGpuCount));
   const [tp, setTp] = useState(String(initialGpuCount));
-  const [weightsPrecision, setWeightsPrecision] = useState<string>('BF16');
-  const [kvPrecision, setKvPrecision] = useState<string>('BF16');
+  const [weightsChoice, setWeightsPrecision] = useState<string>('BF16');
+  const [kvChoice, setKvPrecision] = useState<string>('BF16');
   const [inputTokens, setInputTokens] = useState('1024');
   const [outputTokens, setOutputTokens] = useState('256');
   const [concurrency, setConcurrency] = useState('8');
@@ -89,6 +133,49 @@ function StandRunJobForm({
   const [targetOnly, setTargetOnly] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Закрытая модель без токена у исполнителя: веса не скачать – не даём запустить заранее.
+  // Касается только стенда, где движок запускает сервис: готовый API или уже скачанная модель
+  // токена не требуют. Нет сети до Hugging Face – не знаем и не мешаем, проверит сам исполнитель
+  const hfId = models.find((m) => m.id === modelId)?.hfId?.trim() ?? '';
+  const [gated, setGated] = useState<{ hfId: string; value: boolean | null } | null>(null);
+  const [hfTokenConfigured, setHfTokenConfigured] = useState<boolean | null>(null);
+  useEffect(() => {
+    let active = true;
+    api.getWorkerStatus().then(
+      (status) => active && setHfTokenConfigured(status.hfTokenConfigured),
+      () => undefined
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!hfId) return;
+    let active = true;
+    void isHfGated(hfId).then((value) => active && setGated({ hfId, value }));
+    return () => {
+      active = false;
+    };
+  }, [hfId]);
+  const downloadsWeights =
+    Boolean(stand.ssh?.enabled && stand.ssh.autoManage) &&
+    !stand.models.some((item) => item.hfId === hfId) &&
+    !stand.api?.discoveredModels.includes(hfId);
+  const missingHfToken =
+    downloadsWeights && gated?.hfId === hfId && gated.value === true && hfTokenConfigured === false;
+
+  // Сменили модель или карту – выбранная точность могла стать недоступной: берём первую доступную
+  const selectedGpu = gpus.find((g) => g.id === gpuId);
+  const weightOptions = testWeightPrecisions(
+    models.find((m) => m.id === modelId),
+    selectedGpu
+  );
+  const weightsPrecision = weightOptions.includes(weightsChoice)
+    ? weightsChoice
+    : (weightOptions[0] ?? '');
+  const kvOptions = weightsPrecision ? testKvPrecisions(weightsPrecision, selectedGpu) : [];
+  const kvPrecision = kvOptions.includes(kvChoice) ? kvChoice : (kvOptions[0] ?? '');
 
   function handleGpuCountChange(raw: string) {
     setGpuCount(raw);
@@ -110,7 +197,7 @@ function StandRunJobForm({
   }
 
   // Грубая оценка, как в мокапе: веса × байт на параметр (+ ~7% на служебное) против 90% VRAM
-  const memoryRisk = useMemo(() => {
+  const memoryRisk = (() => {
     const model = models.find((m) => m.id === modelId);
     const gpu = gpus.find((g) => g.id === gpuId);
     const count = parsePositiveInt(gpuCount) ?? 1;
@@ -118,7 +205,7 @@ function StandRunJobForm({
     const needGb = Math.ceil(model.paramsMrd * (weightsPrecision === 'FP8' ? 1.15 : 2.15));
     const haveGb = Math.round(gpu.vramGb * count * 0.9);
     return needGb > haveGb ? { needGb, haveGb } : null;
-  }, [models, gpus, modelId, gpuId, gpuCount, weightsPrecision]);
+  })();
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -135,6 +222,10 @@ function StandRunJobForm({
 
     if (!parsedModelId) {
       setError('Выберите модель для тестирования');
+      return;
+    }
+    if (!weightsPrecision || !kvPrecision) {
+      setError('У модели и карты нет общей точности, в которой стенд может прогнать тест');
       return;
     }
     // Старые записи каталога могут быть без ID – иначе заявка упадёт уже на стенде
@@ -307,13 +398,19 @@ function StandRunJobForm({
 
           <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
             <Field>
-              <FieldLabel htmlFor="job-weights-precision">Точность весов</FieldLabel>
+              <span className="flex items-center gap-1.5">
+                <FieldLabel htmlFor="job-weights-precision">Точность весов</FieldLabel>
+                <InfoHint>
+                  Только то, что есть у модели и умеет карта. FP8 из 16-битных весов движок делает
+                  сам при запуске.
+                </InfoHint>
+              </span>
               <Select value={weightsPrecision} onValueChange={setWeightsPrecision}>
                 <SelectTrigger id="job-weights-precision">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PRECISIONS.map((precision) => (
+                  {weightOptions.map((precision) => (
                     <SelectItem key={precision} value={precision}>
                       {precision}
                     </SelectItem>
@@ -328,7 +425,7 @@ function StandRunJobForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PRECISIONS.map((precision) => (
+                  {kvOptions.map((precision) => (
                     <SelectItem key={precision} value={precision}>
                       {precision}
                     </SelectItem>
@@ -389,13 +486,19 @@ function StandRunJobForm({
         </p>
       )}
 
+      {missingHfToken && (
+        <FieldError>
+          Модель закрытая, а сервису не задан токен Hugging Face – веса не скачать. Задайте секрет
+          HF_TOKEN исполнителя тестов и примите условия модели на huggingface.co.
+        </FieldError>
+      )}
       {error && <FieldError>{error}</FieldError>}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
           Отмена
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || missingHfToken}>
           <Icon icon="solar:bolt-linear" aria-hidden="true" />
           {submitting ? 'Отправка…' : 'Запустить тест'}
         </Button>

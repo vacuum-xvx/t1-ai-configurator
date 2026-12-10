@@ -55,6 +55,21 @@ async function fetchTimed(url: string, seconds: number, label: string): Promise<
 
 type HfConfig = Record<string, unknown> & { text_config?: Record<string, unknown> };
 
+/**
+ * Закрытая ли модель на Hugging Face (Llama, Gemma: нужно принять условия и иметь токен).
+ * null – не удалось узнать (нет интернета в контуре, нет модели): ничего не запрещаем.
+ */
+export async function isHfGated(repoId: string): Promise<boolean | null> {
+  try {
+    const response = await fetchTimed(`${HF_API}/${repoId}`, 10, 'Hugging Face');
+    if (!response.ok) return null;
+    const { gated } = (await response.json()) as { gated?: boolean | string };
+    return Boolean(gated);
+  } catch {
+    return null;
+  }
+}
+
 async function readHfConfig(repoId: string): Promise<{ cfg: HfConfig; gated: boolean }> {
   try {
     const response = await fetchTimed(
