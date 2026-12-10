@@ -771,75 +771,108 @@ function OfferDocument({
   const priceNote =
     form.vat === 0
       ? 'Цены без НДС'
-      : 'Цены с НДС ' + form.vat.toLocaleString('ru-RU', { minimumFractionDigits: 1 }) + ' %';
+      : 'Цены с НДС ' + form.vat.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' %';
   const multiplier = 1 + form.vat / 100;
+  /** Миллионы рублей с НДС, без подписи: единица – в заголовке столбца. */
+  const millions = (value: number | null | undefined) =>
+    value == null ? 'нет данных' : formatNumber((value * multiplier) / rublesPerMillion, 2);
   const money = (value: number | null | undefined) =>
     value == null ? 'нет данных' : formatMoney(value * multiplier);
-  const latency = (value: number | null | undefined, digits: number) =>
-    value == null ? 'нет данных' : formatNumber(value, digits) + ' мс';
-  const highlights = [
-    { label: 'Вложения (CAPEX)', value: money(candidate.capexRub) },
-    { label: offerTcoLabel(selected.horizon), value: money(candidate.totalTcoRub) },
-    { label: 'TTFT p99', value: latency(candidate.ttftMs, 2), limit: limits.ttft },
-    { label: 'TPOT p99', value: latency(candidate.tpotMs, 3), limit: limits.tpot },
-  ];
-  const hardware = [
-    candidate.servers == null ? null : 'Серверы: ' + formatNumber(candidate.servers),
-    candidate.totalCards == null ? null : 'GPU: ' + formatNumber(candidate.totalCards),
-    candidate.racks == null ? null : 'Стойки: ' + formatNumber(candidate.racks),
-    candidate.totalPowerKw == null
-      ? null
-      : 'Мощность: ' + formatNumber(candidate.totalPowerKw, 1) + ' кВт',
-  ].filter(Boolean);
-  const speeds =
+  const tcoTitle = offerTcoLabel(selected.horizon);
+  const gpuLine = [
+    candidate.totalCards != null ? formatNumber(candidate.totalCards) + ' ×' : null,
+    displayText(candidate.gpuName),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const speedText = (status: CandidateRow['speed']['ttft']) =>
+    ({
+      'подтверждено тестом': 'подтверждена тестом на стенде',
+      'с поправкой': 'расчётная оценка с поправкой по тестам',
+      оценка: 'расчётная оценка, без теста на стенде',
+    })[status.text] ?? status.text;
+  const speedSource =
     candidate.speed.ttft === candidate.speed.tpot
-      ? candidate.speed.ttft.text
-      : 'TTFT: ' + candidate.speed.ttft.text + ', TPOT: ' + candidate.speed.tpot.text;
+      ? speedText(candidate.speed.ttft)
+      : 'TTFT – ' + speedText(candidate.speed.ttft) + ', TPOT – ' + speedText(candidate.speed.tpot);
+  const solution: [string, string][] = [
+    ['Ускорители', gpuLine || 'нет данных'],
+    ['Серверная платформа', displayText(candidate.platformName) ?? 'нет данных'],
+    [
+      'Размещение',
+      [
+        candidate.servers != null && 'серверов: ' + formatNumber(candidate.servers),
+        candidate.racks != null && 'стоек: ' + formatNumber(candidate.racks),
+        candidate.tp != null && 'TP ' + formatNumber(candidate.tp),
+      ]
+        .filter(Boolean)
+        .join(', ') || 'нет данных',
+    ],
+    [
+      'Потребляемая мощность',
+      candidate.totalPowerKw == null
+        ? 'нет данных'
+        : formatNumber(candidate.totalPowerKw, 1) + ' кВт',
+    ],
+    ['Скорость', speedSource],
+  ];
+  const keyFigures = [
+    { label: 'Вложения (CAPEX)', value: money(candidate.capexRub) },
+    { label: tcoTitle, value: money(candidate.totalTcoRub) },
+    { label: 'TTFT p99', value: offerMs(candidate.ttftMs), limit: limits.ttft },
+    { label: 'TPOT p99', value: offerMs(candidate.tpotMs), limit: limits.tpot },
+  ];
+  let section = 1;
+  const heading = (title: string) => <h2>{section++ + '. ' + title}</h2>;
 
   return (
     <article className="comparison-offer-document">
-      <header className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b-2 border-primary pb-2">
+      <header className="offer-head">
         <ConfiguratorBrand />
-        <div className="text-right text-xs text-slate-600">
-          <b>
+        <dl className="offer-meta">
+          <dt>Номер</dt>
+          <dd>
             КП-{data.comparison?.id ?? selectedReport.calculationId}-{form.variant}
-          </b>
-          <div>от {form.issuedAt.toLocaleDateString('ru-RU')}</div>
-          <div>действует до {validUntil.toLocaleDateString('ru-RU')}</div>
-        </div>
+          </dd>
+          <dt>Дата</dt>
+          <dd>{form.issuedAt.toLocaleDateString('ru-RU')}</dd>
+          <dt>Действует до</dt>
+          <dd>{validUntil.toLocaleDateString('ru-RU')}</dd>
+        </dl>
       </header>
-      <h1>Коммерческое предложение</h1>
-      {(model || customer) && (
-        <p>
-          {model && (
-            <>
-              Инфраструктура для инференса <strong>{model}</strong>
-            </>
-          )}
-          {customer && (
-            <>
-              {model ? ' для ' : 'Заказчик '}
-              <strong>{customer}</strong>
-            </>
-          )}
-        </p>
-      )}
 
-      <OfferTask variant={selectedReport} />
-      <section>
-        <h2>Предлагаемое решение</h2>
+      <div className="offer-title">
+        <h1>Коммерческое предложение</h1>
         <p>
-          <strong>{configurationLabel(candidate)}</strong>
+          Инфраструктура для инференса модели <strong>{model}</strong>
         </p>
-        <p>{[...hardware, speeds].join(', ')}</p>
-        <dl className="comparison-offer-highlights grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {highlights.map(({ label, value, limit }) => (
-            <div className="rounded-md border border-slate-200 p-2" key={label}>
-              <dt className="text-xs text-slate-600">{label}</dt>
-              <dd className="font-semibold tabular-nums">{value}</dd>
-              {limit != null && (
-                <dd className="text-xs text-slate-600">Норма ≤ {formatNumber(limit, 2)} мс</dd>
-              )}
+        {customer && (
+          <p className="offer-to">
+            Для: <strong>{customer}</strong>
+          </p>
+        )}
+      </div>
+
+      <OfferTask variant={selectedReport} heading={heading('Задача')} />
+
+      <section>
+        {heading('Предлагаемое решение')}
+        <table className="offer-kv">
+          <tbody>
+            {solution.map(([label, value]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <dl className="offer-figures">
+          {keyFigures.map(({ label, value, limit }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className="offer-figure">{value}</dd>
+              {limit != null && <dd className="offer-limit">требование ≤ {offerMs(limit)}</dd>}
             </div>
           ))}
         </dl>
@@ -847,9 +880,11 @@ function OfferDocument({
 
       {yearGroups.length > 0 && (
         <section>
-          <h2>Стоимость владения нарастающим итогом{estimatedYears && ' (оценка)'}</h2>
+          {heading(
+            'Стоимость владения нарастающим итогом, млн ₽' + (estimatedYears ? ' (оценка)' : '')
+          )}
           {yearGroups.map((years, group) => (
-            <table className="comparison-report-data text-center tabular-nums" key={group}>
+            <table className="offer-table offer-years" key={group}>
               <thead>
                 <tr>
                   {years.map((_, index) => (
@@ -862,7 +897,7 @@ function OfferDocument({
               <tbody>
                 <tr>
                   {years.map((value, index) => (
-                    <td key={index}>{money(value * rublesPerMillion)}</td>
+                    <td key={index}>{millions(value * rublesPerMillion)}</td>
                   ))}
                 </tr>
               </tbody>
@@ -873,20 +908,30 @@ function OfferDocument({
 
       {alternatives.length > 0 && (
         <section>
-          <h2>Рассмотренные альтернативы</h2>
-          <table className="comparison-report-data comparison-offer-alternatives text-right">
+          {heading('Рассмотренные варианты')}
+          <table className="offer-table offer-alternatives">
             <thead>
               <tr>
-                <th scope="col" className="text-left">
-                  Конфигурация
-                </th>
+                <th scope="col">Конфигурация</th>
                 <th scope="col">Серверов</th>
-                <th scope="col">CAPEX</th>
-                <th scope="col">TCO</th>
-                <th scope="col">Разница TCO</th>
+                <th scope="col">CAPEX, млн ₽</th>
+                <th scope="col">{tcoTitle}, млн ₽</th>
+                <th scope="col">Разница, млн ₽</th>
               </tr>
             </thead>
             <tbody>
+              <tr className="offer-selected">
+                <th scope="row">
+                  {offerConfiguration(candidate)}
+                  <small>предлагаемый</small>
+                </th>
+                <td>
+                  {candidate.servers == null ? 'нет данных' : formatNumber(candidate.servers)}
+                </td>
+                <td>{millions(candidate.capexRub)}</td>
+                <td>{millions(candidate.totalTcoRub)}</td>
+                <td>–</td>
+              </tr>
               {alternatives.map(({ candidate: alternative, horizon }, index) => {
                 const delta =
                   horizon === selected.horizon &&
@@ -897,24 +942,18 @@ function OfferDocument({
                     : null;
                 return (
                   <tr key={index}>
-                    <th scope="row" className="text-left font-medium">
-                      {alternative.totalCards != null &&
-                        formatNumber(alternative.totalCards) + ' × '}
-                      {configurationLabel(alternative)}
+                    <th scope="row">
+                      {offerConfiguration(alternative)}
+                      {horizon !== selected.horizon && <small>{offerTcoLabel(horizon)}</small>}
                     </th>
                     <td>
                       {alternative.servers == null
                         ? 'нет данных'
                         : formatNumber(alternative.servers)}
                     </td>
-                    <td>{money(alternative.capexRub)}</td>
-                    <td>
-                      {money(alternative.totalTcoRub)}
-                      {horizon !== selected.horizon && (
-                        <small className="block">{offerTcoLabel(horizon)}</small>
-                      )}
-                    </td>
-                    <td>{formatDifference(delta, 2, ' млн ₽')}</td>
+                    <td>{millions(alternative.capexRub)}</td>
+                    <td>{millions(alternative.totalTcoRub)}</td>
+                    <td>{formatDifference(delta, 2)}</td>
                   </tr>
                 );
               })}
@@ -925,28 +964,50 @@ function OfferDocument({
 
       {form.comment.trim() && (
         <section>
-          <h2>Комментарий</h2>
+          {heading('Условия и комментарий')}
           <p className="whitespace-pre-line">{form.comment.trim()}</p>
         </section>
       )}
+
       {form.includeLink && shareUrl && (
-        <p className="mt-3 text-[11px] text-slate-700">
-          Сравнение вариантов онлайн:{' '}
-          <a href={shareUrl} className="break-all text-sky-700 underline">
-            {shareUrl}
-          </a>
+        <p className="offer-link">
+          <span>Сравнение вариантов онлайн</span>
+          <a href={shareUrl}>{shareUrl}</a>
         </p>
       )}
-      <footer className="mt-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
-        <div className="min-w-0 flex-1 basis-64">
+
+      <footer className="offer-foot">
+        <div className="offer-notes">
           <OfferSources variant={selectedReport} priceNote={priceNote} />
         </div>
-        <div className="ml-auto min-w-0 max-w-full text-right font-medium text-slate-900">
-          <p>{username}</p>
-          {department?.trim() && <p className="font-normal text-slate-600">{department.trim()}</p>}
+        <div className="offer-sign">
+          <p className="offer-sign-name">{username}</p>
+          {department?.trim() && <p>{department.trim()}</p>}
+          <p className="offer-sign-line">подпись</p>
         </div>
       </footer>
     </article>
+  );
+}
+
+/** Задержка для КП: 103 мс, 13,7 мс, 4,25 мс – без хвоста нулей. */
+function offerMs(value: number | null | undefined) {
+  if (value == null) return 'нет данных';
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return value.toLocaleString('ru-RU', { maximumFractionDigits: digits }) + ' мс';
+}
+
+/** «4 × NVIDIA A100 PCIe 40GB · Supermicro SYS-221GE-NR» – без TP, он в характеристиках. */
+function offerConfiguration(candidate: CandidateRow) {
+  const gpu = [
+    candidate.totalCards != null ? formatNumber(candidate.totalCards) + ' ×' : null,
+    displayText(candidate.gpuName),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    [gpu, displayText(candidate.platformName)].filter(Boolean).join(' · ') ||
+    configurationLabel(candidate)
   );
 }
 
