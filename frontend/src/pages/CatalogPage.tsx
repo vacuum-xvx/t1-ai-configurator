@@ -484,6 +484,15 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
     ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
     ['Высота', (item) => (item.heightU == null ? 'оценка' : formatNumber(item.heightU) + 'U')],
     [
+      'Карты',
+      (item) =>
+        item.gpuName ? (
+          formatNumber(item.gpuCount ?? item.gpuSlots) + ' × ' + item.gpuName
+        ) : (
+          <span className="text-muted-foreground">подбор</span>
+        ),
+    ],
+    [
       'CPU и ОЗУ',
       (item) =>
         [
@@ -503,7 +512,28 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
       (item) =>
         formatNumber(Number(item.cpuCount) * Number(item.cpuTdpW) + Number(item.otherPowerW)),
     ],
-    ['Цена сервера без GPU (₽)', (item) => formatNumber(item.priceWithoutGpuRub)],
+    [
+      'Цена сервера, ₽',
+      (item) => {
+        const cards =
+          item.gpuName && item.gpuPriceRub != null
+            ? (item.gpuCount ?? item.gpuSlots ?? 0) * item.gpuPriceRub
+            : null;
+        if (item.priceWithoutGpuRub == null) return 'нет данных';
+        return cards == null ? (
+          formatNumber(item.priceWithoutGpuRub)
+        ) : (
+          <div className="flex flex-col items-center">
+            <span>{formatNumber(item.priceWithoutGpuRub + cards)}</span>
+            <span className="text-xs text-muted-foreground">с картами</span>
+          </div>
+        );
+      },
+      {
+        numeric: true,
+        hint: 'Сервер целиком: шасси, процессоры, ОЗУ, сеть и накопители. Если в сервере уже стоят карты – вместе с ними. В новом подборе карты расчёт добавляет сам.',
+      },
+    ],
     sourceColumn,
   ],
 };

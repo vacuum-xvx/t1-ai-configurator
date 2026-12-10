@@ -1,5 +1,8 @@
 package com.example.backend.entity;
 
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.FetchType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -63,6 +66,18 @@ public class ServerPlatform {
     /** Быстрая связь карт по названию: NVLink, MetaXLink, HCCS. */
     @Column(length = 100)
     private String interconnect;
+
+    /** Карты, которые уже стоят в сервере заказчика; null – сервер без карт, подбирает расчёт. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "gpu_id")
+    private Gpu gpu;
+
+    @Column(name = "gpu_count")
+    private Integer gpuCount;
+
+    /** Сколько таких серверов у заказчика. */
+    @Column(name = "server_count")
+    private Integer serverCount;
 
     /** Чья это конфигурация – если платформу завели по данным заказчика. */
     @Column(length = 255)

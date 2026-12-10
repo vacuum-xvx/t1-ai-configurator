@@ -76,6 +76,10 @@ public class GpuConfiguration {
     )
     private AiModel model;
 
+    /** Сборка заведена автоматически из платформы с картами заказчика – ведётся вместе с ней. */
+    @Column(name = "from_platform_id", unique = true)
+    private Long fromPlatformId;
+
     @Column(name = "tp")
     private Integer tp;
 

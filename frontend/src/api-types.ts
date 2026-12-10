@@ -55,6 +55,14 @@ export interface ServerPlatform {
   network?: string | null;
   interconnect?: string | null;
   customer?: string | null;
+  /** Карты, которые уже стоят в сервере заказчика; null – карты подбирает расчёт. */
+  gpuId?: number | null;
+  gpuName?: string | null;
+  /** Цена одной карты из каталога – для цены сервера с картами. */
+  gpuPriceRub?: number | null;
+  gpuCount?: number | null;
+  /** Сколько таких серверов у заказчика. */
+  serverCount?: number | null;
   cpuCount?: number | null;
   cpuTdpW?: number | null;
   otherPowerW?: number | null;
@@ -84,6 +92,8 @@ export interface GpuConfiguration {
   kvPrecision?: string | null;
   quantizationMethod?: string | null;
   testIds?: number[] | null;
+  /** Сборка заведена из сервера заказчика (платформы с картами). */
+  fromPlatformId?: number | null;
 }
 
 export interface BenchmarkTest {

@@ -538,7 +538,7 @@ function CatalogField({
 
 type CatalogEntryDialogProps = {
   platforms: Pick<ServerPlatform, 'id' | 'name'>[];
-  gpus?: Pick<Gpu, 'name'>[];
+  gpus?: (Pick<Gpu, 'name'> & { id?: number })[];
   models?: Pick<AiModel, 'id' | 'name'>[];
   initialConfigurationKind?: ConfigurationKind;
   onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
@@ -660,6 +660,27 @@ export default function CatalogEntryDialog({
         ([, field]) => item || field.required || field.showOnCreate
       )
     ),
+    ...(type === 'platform' && {
+      gpuId: number('GPU в сервере', {
+        showOnCreate: true,
+        options: Object.fromEntries(
+          gpus.filter(({ id }) => id != null).map(({ id, name }) => [String(id), name])
+        ),
+        hint: 'Если сервер уже с картами. Тогда он появится и в «Сборках»: в «Своём оборудовании» видно, что можно сделать на нём. Пусто – карты подберёт расчёт.',
+      }),
+      gpuCount: number('Карт в сервере', {
+        showOnCreate: true,
+        min: 1,
+        max: 8,
+        hint: 'Сколько карт уже стоит. Пусто – все слоты заняты.',
+        validate: (value, values) =>
+          !value ||
+          !values.gpuSlots ||
+          Number(value) <= Number(values.gpuSlots) ||
+          'Карт больше, чем слотов GPU',
+      }),
+      serverCount: number('Таких серверов у заказчика', { showOnCreate: true, min: 1 }),
+    }),
     ...(type === 'config' && {
       platformId: number('Серверная платформа', {
         required: true,

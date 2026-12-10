@@ -39,4 +39,7 @@ public class GpuConfigurationResponseDto {
     private String quantizationMethod;
 
     private List<Long> testIds;
+
+    /** Сборка заведена из сервера заказчика (платформы с картами) и ведётся вместе с ним. */
+    private Long fromPlatformId;
 }

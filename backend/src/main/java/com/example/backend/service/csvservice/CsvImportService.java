@@ -210,6 +210,9 @@ public class CsvImportService {
                 "сеть", "network",
                 "связь_карт", "interconnect",
                 "заказчик", "customer",
+                "gpu", "gpu_в_сервере", "gpuName",
+                "карт_в_сервере", "gpuCount",
+                "серверов_у_заказчика", "serverCount",
                 "число_cpu", "cpuCount",
                 "tdp_cpu_вт", "cpuTdpW",
                 "прочая_мощность_вт", "otherPowerW",
@@ -535,6 +538,18 @@ public class CsvImportService {
         dto.setNetwork(value(record, headers, "сеть", "network"));
         dto.setInterconnect(value(record, headers, "связь_карт", "interconnect"));
         dto.setCustomer(value(record, headers, "заказчик", "customer"));
+        String gpuName = value(record, headers, "gpu", "gpu_в_сервере", "gpuName");
+        if (!gpuName.isBlank()) {
+            dto.setGpuId(gpuService.getByName(gpuName.trim()).getId());
+            String gpuCount = value(record, headers, "карт_в_сервере", "gpuCount");
+            if (!gpuCount.isBlank()) {
+                dto.setGpuCount(parseInteger(gpuCount, "Карт в сервере"));
+            }
+        }
+        String serverCount = value(record, headers, "серверов_у_заказчика", "serverCount");
+        if (!serverCount.isBlank()) {
+            dto.setServerCount(parseInteger(serverCount, "Серверов у заказчика"));
+        }
         dto.setCpuCount(parseInteger(value(record, headers, "число_cpu", "cpuCount"), "Количество CPU"));
         dto.setCpuTdpW(parseInteger(value(record, headers, "tdp_cpu_вт", "cpuTdpW"), "TDP CPU"));
         dto.setOtherPowerW(parseInteger(value(record, headers, "прочая_мощность_вт", "otherPowerW"), "Прочая мощность"));

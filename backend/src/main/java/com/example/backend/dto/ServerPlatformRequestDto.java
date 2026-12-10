@@ -76,6 +76,18 @@ public class ServerPlatformRequestDto {
     @Size(max = 255, message = "Заказчик – не длиннее 255 символов")
     private String customer;
 
+    /** Карты, которые уже стоят в сервере; без них сервер «пустой» и карты подбирает расчёт. */
+    private Long gpuId;
+
+    @Min(value = 1, message = "Карт в сервере – от 1 до 8")
+    @Max(value = 8, message = "Карт в сервере – от 1 до 8")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    private Integer gpuCount;
+
+    @Positive(message = "Серверов должно быть больше 0")
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    private Integer serverCount;
+
     @NotNull(message = "Количество CPU обязательно")
     @Min(value = 1, message = "Количество CPU должно быть 1 или 2")
     @Max(value = 2, message = "Количество CPU должно быть 1 или 2")

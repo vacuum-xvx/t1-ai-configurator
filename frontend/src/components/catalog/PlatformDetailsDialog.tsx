@@ -84,6 +84,16 @@ export default function PlatformDetailsDialog({
       rows: [
         ['Производитель', text(platform.manufacturer)],
         ['Слоты GPU', formatNumber(platform.gpuSlots) + ', ' + text(platform.gpuFormFactor)],
+        [
+          'Карты в сервере',
+          platform.gpuName
+            ? formatNumber(platform.gpuCount ?? platform.gpuSlots) + ' × ' + platform.gpuName
+            : 'нет – подбирает расчёт',
+        ],
+        [
+          'Таких серверов',
+          platform.serverCount == null ? missing : formatNumber(platform.serverCount),
+        ],
         ['Быстрая связь карт', interconnectLine(platform)],
         [
           'Высота',
@@ -123,9 +133,20 @@ export default function PlatformDetailsDialog({
       rows: [
         ['Мощность без GPU', ownPower == null ? missing : formatNumber(ownPower) + ' Вт'],
         [
-          'Цена сервера без GPU',
+          'Цена сервера без карт',
           platform.priceWithoutGpuRub == null ? missing : formatMoney(platform.priceWithoutGpuRub),
         ],
+        ...(platform.gpuName && platform.gpuPriceRub != null && platform.priceWithoutGpuRub != null
+          ? ([
+              [
+                'С картами',
+                formatMoney(
+                  platform.priceWithoutGpuRub +
+                    (platform.gpuCount ?? platform.gpuSlots ?? 0) * platform.gpuPriceRub
+                ),
+              ],
+            ] as [string, string][])
+          : []),
         ['Источник', <Sources source={platform.source} />],
       ],
     },
@@ -137,9 +158,14 @@ export default function PlatformDetailsDialog({
         <DialogHeader>
           <DialogTitle className="text-xl">{platform.name}</DialogTitle>
           <DialogDescription>
-            {displayText(platform.customer)
-              ? 'Конфигурация заказчика: ' + platform.customer + '. GPU подбирает расчёт.'
-              : 'Конфигурация сервера. GPU к ней подбирает расчёт.'}
+            {[
+              displayText(platform.customer)
+                ? 'Конфигурация заказчика: ' + platform.customer + '.'
+                : 'Конфигурация сервера.',
+              platform.gpuName
+                ? 'Есть и в «Сборках» – посмотреть, что можно сделать на имеющемся железе.'
+                : 'GPU к ней подбирает расчёт.',
+            ].join(' ')}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">

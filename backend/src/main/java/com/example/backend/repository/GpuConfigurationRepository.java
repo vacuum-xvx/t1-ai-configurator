@@ -37,6 +37,8 @@ public interface GpuConfigurationRepository
     
     Optional<GpuConfiguration> findByNameIgnoreCase(String name);
 
+    Optional<GpuConfiguration> findByFromPlatformId(Long platformId);
+
     List<GpuConfiguration>
     findAllByNameIgnoreCaseAndLoadTypeIgnoreCaseAndGpu_NameIgnoreCaseAndCardsPerServerAndServersAndRackLimitKw(
             String name,
