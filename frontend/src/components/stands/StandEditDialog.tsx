@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
@@ -25,6 +25,8 @@ import {
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
+import { normalizeEngineUrl, parseEngineAddress } from './engineAddress';
 import {
   Select,
   SelectContent,
@@ -108,6 +110,16 @@ function StandEditBody({
 
   const [apiUrl, setApiUrl] = useState(stand.api?.url ?? '');
   const [apiKey, setApiKey] = useState('');
+
+  // Вставили кусок инструкции («http://host:8000/v1» и ключ, curl с Bearer, OPENAI_API_KEY=…) –
+  // раскладываем на адрес и ключ, как ссылку на образ в реестре
+  function pasteEngineAddress(event: ClipboardEvent<HTMLInputElement>) {
+    const parsed = parseEngineAddress(event.clipboardData.getData('text'));
+    if (!parsed) return;
+    event.preventDefault();
+    setApiUrl(parsed.url);
+    if (parsed.apiKey) setApiKey(parsed.apiKey);
+  }
   const [sshHost, setSshHost] = useState(stand.ssh?.host ?? stand.host);
   const [sshPort, setSshPort] = useState(String(stand.ssh?.port ?? 22));
   const [sshUser, setSshUser] = useState(stand.ssh?.user ?? 'root');
@@ -432,13 +444,18 @@ function StandEditBody({
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[2fr_1fr]">
             <Field>
               <FieldLabel htmlFor="edit-api-url">Адрес движка</FieldLabel>
-              <Input id="edit-api-url" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
+              <Input
+                id="edit-api-url"
+                value={apiUrl}
+                onChange={(e) => setApiUrl(e.target.value)}
+                onPaste={pasteEngineAddress}
+                onBlur={() => setApiUrl((value) => normalizeEngineUrl(value))}
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="edit-api-key">API-ключ</FieldLabel>
-              <Input
+              <PasswordInput
                 id="edit-api-key"
-                type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder={
@@ -504,9 +521,8 @@ function StandEditBody({
                   className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs"
                 />
               ) : (
-                <Input
+                <PasswordInput
                   id="edit-ssh-secret"
-                  type="password"
                   value={sshSecret}
                   onChange={(e) => setSshSecret(e.target.value)}
                   placeholder="Пусто – оставить текущий"

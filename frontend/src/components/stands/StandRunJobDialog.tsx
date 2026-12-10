@@ -137,6 +137,11 @@ function StandRunJobForm({
       setError('Выберите модель для тестирования');
       return;
     }
+    // Старые записи каталога могут быть без ID – иначе заявка упадёт уже на стенде
+    if (!models.find((m) => m.id === parsedModelId)?.hfId?.trim()) {
+      setError('У модели в каталоге не указан ID на Hugging Face – по нему стенд скачивает веса');
+      return;
+    }
     if (!parsedGpuId) {
       setError('Выберите GPU для заявки');
       return;
