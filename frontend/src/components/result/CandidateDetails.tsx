@@ -167,18 +167,57 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
               ['KV-кэш', unit(memory.kvGb, 'ГБ')],
               ['Требуется всего', unit(memory.totalGb, 'ГБ')],
               ['Доступно', unit(memory.availableGb, 'ГБ')],
+              [
+                'Свободно',
+                unit(
+                  memory.availableGb != null && memory.totalGb != null
+                    ? memory.availableGb - memory.totalGb
+                    : null,
+                  'ГБ'
+                ),
+              ],
+              [
+                'Занято',
+                unit(
+                  memory.availableGb && memory.totalGb != null
+                    ? (memory.totalGb / memory.availableGb) * 100
+                    : null,
+                  '%',
+                  0
+                ),
+              ],
+              [
+                'Доступно на карту',
+                unit(
+                  memory.availableGb != null && placement?.cardsPerCopy
+                    ? memory.availableGb / placement.cardsPerCopy
+                    : null,
+                  'ГБ'
+                ),
+              ],
             ]}
           />
         )}
         {placement && (
           <DetailsGroup
-            title="Копии модели"
+            title="Копии и скорость"
             hint="Копия – один запущенный экземпляр модели со всеми весами. Копий нужно столько, чтобы выдержать нагрузку: по сессиям или по RPS, что больше. Резервная (N+1) подменит упавшую."
             entries={[
               ['По RPS', formatNumber(placement.rpsCopies)],
               ['По сессиям', formatNumber(placement.sessionCopies)],
               ['Резервные', formatNumber(placement.reserveCopies)],
               ['Всего', formatNumber(placement.totalCopies)],
+              ['Сессий на копию', formatNumber(row.sessionsPerCopy)],
+              ['RPS одной копии', formatNumber(performance?.rps, 1)],
+              [
+                'RPS всего / цель',
+                formatNumber(performance?.achievedRps ?? row.achievedRps, 1) +
+                  ' / ' +
+                  formatNumber(performance?.targetRps, 1),
+              ],
+              ['TTFT p99', unit(row.ttftMs, 'мс', 0)],
+              ['TPOT p99', unit(row.tpotMs, 'мс', 1)],
+              ['Генерация', unit(performance?.throughput, 'ток/с', 0)],
             ]}
           />
         )}
@@ -203,7 +242,6 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
               ['Серверов в стойке', formatNumber(placement?.serversPerRack)],
               ['Стоек', formatNumber(placement?.racks)],
               ['Мощность всего', unit(placement?.totalPowerKw, 'кВт')],
-              ['Генерация', unit(performance?.throughput, 'ток/с', 0)],
             ]}
           />
         )}
