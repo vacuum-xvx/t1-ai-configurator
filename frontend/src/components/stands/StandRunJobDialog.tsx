@@ -27,6 +27,7 @@ import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
 import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
 import { isHfGated } from '@/lib/catalogLookup';
+import { engineOnlyModels } from './standUtils';
 
 // Бенч запускает движок только в этих точностях: FP8 весов – квантованием при запуске, KV – флагом
 const BENCH_PRECISIONS = ['BF16', 'FP16', 'FP8'];
@@ -190,6 +191,14 @@ function StandRunJobForm({
     !stand.api?.discoveredModels.includes(hfId);
   const missingHfToken =
     downloadsWeights && gated?.hfId === hfId && gated.value === true && hfTokenConfigured === false;
+
+  // Стенд только с адресом движка: другую модель сервис запустить не может – заявка ждала бы вечно
+  const runningModels = engineOnlyModels(stand);
+  const notRunning =
+    targetOnly &&
+    runningModels != null &&
+    hfId !== '' &&
+    !runningModels.some((id) => id.toLowerCase() === hfId.toLowerCase());
 
   // Сменили модель или карту – выбранная точность могла стать недоступной: берём первую доступную
   const selectedGpu = gpus.find((g) => g.id === gpuId);
@@ -518,13 +527,21 @@ function StandRunJobForm({
           HF_TOKEN исполнителя тестов и примите условия модели на huggingface.co.
         </FieldError>
       )}
+      {notRunning && runningModels && (
+        <FieldError>
+          Стенд подключён только по адресу движка, а в движке запущена{' '}
+          {runningModels.map((id) => id.split('/').pop() ?? id).join(', ')}. Другую модель сервис
+          сюда не скачает. Выберите запущенную, добавьте стенду SSH-доступ или выключите «Только на
+          этом стенде».
+        </FieldError>
+      )}
       {error && <FieldError>{error}</FieldError>}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
           Отмена
         </Button>
-        <Button type="submit" disabled={submitting || missingHfToken}>
+        <Button type="submit" disabled={submitting || missingHfToken || notRunning}>
           <Icon icon="solar:bolt-linear" aria-hidden="true" />
           {submitting ? 'Отправка…' : 'Запустить тест'}
         </Button>

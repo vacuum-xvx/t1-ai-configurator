@@ -42,7 +42,7 @@ import ModelLogo from '@/components/ModelLogo';
 import { InfoHint } from '@/components/ui/info-hint';
 import StatusDot from './StatusDot';
 import ErrorText from './ErrorText';
-import { formatRelativeSeen } from './standUtils';
+import { engineOnlyModels, formatRelativeSeen } from './standUtils';
 
 /** Тестов на странице в раскрытой карточке; больше – появляются поиск, фильтр и страницы. */
 const JOBS_PAGE_SIZE = 10;
@@ -134,6 +134,15 @@ function engineSummary(stand: Stand): { main: string; sub?: string } {
 }
 
 function modelsSummary(stand: Stand): { main: string; title?: string; logos: string[] } {
+  // Без SSH другую модель не запустить: «Любые» тут вводило бы в заблуждение
+  const running = engineOnlyModels(stand);
+  if (running) {
+    return {
+      main: running.map((id) => id.split('/').pop() ?? id).join(', ') + ' (запущена)',
+      title: 'Стенд подключён только по адресу движка: тест возможен на запущенной модели',
+      logos: running,
+    };
+  }
   if (stand.supportsAllModels) {
     return { main: 'Любые', logos: [] };
   }
@@ -739,6 +748,11 @@ export default function StandCard({
                                     {job.progressPct != null ? ` · ${job.progressPct}%` : ''}
                                   </span>
                                 )}
+                              {job.status === 'QUEUED' && displayText(job.routingReason) && (
+                                <span className="max-w-64 text-xs whitespace-normal text-muted-foreground">
+                                  {displayText(job.routingReason)}
+                                </span>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell className="px-3 py-2.5 whitespace-normal">
