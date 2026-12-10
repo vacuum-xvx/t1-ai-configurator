@@ -13,6 +13,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
@@ -44,14 +45,23 @@ public class CsvExportService {
     };
 
     private static final ZoneId EXPORT_ZONE = ZoneId.of("Europe/Moscow");
-
-    private static final DateTimeFormatter EXPORT_DATE_TIME =
-            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
-
-    private static final DateTimeFormatter EXPORT_DATE =
-            DateTimeFormatter.ofPattern("dd.MM.yyyy");
-
+    private static final DateTimeFormatter EXPORT_DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+    private static final DateTimeFormatter EXPORT_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private static final int DECIMAL_SCALE = 3;
+
+    private static final Set<String> INTERNAL_FIELDS = Set.of(
+            "scenario",
+            "comment",
+            "sourceType",
+            "calculationType",
+            "enabled",
+            "equipmentSufficient",
+            "canSendToTest",
+            "included",
+            "speedLevel",
+            "ttftLevel",
+            "tpotLevel"
+    );
 
     private static final Map<String, String> FIELD_LABELS = Map.ofEntries(
             Map.entry("totalSessions", "Общее количество сессий"),
@@ -270,7 +280,6 @@ public class CsvExportService {
 
         writeMetadata(printer, "Расчёт", "Дата создания", calculation.getCreatedAt());
         writeMetadata(printer, "Расчёт", "Автор", calculation.getAuthor());
-        writeMetadata(printer, "Расчёт", "Сценарий", calculation.getScenario());
         writeMetadata(printer, "Расчёт", "ID версии настроек", calculation.getSettingsVersionId());
         writeMetadata(printer, "Расчёт", "Номер версии настроек", value(catalog, "settingsVersionNumber"));
         writeMetadata(printer, "Расчёт", "Версия приложения", calculation.getApplicationVersion());
@@ -368,16 +377,39 @@ public class CsvExportService {
         if (node == null || node.isNull()) {
             return;
         }
-        if (node.isTextual() && node.asString().isBlank()) {
+        
+        String field = lastPathPart(path);
+        if (INTERNAL_FIELDS.contains(field)) {
             return;
         }
+
+        if (node.isBoolean()) {
+            return;
+        }
+
+        if (node.isTextual()) {
+            String value = node.asString();
+
+            if (value.isBlank()) {
+                return;
+            }
+
+            if (value.matches("[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")) {
+                return;
+            }
+
+            if ("Оценка".equalsIgnoreCase(value) && (field.equals("speedLevel") || field.equals("ttftLevel") || field.equals("tpotLevel"))) {
+                return;
+            }
+        }
+
         if (node.isObject()) {
             Iterator<Map.Entry<String, JsonNode>> fields = node.properties().iterator();
 
             while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> field = fields.next();
-                String childPath = path.isBlank() ? field.getKey() : path + "." + field.getKey();
-                writeNode(printer, section, childPath, field.getValue());
+                Map.Entry<String, JsonNode> entry = fields.next();
+                String childPath = path.isBlank() ? entry.getKey() : path + "." + entry.getKey();
+                writeNode(printer, section, childPath, entry.getValue());
             }
             return;
         }
