@@ -46,6 +46,65 @@ public class CalculationQueryService {
     private final CalculationRepository calculationRepository;
     private final CalculationExecutionService calculationExecutionService;
     private final ObjectMapper objectMapper;
+    private final com.example.backend.repository.BenchmarkTestRepository benchmarkTestRepository;
+
+    /** Тесты, которых не было в каталоге на момент расчёта: та же модель на тех же картах. */
+    public record NewTestsDto(int count, java.util.List<Long> testIds) {
+    }
+
+    /**
+     * Сохранённый расчёт не меняется, но человек должен знать, что для его модели и карт
+     * появились замеры: тогда стоит посчитать заново. Сравниваем с тестами из снимка каталога,
+     * поэтому учитываются и тесты со стендов, и импортированные позже.
+     */
+    @Transactional(readOnly = true)
+    public NewTestsDto getNewTests(Long id) {
+        Calculation calculation = findCalculation(id);
+        try {
+            JsonNode result = objectMapper.readTree(calculation.getResult());
+            java.util.Set<Long> modelIds = new java.util.HashSet<>();
+            java.util.Set<Long> gpuIds = new java.util.HashSet<>();
+            java.util.List<JsonNode> candidates = new java.util.ArrayList<>();
+            if (result != null && result.get("selected") != null) {
+                candidates.add(result.get("selected"));
+            }
+            if (result != null && result.get("candidates") != null && result.get("candidates").isArray()) {
+                result.get("candidates").forEach(candidates::add);
+            }
+            for (JsonNode candidate : candidates) {
+                if (candidate.hasNonNull("modelId")) {
+                    modelIds.add(candidate.get("modelId").asLong());
+                }
+                if (candidate.hasNonNull("gpuId")) {
+                    gpuIds.add(candidate.get("gpuId").asLong());
+                }
+            }
+            java.util.Set<Long> known = new java.util.HashSet<>();
+            if (calculation.getCatalogSnapshot() != null) {
+                JsonNode tests = objectMapper.readTree(calculation.getCatalogSnapshot()).get("tests");
+                if (tests != null && tests.isArray()) {
+                    tests.forEach(test -> {
+                        if (test.hasNonNull("id")) {
+                            known.add(test.get("id").asLong());
+                        }
+                    });
+                }
+            }
+            java.util.List<Long> fresh = benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc().stream()
+                    .filter(test -> !known.contains(test.getId()))
+                    .filter(test -> modelIds.contains(test.getModel().getId()))
+                    .filter(test -> gpuIds.contains(test.getGpu().getId()))
+                    .map(com.example.backend.entity.BenchmarkTest::getId)
+                    .sorted()
+                    .toList();
+            return new NewTestsDto(fresh.size(), fresh);
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            // Старый расчёт без снимка тестов – сравнивать не с чем, молчим
+            return new NewTestsDto(0, java.util.List.of());
+        }
+    }
 
     public CalculationHistoryResponseDto getHistory(String author, String scenario, Long settingsVersionId, Instant fromDate, Instant toDate, int page, int size) {
         if (page < 0) {

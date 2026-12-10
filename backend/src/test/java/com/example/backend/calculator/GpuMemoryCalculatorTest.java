@@ -16,6 +16,22 @@ class GpuMemoryCalculatorTest {
 
     private final GpuMemoryCalculator calculator = new GpuMemoryCalculator();
 
+    @Test
+    void noFitWithReserveButTightFitIsExplained() {
+        // Как Qwen 27B в BF16 на одной карте 64 ГБ: 27 × 2 × 1,2 = 64,8 ГБ > 57,6 ГБ, а без запаса 54 ГБ
+        MemoryCalculationInput qwenOnOneCard = new MemoryCalculationInput(
+                new BigDecimal("27000000000"), 64, 40, 8, 128, 32768,
+                1, 1024, 256, 4096, "BF16", "BF16",
+                1, 64, "FP16;BF16", new BigDecimal("1.2"), new BigDecimal("0.9"));
+
+        GpuMemoryCalculator.PlacementCalculation placement = calculator.calculatePlacement(qwenOnOneCard);
+
+        org.junit.jupiter.api.Assertions.assertFalse(placement.fits());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                placement.message().contains("впритык, как грузит движок, модель помещается на 1 GPU"),
+                placement.message());
+    }
+
     private MemoryCalculationInput input(
             int sessions,
             String weights,

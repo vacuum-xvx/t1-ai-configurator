@@ -114,4 +114,11 @@ public class CalculationQueryController {
         public ResponseEntity<CalculationResponseDto> getById(@PathVariable Long id) {
                 return ResponseEntity.ok(calculationQueryService.getById(id));
     }
+
+    @GetMapping("/{id}/new-tests")
+    @Operation(summary = "Тесты, появившиеся после расчёта",
+            description = "Тесты той же модели на тех же картах, которых не было в каталоге на момент расчёта. Есть – стоит посчитать заново.")
+    public ResponseEntity<CalculationQueryService.NewTestsDto> getNewTests(@PathVariable Long id) {
+        return ResponseEntity.ok(calculationQueryService.getNewTests(id));
+    }
 }

@@ -403,6 +403,11 @@ export const api = {
     request<CalculationHistory>('/calculations?' + query, { signal }),
   getCalculation: (id: Id, signal?: AbortSignal) =>
     request<CalculationResponse>('/calculations/' + encodeURIComponent(id), { signal }),
+  getCalculationNewTests: (id: Id, signal?: AbortSignal) =>
+    request<{ count: number; testIds: number[] }>(
+      '/calculations/' + encodeURIComponent(id) + '/new-tests',
+      { signal }
+    ),
   exportCalculationCsv: (id: Id, signal?: AbortSignal) =>
     requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv', signal),
   createComparison: (payload: CreateComparisonInput) =>

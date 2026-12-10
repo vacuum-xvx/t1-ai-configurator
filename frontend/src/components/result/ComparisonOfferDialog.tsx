@@ -78,6 +78,12 @@ export default function ComparisonOfferDialog({
   const form: OfferForm = { ...offer, vat: Math.min(50, Math.max(0, Number(vatInput) || 0)) };
   const documentPreview = ready ? renderDocument(form) : null;
 
+  // Печать из меню браузера (Ctrl+P) тоже ровно на один лист, не только кнопкой «Скачать PDF»
+  useEffect(() => {
+    window.addEventListener('beforeprint', fitOfferToPage);
+    return () => window.removeEventListener('beforeprint', fitOfferToPage);
+  }, []);
+
   const wantsLink = fields.includeLink;
   useEffect(() => {
     if (wantsLink) onIncludeLink?.();

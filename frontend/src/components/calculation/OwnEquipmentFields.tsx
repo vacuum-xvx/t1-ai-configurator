@@ -291,7 +291,24 @@ export function OwnEquipmentPlacementFields({
             className={selectClass}
             aria-invalid={!!errors.server_platform}
             aria-describedby={errors.server_platform ? 'own-platform-error' : undefined}
-            {...form.register('server_platform')}
+            {...form.register('server_platform', {
+              // Сервер заказчика уже с картами – подставляем их, менять можно вручную
+              onChange: (event: { target: { value: string } }) => {
+                const server = platforms.find(({ id }) => String(id) === event.target.value);
+                if (server?.gpuId == null) return;
+                form.setValue('gpu', String(server.gpuId), { shouldValidate: true });
+                form.setValue(
+                  'cards_per_server',
+                  String(server.gpuCount ?? server.gpuSlots ?? ''),
+                  { shouldValidate: true }
+                );
+                if (server.serverCount != null) {
+                  form.setValue('existing_servers', String(server.serverCount), {
+                    shouldValidate: true,
+                  });
+                }
+              },
+            })}
           >
             <option value="auto">Без платформы</option>
             {platforms.map(({ id, name }) => (

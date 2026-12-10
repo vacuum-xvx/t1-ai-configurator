@@ -80,9 +80,15 @@ const types = {
 };
 
 const configurationTypes = {
-  PRESET: 'Пресет',
-  BUILD: 'Сборка',
+  PRESET: 'Без тестов',
+  BUILD: 'С тестами',
 };
+
+/** Чем является сборка: с тестами, сервер заказчика (из платформы с картами) или сохранённый вариант. */
+function configurationKindLabel(item: CatalogRow) {
+  if (item.configurationType === 'BUILD') return 'С тестами';
+  return item.fromPlatformId != null ? 'Сервер заказчика' : 'Сохранённый вариант';
+}
 
 const defaultCatalogTab: CatalogType = 'model';
 const catalogTypes = Object.keys(types) as CatalogType[];
@@ -455,14 +461,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   ],
   config: [
     nameColumn,
-    [
-      'Тип',
-      (item) => (
-        <Badge variant="outline">
-          {configurationTypes[item.configurationType ?? 'PRESET'] ?? 'нет данных'}
-        </Badge>
-      ),
-    ],
+    ['Тип', (item) => <Badge variant="outline">{configurationKindLabel(item)}</Badge>],
     ['Платформа', ({ platformName }) => displayText(platformName) ?? 'нет данных'],
     ['Характеристики', configurationSummary],
     [
@@ -1246,23 +1245,43 @@ export default function CatalogPage() {
                         )}
                       >
                         <div className="flex justify-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={'Редактировать ' + item.name}
-                            onClick={() => setEditingItem(item)}
-                          >
-                            <Icon icon="solar:pen-linear" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="hover:text-destructive"
-                            aria-label={'Удалить ' + item.name}
-                            onClick={() => setItemToDelete(item)}
-                          >
-                            <Icon icon="solar:trash-bin-trash-linear" />
-                          </Button>
+                          {item.type === 'config' && item.fromPlatformId != null ? (
+                            // Сборка ведётся платформой: правят и удаляют сервер, а не её
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={'Открыть сервер ' + item.name}
+                              title="Сборка из сервера заказчика – меняется в «Платформах»"
+                              onClick={() => {
+                                const server = sections.platform?.rows.find(
+                                  ({ id }) => id === item.fromPlatformId
+                                );
+                                if (server) setOpenPlatform(server);
+                              }}
+                            >
+                              <Icon icon="solar:server-square-linear" />
+                            </Button>
+                          ) : (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={'Редактировать ' + item.name}
+                                onClick={() => setEditingItem(item)}
+                              >
+                                <Icon icon="solar:pen-linear" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="hover:text-destructive"
+                                aria-label={'Удалить ' + item.name}
+                                onClick={() => setItemToDelete(item)}
+                              >
+                                <Icon icon="solar:trash-bin-trash-linear" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     )}
@@ -1359,7 +1378,7 @@ export default function CatalogPage() {
             platforms={sections.platform?.rows ?? []}
             gpus={sections.gpu?.rows ?? []}
             models={sections.model?.rows ?? []}
-            initialConfigurationKind={configurationType === 'PRESET' ? 'PRESET' : 'BUILD'}
+            initialConfigurationKind="BUILD"
             item={editingItem}
             onSave={saveItem}
             onClose={closeModal}

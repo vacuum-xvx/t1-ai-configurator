@@ -355,6 +355,32 @@ function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredM
   return optional <= required ? 'optional' : 'required';
 }
 
+/** Разделы формы платформы: сервер целиком – так поля не тонут в одном длинном списке. */
+const PLATFORM_GROUPS: { title: string; names: string[] }[] = [
+  { title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
+  { title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
+  { title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
+  { title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
+  { title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
+  { title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
+  { title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
+  { title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
+];
+
+function groupPlatformFields(fields: Record<string, CatalogFieldDefinition>) {
+  const used = new Set<string>();
+  const groups = PLATFORM_GROUPS.map(({ title, names }) => ({
+    title,
+    entries: names
+      .filter((name) => fields[name] && !used.has(name) && used.add(name))
+      .map((name) => [name, fields[name]] as [string, CatalogFieldDefinition]),
+  }));
+  // Поле, которого нет в разделах (новое), не теряем – в последний раздел
+  const rest = Object.entries(fields).filter(([name]) => !used.has(name));
+  groups[groups.length - 1].entries.push(...rest);
+  return groups.filter(({ entries }) => entries.length > 0);
+}
+
 function CatalogField({
   name,
   field,
@@ -364,6 +390,7 @@ function CatalogField({
   register,
   error,
   lookup,
+  wide,
 }: {
   name: string;
   field: CatalogFieldDefinition;
@@ -373,6 +400,8 @@ function CatalogField({
   register: UseFormRegister<FormValues>;
   error?: FormError;
   lookup?: CatalogLookupData;
+  /** Поле на всю ширину раздела (комментарий в форме платформы). */
+  wide?: boolean;
 }) {
   if (field.hidden) return null;
   const inputProps = {
@@ -413,7 +442,11 @@ function CatalogField({
     <Field
       data-invalid={!!error}
       className={
-        field.type === 'textarea' || field.variants || field.gpuFormats ? 'sm:col-span-2' : ''
+        wide
+          ? 'sm:col-span-full'
+          : field.type === 'textarea' || field.variants || field.gpuFormats
+            ? 'sm:col-span-2'
+            : ''
       }
     >
       {field.hint ? (
@@ -594,12 +627,11 @@ export default function CatalogEntryDialog({
     onGpuAdded: (gpu) => setAddedGpus((prev) => [...prev, gpu]),
     onModelAdded: (model) => setAddedModels((prev) => [...prev, model]),
   };
-  const [configurationKind, modelId] = useWatch({
-    control,
-    name: ['configurationType', 'modelId'],
-  });
+  const modelId = useWatch({ control, name: 'modelId' });
   const addingConfiguration = type === 'config' && !item && !preset;
-  const addingBuild = addingConfiguration && configurationKind === 'BUILD';
+  // В каталоге добавляют только сборки с тестами: сервер заказчика с картами заводится
+  // в «Платформах» (сборка появится сама), вариант из расчёта – кнопкой в результате
+  const addingBuild = addingConfiguration;
   const editingBuild = item?.type === 'config' && item.configurationType === 'BUILD';
   const buildModelId = addingBuild && modelId ? Number(modelId) : null;
   const [testState, setTestState] = useState<{
@@ -648,12 +680,6 @@ export default function CatalogEntryDialog({
   );
 
   const fields: Record<string, CatalogFieldDefinition> = {
-    ...(addingConfiguration && {
-      configurationType: text('Вид конфигурации', {
-        required: true,
-        options: { PRESET: 'Пресет', BUILD: 'Сборка' },
-      }),
-    }),
     name: text('Название', { required: true, maxLength: 255 }),
     ...Object.fromEntries(
       Object.entries(fieldsByType[type]).filter(
@@ -761,7 +787,9 @@ export default function CatalogEntryDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent
-        className="max-h-[95vh] overflow-y-auto sm:max-w-2xl"
+        className={
+          'max-h-[95vh] overflow-y-auto ' + (type === 'platform' ? 'sm:max-w-5xl' : 'sm:max-w-2xl')
+        }
         aria-describedby={undefined}
         showCloseButton={!isSubmitting}
       >
@@ -771,21 +799,48 @@ export default function CatalogEntryDialog({
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit(save)} className="space-y-4">
-          <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
-            {Object.entries(fields).map(([name, field]) => (
-              <CatalogField
-                key={name}
-                name={name}
-                field={field}
-                mark={mark}
-                storedValue={item?.[name as keyof CatalogRow]}
-                control={control}
-                register={register}
-                error={errors[name]}
-                lookup={lookup}
-              />
-            ))}
-          </fieldset>
+          {type === 'platform' ? (
+            // Платформа – сервер целиком, полей много: разделы по смыслу, по три в ряд
+            <fieldset disabled={isSubmitting} className="grid gap-5">
+              {groupPlatformFields(fields).map(({ title, entries }) => (
+                <section key={title} className="grid gap-3">
+                  <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>
+                  <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+                    {entries.map(([name, field]) => (
+                      <CatalogField
+                        key={name}
+                        name={name}
+                        field={field}
+                        mark={mark}
+                        storedValue={item?.[name as keyof CatalogRow]}
+                        control={control}
+                        register={register}
+                        error={errors[name]}
+                        lookup={lookup}
+                        wide={field.type === 'textarea'}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </fieldset>
+          ) : (
+            <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
+              {Object.entries(fields).map(([name, field]) => (
+                <CatalogField
+                  key={name}
+                  name={name}
+                  field={field}
+                  mark={mark}
+                  storedValue={item?.[name as keyof CatalogRow]}
+                  control={control}
+                  register={register}
+                  error={errors[name]}
+                  lookup={lookup}
+                />
+              ))}
+            </fieldset>
+          )}
           {addingBuild &&
             buildModelId != null &&
             (modelTests?.error ? (
