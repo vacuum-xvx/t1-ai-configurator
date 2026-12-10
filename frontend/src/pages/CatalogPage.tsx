@@ -47,6 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
+import GpuModelsDialog from '@/components/catalog/GpuModelsDialog';
 import { groupByPrecision, parseWeightVariants } from '@/lib/weightVariants';
 import { cn, displayText } from '@/lib/utils';
 
@@ -169,7 +170,7 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
           <DialogTrigger asChild>
             <button
               type="button"
-              className="w-full cursor-pointer rounded-sm text-center font-semibold whitespace-normal text-link underline decoration-link/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-link"
+              className="w-full cursor-pointer rounded-sm text-center font-semibold whitespace-normal text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
               aria-label={'Открыть карточку модели ' + name}
             >
               {name}
@@ -624,6 +625,8 @@ export default function CatalogPage() {
   const [slots, setSlots] = useState('all');
   const [nvlink, setNvlink] = useState('all');
   const [editingItem, setEditingItem] = useState<CatalogRow | null>(null);
+  // Карта, для которой открыт список «какие модели потянет»
+  const [modelsGpu, setModelsGpu] = useState<CatalogRow | null>(null);
   const [itemToDelete, setItemToDelete] = useState<CatalogRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -829,7 +832,20 @@ export default function CatalogPage() {
       ? [modelNameColumn(currentRecords), ...columnsByType.model]
       : isGpuTable
         ? [
-            ['GPU', nameColumn[1], { width: '@min-[960px]:w-32' }],
+            [
+              'GPU',
+              (item) => (
+                <button
+                  type="button"
+                  className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+                  title={`Какие модели потянет ${item.name}`}
+                  onClick={() => setModelsGpu(item)}
+                >
+                  {item.name}
+                </button>
+              ),
+              { width: '@min-[960px]:w-32' },
+            ],
             gpuTestsColumn(gpuTestCounts, gpuTestsFailed),
             ...columnsByType.gpu,
           ]
@@ -1276,6 +1292,7 @@ export default function CatalogPage() {
         </TabsContent>
       </Tabs>
 
+      {modelsGpu && <GpuModelsDialog gpu={modelsGpu} onClose={() => setModelsGpu(null)} />}
       {showEntryDialog &&
         (entryType !== 'config' || sections.platform ? (
           <CatalogEntryDialog

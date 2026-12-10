@@ -144,6 +144,83 @@ def discover_openai_models(
     return models
 
 
+# Очередь движка из Prometheus-метрик: vLLM и llm-d-inference-sim отдают их всегда, SGLang – с --enable-metrics
+_ENGINE_LOAD_METRICS = {
+    "vllm:num_requests_running": "running",
+    "vllm:num_requests_waiting": "waiting",
+    "sglang:num_running_reqs": "running",
+    "sglang:num_queue_reqs": "waiting",
+}
+
+
+def parse_engine_load(text: str) -> Optional[dict[str, int]]:
+    """Сколько запросов движок выполняет и держит в очереди – сумма по всем моделям.
+
+    None – нужных метрик нет (не vLLM/SGLang или метрики выключены).
+    """
+    load = {"running": 0, "waiting": 0}
+    found = False
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        name = line.split("{", 1)[0].split(" ", 1)[0]
+        key = _ENGINE_LOAD_METRICS.get(name)
+        if not key:
+            continue
+        try:
+            load[key] += int(float(line.rsplit(" ", 1)[1]))
+            found = True
+        except (IndexError, ValueError):
+            continue
+    return load if found else None
+
+
+def fetch_engine_load(
+    base_url: Optional[str], api_key: Optional[str] = None, timeout: int = 5
+) -> Optional[dict[str, int]]:
+    """GET /metrics. None – метрики недоступны (закрыты прокси, выключены): проверку пропускаем."""
+    if not base_url:
+        return None
+    request = urllib.request.Request(base_url.rstrip("/") + "/metrics", method="GET")
+    if api_key:
+        request.add_header("Authorization", f"Bearer {api_key}")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            text = response.read(2_000_000).decode("utf-8", errors="replace")
+    except (urllib.error.URLError, urllib.error.HTTPError, OSError, ValueError):
+        return None
+    return parse_engine_load(text)
+
+
+def engine_busy_reason(
+    base_url: Optional[str],
+    api_key: Optional[str] = None,
+    samples: int = 3,
+    interval_s: float = 1.0,
+) -> Optional[str]:
+    """Перед тестом: движок уже занят чужими запросами – замер был бы занижен.
+
+    Занят, только если запросы есть в каждом из замеров: одиночный запрос, который вот-вот
+    закончится, не повод откладывать тест. По API видно только этот движок – чужую задачу
+    на той же карте так не увидеть, это умеет лишь проверка по SSH.
+    """
+    seen: list[dict[str, int]] = []
+    for index in range(max(1, samples)):
+        if index:
+            time.sleep(interval_s)
+        load = fetch_engine_load(base_url, api_key)
+        if load is None:
+            return None
+        if load["running"] + load["waiting"] == 0:
+            return None
+        seen.append(load)
+    least = min(seen, key=lambda item: item["running"] + item["waiting"])
+    return (
+        f"движок уже обрабатывает чужие запросы: выполняется {least['running']}, "
+        f"в очереди {least['waiting']}"
+    )
+
+
 def measure_http_rtt_ms(
     base_url: Optional[str],
     api_key: Optional[str] = None,

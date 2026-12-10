@@ -58,7 +58,7 @@ const metrics: Metric[] = [
     better: 'higher',
     digits: 1,
   },
-  { label: 'Throughput, ток/с', read: (row) => row.performance?.throughput, better: 'higher' },
+  { label: 'Генерация, ток/с', read: (row) => row.performance?.throughput, better: 'higher' },
   { label: 'TTFT p99, мс', read: (row) => row.ttftMs, better: 'lower', digits: 2 },
   { label: 'TPOT p99, мс', read: (row) => row.tpotMs, better: 'lower', digits: 3 },
   { label: 'Достигаемый RPS', read: (row) => row.achievedRps, better: 'higher', digits: 1 },

@@ -19,6 +19,8 @@ from http_executor import execute_http_job
 from ssh_executor import execute_stand_task
 from stand_common.bench_core import (
     bench_json_to_result_payload,
+    engine_busy_reason,
+    parse_engine_load,
     parse_nvidia_smi_csv,
     redact_secrets,
 )
@@ -165,6 +167,27 @@ class WorkerExecutorTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertIsNotNone(fail)
         self.assertIn("не запущена на API", fail["error"])
+
+    def test_http_executor_requeues_when_engine_busy(self):
+        job = {
+            "id": 78,
+            "executor": "HTTP_API",
+            "variant": {"model": {"hfId": "Qwen/Qwen3-8B"}},
+            "load": {"inputTokens": 512, "outputTokens": 128, "concurrency": 4, "requestRate": None},
+            "stand": {"apiUrl": "http://example-vllm:8000", "apiViaSshTunnel": False, "isSimulator": False},
+        }
+        with patch("http_executor.discover_openai_models", return_value=["Qwen/Qwen3-8B"]), patch(
+            "http_executor.engine_busy_reason", return_value="движок уже обрабатывает чужие запросы"
+        ), patch("http_executor.run_interruptible_command") as run:
+            result, fail = execute_http_job(
+                job=job,
+                tunnel_manager=TunnelManager(),
+                report_progress=lambda *a: False,
+            )
+        self.assertIsNone(result)
+        self.assertTrue(fail["requeue"])
+        self.assertTrue(fail["standBusy"])
+        run.assert_not_called()
 
     def test_worker_load_config_and_graceful_shutdown(self):
         cfg = worker.load_config({
@@ -567,3 +590,137 @@ class HfTokenTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EngineLoadTest(unittest.TestCase):
+    METRICS = """# HELP vllm:num_requests_running Number of requests in model execution batches.
+# TYPE vllm:num_requests_running gauge
+vllm:num_requests_running{model_name="Qwen/Qwen3-8B"} 4
+vllm:num_requests_waiting{model_name="Qwen/Qwen3-8B"} 2
+vllm:num_requests_running{model_name="other"} 1
+vllm:kv_cache_usage_perc{model_name="Qwen/Qwen3-8B"} 0.3
+"""
+
+    def test_sums_running_and_waiting_over_models(self):
+        self.assertEqual(parse_engine_load(self.METRICS), {"running": 5, "waiting": 2})
+
+    def test_sglang_metrics(self):
+        text = 'sglang:num_running_reqs{model_name="m"} 3.0\nsglang:num_queue_reqs{model_name="m"} 0.0\n'
+        self.assertEqual(parse_engine_load(text), {"running": 3, "waiting": 0})
+
+    def test_no_engine_metrics(self):
+        self.assertIsNone(parse_engine_load("process_cpu_seconds_total 0.29\n"))
+
+    def test_busy_only_when_every_sample_has_requests(self):
+        loads = [{"running": 2, "waiting": 0}, {"running": 0, "waiting": 0}, {"running": 2, "waiting": 0}]
+        with patch("stand_common.bench_core.fetch_engine_load", side_effect=loads), patch(
+            "stand_common.bench_core.time.sleep"
+        ):
+            self.assertIsNone(engine_busy_reason("http://e:8000"))
+
+    def test_busy_reason_uses_smallest_sample(self):
+        loads = [{"running": 4, "waiting": 2}, {"running": 3, "waiting": 0}, {"running": 4, "waiting": 1}]
+        with patch("stand_common.bench_core.fetch_engine_load", side_effect=loads), patch(
+            "stand_common.bench_core.time.sleep"
+        ):
+            reason = engine_busy_reason("http://e:8000")
+        self.assertIn("выполняется 3", reason)
+        self.assertIn("в очереди 0", reason)
+
+    def test_metrics_unavailable_does_not_block(self):
+        with patch("stand_common.bench_core.fetch_engine_load", return_value=None):
+            self.assertIsNone(engine_busy_reason("http://e:8000"))
+
+
+class KvCacheDtypeTest(unittest.TestCase):
+    def test_vllm_and_sglang_get_fp8_kv_flag(self):
+        from ssh_executor import engine_command
+
+        sizing = ["--max-model-len", "4096", "--max-num-seqs", "8"]
+        vllm = engine_command("vllm", "m", "h", 8000, "bfloat16", 1, None, sizing, None, kv_cache_dtype="fp8")
+        sglang = engine_command("sglang", "m", "h", 8000, "bfloat16", 1, None, sizing, None, kv_cache_dtype="fp8")
+        plain = engine_command("vllm", "m", "h", 8000, "bfloat16", 1, None, sizing, None)
+        self.assertIn("--kv-cache-dtype", vllm)
+        self.assertEqual(vllm[vllm.index("--kv-cache-dtype") + 1], "fp8")
+        self.assertEqual(sglang[sglang.index("--kv-cache-dtype") + 1], "fp8_e4m3")
+        self.assertNotIn("--kv-cache-dtype", plain)
+
+    def test_engine_restarts_when_kv_precision_changes(self):
+        from ssh_executor import engine_state_compatible
+
+        base = {"model": "m", "tp": 1, "precision": "BF16", "mode": "docker", "image": "i",
+                "engine": "vllm", "maxModelLen": 4096, "maxNumSeqs": 8}
+        self.assertFalse(engine_state_compatible({**base, "kvPrecision": "BF16"}, {**base, "kvPrecision": "FP8"}))
+        self.assertTrue(engine_state_compatible({**base, "kvPrecision": "FP8"}, {**base, "kvPrecision": "FP8"}))
+
+
+class HfAccessTest(unittest.TestCase):
+    def check(self, responses, token=""):
+        from ssh_executor import hf_access_error
+
+        with patch.dict(os.environ, {"HF_TOKEN": token, "HF_HUB_OFFLINE": "0"}), patch(
+            "ssh_executor._hf_get", side_effect=responses
+        ):
+            return hf_access_error("meta-llama/Llama-3.1-8B-Instruct")
+
+    def test_open_model_passes(self):
+        self.assertIsNone(self.check([(200, {"gated": False})]))
+
+    def test_gated_without_token(self):
+        self.assertIn("HF_TOKEN", self.check([(200, {"gated": "manual"})]))
+
+    def test_gated_without_accepted_terms(self):
+        error = self.check([(200, {"gated": "manual"}), (403, None)], token="hf_x")
+        self.assertIn("примите условия", error)
+
+    def test_gated_with_access(self):
+        self.assertIsNone(self.check([(200, {"gated": "manual"}), (200, None)], token="hf_x"))
+
+    def test_no_network_does_not_block(self):
+        self.assertIsNone(self.check([(None, None)]))
+
+    def test_unknown_model(self):
+        self.assertIn("проверьте ID", self.check([(404, None)], token="hf_x"))
+
+    def test_claim_reports_token_flag_only(self):
+        cfg = worker.load_config({"API_URL": "http://b/api", "WORKER_TOKEN": "t"})
+        runtime = worker.WorkerRuntime(cfg)
+        with patch.dict(os.environ, {"HF_TOKEN": "hf_secret"}):
+            body = runtime.claim_body()
+        self.assertEqual(body["hfToken"], True)
+        self.assertNotIn("hf_secret", json.dumps(body))
+
+
+class MxSmiTelemetryTest(unittest.TestCase):
+    # Таблица mx-smi в том виде, который разбирает и проверка занятости карты
+    SAMPLE = """+---------------------------------------------------------------------------------+
+| MX-SMI 2.1.9                        Kernel Mode Driver Version: 2.9.8           |
+|------------------------------------+---------------------+----------------------+
+| GPU         NAME                   | Bus-id              | GPU-Util             |
+| Temp        Pwr:Usage/Cap          | Memory-Usage        |                      |
+|====================================+=====================+======================|
+| 0           MXC500                 | 0000:0f:00.0        | 35%                  |
+| 46C         98W / 350W             | 18450/65536 MiB     |                      |
++------------------------------------+---------------------+----------------------+
+| 1           MXC500                 | 0000:10:00.0        | 45%                  |
+| 47C         99W / 350W             | 18000/65536 MiB     |                      |
++------------------------------------+---------------------+----------------------+
+Process:
+|  0  4242  python3  18000  |
+"""
+
+    def test_sums_memory_and_averages_load(self):
+        from stand_common.env_inspector import parse_mx_smi_telemetry
+
+        self.assertEqual(
+            parse_mx_smi_telemetry(self.SAMPLE),
+            {"peakVramGb": round((18450 + 18000) / 1024, 2), "gpuUtilizationPct": 40.0},
+        )
+
+    def test_mx_smi_used_when_no_nvidia(self):
+        from stand_common import env_inspector
+
+        out = "__MX_SMI__\n" + self.SAMPLE
+        with patch.object(env_inspector, "run_ssh_command", return_value=(0, out, "")):
+            sample = env_inspector.sample_remote_gpu_telemetry(MagicMock())
+        self.assertEqual(sample["gpuUtilizationPct"], 40.0)

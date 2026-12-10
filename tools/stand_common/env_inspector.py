@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shlex
 from typing import Optional
 
@@ -407,15 +408,44 @@ def gpu_occupancy(cfg: SshConfig, mode: str = "idle", engine_container: Optional
         return {"checked": False, "busy": False, "reason": None, "apps": [], "tool": None}
 
 
+_MX_SMI_MARK = "__MX_SMI__"
+
+
+def parse_mx_smi_telemetry(text: str) -> Optional[dict[str, float]]:
+    """Память и загрузка карт MetaX из таблицы mx-smi – те же строки, что разбирает проверка занятости.
+    Мощность в этой таблице не разбираем: формат строки с ваттами у версий mx-smi разный."""
+    utils: list[float] = []
+    mems: list[float] = []
+    for line in text.splitlines():
+        if "Process:" in line:
+            break  # дальше – таблица процессов, не карт
+        util = re.search(r"\|\s*(\d+)%\s", line)
+        if util:
+            utils.append(float(util.group(1)))
+        mem = re.search(r"(\d+)\s*/\s*(\d+)\s*MiB", line)
+        if mem:
+            mems.append(float(mem.group(1)))
+    result: dict[str, float] = {}
+    if mems:
+        result["peakVramGb"] = round(sum(mems) / 1024.0, 2)
+    if utils:
+        result["gpuUtilizationPct"] = round(sum(utils) / len(utils), 2)
+    return result or None
+
+
 def sample_remote_gpu_telemetry(cfg: SshConfig) -> Optional[dict[str, float]]:
-    """Снимает мгновенную телеметрию GPU по SSH через nvidia-smi (если доступна)."""
+    """Снимает мгновенную телеметрию GPU по SSH: nvidia-smi у NVIDIA, mx-smi у MetaX."""
     rc, stdout, _ = run_ssh_command(
         cfg,
-        "nvidia-smi --query-gpu=memory.used,utilization.gpu,power.draw --format=csv,noheader,nounits",
+        "if command -v nvidia-smi >/dev/null 2>&1; then "
+        "nvidia-smi --query-gpu=memory.used,utilization.gpu,power.draw --format=csv,noheader,nounits; "
+        f"elif command -v mx-smi >/dev/null 2>&1; then echo {_MX_SMI_MARK}; mx-smi; fi",
         timeout=10,
     )
     if rc != 0 or not stdout.strip():
         return None
+    if stdout.lstrip().startswith(_MX_SMI_MARK):
+        return parse_mx_smi_telemetry(stdout)
     return parse_nvidia_smi_csv(stdout)
 
 

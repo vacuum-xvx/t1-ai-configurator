@@ -12,4 +12,7 @@ public class WorkerJobClaimRequestDto {
     @NotBlank(message = "workerId обязателен")
     @Size(max = 128)
     private String workerId;
+
+    /** Задан ли у исполнителя токен Hugging Face. Только признак, сам токен не передаётся. */
+    private Boolean hfToken;
 }

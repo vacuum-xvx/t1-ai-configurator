@@ -78,9 +78,9 @@ export const testFieldGroups: [string, Record<string, TestFieldDefinition>][] = 
   [
     'Нагрузка',
     {
-      inputTokens: integer('T_in, токенов'),
-      outputTokens: integer('T_out, токенов'),
-      concurrency: integer('S, одновременных запросов'),
+      inputTokens: integer('Запрос, токенов'),
+      outputTokens: integer('Ответ, токенов'),
+      concurrency: integer('Параллельных запросов'),
       requestRate: decimal('Заданная частота запросов, запр/с', { required: false }),
       numRequests: integer('Количество запросов'),
       numWarmups: integer('Прогревочных запросов', { allowZero: true }),
@@ -97,7 +97,7 @@ export const testFieldGroups: [string, Record<string, TestFieldDefinition>][] = 
       tpotP99Ms: decimal('TPOT p99, мс'),
       itlP99Ms: decimal('ITL p99, мс', { required: false }),
       e2eP99Ms: decimal('E2E p99, мс', { required: false }),
-      outputThroughput: decimal('Throughput, ток/с'),
+      outputThroughput: decimal('Генерация, токенов/с'),
       requestThroughput: decimal('RPS, запр/с'),
       peakVramGb: decimal('Пиковая VRAM, ГБ', { required: false }),
     },
@@ -119,12 +119,18 @@ export const testFields: Record<string, TestFieldDefinition> = Object.assign(
   ...testFieldGroups.map(([, fields]) => fields)
 );
 
-const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
+// Для глаз хватает двух знаков; маленькие значения (0,0123) – три значащих. Точные – в исходном JSON
+const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+const smallNumbers = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 3 });
 const dates = new Intl.DateTimeFormat('ru-RU');
 
 export function formatTestNumber(value?: number | null) {
   const text = displayText(value);
-  return text && Number.isFinite(Number(text)) ? numbers.format(Number(text)) : '–';
+  if (!text || !Number.isFinite(Number(text))) return '–';
+  const numeric = Number(text);
+  return numeric !== 0 && Math.abs(numeric) < 1
+    ? smallNumbers.format(numeric)
+    : numbers.format(numeric);
 }
 
 export function formatTestGpu(name?: string | null, count?: number | null) {

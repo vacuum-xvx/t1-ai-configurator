@@ -30,7 +30,7 @@ for _candidate in (str(_THIS_DIR), str(_TOOLS_DIR)):
         sys.path.insert(0, _candidate)
 
 from http_executor import execute_http_job
-from ssh_executor import execute_ssh_job, execute_stand_task
+from ssh_executor import execute_ssh_job, execute_stand_task, hf_token
 from stand_common.tunnel_manager import TunnelManager
 
 try:
@@ -356,6 +356,11 @@ class WorkerRuntime:
             )
             log_json("WARN", "Сервисная задача завершилась ошибкой", taskId=task_id, taskType=task_type, error=str(exc))
 
+    def claim_body(self) -> dict:
+        # Только признак «токен Hugging Face задан» – окно теста предупредит о закрытой модели заранее.
+        # Читаем при каждом опросе: значение берётся из окружения, после смены секрета нужен перезапуск
+        return {"workerId": self.config.worker_id, "hfToken": hf_token() is not None}
+
     def poll_once(self) -> bool:
         if self.shutdown_event.is_set():
             return False
@@ -365,7 +370,7 @@ class WorkerRuntime:
                 self._active_tasks = {f for f in self._active_tasks if not f.done()}
                 task_slot_free = len(self._active_tasks) < 2
             if task_slot_free:
-                code, task = api_call(self.config, "POST", "/worker/tasks/claim", {"workerId": self.config.worker_id})
+                code, task = api_call(self.config, "POST", "/worker/tasks/claim", self.claim_body())
                 if code == 200 and task is not None:
                     worked = True
                     with self._lock:
@@ -375,7 +380,7 @@ class WorkerRuntime:
 
         if self.has_free_slot() and not self.shutdown_event.is_set():
             try:
-                code, job = api_call(self.config, "POST", "/worker/jobs/claim", {"workerId": self.config.worker_id})
+                code, job = api_call(self.config, "POST", "/worker/jobs/claim", self.claim_body())
                 if code == 200 and job is not None:
                     worked = True
                     future = self.executor.submit(self.process_job, job)

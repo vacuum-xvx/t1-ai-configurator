@@ -9,6 +9,9 @@ import shlex
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import Callable, Optional
 
 from stand_common.bench_core import (
@@ -363,8 +366,12 @@ def engine_command(
     quantization: Optional[str],
     sizing: list[str],
     download_dir: Optional[str],
+    kv_cache_dtype: Optional[str] = None,
 ) -> list[str]:
-    """Команда запуска OpenAI-совместимого сервера. Одна и та же для Docker (--entrypoint python3) и процесса."""
+    """Команда запуска OpenAI-совместимого сервера. Одна и та же для Docker (--entrypoint python3) и процесса.
+
+    kv_cache_dtype – «fp8», если KV-кэш в FP8; None – KV в точности модели (BF16/FP16).
+    """
     max_len, max_seqs = sizing[1], sizing[3]
     if kind == "sglang":
         return [
@@ -377,6 +384,8 @@ def engine_command(
             "--context-length", max_len,
             "--max-running-requests", max_seqs,
             *(["--quantization", quantization] if quantization else []),
+            # У SGLang FP8 для KV называется по формату: e4m3 – тот же, что у vLLM по умолчанию
+            *(["--kv-cache-dtype", "fp8_e4m3"] if kv_cache_dtype == "fp8" else []),
             *(["--download-dir", download_dir] if download_dir else []),
         ]
     return [
@@ -387,6 +396,7 @@ def engine_command(
         "--dtype", dtype,
         "--tensor-parallel-size", str(tp),
         *(["--quantization", quantization] if quantization else []),
+        *(["--kv-cache-dtype", kv_cache_dtype] if kv_cache_dtype else []),
         *sizing,
         *(["--download-dir", download_dir] if download_dir else []),
     ]
@@ -498,6 +508,63 @@ def hf_token() -> Optional[str]:
     return token or None
 
 
+def _hf_get(url: str, token: Optional[str], method: str = "GET") -> tuple[Optional[int], Optional[dict]]:
+    """Код ответа Hugging Face и JSON (если есть). None – сети нет: проверку пропускаем."""
+    request = urllib.request.Request(url, method=method)
+    if token:
+        request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            body = response.read(200_000) if method == "GET" else b""
+            try:
+                return response.status, json.loads(body) if body else None
+            except ValueError:
+                return response.status, None
+    except urllib.error.HTTPError as err:
+        return err.code, None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None, None
+
+
+def hf_access_error(hf_id: str) -> Optional[str]:
+    """Может ли сервис скачать веса модели: закрытая модель (Llama, Gemma) без токена или без
+    принятых условий падает только при старте движка – после SSH, образа и попыток скачать.
+    Проверяем заранее, за секунды. Нет сети или офлайн-режим – не мешаем: решит сам движок.
+    """
+    if (os.environ.get("HF_HUB_OFFLINE") or "").strip() in ("1", "true", "True"):
+        return None
+    endpoint = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").rstrip("/")
+    token = hf_token()
+    repo = urllib.parse.quote(hf_id, safe="/")
+    code, info = _hf_get(f"{endpoint}/api/models/{repo}", token)
+    if code is None:
+        return None
+    if code in (401, 403, 404) and not token:
+        # Без токена закрытые и приватные репозитории для API выглядят как несуществующие
+        return (
+            f"Модель {hf_id} не найдена на Hugging Face или закрыта. Если она закрытая – "
+            "задайте сервису токен Hugging Face (секрет HF_TOKEN)."
+        )
+    if code == 404:
+        return f"Модель {hf_id} не найдена на Hugging Face – проверьте ID в каталоге."
+    gated = isinstance(info, dict) and info.get("gated") not in (None, False)
+    if code == 200 and not gated:
+        return None
+    if not token:
+        return (
+            f"Модель {hf_id} закрытая: нужен токен Hugging Face. Задайте сервису секрет HF_TOKEN "
+            "и примите условия модели на huggingface.co."
+        )
+    # Токен есть, но доступ даёт только принятие условий модели под этой учётной записью
+    code, _ = _hf_get(f"{endpoint}/{repo}/resolve/main/config.json", token, method="HEAD")
+    if code in (401, 403):
+        return (
+            f"У токена Hugging Face нет доступа к {hf_id}: примите условия модели на huggingface.co "
+            "под учётной записью, чей это токен."
+        )
+    return None
+
+
 def image_access_command(image_ref: str, registry_domain: Optional[str], registry_user: Optional[str]) -> str:
     """Есть ли образ на стенде или доступен ли он в Registry – без скачивания самого образа.
 
@@ -605,6 +672,7 @@ def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str]
         "model": variant["model"]["hfId"],
         "tp": max(1, int(variant.get("tp") or 1)),
         "precision": (variant.get("weightsPrecision") or "BF16").upper(),
+        "kvPrecision": (variant.get("kvPrecision") or "BF16").upper(),
         "maxModelLen": int(sizing[1]),
         "maxNumSeqs": int(sizing[3]),
         "mode": "process" if process_mode else "docker",
@@ -619,7 +687,7 @@ def engine_state_compatible(current: Optional[dict], desired: dict) -> bool:
     упрутся в чужие лимиты (так было с --max-num-seqs 8 у шаблона) — перезапускаем."""
     if not isinstance(current, dict):
         return False
-    for key in ("model", "tp", "precision", "mode", "image", "engine"):
+    for key in ("model", "tp", "precision", "kvPrecision", "mode", "image", "engine"):
         if current.get(key) != desired.get(key):
             return False
     try:
@@ -697,10 +765,17 @@ def _ensure_engine_running_over_ssh(
     weights_prec = (job["variant"].get("weightsPrecision") or "BF16").upper()
     dtype = "float16" if weights_prec == "FP16" else "bfloat16"
     quantization = "fp8" if weights_prec == "FP8" else None
+    # Без флага движок держит KV в точности модели – тест с «KV в FP8» был бы записан неверно
+    kv_cache_dtype = "fp8" if (job["variant"].get("kvPrecision") or "").upper() == "FP8" else None
     sizing = engine_sizing_args(job)
 
     cname = stand.get("sshEngineContainer") or "ai-configurator-engine"
     cache_dir = _find_model_cache_dir(ssh_cfg, hf_id, stand.get("sshHfCacheDir"))
+    if not cache_dir:
+        # Весов на стенде нет – их скачает движок: закрытую модель без доступа отсекаем сразу
+        access_error = hf_access_error(hf_id)
+        if access_error:
+            return False, access_error
     if process_mode:
         # Сценарий Б: SSH внутрь GPU-контейнера без DinD — движок запускается процессом
         installed = env_info.get("hasSglang") if kind == "sglang" else env_info.get("hasVllmCli")
@@ -725,7 +800,8 @@ def _ensure_engine_running_over_ssh(
             return False, port_error
         # Веса уже на диске — используем их, а не качаем заново
         launch_args = engine_command(
-            kind, hf_id, "127.0.0.1", engine_port, dtype, tp, quantization, sizing, cache_dir
+            kind, hf_id, "127.0.0.1", engine_port, dtype, tp, quantization, sizing, cache_dir,
+            kv_cache_dtype=kv_cache_dtype,
         )
         # Безопасный запуск в отдельной сессии с записью PID-файла для последующей очистки
         start_script = (
@@ -800,6 +876,7 @@ def _ensure_engine_running_over_ssh(
         engine_args = engine_command(
             kind, hf_id, "0.0.0.0", 8000, dtype, tp, quantization, sizing,
             "/models-cache" if cache_dir else None,
+            kv_cache_dtype=kv_cache_dtype,
         )
         # Сначала удаляем прежний контейнер движка (docker rm -f синхронный), потом ждём порт
         run_ssh_command(

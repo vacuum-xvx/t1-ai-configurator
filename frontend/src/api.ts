@@ -15,6 +15,9 @@ import type {
   ComparisonHistory,
   CreateComparisonInput,
   Gpu,
+  GpuModelFit,
+  GpuModelsQuery,
+  WorkerStatus,
   GpuConfiguration,
   ImportReport,
   ServerPlatform,
@@ -357,6 +360,19 @@ export const api = {
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
   getModels: () => request<AiModel[]>('/models'),
   getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
+  /** Исполнители тестов на связи и задан ли у них токен Hugging Face (только признак). */
+  getWorkerStatus: () => request<WorkerStatus>('/stand/workers'),
+  /** Какие модели каталога помещаются в память карты: минимум карт из 1, 2, 4, 8. */
+  getGpuModels: (id: Id, params: GpuModelsQuery, signal?: AbortSignal) =>
+    request<GpuModelFit[]>(
+      '/gpus/' +
+        encodeURIComponent(id) +
+        '/models?' +
+        new URLSearchParams(
+          Object.entries(params).map(([key, value]) => [key, String(value)])
+        ).toString(),
+      { signal }
+    ),
   createModel: (payload: AiModelInput) =>
     request<AiModel>('/models', { method: 'POST', body: JSON.stringify(payload) }),
   createGpu: (payload: GpuInput) =>

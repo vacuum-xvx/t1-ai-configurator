@@ -866,3 +866,31 @@ export interface GpuInput {
   priceSource: string;
   priceDate: string;
 }
+
+export interface GpuModelsQuery {
+  cardsPerServer: number;
+  inputTokens: number;
+  outputTokens: number;
+  contextTokens: number;
+  sessions: number;
+  weightsPrecision: string;
+  kvPrecision: string;
+}
+
+/** Ответ GET /gpus/{id}/models: проверка только по памяти. */
+export interface GpuModelFit {
+  modelId: number;
+  modelName: string;
+  compatible: boolean;
+  /** Минимум карт, на котором модель помещается (или максимум, который пробовали). */
+  selectedGpuCount?: number | null;
+  requiredMemoryGb?: number | null;
+  reasonCode?: string | null;
+  reason?: string | null;
+}
+
+/** GET /stand/workers. hfTokenConfigured: true – у всех на связи, false – не у всех, null – неизвестно. */
+export interface WorkerStatus {
+  online: number;
+  hfTokenConfigured: boolean | null;
+}
