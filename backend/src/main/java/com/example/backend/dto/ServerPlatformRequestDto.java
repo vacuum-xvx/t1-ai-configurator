@@ -92,9 +92,9 @@ public class ServerPlatformRequestDto {
     @JsonDeserialize(using = StrictIntegerDeserializer.class)
     private Integer otherPowerW;
 
-    @NotNull(message = "Цена платформы обязательна")
+    @NotNull(message = "Цена сервера без GPU обязательна")
     @DecimalMin(value = "0.0", inclusive = false,
-            message = "Цена платформы должна быть больше 0")
+            message = "Цена сервера без GPU должна быть больше 0")
     private BigDecimal priceWithoutGpuRub;
 
     @NotBlank(message = "Ссылка на источник обязательна")

@@ -217,7 +217,11 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
       maxLength: 255,
       hint: 'Например «2 × 100 GbE» или «4 × 400G InfiniBand».',
     }),
-    priceWithoutGpuRub: number('Цена без GPU (₽)', { required: true, step: '0.01' }),
+    priceWithoutGpuRub: number('Цена сервера без GPU (₽)', {
+      required: true,
+      step: '0.01',
+      hint: 'Сервер целиком, кроме карт: шасси, процессоры, ОЗУ, диски и сеть. Карты расчёт добавит сам. В CAPEX: цена сервера × серверов + цена карт.',
+    }),
     source: text('Источник (ссылка)', { required: true }),
     sourceDate,
     comment: text('Комментарий', { type: 'textarea', showOnCreate: true }),

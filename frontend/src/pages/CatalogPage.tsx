@@ -13,7 +13,7 @@ import CatalogLookup from '@/components/catalog/CatalogLookup';
 import CatalogModelVariants from '@/components/catalog/CatalogModelVariants';
 import CatalogPagination from '@/components/catalog/CatalogPagination';
 import ConfigurationTestLinks from '@/components/tests/ConfigurationTestLinks';
-import { isMeasuredTestSource, testSourceLabel } from '@/components/tests/testFields';
+import { isMeasuredTestSource } from '@/components/tests/testFields';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,6 +49,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
 import GpuModelsDialog from '@/components/catalog/GpuModelsDialog';
 import PlatformDetailsDialog from '@/components/catalog/PlatformDetailsDialog';
+import { parseSources } from '@/lib/sources';
 import { groupByPrecision, parseWeightVariants } from '@/lib/weightVariants';
 import { cn, displayText } from '@/lib/utils';
 
@@ -208,27 +209,6 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
       );
     },
   ];
-}
-
-function parseSources(source?: string | null) {
-  const links: { url: string; host: string; resource?: string }[] = [];
-  const labels: string[] = [];
-  source?.split(/(https?:\/\/[^\s;<>"'«»]+)/gi).forEach((part, index) => {
-    if (index % 2 === 1 && URL.canParse(part)) {
-      const url = new URL(part);
-      links.push({
-        url: part,
-        host: url.host.replace(/^www\./, ''),
-        resource: url.pathname.split('/').filter(Boolean).at(-1),
-      });
-    } else {
-      for (const segment of part.split(';')) {
-        const label = testSourceLabel(segment);
-        if (label) labels.push(label);
-      }
-    }
-  });
-  return { links, labels };
 }
 
 const shortDate = (date: string) =>
@@ -523,7 +503,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
       (item) =>
         formatNumber(Number(item.cpuCount) * Number(item.cpuTdpW) + Number(item.otherPowerW)),
     ],
-    ['Цена без GPU (₽)', (item) => formatNumber(item.priceWithoutGpuRub)],
+    ['Цена сервера без GPU (₽)', (item) => formatNumber(item.priceWithoutGpuRub)],
     sourceColumn,
   ],
 };

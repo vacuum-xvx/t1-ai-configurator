@@ -1,6 +1,7 @@
 // Карточка платформы: полная конфигурация сервера, с которой пришёл заказчик.
 // Карты к ней подбирает расчёт, поэтому GPU здесь нет – только слоты.
-import { Pencil } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowUpRight, Pencil } from 'lucide-react';
 import type { CatalogRow } from '@/api-types';
 import { formatMoney, formatNumber } from '@/components/result/result-data';
 import { Button } from '@/components/ui/button';
@@ -12,12 +13,39 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { parseSources } from '@/lib/sources';
 import { displayText } from '@/lib/utils';
 
 const missing = 'нет данных';
 
 function text(value: unknown) {
   return displayText(value as string | null | undefined) ?? missing;
+}
+
+/** Источники короткими ссылками: имя сайта и значок, полный адрес – в подсказке. */
+function Sources({ source }: { source?: string | null }) {
+  const { links, labels } = parseSources(source);
+  if (links.length + labels.length === 0) return <>{missing}</>;
+  return (
+    <span className="flex flex-col items-end gap-0.5">
+      {links.map(({ url, host }) => (
+        <a
+          key={url}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={url}
+          className="inline-flex items-center gap-0.5 font-medium text-link hover:underline"
+        >
+          {host}
+          <ArrowUpRight aria-hidden="true" className="size-3.5" />
+        </a>
+      ))}
+      {labels.map((label) => (
+        <span key={label}>{label}</span>
+      ))}
+    </span>
+  );
 }
 
 function cpuLine(platform: CatalogRow) {
@@ -50,7 +78,7 @@ export default function PlatformDetailsDialog({
     platform.cpuCount != null && platform.cpuTdpW != null && platform.otherPowerW != null
       ? platform.cpuCount * platform.cpuTdpW + platform.otherPowerW
       : null;
-  const groups: { title: string; rows: [string, string][] }[] = [
+  const groups: { title: string; rows: [string, ReactNode][] }[] = [
     {
       title: 'Шасси',
       rows: [
@@ -95,10 +123,10 @@ export default function PlatformDetailsDialog({
       rows: [
         ['Мощность без GPU', ownPower == null ? missing : formatNumber(ownPower) + ' Вт'],
         [
-          'Цена без GPU',
+          'Цена сервера без GPU',
           platform.priceWithoutGpuRub == null ? missing : formatMoney(platform.priceWithoutGpuRub),
         ],
-        ['Источник', text(platform.source)],
+        ['Источник', <Sources source={platform.source} />],
       ],
     },
   ];
