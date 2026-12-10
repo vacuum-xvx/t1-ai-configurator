@@ -441,12 +441,12 @@ function ComparisonCharts({
   );
 }
 
-async function copyComparisonLink(url = window.location.href, done = 'Ссылка скопирована') {
+async function copyComparisonLink() {
   try {
-    await navigator.clipboard.writeText(url);
-    toast.success(done);
+    await navigator.clipboard.writeText(window.location.href);
+    toast.success('Ссылка скопирована');
   } catch {
-    toast.error('Не удалось скопировать. Ссылка: ' + url);
+    toast.error('Скопируйте ссылку из адресной строки браузера.');
   }
 }
 
@@ -585,10 +585,10 @@ type ComparisonSource =
   | { token: string; id?: never; aKey?: never; bKey?: never };
 
 interface ShareControls {
-  shared: boolean;
   busy: boolean;
+  /** Только что скопировали – пару секунд показываем «Скопировано». */
+  copied: boolean;
   onShare: () => void;
-  onUnshare: () => void;
 }
 
 function ComparisonHeader({
@@ -619,29 +619,20 @@ function ComparisonHeader({
           {!readOnly && (
             <div className="flex flex-wrap gap-2 @min-[720px]:col-start-2 @min-[720px]:row-start-1">
               {share ? (
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={share.busy}
-                    onClick={share.onShare}
-                    title="Ссылка откроется без входа, только для просмотра"
-                  >
-                    <Link2 aria-hidden="true" />{' '}
-                    {share.shared ? 'Скопировать ссылку' : 'Поделиться'}
-                  </Button>
-                  {share.shared && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={share.busy}
-                      onClick={share.onUnshare}
-                      title="Старая ссылка перестанет открываться"
-                    >
-                      <Link2Off aria-hidden="true" /> Закрыть доступ
-                    </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={share.busy}
+                  onClick={share.onShare}
+                  title="Ссылка откроется без входа, только для просмотра. Закрыть доступ – в истории сравнений"
+                >
+                  {share.copied ? (
+                    <CheckCircle2 aria-hidden="true" className="text-green-700" />
+                  ) : (
+                    <Link2 aria-hidden="true" />
                   )}
-                </>
+                  {share.copied ? 'Скопировано' : 'Ссылка'}
+                </Button>
               ) : (
                 <Button type="button" variant="outline" onClick={() => void copyComparisonLink()}>
                   <Copy aria-hidden="true" /> Скопировать ссылку
@@ -940,6 +931,12 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
     null
   );
   const [shareBusy, setShareBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const [exporting, setExporting] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
   const [report, setReport] = useState<ComparisonOfferReport | { error: string } | null>(null);
@@ -1011,31 +1008,16 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
         current && !('error' in current) ? { ...current, comparison: shared } : current
       );
       if (shared.shareToken) {
-        await copyComparisonLink(
-          sharedComparisonUrl(shared.shareToken),
-          'Ссылка скопирована – откроется без входа'
-        );
+        const url = sharedComparisonUrl(shared.shareToken);
+        try {
+          await navigator.clipboard.writeText(url);
+          setCopied(true);
+        } catch {
+          toast.error('Не удалось скопировать. Ссылка: ' + url);
+        }
       }
     } catch (cause) {
       toast.error(getApiError(cause).message || 'Не удалось включить доступ по ссылке.');
-    } finally {
-      setShareBusy(false);
-    }
-  }
-
-  async function unshareComparison() {
-    if (!comparison || shareBusy) return;
-    setShareBusy(true);
-    try {
-      await api.unshareComparison(comparison.id);
-      setState((current) =>
-        current && !('error' in current)
-          ? { ...current, comparison: { ...comparison, shareToken: null } }
-          : current
-      );
-      toast.success('Доступ по ссылке закрыт');
-    } catch (cause) {
-      toast.error(getApiError(cause).message || 'Не удалось закрыть доступ.');
     } finally {
       setShareBusy(false);
     }
@@ -1116,10 +1098,9 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
         share={
           comparison && !readOnly
             ? {
-                shared: Boolean(comparison.shareToken),
                 busy: shareBusy,
+                copied,
                 onShare: () => void shareComparison(),
-                onUnshare: () => void unshareComparison(),
               }
             : undefined
         }

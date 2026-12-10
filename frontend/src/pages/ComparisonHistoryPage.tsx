@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { Link2Off } from 'lucide-react';
+import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type { CalculationComparison, SettingsVersionSummary } from '@/api-types';
 import HistoryPagination from '@/components/HistoryPagination';
@@ -62,6 +64,30 @@ export default function ComparisonHistoryPage() {
   const [state, setState] = useState<LoadState | null>(null);
   const [versions, setVersions] = useState<SettingsVersionSummary[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const [closing, setClosing] = useState<number | null>(null);
+
+  /** Закрыть доступ по ссылке: старая ссылка перестанет открываться. */
+  async function closeAccess(id: number) {
+    setClosing(id);
+    try {
+      await api.unshareComparison(id);
+      setState((prev) =>
+        prev && 'items' in prev
+          ? {
+              ...prev,
+              items: prev.items.map((item) =>
+                item.id === id ? { ...item, shareToken: null } : item
+              ),
+            }
+          : prev
+      );
+      toast.success('Доступ по ссылке закрыт');
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось закрыть доступ.');
+    } finally {
+      setClosing(null);
+    }
+  }
 
   const search = params.get('search')?.trim() ?? '';
   const versionId = params.get('settingsVersionId') ?? '';
@@ -239,7 +265,7 @@ export default function ComparisonHistoryPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map(({ id, createdAt, author, variantA, variantB }) => (
+                  {items.map(({ id, createdAt, author, variantA, variantB, shareToken }) => (
                     <TableRow key={id}>
                       <TableCell>
                         <time dateTime={createdAt}>{formatDate(createdAt)}</time>
@@ -264,16 +290,29 @@ export default function ComparisonHistoryPage() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button variant="outline" asChild>
-                          <Link
-                            to={'/compare/' + id}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={'Открыть сравнение № ' + id + ' в новой вкладке'}
-                          >
-                            Открыть
-                          </Link>
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {shareToken && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              disabled={closing === id}
+                              onClick={() => void closeAccess(id)}
+                              title="Сравнение открывается по ссылке без входа. Закрыть – старая ссылка перестанет работать"
+                            >
+                              <Link2Off aria-hidden="true" /> Закрыть доступ
+                            </Button>
+                          )}
+                          <Button variant="outline" asChild>
+                            <Link
+                              to={'/compare/' + id}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={'Открыть сравнение № ' + id + ' в новой вкладке'}
+                            >
+                              Открыть
+                            </Link>
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
