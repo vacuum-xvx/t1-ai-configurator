@@ -252,8 +252,10 @@
 }
 
 .offer-link {
-  display: grid;
-  gap: 0.5mm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4mm;
   margin-top: 6mm !important;
   padding: 2.5mm 3mm;
   border-left: 0.6mm solid var(--offer-brand);
@@ -261,8 +263,25 @@
   font-size: 8.5pt;
 }
 
-.offer-link span {
+.offer-link p {
+  display: grid;
+  gap: 0.6mm;
+  min-width: 0;
+  margin: 0 !important;
+}
+
+.offer-link p > span:first-child {
   font-weight: 600;
+}
+
+.offer-link-hint {
+  color: var(--offer-muted);
+}
+
+.offer-qr {
+  flex: none;
+  width: 18mm;
+  height: 18mm;
 }
 
 .offer-foot {

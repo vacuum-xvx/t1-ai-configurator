@@ -35,6 +35,7 @@ import {
   type CalculationArchive,
 } from '@/components/result/calculation-archive';
 import { LineChart, StackedBarChart } from '@/mockup/components/Charts';
+import OfferQr from '@/components/result/OfferQr';
 import '@/components/result/comparison-report.css';
 
 interface Metric {
@@ -971,10 +972,17 @@ function OfferDocument({
       )}
 
       {form.includeLink && shareUrl && (
-        <p className="offer-link">
-          <span>Сравнение вариантов онлайн</span>
-          <a href={shareUrl}>{shareUrl}</a>
-        </p>
+        <div className="offer-link">
+          <p>
+            <span>Сравнение вариантов онлайн</span>
+            <span className="offer-link-hint">
+              Таблица, графики и выводы – откроется без входа. Отсканируйте код или перейдите по
+              ссылке:
+            </span>
+            <a href={shareUrl}>{shareUrl}</a>
+          </p>
+          <OfferQr url={shareUrl} label="QR-код ссылки на сравнение" />
+        </div>
       )}
 
       <footer className="offer-foot">
