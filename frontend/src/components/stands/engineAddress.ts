@@ -25,14 +25,18 @@ const KEY_PATTERNS = [
   /(?:^|\s)(sk-[A-Za-z0-9._-]{8,})/,
 ];
 
-/** Корень API: без /v1 и всего, что после него, без query и хвостового слэша. */
+/** Корень API: без /v1 и служебных страниц (/docs, /health…), без query и хвостового слэша. */
 export function normalizeEngineUrl(raw: string): string {
   let value = raw.trim().replace(/[),.;]+$/, '');
   if (!value) return '';
   if (!/^https?:\/\//i.test(value)) value = 'http://' + value;
   try {
     const url = new URL(value);
-    const path = url.pathname.replace(/\/v1(?:\/.*)?$/i, '').replace(/\/+$/, '');
+    // Корень API: без /v1/… и служебных страниц движка – часто копируют ссылку на /docs
+    const path = url.pathname
+      .replace(/\/(?:v1|docs)(?:\/.*)?$/i, '')
+      .replace(/\/(?:redoc|openapi\.json|health|metrics|version|ping)\/?$/i, '')
+      .replace(/\/+$/, '');
     return `${url.protocol}//${url.host}${path}`;
   } catch {
     return raw.trim();
