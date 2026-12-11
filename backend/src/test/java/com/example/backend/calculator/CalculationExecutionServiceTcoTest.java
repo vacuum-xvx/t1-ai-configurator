@@ -3,6 +3,7 @@ package com.example.backend.calculator;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,8 +19,10 @@ import com.example.backend.dto.GpuComparisonResult;
 import com.example.backend.dto.MemoryCalculationRequest;
 import com.example.backend.dto.MemoryCalculationResult;
 import com.example.backend.entity.AiModel;
+import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
+import com.example.backend.entity.TestSourceType;
 import com.example.backend.service.BenchmarkCalibrationService;
 import com.example.backend.service.CalculationExecutionService;
 import com.example.backend.service.MemoryCalculationService;
@@ -43,7 +46,7 @@ class CalculationExecutionServiceTcoTest {
         ServerPlatform platform = platform();
         Map<String, BigDecimal> settings = settings(5);
 
-        when(memoryService.calculateSnapshot(
+        when(memoryService.calculateSnapshotVariants(
                 any(MemoryCalculationRequest.class),
                 eq(model),
                 eq(List.of(gpu)),
@@ -94,7 +97,7 @@ class CalculationExecutionServiceTcoTest {
         );
         AiModel model = model();
         Gpu gpu = gpu();
-        when(memoryService.calculateSnapshot(any(MemoryCalculationRequest.class), eq(model), eq(List.of(gpu)), any()))
+        when(memoryService.calculateSnapshotVariants(any(MemoryCalculationRequest.class), eq(model), eq(List.of(gpu)), any()))
                 .thenReturn(new GpuComparisonResult("Test model", 1, 1, List.of(memoryResult())));
 
         // Сервер 8 × 350 + 2 × 270 + 360 = 3,7 кВт: в 20 кВт по питанию влезает 5
@@ -121,6 +124,69 @@ class CalculationExecutionServiceTcoTest {
         assertEquals(true, byEstimate.serverHeightEstimated());
         assertEquals(10, byEstimate.serversPerRackBySpace());
         assertEquals(5, byEstimate.serversPerRack());
+    }
+
+    @Test
+    void considersTwoGpusWhenOneFitsMemoryButMissesLatency() {
+        MemoryCalculationService memoryService = new MemoryCalculationService(null, null, null, null, null);
+        CalculationExecutionService service = new CalculationExecutionService(
+                null, null, null, null, null, null, memoryService, null, null, null,
+                new BenchmarkCalibrationService(), null
+        );
+        AiModel model = model();
+        model.setPrecisions("FP16");
+        Gpu gpu = gpu();
+        gpu.setVramGb(192);
+        gpu.setTflopsFp16(100.0);
+        ServerPlatform platform = platform();
+
+        var result = service.calculate(request(), model, List.of(gpu), List.of(platform),
+                settings(5), List.of(), List.of());
+
+        assertEquals(2, result.selected().tp());
+        assertEquals(1, result.candidates().size());
+        assertEquals(0, new BigDecimal("700").compareTo(result.selected().ttftP99Ms()));
+        assertTrue(result.rejected().isEmpty());
+    }
+
+    @Test
+    void measuredCorrectionReplacesConfiguredFormulaCoefficient() {
+        MemoryCalculationService memoryService = new MemoryCalculationService(null, null, null, null, null);
+        CalculationExecutionService service = new CalculationExecutionService(
+                null, null, null, null, null, null, memoryService, null, null, null,
+                new BenchmarkCalibrationService(), null
+        );
+        AiModel model = model();
+        model.setPrecisions("FP16");
+        Gpu gpu = gpu();
+        gpu.setVramGb(192);
+        ServerPlatform platform = platform();
+        platform.setGpuSlots(1);
+        Map<String, BigDecimal> settings = new java.util.HashMap<>(settings(5));
+        settings.put("ttft_k", new BigDecimal("4"));
+
+        var estimate = service.calculate(request(), model, List.of(gpu), List.of(platform), settings, List.of(), List.of());
+        assertEquals(0, new BigDecimal("560").compareTo(estimate.selected().ttftP99Ms()));
+
+        List<BenchmarkTest> tests = LongStream.rangeClosed(1, 3).mapToObj(id -> {
+            BenchmarkTest test = new BenchmarkTest();
+            test.setId(id);
+            test.setModel(model);
+            test.setGpu(gpu);
+            test.setTp(1);
+            test.setWeightsPrecision("FP16");
+            test.setKvPrecision("FP16");
+            test.setInputTokens(1000);
+            test.setOutputTokens(1000);
+            test.setConcurrency(2);
+            test.setTtftP99Ms(300.0);
+            test.setSourceType(TestSourceType.OUR_SERVICE);
+            return test;
+        }).toList();
+        var corrected = service.calculate(request(), model, List.of(gpu), List.of(platform), settings, List.of(), tests);
+
+        assertEquals("С поправкой", corrected.selected().performance().ttftLevel());
+        assertTrue(new BigDecimal("300").subtract(corrected.selected().ttftP99Ms()).abs().compareTo(new BigDecimal("0.001")) < 0);
     }
 
     @Test

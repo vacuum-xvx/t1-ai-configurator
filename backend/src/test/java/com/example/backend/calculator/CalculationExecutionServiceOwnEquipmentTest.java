@@ -384,17 +384,16 @@ class CalculationExecutionServiceOwnEquipmentTest {
                 fits ? null : "Недостаточно видеопамяти"
         );
 
+        var comparison = new GpuComparisonResult(model.getName(), 1, 1, List.of(memory));
         when(memoryService.calculateSnapshot(
+                any(), eq(model), anyList(), eq(settings)
+        )).thenReturn(comparison);
+        when(memoryService.calculateSnapshotVariants(
                 any(),
                 eq(model),
                 anyList(),
                 eq(settings)
-        )).thenReturn(new GpuComparisonResult(
-                model.getName(),
-                1,
-                1,
-                List.of(memory)
-        ));
+        )).thenReturn(comparison);
     }
 
     private CalculationRequestDto request(

@@ -476,7 +476,13 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       })
     : [];
   const weightChoices = ownEquipment ? ownWeightChoices : modelWeightChoices;
-  const weightChoicesKey = weightChoices.map(({ value }) => value).join(';');
+  const availablePrecisions = weightChoices.map(({ value }) => value);
+  const weightChoicesKey = availablePrecisions.join(';');
+  const catalogPrecision = availablePrecisions.includes('BF16')
+    ? 'BF16'
+    : availablePrecisions.includes('FP16')
+      ? 'FP16'
+      : availablePrecisions[0];
   const modelId = selectedModel?.id;
 
   // При смене модели или GPU сохраняем совместимый формат весов.
@@ -490,28 +496,22 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       form.clearErrors('weight_precision');
     }
     const current = weightPrecision.trim().toUpperCase();
-    const fallback = ownEquipment ? '' : '16';
+    const fallback = ownEquipment ? (catalogPrecision ?? '') : '16';
     if (current !== fallback && !weightChoicesKey.split(';').includes(current)) {
       form.setValue('weight_precision', fallback);
     }
-  }, [form, modelId, ownEquipment, weightChoicesKey, weightPrecision]);
+  }, [catalogPrecision, form, modelId, ownEquipment, weightChoicesKey, weightPrecision]);
 
   const reqLen = Number(request) || 0;
   const resLen = Number(response) || 0;
   const currentCtx = reqLen + resLen;
   const maxCtx = isManualModel ? Number(manualMaxContext) : (selectedModel?.maxContextTokens ?? 0);
 
-  const availablePrecisions = weightChoices.map(({ value }) => value);
   const noWeightChoicesMessage = !selectedModel
     ? 'Выберите модель, чтобы увидеть доступные форматы.'
     : ownGpuFormats.length && (modelWeightChoices.length || buildWeightMissing)
       ? 'У выбранных модели и GPU нет общего формата весов.'
       : 'Для выбранной модели в каталоге нет поддерживаемого формата весов.';
-  const catalogPrecision = availablePrecisions.includes('BF16')
-    ? 'BF16'
-    : availablePrecisions.includes('FP16')
-      ? 'FP16'
-      : availablePrecisions[0];
 
   function revealErrors(names: FieldPath<CalculationForm>[]) {
     if (ownEquipment) {

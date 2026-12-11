@@ -256,7 +256,8 @@ export function formatRejectionReason(reason?: string | null, code?: string | nu
       /(-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)\s+(мс|ГБ|кВт)(?![\p{L}\d])/gu,
       (_, value: string, unit: string) => {
         const numericValue = Number(value.replace(/\s/g, '').replace(',', '.'));
-        return formatNumber(numericValue, unit === 'мс' ? 0 : 1) + ' ' + unit;
+        const digits = unit === 'мс' ? (Number.isInteger(numericValue) ? 0 : 2) : 1;
+        return formatNumber(numericValue, digits) + ' ' + unit;
       }
     );
 }

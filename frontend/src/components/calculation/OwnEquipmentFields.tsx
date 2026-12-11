@@ -91,7 +91,9 @@ export default function OwnEquipmentFields({
                   if (selected?.modelId != null) {
                     form.setValue('model', String(selected.modelId), { shouldValidate: true });
                   }
-                  form.setValue('weight_precision', selected?.weightsPrecision ?? '');
+                  if (selected?.weightsPrecision) {
+                    form.setValue('weight_precision', selected.weightsPrecision);
+                  }
                   form.clearErrors('weight_precision');
                   if (selected?.kvPrecision) form.setValue('kv_precision', selected.kvPrecision);
                 }}

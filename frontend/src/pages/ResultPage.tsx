@@ -145,10 +145,9 @@ function SpeedBadge({ row, onOpenTest }: { row: CandidateRow; onOpenTest: (id: s
         type="button"
         aria-label={'Тесты для поправки: ' + count}
         title={count + ' ' + testsWord(count) + ' – показать'}
-        className="flex items-center gap-0.5 rounded-md text-left focus-visible:outline-ring"
+        className="flex cursor-pointer flex-col items-start gap-1 rounded-md text-left hover:opacity-80 focus-visible:outline-ring"
       >
-        <span className="flex flex-col items-start gap-1">{badges}</span>
-        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        {badges}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-2">
         <p className="px-2 pb-1 text-xs text-muted-foreground">
@@ -968,7 +967,9 @@ function ResultContent({ data }: { data: ResultState }) {
                           <span className="candidate-cell-label" aria-hidden="true">
                             Статус скорости
                           </span>
-                          <SpeedBadge row={row} onOpenTest={setOpenTestId} />
+                          <div className="candidate-speed-value">
+                            <SpeedBadge row={row} onOpenTest={setOpenTestId} />
+                          </div>
                         </td>
                         <td role="cell" className="candidate-actions px-1 py-3">
                           <div className="flex flex-col items-start gap-1">
@@ -1001,7 +1002,7 @@ function ResultContent({ data }: { data: ResultState }) {
                           role="row"
                           className="candidate-details-row border-t border-border bg-muted/50"
                         >
-                          <td role="cell" colSpan={columns.length + 4} className="p-3">
+                          <td role="cell" colSpan={columns.length + (single ? 3 : 4)} className="p-3">
                             <CandidateDetails row={row} />
                           </td>
                         </tr>

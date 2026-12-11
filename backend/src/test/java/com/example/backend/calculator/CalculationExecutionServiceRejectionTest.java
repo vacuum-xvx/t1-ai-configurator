@@ -160,7 +160,7 @@ class CalculationExecutionServiceRejectionTest {
             CalculationRequestDto request,
             List<ServerPlatform> platforms) {
 
-        when(memoryService.calculateSnapshot(
+        when(memoryService.calculateSnapshotVariants(
                 any(MemoryCalculationRequest.class),
                 eq(model),
                 eq(List.of(gpu)),
@@ -232,19 +232,16 @@ class CalculationExecutionServiceRejectionTest {
 
     @Test
     void rejectsGpuWhenMemoryDoesNotFit() {
+        var comparison = comparison(memoryResult(false, new BigDecimal("0.1"), new BigDecimal("10"), "Не хватает 10 ГБ"));
         when(memoryService.calculateSnapshot(
+                any(MemoryCalculationRequest.class), eq(model), eq(List.of(gpu)), anyMap()
+        )).thenReturn(comparison);
+        when(memoryService.calculateSnapshotVariants(
                 any(MemoryCalculationRequest.class),
                 eq(model),
                 eq(List.of(gpu)),
                 anyMap()
-        )).thenReturn(comparison(
-                memoryResult(
-                        false,
-                        new BigDecimal("0.1"),
-                        new BigDecimal("10"),
-                        "Не хватает 10 ГБ"
-                )
-        ));
+        )).thenReturn(comparison);
 
         var result = service.calculate(
                 request("FP16"),
@@ -263,7 +260,7 @@ class CalculationExecutionServiceRejectionTest {
 
     @Test
     void rejectsGpuWhenTtftExceedsTarget() {
-        when(memoryService.calculateSnapshot(
+        when(memoryService.calculateSnapshotVariants(
                 any(MemoryCalculationRequest.class),
                 eq(model),
                 eq(List.of(gpu)),
@@ -294,7 +291,7 @@ class CalculationExecutionServiceRejectionTest {
 
     @Test
     void rejectsGpuWhenTpotExceedsTarget() {
-        when(memoryService.calculateSnapshot(
+        when(memoryService.calculateSnapshotVariants(
                 any(MemoryCalculationRequest.class),
                 eq(model),
                 eq(List.of(gpu)),

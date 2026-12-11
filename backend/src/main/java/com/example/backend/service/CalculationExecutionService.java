@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -617,7 +618,7 @@ public class CalculationExecutionService {
 
         GpuComparisonResult comparison = filteredGpus.isEmpty()
                 ? null
-                : memoryCalculationService.calculateSnapshot(
+                : memoryCalculationService.calculateSnapshotVariants(
                         memoryRequest,
                         model,
                         filteredGpus,
@@ -630,6 +631,7 @@ public class CalculationExecutionService {
         ServerPlatform diagnosticPlatform = null;
         CalculationResponseDto.ResultDto diagnosticResult = null;
         Gpu diagnosticGpu = null;
+        Set<Long> checkedGpus = new HashSet<>();
 
         if (comparison != null) {
             for (MemoryCalculationResult memoryResult : comparison.results()) {
@@ -639,6 +641,7 @@ public class CalculationExecutionService {
                 if (gpu == null) {
                     continue;
                 }
+                boolean firstVariant = checkedGpus.add(gpu.getId());
 
                 if (!memoryResult.fits() && memoryResult.requiredMemoryGb() != null && memoryResult.availableMemoryGb() != null) {
                     if (bestMemoryDiagnostic == null || memoryResult.missingMemoryGb().compareTo( bestMemoryDiagnostic.missingMemoryGb()) < 0) {
@@ -657,15 +660,17 @@ public class CalculationExecutionService {
                 }
 
                 if (compatiblePlatforms.isEmpty()) {
-                    rejected.add(new CalculationResponseDto.RejectedCandidateDto(
-                            gpu.getId(),
-                            gpu.getName(),
-                            null,
-                            null,
-                            memoryResult.selectedGpuCount(),
-                            "PLATFORM_NOT_FOUND",
-                            "Не найдена совместимая серверная платформа"
-                    ));
+                    if (firstVariant) {
+                        rejected.add(new CalculationResponseDto.RejectedCandidateDto(
+                                gpu.getId(),
+                                gpu.getName(),
+                                null,
+                                null,
+                                memoryResult.selectedGpuCount(),
+                                "PLATFORM_NOT_FOUND",
+                                "Не найдена совместимая серверная платформа"
+                        ));
+                    }
                     continue;
                 }
 
@@ -721,7 +726,7 @@ public class CalculationExecutionService {
                         continue;
                     }
 
-            BenchmarkCalibrationService.CalibrationResult calibration = calibratePerformance(
+                    BenchmarkCalibrationService.CalibrationResult calibration = calibratePerformance(
                             model,
                             gpu,
                             request,
@@ -730,13 +735,14 @@ public class CalculationExecutionService {
                             settings
                     );
 
-                    if (violatesTargets(calibration, request)) {
+                    String performanceRejection = performanceRejection(calibration, request, memoryResult.selectedGpuCount());
+                    if (performanceRejection != null) {
                         rejected.add(toRejectedCandidate(
                                 gpu,
                                 platform,
                                 memoryResult,
                                 "PERFORMANCE_NOT_FIT",
-                                "Конфигурация не соответствует целевым показателям TTFT или TPOT"
+                                performanceRejection
                         ));
                         continue;
                     }
@@ -796,10 +802,13 @@ public class CalculationExecutionService {
                                 item.result().cost().capexRub())
         );
 
-        List<CalculationResponseDto.CandidateDto> candidates =
-                accepted.stream()
-                        .map(EvaluatedConfiguration::candidate)
-                        .toList();
+        Map<String, CalculationResponseDto.CandidateDto> bestByPair = new LinkedHashMap<>();
+        for (EvaluatedConfiguration option : accepted) {
+            CalculationResponseDto.CandidateDto candidate = option.candidate();
+            bestByPair.putIfAbsent(pairKey(candidate.gpuId(), candidate.platformId()), candidate);
+        }
+        List<CalculationResponseDto.CandidateDto> candidates = List.copyOf(bestByPair.values());
+        rejected.removeIf(item -> bestByPair.containsKey(pairKey(item.gpuId(), item.platformId())));
 
         EvaluatedConfiguration best = accepted.isEmpty() ? null : accepted.getFirst();
 
@@ -949,14 +958,27 @@ public class CalculationExecutionService {
         return memoryRequest;
     }
 
-    private boolean violatesTargets(BenchmarkCalibrationService.CalibrationResult calibration, CalculationRequestDto request) {
-        if (calibration == null || calibration.ttftMs() == null || calibration.tpotMs() == null) {
-            return true;
-        }
+    private String performanceRejection(BenchmarkCalibrationService.CalibrationResult calibration,
+            CalculationRequestDto request, int gpuCount) {
         BigDecimal targetTtftMs = request.load().targetTtftSeconds().multiply(new BigDecimal("1000"));
         BigDecimal targetTpotMs = request.load().targetTpotMs();
+        if (calibration == null) {
+            return "TP=" + gpuCount + " · не удалось оценить TTFT и TPOT";
+        }
+        List<String> reasons = new ArrayList<>();
+        addLatencyRejection(reasons, "TTFT", calibration.ttftMs(), targetTtftMs, calibration.ttftLevel());
+        addLatencyRejection(reasons, "TPOT", calibration.tpotMs(), targetTpotMs, calibration.tpotLevel());
+        return reasons.isEmpty() ? null : "TP=" + gpuCount + " · " + String.join(" · ", reasons);
+    }
 
-        return calibration.ttftMs().compareTo(targetTtftMs) > 0 || calibration.tpotMs().compareTo(targetTpotMs) > 0;
+    private void addLatencyRejection(List<String> reasons, String metric, BigDecimal actual,
+            BigDecimal target, String level) {
+        if (actual == null) {
+            reasons.add(metric + " невозможно оценить");
+        } else if (actual.compareTo(target) > 0) {
+            reasons.add(metric + " " + actual.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+                    + " мс при лимите " + target.stripTrailingZeros().toPlainString() + " мс (" + level + ")");
+        }
     }
 
     private Gpu findGpu(List<Gpu> gpus, String name) {
@@ -1870,6 +1892,9 @@ public class CalculationExecutionService {
         value.put("gpuSlots", platform.getGpuSlots());
         value.put("gpuFormFactor", platform.getGpuFormFactor());
         value.put("nvlink", platform.getNvlink());
+        value.put("heightU", platform.getHeightU());
+        value.put("ramGb", platform.getRamGb());
+        value.put("storageTb", platform.getStorageTb());
         value.put("cpuCount", platform.getCpuCount());
         value.put("cpuTdpW", platform.getCpuTdpW());
         value.put("otherPowerW", platform.getOtherPowerW());
@@ -2090,8 +2115,10 @@ public class CalculationExecutionService {
                         .multiply(new BigDecimal("1000"));
 
         BigDecimal formulaTpotMs = memoryResult.tpotMs();
+        BigDecimal ttftFallbackK = settings.getOrDefault("ttft_k", BigDecimal.ONE);
+        BigDecimal tpotFallbackK = settings.getOrDefault("tpot_k", BigDecimal.ONE);
 
-        return benchmarkCalibrationService.calibrate(
+        BenchmarkCalibrationService.CalibrationResult calibration = benchmarkCalibrationService.calibrate(
                 model,
                 gpu,
                 request,
@@ -2100,6 +2127,13 @@ public class CalculationExecutionService {
                 formulaTtftMs,
                 formulaTpotMs
         );
+        if (calibration == null || (ttftFallbackK.compareTo(BigDecimal.ONE) == 0
+                && tpotFallbackK.compareTo(BigDecimal.ONE) == 0)) {
+            return calibration;
+        }
+        BigDecimal ttftFallback = formulaTtftMs == null ? null : formulaTtftMs.multiply(ttftFallbackK);
+        BigDecimal tpotFallback = formulaTpotMs == null ? null : formulaTpotMs.multiply(tpotFallbackK);
+        return calibration.withFormulaFallback(ttftFallback, tpotFallback, ttftFallbackK, tpotFallbackK);
     }
 
     private CalculationResponseDto.ResultDto buildMemoryDiagnosticResult(

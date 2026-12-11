@@ -58,6 +58,11 @@ public class MemoryCalculationService {
     private final GpuPerformanceCalculator performanceCalculator = new GpuPerformanceCalculator();
 
     private MemoryCalculationResult calculateForGpu(MemoryCalculationRequest request, ModelParameters model, Gpu gpu, Map<String, BigDecimal> settings) {
+        return calculateForGpu(request, model, gpu, settings, false).getFirst();
+    }
+
+    private List<MemoryCalculationResult> calculateForGpu(MemoryCalculationRequest request, ModelParameters model,
+            Gpu gpu, Map<String, BigDecimal> settings, boolean includeGpuVariants) {
 
         if (model.layersCount() <= 0 || model.attentionHeads() <= 0 || model.kvHeads() <= 0 || model.headSize() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Архитектурные параметры модели должны быть больше нуля");
@@ -79,11 +84,7 @@ public class MemoryCalculationService {
 
         BigDecimal reserve = setting("activation_runtime_reserve", "1.2", settings);
         BigDecimal memoryShare = setting("card_memory_share", "0.9", settings);
-        BigDecimal cpuPowerW = setting("cpu_power_w", "270", settings);
-        BigDecimal otherPowerKw = setting("other_server_power_kw", "0.36", settings);
         BigDecimal rackLimitKw = setting("rack_power_limit_kw", "8", settings);
-        BigDecimal ttftK = setting("ttft_k", "1.0", settings);
-        BigDecimal tpotK = setting("tpot_k", "1.0", settings);
 
         MemoryCalculationInput input = new MemoryCalculationInput(
                 model.parametersCount(),
@@ -105,23 +106,32 @@ public class MemoryCalculationService {
                 memoryShare
         );
 
-        PlacementCalculation placement;
+        List<PlacementCalculation> placements;
 
         try {
-            placement = calculator.calculatePlacement(input);
+            placements = includeGpuVariants
+                    ? calculator.calculatePlacementVariants(input)
+                    : List.of(calculator.calculatePlacement(input));
         } catch (IllegalArgumentException ex) {
             if (isGpuPrecisionError(ex)) {
-                    return createRejectedGpuResult(
+                    return List.of(createRejectedGpuResult(
                             model,
                             gpu,
                             request,
                             rackLimitKw,
                             ex.getMessage()
-                    );
+                    ));
             }
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
         }
 
+        return placements.stream()
+                .map(placement -> toResult(request, model, gpu, settings, rackLimitKw, placement))
+                .toList();
+    }
+
+    private MemoryCalculationResult toResult(MemoryCalculationRequest request, ModelParameters model, Gpu gpu,
+            Map<String, BigDecimal> settings, BigDecimal rackLimitKw, PlacementCalculation placement) {
         List<MemoryCalculationResult.GpuPlacementAttemptDto> attempts = placement.attempts().stream().map(this::toAttemptDto).toList();
         MemoryCalculation selected = placement.selectedCalculation();
 
@@ -188,6 +198,10 @@ public class MemoryCalculationService {
 
         BigDecimal weightBytesPerElement = bytesPerElement(request.getWeightsPrecision());
         BigDecimal tflops = performanceForPrecision(gpu, request.getWeightsPrecision());
+        BigDecimal cpuPowerW = setting("cpu_power_w", "270", settings);
+        BigDecimal otherPowerKw = setting("other_server_power_kw", "0.36", settings);
+        BigDecimal ttftK = setting("ttft_k", "1.0", settings);
+        BigDecimal tpotK = setting("tpot_k", "1.0", settings);
 
         BigDecimal bandwidth = gpu.getMemoryBandwidthTbS() == null ? null : BigDecimal.valueOf(gpu.getMemoryBandwidthTbS());
 
@@ -593,6 +607,19 @@ public class MemoryCalculationService {
     }
 
     public GpuComparisonResult calculateSnapshot(MemoryCalculationRequest request, AiModel model, List<Gpu> gpus, Map<String, BigDecimal> settings) {
+        return calculateSnapshot(request, model, gpus, settings, false);
+    }
+
+    public GpuComparisonResult calculateSnapshotVariants(MemoryCalculationRequest request, AiModel model, List<Gpu> gpus, Map<String, BigDecimal> settings) {
+        // Подбор применяет либо поправку по тестам к исходной формуле, либо коэффициент из настроек.
+        Map<String, BigDecimal> formulaSettings = new java.util.HashMap<>(settings == null ? Map.of() : settings);
+        formulaSettings.remove("ttft_k");
+        formulaSettings.remove("tpot_k");
+        return calculateSnapshot(request, model, gpus, formulaSettings, true);
+    }
+
+    private GpuComparisonResult calculateSnapshot(MemoryCalculationRequest request, AiModel model, List<Gpu> gpus,
+            Map<String, BigDecimal> settings, boolean includeGpuVariants) {
 
         if (model == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В снимке отсутствует модель");
@@ -631,16 +658,19 @@ public class MemoryCalculationService {
         );
 
         List<MemoryCalculationResult> results = gpus.stream()
-                .map(gpu -> calculateForGpu(
+                .flatMap(gpu -> calculateForGpu(
                         request,
                         parameters,
                         gpu,
-                        settings == null ? Map.of() : settings
-                ))
+                        settings == null ? Map.of() : settings,
+                        includeGpuVariants
+                ).stream())
                 .toList();
 
         int suitableCount = (int) results.stream()
                 .filter(MemoryCalculationResult::fits)
+                .map(MemoryCalculationResult::gpuName)
+                .distinct()
                 .count();
 
         return new GpuComparisonResult(
