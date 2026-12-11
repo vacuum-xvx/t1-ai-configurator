@@ -436,13 +436,12 @@ export default function OwnEquipmentResultPanel({
 }) {
   if (!check) {
     return (
-      <section
-        aria-label="Результат проверки"
-        className="rounded-2xl border border-dashed border-border bg-muted/35 p-5 text-sm text-muted-foreground"
+      <p
+        className="rounded-2xl border border-dashed border-border bg-muted/35 p-4 text-sm text-muted-foreground"
         role="status"
       >
-        {loading ? 'Проверяем оборудование…' : 'Укажите оборудование и запустите проверку.'}
-      </section>
+        {loading ? 'Проверяем оборудование…' : 'Результат появится здесь после проверки.'}
+      </p>
     );
   }
 

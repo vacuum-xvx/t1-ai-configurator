@@ -603,6 +603,10 @@ export default function CatalogEntryDialog({
           nvlink: item.nvlink == null ? '' : String(item.nvlink),
           // Две колонки модели (разрядности и методы) – в одно поле «Варианты весов»
           ...(item.type === 'model' && {
+            modality: item.modality?.replace(
+              /(^|\/)(\s*)text(?=\s*(?:\/|$))/gi,
+              '$1$2Текст'
+            ),
             precisions: encodeVariants(
               parseWeightVariants(item.precisions, item.quantizationMethod)
             ),
@@ -750,6 +754,10 @@ export default function CatalogEntryDialog({
         return [name, field.type === 'number' && value ? Number(value) : value || null];
       })
     );
+
+    if (item?.type === 'model' && item.modality != null && !dirtyFields.modality) {
+      payload.modality = item.modality;
+    }
 
     if (fields.precisions?.variants) {
       // Варианты не трогали – оставляем колонки как были, чтобы сохранение ничего не меняло молча
