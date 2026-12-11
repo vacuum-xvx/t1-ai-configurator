@@ -351,13 +351,12 @@ export default function SelectionWizard({
 }) {
   const [activeWorkload, setActiveWorkload] = useState(() => {
     const profile = form.getValues('load_profile');
-    if (profile === 'MANUAL') return undefined;
-
     const presets = workloadPresets.filter((preset) => preset.profile === profile);
+    const matchingPreset = presets.find(({ values }) =>
+      workloadFields.every((field) => Number(values[field]) === Number(form.getValues(field)))
+    );
     return (
-      presets.find(({ values }) =>
-        workloadFields.every((field) => Number(values[field]) === Number(form.getValues(field)))
-      ) ?? presets[0]
+      matchingPreset ?? (profile !== 'MANUAL' && presets.length === 1 ? presets[0] : undefined)
     );
   });
   const [workloadOpen, setWorkloadOpen] = useState(false);
@@ -369,7 +368,9 @@ export default function SelectionWizard({
     if (step !== previousStep.current) activePanel.current?.focus();
     previousStep.current = step;
   }, [step]);
+  const loadProfile = useWatch({ control: form.control, name: 'load_profile' });
   const workloadValues = useWatch({ control: form.control, name: workloadFields });
+  const manualWorkload = loadProfile === 'MANUAL' && !activeWorkload;
   const slaValues = useWatch({ control: form.control, name: slaFields });
   const [nPlusOne, rack] = useWatch({ control: form.control, name: ['n_plus_one', 'rack_limit'] });
   const activeSla = slaPresets.find((preset) =>
@@ -422,10 +423,10 @@ export default function SelectionWizard({
               />
             ))}
             <PresetOption
-              active={!activeWorkload}
+              active={manualWorkload}
               name="Своя нагрузка"
               summary={
-                activeWorkload ? 'ввести параметры' : workloadSummary(workloadValues, 'MANUAL')
+                manualWorkload ? workloadSummary(workloadValues, 'MANUAL') : 'ввести параметры'
               }
               onSelect={() => {
                 setActiveWorkload(undefined);
@@ -450,9 +451,10 @@ export default function SelectionWizard({
                   aria-hidden="true"
                 />
                 Параметры нагрузки
+                {!activeWorkload && !manualWorkload && ' · ' + loadProfiles[loadProfile].label}
               </span>
               <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {workloadSummary(workloadValues, activeWorkload?.profile ?? 'MANUAL')}
+                {workloadSummary(workloadValues, loadProfile)}
               </span>
             </button>
             <div
