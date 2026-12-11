@@ -259,6 +259,7 @@ function buildCopiedFormFromInput(
 
   const load = input.load;
   if (load) {
+    if (load.profile) form.load_profile = load.profile;
     if (load.inputTokens != null) form.request = String(load.inputTokens);
     if (load.outputTokens != null) form.response = String(load.outputTokens);
     if (load.totalSessions != null) form.sessions = String(load.totalSessions);

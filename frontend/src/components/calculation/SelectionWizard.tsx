@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
+import type { LoadProfile } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
+import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import InfoHint from '@/components/ui/info-hint';
@@ -26,30 +28,50 @@ type Preset<Values extends readonly string[]> = {
   source?: 'MLPerf' | 'оценка';
 };
 
-const workloadPresets: Preset<readonly [string, string, string, string]>[] = [
+type WorkloadPreset = {
+  name: string;
+  hint: string;
+  profile: LoadProfile;
+  values: Pick<LoadProfileDefaults, (typeof workloadFields)[number]> & Partial<LoadProfileDefaults>;
+};
+
+const workloadPresets: WorkloadPreset[] = [
   {
     name: 'Корпоративный ассистент',
-    values: ['10', '100', '2000', '500'],
-    source: 'оценка',
+    profile: 'CHAT',
+    values: {
+      rps: '10',
+      sessions: '100',
+      request: '2000',
+      response: '500',
+      ttft_ms: '500',
+      tpot_ms: '50',
+    },
     hint: 'Типовой запрос с контекстом и ответ до 500 токенов.',
   },
   {
     name: 'Диалоговый чат',
-    values: ['10', '64', '512', '256'],
-    source: 'оценка',
+    profile: 'CHAT',
+    values: loadProfiles.CHAT.defaults,
     hint: 'Короткие реплики в диалоговом чате.',
   },
   {
     name: 'Поиск по документам (RAG)',
-    values: ['8', '64', '4096', '512'],
-    source: 'оценка',
+    profile: 'RAG',
+    values: loadProfiles.RAG.defaults,
     hint: 'Восемь фрагментов по 512 токенов в запросе и короткий ответ.',
   },
   {
     name: 'Код и рассуждения',
-    values: ['5', '32', '1024', '2048'],
-    source: 'оценка',
+    profile: 'MANUAL',
+    values: { rps: '5', sessions: '32', request: '1024', response: '2048' },
     hint: 'Короткая задача и развёрнутый ответ с кодом или рассуждением.',
+  },
+  {
+    name: 'Пакетная обработка (Batch)',
+    profile: 'BATCH',
+    values: loadProfiles.BATCH.defaults,
+    hint: 'Одновременная обработка независимых заданий.',
   },
 ];
 
@@ -82,8 +104,12 @@ const slaPresets: Preset<readonly [string, string]>[] = [
 
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 
-function workloadSummary([rps, sessions, request, response]: readonly string[]) {
-  return `${number.format(Number(rps))} RPS · ${number.format(Number(sessions))} сесс. · ${number.format(Number(request))} / ${number.format(Number(response))} ток.`;
+function workloadSummary(
+  [rps, sessions, request, response]: readonly string[],
+  profile: LoadProfile
+) {
+  const concurrency = profile === 'BATCH' ? 'зад.' : 'сесс.';
+  return `${number.format(Number(rps))} RPS · ${number.format(Number(sessions))} ${concurrency} · ${number.format(Number(request))} / ${number.format(Number(response))} ток.`;
 }
 
 function slaSummary([ttft, tpot]: readonly string[]) {
@@ -291,6 +317,7 @@ export default function SelectionWizard({
   onStep,
   form,
   model,
+  onApplyProfile,
   workload,
   context,
   latency,
@@ -308,6 +335,7 @@ export default function SelectionWizard({
   onStep: (step: SelectionStep) => void;
   form: UseFormReturn<CalculationForm>;
   model: ReactNode;
+  onApplyProfile: (profile: LoadProfile, overrides?: Partial<LoadProfileDefaults>) => void;
   workload: ReactNode;
   context: ReactNode;
   latency: ReactNode;
@@ -321,7 +349,17 @@ export default function SelectionWizard({
   busy: boolean;
   disabled: boolean;
 }) {
-  const [customWorkload, setCustomWorkload] = useState(false);
+  const [activeWorkload, setActiveWorkload] = useState(() => {
+    const profile = form.getValues('load_profile');
+    const presets = workloadPresets.filter((preset) => preset.profile === profile);
+    const matchingPreset = presets.find(({ values }) =>
+      workloadFields.every((field) => Number(values[field]) === Number(form.getValues(field)))
+    );
+    return (
+      matchingPreset ?? (profile !== 'MANUAL' && presets.length === 1 ? presets[0] : undefined)
+    );
+  });
+  const [workloadOpen, setWorkloadOpen] = useState(false);
   const [customSla, setCustomSla] = useState(false);
   const previousStep = useRef(step);
   const activePanel = useRef<HTMLElement>(null);
@@ -330,18 +368,17 @@ export default function SelectionWizard({
     if (step !== previousStep.current) activePanel.current?.focus();
     previousStep.current = step;
   }, [step]);
+  const loadProfile = useWatch({ control: form.control, name: 'load_profile' });
   const workloadValues = useWatch({ control: form.control, name: workloadFields });
+  const manualWorkload = loadProfile === 'MANUAL' && !activeWorkload;
   const slaValues = useWatch({ control: form.control, name: slaFields });
   const [nPlusOne, rack] = useWatch({ control: form.control, name: ['n_plus_one', 'rack_limit'] });
-  const activeWorkload = workloadPresets.find((preset) =>
-    preset.values.every((value, index) => Number(value) === Number(workloadValues[index]))
-  );
   const activeSla = slaPresets.find((preset) =>
     preset.values.every((value, index) => Number(value) === Number(slaValues[index]))
   );
   const { errors } = form.formState;
   const showWorkload =
-    customWorkload || !activeWorkload || workloadFields.some((field) => errors[field]);
+    workloadOpen || Boolean(context) || workloadFields.some((field) => errors[field]);
   const showSla =
     customSla || !activeSla || !!errors.rack_limit || slaFields.some((field) => errors[field]);
 
@@ -371,29 +408,64 @@ export default function SelectionWizard({
             {workloadPresets.map((preset) => (
               <PresetOption
                 key={preset.name}
-                {...preset}
-                summary={workloadSummary(preset.values)}
-                active={!showWorkload && preset === activeWorkload}
+                name={preset.name}
+                hint={preset.hint}
+                source="оценка"
+                summary={workloadSummary(
+                  workloadFields.map((field) => preset.values[field]),
+                  preset.profile
+                )}
+                active={preset === activeWorkload}
                 onSelect={() => {
-                  workloadFields.forEach((field, index) =>
-                    form.setValue(field, preset.values[index], { shouldDirty: true })
-                  );
-                  form.clearErrors([...workloadFields]);
-                  setCustomWorkload(false);
+                  setActiveWorkload(preset);
+                  onApplyProfile(preset.profile, preset.values);
                 }}
               />
             ))}
             <PresetOption
-              active={showWorkload}
+              active={manualWorkload}
               name="Своя нагрузка"
-              summary={showWorkload ? workloadSummary(workloadValues) : 'ввести параметры'}
-              onSelect={() => setCustomWorkload(true)}
+              summary={
+                manualWorkload ? workloadSummary(workloadValues, 'MANUAL') : 'ввести параметры'
+              }
+              onSelect={() => {
+                setActiveWorkload(undefined);
+                onApplyProfile('MANUAL');
+                setWorkloadOpen(true);
+              }}
             />
           </div>
-          <div hidden={!showWorkload} className="mt-4 border-t border-border pt-4">
-            {workload}
+          <div className="mt-4 rounded-xl border border-border px-4 py-3.5 sm:px-5">
+            <button
+              type="button"
+              aria-expanded={showWorkload}
+              aria-controls="selection-workload"
+              onClick={() => setWorkloadOpen(!showWorkload)}
+              className="flex w-full flex-wrap items-center justify-between gap-2 text-left text-sm font-semibold"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Icon
+                  icon={
+                    showWorkload ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'
+                  }
+                  aria-hidden="true"
+                />
+                Параметры нагрузки
+                {!activeWorkload && !manualWorkload && ' · ' + loadProfiles[loadProfile].label}
+              </span>
+              <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                {workloadSummary(workloadValues, loadProfile)}
+              </span>
+            </button>
+            <div
+              id="selection-workload"
+              hidden={!showWorkload}
+              className="mt-4 border-t border-border pt-4"
+            >
+              {workload}
+              {context}
+            </div>
           </div>
-          {context}
         </section>
         <section
           id="selection-step-3"

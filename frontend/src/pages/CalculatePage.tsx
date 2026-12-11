@@ -14,7 +14,14 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, getApiError, type AuthUser } from '@/api';
-import type { AiModel, CalculationInput, Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
+import type {
+  AiModel,
+  CalculationInput,
+  Gpu,
+  GpuConfiguration,
+  LoadProfile,
+  ServerPlatform,
+} from '@/api-types';
 import type { CalculationForm, ManualModelField } from '@/calculation-form';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { Switch } from '@/components/ui/switch';
@@ -38,6 +45,7 @@ import OwnEquipmentResultPanel, {
 } from '@/components/result/OwnEquipmentResultPanel';
 import { formatNumber, resultRows } from '@/components/result/result-data';
 import SelectionModelGrid from '@/components/calculation/SelectionModelGrid';
+import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
 import SelectionWizard, {
   WeightPrecisionOptions,
   type SelectionStep,
@@ -124,6 +132,7 @@ const ownCheckFields = [
   'model',
   'weight_precision',
   'kv_precision',
+  'load_profile',
   ...workloadFields,
   'ttft_ms',
   'tpot_ms',
@@ -279,6 +288,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   const form = useForm<CalculationForm>({
     defaultValues: {
       model: '',
+      load_profile: ownEquipment || copiedForm ? 'MANUAL' : 'CHAT',
       ttft_ms: '500',
       tpot_ms: '50',
       rps: '10',
@@ -407,6 +417,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   const { errors } = form.formState;
   const [
     modelChoice,
+    loadProfile,
     batchMode,
     request,
     response,
@@ -420,6 +431,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     control: form.control,
     name: [
       'model',
+      'load_profile',
       'batch_mode',
       'request',
       'response',
@@ -661,6 +673,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       kvPrecision,
 
       load: {
+        profile: data.load_profile,
         inputTokens,
         outputTokens,
         contextTokens: inputTokens + outputTokens,
@@ -883,6 +896,17 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     </>
   );
 
+  function applyLoadProfile(profile: LoadProfile, overrides?: Partial<LoadProfileDefaults>) {
+    setValue('load_profile', profile, { shouldDirty: true });
+    const defaults = { ...loadProfiles[profile].defaults, ...overrides };
+    for (const field of Object.keys(defaults) as (keyof LoadProfileDefaults)[]) {
+      const value = defaults[field];
+      if (value == null) continue;
+      setValue(field, value, { shouldDirty: true });
+      form.clearErrors(field);
+    }
+  }
+
   const loadTargets = (
     <>
       <Field>
@@ -912,7 +936,11 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       </Field>
       <Field data-invalid={!!errors.sessions}>
         <FieldLabel htmlFor="sessions">
-          {ownEquipment ? 'Сессий' : 'Сессий одновременно'}
+          {loadProfile === 'BATCH'
+            ? 'Заданий одновременно'
+            : ownEquipment
+              ? 'Сессий'
+              : 'Сессий одновременно'}
         </FieldLabel>
         <Input
           id="sessions"
@@ -1312,6 +1340,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                 </Field>
               </div>
             }
+            onApplyProfile={applyLoadProfile}
             workload={
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 {loadTargets}
