@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import type { Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
@@ -24,6 +25,8 @@ export default function OwnEquipmentFields({
   gpus,
   platforms,
   loading,
+  modelField,
+  weightPrecisionField,
   onGpuAdded,
 }: {
   form: UseFormReturn<CalculationForm>;
@@ -31,6 +34,8 @@ export default function OwnEquipmentFields({
   gpus: Gpu[];
   platforms: ServerPlatform[];
   loading: boolean;
+  modelField: ReactNode;
+  weightPrecisionField: ReactNode;
   /** GPU найден в gpu-specs и добавлен в каталог. */
   onGpuAdded?: (gpu: Gpu) => void;
 }) {
@@ -44,30 +49,33 @@ export default function OwnEquipmentFields({
 
   return (
     <>
-      <Controller
-        name="equipment_mode"
-        control={form.control}
-        render={({ field }) => (
-          <OwnEquipmentOptions
-            label="Источник оборудования"
-            options={[
-              { value: 'catalog', label: 'Из каталога' },
-              { value: 'manual', label: 'Вручную' },
-            ]}
-            value={field.value}
-            onChange={(value) => {
-              field.onChange(value);
-              form.clearErrors([
-                'configuration',
-                'gpu',
-                'server_platform',
-                'cards_per_server',
-                'existing_servers',
-              ]);
-            }}
-          />
-        )}
-      />
+      <div className="w-full max-w-80">
+        <Controller
+          name="equipment_mode"
+          control={form.control}
+          render={({ field }) => (
+            <OwnEquipmentOptions
+              label="Источник оборудования"
+              options={[
+                { value: 'catalog', label: 'Из каталога' },
+                { value: 'manual', label: 'Вручную' },
+              ]}
+              value={field.value}
+              onChange={(value) => {
+                field.onChange(value);
+                form.clearErrors([
+                  'configuration',
+                  'gpu',
+                  'server_platform',
+                  'cards_per_server',
+                  'existing_servers',
+                ]);
+              }}
+            />
+          )}
+        />
+      </div>
+      {modelField}
       {mode === 'catalog' ? (
         <Field data-invalid={!!errors.configuration}>
           <FieldLabel htmlFor="configuration">Сборка</FieldLabel>
@@ -146,32 +154,35 @@ export default function OwnEquipmentFields({
           )}
         </Field>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
-          <Field data-invalid={!!errors.gpu} className="col-span-full">
-            <FieldLabel htmlFor="own-gpu">GPU</FieldLabel>
-            <Controller
-              name="gpu"
-              control={form.control}
-              rules={{
-                validate: (value) =>
-                  form.getValues('equipment_mode') !== 'manual' ||
-                  gpus.some(({ id }) => String(id) === value) ||
-                  'Выберите GPU',
-              }}
-              render={({ field }) => (
-                <GpuPicker
-                  id="own-gpu"
-                  gpus={gpus}
-                  value={field.value && field.value !== 'auto' ? Number(field.value) : null}
-                  onChange={(gpuId) => field.onChange(gpuId == null ? 'auto' : String(gpuId))}
-                  onGpuAdded={onGpuAdded}
-                  invalid={!!errors.gpu}
-                  describedBy={errors.gpu ? 'own-gpu-error' : undefined}
-                />
-              )}
-            />
-            <FieldError id="own-gpu-error">{errors.gpu?.message}</FieldError>
-          </Field>
+        <Field data-invalid={!!errors.gpu}>
+          <FieldLabel htmlFor="own-gpu">GPU</FieldLabel>
+          <Controller
+            name="gpu"
+            control={form.control}
+            rules={{
+              validate: (value) =>
+                form.getValues('equipment_mode') !== 'manual' ||
+                gpus.some(({ id }) => String(id) === value) ||
+                'Выберите GPU',
+            }}
+            render={({ field }) => (
+              <GpuPicker
+                id="own-gpu"
+                gpus={gpus}
+                value={field.value && field.value !== 'auto' ? Number(field.value) : null}
+                onChange={(gpuId) => field.onChange(gpuId == null ? 'auto' : String(gpuId))}
+                onGpuAdded={onGpuAdded}
+                invalid={!!errors.gpu}
+                describedBy={errors.gpu ? 'own-gpu-error' : undefined}
+              />
+            )}
+          />
+          <FieldError id="own-gpu-error">{errors.gpu?.message}</FieldError>
+        </Field>
+      )}
+      {weightPrecisionField}
+      {mode !== 'catalog' && (
+        <div className="grid grid-cols-2 gap-3 @max-[256px]/own-form:grid-cols-1">
           <Field data-invalid={!!errors.cards_per_server}>
             <FieldLabel htmlFor="own-cards">Карт в сервере</FieldLabel>
             <Input
