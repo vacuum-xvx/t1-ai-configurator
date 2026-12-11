@@ -508,6 +508,8 @@ export type SettingsPayload = Pick<SettingsVersion, 'author' | 'comment'> & {
   costItems: Omit<CostItem, 'id'>[];
 };
 
+export type LoadProfile = 'CHAT' | 'RAG' | 'BATCH' | 'MANUAL';
+
 export interface CalculationInput {
   scenario?: 'NEW_SELECTION' | 'OWN_EQUIPMENT';
   model?: {
@@ -524,6 +526,7 @@ export interface CalculationInput {
   weightsPrecision?: string | null;
   kvPrecision?: string | null;
   load?: {
+    profile?: LoadProfile | null;
     inputTokens?: number;
     outputTokens?: number;
     contextTokens?: number;
@@ -940,9 +943,11 @@ export interface GpuModelFit {
   modelId: number;
   modelName: string;
   compatible: boolean;
+  verdict: string;
   /** Минимум карт, на котором модель помещается (или максимум, который пробовали). */
   selectedGpuCount?: number | null;
   requiredMemoryGb?: number | null;
+  availableMemoryGb?: number | null;
   reasonCode?: string | null;
   reason?: string | null;
 }

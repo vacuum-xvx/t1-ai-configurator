@@ -864,7 +864,7 @@ export default function CatalogPage() {
                 <button
                   type="button"
                   className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
-                  title={`Какие модели потянет ${item.name}`}
+                  title={`Совместимые модели для ${item.name}`}
                   onClick={() => setModelsGpu(item)}
                 >
                   {item.name}
