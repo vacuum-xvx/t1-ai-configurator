@@ -143,6 +143,7 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
             onSelectModel={(modelId, precision) =>
               navigate('/?task=check', {
                 state: {
+                  autoRun: true,
                   copiedForm: {
                     model: String(modelId),
                     weight_precision: precision,

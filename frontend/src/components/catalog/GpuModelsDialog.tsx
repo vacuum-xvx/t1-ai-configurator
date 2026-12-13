@@ -365,7 +365,10 @@ export function GpuModelsPanel({
                   max={MAX_TOKENS}
                   value={load[name]}
                   onChange={(event) => {
-                    const value = Math.min(MAX_TOKENS, Math.max(1, Number(event.target.value) || 1));
+                    const value = Math.min(
+                      MAX_TOKENS,
+                      Math.max(1, Number(event.target.value) || 1)
+                    );
                     setLoad((current) => ({ ...current, [name]: value }));
                     setPage(1);
                   }}
@@ -376,8 +379,8 @@ export function GpuModelsPanel({
           </div>
         ) : (
           <span className="text-muted-foreground">
-            {intFormat.format(load.request)} + {intFormat.format(load.response)} ток. ·{' '}
-            {sessions} сессий
+            {intFormat.format(load.request)} + {intFormat.format(load.response)} ток. · {sessions}{' '}
+            сессий
           </span>
         )}
       </div>
@@ -478,9 +481,9 @@ export function GpuModelsPanel({
                     <span className="inline-flex items-center gap-1">
                       TTFT / TPOT
                       <InfoHint label="Откуда скорость">
-                        Расчётная оценка по формуле: скорость памяти и вычислений карты, без поправки
-                        по тестам. «Выбрать» откроет полный расчёт – там прогноз уточняется
-                        замерами со стендов, и видно, на какие тесты он опирается.
+                        Быстрая оценка по формуле: скорость памяти и вычислений карты, без поправки
+                        по тестам. «Выбрать» сразу запустит полный расчёт этой модели – в нём
+                        прогноз уточняется замерами со стендов.
                       </InfoHint>
                     </span>
                   </th>

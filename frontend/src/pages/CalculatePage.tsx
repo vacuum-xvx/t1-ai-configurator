@@ -305,6 +305,8 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   const state = location.state as {
     copiedForm?: Partial<CalculationForm>;
     drafts?: CalculationDrafts;
+    /** Пришли по «Выбрать» из «Что потянет сборка»: сразу посчитать, без второго клика. */
+    autoRun?: boolean;
   } | null;
   const copiedForm = state?.copiedForm;
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(
@@ -1356,6 +1358,12 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   const calculationDisabled =
     settingsLoading || isLoading || missingPlatforms || form.formState.isSubmitting;
   const submit = form.handleSubmit(onSubmit, onInvalid);
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!state?.autoRun || !ownEquipment || settingsLoading || autoRan.current) return;
+    autoRan.current = true;
+    void submit();
+  }, [state?.autoRun, ownEquipment, settingsLoading, submit]);
 
   function changeTask(next: Task) {
     if (task === next || settingsLoading || isLoading || form.formState.isSubmitting) return;
@@ -1735,7 +1743,8 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
                     setValue('weight_precision', precision, { shouldDirty: true });
                     form.clearErrors(['model', 'weight_precision']);
                     setOwnRightTab('check');
-                    toast.success('Модель выбрана для проверки');
+                    // «Выбрать» = сразу полный расчёт с этой моделью на этом оборудовании
+                    void submit();
                   }}
                 />
               </section>
