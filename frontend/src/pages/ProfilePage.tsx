@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useFavorites } from '@/lib/favorites';
 import { cn } from '@/lib/utils';
+import { roleLabels, useIsDemo } from '@/lib/role';
 
 type Tab = 'tests' | 'favorites' | 'access';
 
@@ -324,7 +325,8 @@ function Access({ profile, onChange }: { profile: Profile; onChange: (p: Profile
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('tests');
+  const demo = useIsDemo();
+  const [tab, setTab] = useState<Tab>(demo ? 'favorites' : 'tests');
   const favorites = useFavorites();
   const loadMine = useCallback((signal: AbortSignal) => api.getMyStandJobs(signal), []);
 
@@ -361,7 +363,7 @@ export default function ProfilePage() {
       to: '/history?author=' + encodeURIComponent(profile.username),
     },
     { label: 'Сравнений', value: profile.stats.comparisons, to: '/compare' },
-    { label: 'Заявок на тест', value: profile.stats.tests, tab: 'tests' },
+    ...(demo ? [] : [{ label: 'Заявок на тест', value: profile.stats.tests, tab: 'tests' as Tab }]),
     { label: 'В избранном', value: favorites?.length ?? profile.stats.favorites, tab: 'favorites' },
   ];
 
@@ -380,7 +382,7 @@ export default function ProfilePage() {
                 admin ? 'bg-foreground text-background' : 'bg-muted'
               )}
             >
-              {admin ? 'Администратор' : 'Инженер'}
+              {roleLabels[profile.role as keyof typeof roleLabels] ?? profile.role}
             </span>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -401,7 +403,7 @@ export default function ProfilePage() {
         </Button>
       </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={cn('grid grid-cols-2 gap-3', demo ? 'lg:grid-cols-3' : 'lg:grid-cols-4')}>
         {tiles.map(({ label, value, to, tab: target }) => {
           const body = (
             <>
@@ -424,24 +426,26 @@ export default function ProfilePage() {
       </div>
 
       <div role="tablist" className="inline-flex w-fit gap-1 rounded-xl border bg-background p-1">
-        {tabs.map(({ id, label, icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm transition-colors',
-              tab === id
-                ? 'bg-foreground font-semibold text-background'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Icon icon={icon} className="size-4" aria-hidden />
-            {label}
-          </button>
-        ))}
+        {tabs
+          .filter(({ id }) => !demo || id === 'favorites')
+          .map(({ id, label, icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={cn(
+                'inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm transition-colors',
+                tab === id
+                  ? 'bg-foreground font-semibold text-background'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Icon icon={icon} className="size-4" aria-hidden />
+              {label}
+            </button>
+          ))}
       </div>
 
       {tab === 'tests' &&

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { roleLabels } from '@/lib/role';
 import { Icon } from '@iconify/react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -283,9 +284,9 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
             <div
               role="group"
               aria-labelledby="create-user-role-label"
-              className="grid grid-cols-2 gap-2"
+              className="grid grid-cols-3 gap-2"
             >
-              {(['USER', 'ADMIN'] as const).map((option) => (
+              {(['USER', 'ADMIN', 'DEMO'] as const).map((option) => (
                 <button
                   key={option}
                   type="button"
@@ -299,7 +300,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
                       : 'border-border bg-background text-foreground hover:border-foreground/40')
                   }
                 >
-                  {option === 'USER' ? 'User' : 'Admin'}
+                  {roleLabels[option]}
                 </button>
               ))}
             </div>
@@ -328,8 +329,9 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
 
 const roleFilters = [
   { value: 'ALL', label: 'Все' },
-  { value: 'USER', label: 'User' },
-  { value: 'ADMIN', label: 'Admin' },
+  { value: 'USER', label: 'Инженер' },
+  { value: 'ADMIN', label: 'Администратор' },
+  { value: 'DEMO', label: 'Жюри' },
 ] as const;
 type RoleFilter = (typeof roleFilters)[number]['value'];
 
@@ -618,9 +620,9 @@ export default function UsersPage() {
                             <div
                               role="group"
                               aria-label={'Роль ' + user.username}
-                              className="inline-grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5"
+                              className="inline-grid grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5"
                             >
-                              {(['USER', 'ADMIN'] as const).map((role) => (
+                              {(['USER', 'ADMIN', 'DEMO'] as const).map((role) => (
                                 <button
                                   key={role}
                                   type="button"
@@ -640,7 +642,7 @@ export default function UsersPage() {
                                       : 'text-muted-foreground enabled:hover:text-foreground')
                                   }
                                 >
-                                  {role === 'USER' ? 'User' : 'Admin'}
+                                  {roleLabels[role]}
                                 </button>
                               ))}
                             </div>

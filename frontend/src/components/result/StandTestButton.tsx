@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useIsDemo } from '@/lib/role';
 import { FlaskConical } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -56,6 +57,8 @@ export default function StandTestButton({
   label?: string;
   className?: string;
 }) {
+  // Демо-вход не ставит заявки на стенды
+  const demo = useIsDemo();
   const navigate = useNavigate();
   const pending = useRef(false);
   const [isSending, setIsSending] = useState(false);
@@ -132,6 +135,7 @@ export default function StandTestButton({
     }
   }
 
+  if (demo) return null;
   const queued = activeJobFor(row, calculationInput, jobs);
   if (queued) {
     return (

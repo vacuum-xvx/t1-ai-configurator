@@ -27,6 +27,9 @@ services:
       STAND_ALLOWED_INTERNAL_HOSTS: "${STAND_ALLOWED_INTERNAL_HOSTS:-sim-llama-8b.stand,sim-qwen3-30b.stand,llm-sim,ssh-mock-stand,host.docker.internal}"
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+      # Демо-вход для жюри (роль DEMO): только расчёты, каталог на чтение, сравнения и КП
+      BOOTSTRAP_DEMO_USERNAME: ${BOOTSTRAP_DEMO_USERNAME:-}
+      BOOTSTRAP_DEMO_PASSWORD: ${BOOTSTRAP_DEMO_PASSWORD:-}
     ports:
       - "${BACKEND_PORT:-8080}:8080"
       - "${BACKEND_ACTUATOR_PORT:-8081}:8081"

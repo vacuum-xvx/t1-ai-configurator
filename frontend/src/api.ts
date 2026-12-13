@@ -43,7 +43,7 @@ import type {
   StandTokenResponse,
 } from './api-types';
 
-export type AuthRole = 'USER' | 'ADMIN';
+export type AuthRole = 'USER' | 'ADMIN' | 'DEMO';
 
 export interface AuthUser {
   username: string;

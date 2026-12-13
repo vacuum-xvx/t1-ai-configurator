@@ -8,7 +8,7 @@ import { Button } from './button';
 
 const DONE_KEY = 'aic-tour-done';
 
-const steps: { target?: string; path?: string; title: string; text: string }[] = [
+const allSteps: { target?: string; path?: string; title: string; text: string }[] = [
   {
     title: 'Что умеет сервис',
     text: 'Подсказывает, какой сервер нужен под нейросеть заказчика, сколько он стоит и как быстро будет отвечать. Покажем главное за минуту.',
@@ -59,7 +59,9 @@ function findTarget(name?: string): HTMLElement | null {
   );
 }
 
-export default function Tour() {
+export default function Tour({ demo = false }: { demo?: boolean }) {
+  // Демо-входу не рассказываем про стенды – их у него нет
+  const steps = demo ? allSteps.filter(({ target }) => target !== 'nav-stands') : allSteps;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [step, setStep] = useState<number | null>(() =>
@@ -134,7 +136,7 @@ export default function Tour() {
 
   const go = useCallback(
     (next: number) => (next >= steps.length ? finish() : setStep(Math.max(0, next))),
-    [finish]
+    [finish, steps.length]
   );
 
   // Стрелки листают, Esc закрывает

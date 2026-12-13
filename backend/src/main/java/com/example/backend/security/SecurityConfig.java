@@ -125,7 +125,7 @@ public class SecurityConfig {
                                 "/gpus", "/gpus/**",
                                 "/platforms", "/platforms/**",
                                 "/configurations", "/configurations/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/tests", "/tests/**"
@@ -134,22 +134,22 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/calculations", "/calculations/**",
                                 "/calculate"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/calculations", "/calculations/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         // Сравнение по ссылке, которой поделился автор: только чтение, без входа
                         .requestMatchers(HttpMethod.GET, "/public/comparisons/*").permitAll()
                         .requestMatchers(
                                 HttpMethod.GET, "/comparisons", "/comparisons/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.POST, "/comparisons", "/comparisons/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.DELETE, "/comparisons/*/share"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/stand/jobs"
@@ -196,7 +196,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/settings", "/settings/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/settings/cost-items"
@@ -224,7 +224,13 @@ public class SecurityConfig {
                                 HttpMethod.DELETE,
                                 "/stand/jobs/**"
                         ).hasRole("ADMIN")
-                        .anyRequest().authenticated()
+                        // Профиль: избранное и сводка – всем вошедшим; ключи и токены – не демо-входу
+                        .requestMatchers("/profile/ssh-keys", "/profile/ssh-keys/**", "/profile/hf-token")
+                                .hasAnyRole("USER", "ADMIN")
+                        .requestMatchers("/profile", "/profile/**").hasAnyRole("USER", "ADMIN", "DEMO")
+                        .requestMatchers("/auth/me", "/auth/logout").authenticated()
+                        // Остальное демо-входу закрыто: стенды, заявки, настройки, импорт и т. п.
+                        .anyRequest().hasAnyRole("USER", "ADMIN")
                 )
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(

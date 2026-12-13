@@ -56,6 +56,19 @@ spec:
                 secretKeyRef:
                   name: bootstrap-admin
                   key: password
+            # Демо-вход для жюри (роль DEMO). Секрета нет – вход не создаётся
+            - name: BOOTSTRAP_DEMO_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: bootstrap-demo
+                  key: username
+                  optional: true
+            - name: BOOTSTRAP_DEMO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bootstrap-demo
+                  key: password
+                  optional: true
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
