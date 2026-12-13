@@ -288,6 +288,16 @@ function StandRunJobForm({
       setError('Количество GPU должно быть целым числом больше 0');
       return;
     }
+    if (targetOnly && !stand.isSimulator && parsedGpuCount > initialGpuCount) {
+      setError('На выбранном стенде доступно GPU: ' + initialGpuCount);
+      return;
+    }
+    if (targetOnly && !stand.isSimulator && stand.gpu && parsedGpuId !== stand.gpu.id) {
+      setError(
+        'На этом стенде установлена другая GPU. Отключите «Только на этом стенде» для поиска.'
+      );
+      return;
+    }
     if (!parsedTp || parsedTp > parsedGpuCount) {
       setError('TP должен быть целым числом от 1 до количества GPU');
       return;
@@ -552,12 +562,11 @@ function StandRunJobForm({
         </FieldError>
       )}
       {notRunning && runningModels && (
-        <FieldError>
-          Стенд подключён только по адресу движка, а в движке запущена{' '}
-          {runningModels.map((id) => id.split('/').pop() ?? id).join(', ')}. Другую модель сервис
-          сюда не скачает. Выберите запущенную, добавьте стенду SSH-доступ или выключите «Только на
-          этом стенде».
-        </FieldError>
+        <p className="text-sm text-muted-foreground">
+          При последней проверке движок показывал{' '}
+          {runningModels.map((id) => id.split('/').pop() ?? id).join(', ')}. При отправке сервис
+          уточнит устаревшие данные. Чтобы найти другой стенд, отключите «Только на этом стенде».
+        </p>
       )}
       {error && <FieldError>{error}</FieldError>}
 
@@ -565,7 +574,7 @@ function StandRunJobForm({
         <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
           Отмена
         </Button>
-        <Button type="submit" disabled={submitting || missingHfToken || notRunning}>
+        <Button type="submit" disabled={submitting || missingHfToken}>
           <Icon icon="solar:bolt-linear" aria-hidden="true" />
           {submitting ? 'Отправка…' : 'Запустить тест'}
         </Button>

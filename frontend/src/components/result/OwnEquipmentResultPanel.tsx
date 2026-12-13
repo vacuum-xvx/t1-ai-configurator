@@ -426,6 +426,7 @@ export default function OwnEquipmentResultPanel({
   stale,
   formats,
   apply,
+  onShowCompatibleModels,
 }: {
   check: OwnEquipmentCheck | null;
   candidate?: CandidateRow;
@@ -433,6 +434,7 @@ export default function OwnEquipmentResultPanel({
   stale: boolean;
   formats: string[];
   apply: (changes: Partial<CalculationForm>) => void;
+  onShowCompatibleModels?: () => void;
 }) {
   if (!check) {
     return (
@@ -613,11 +615,18 @@ export default function OwnEquipmentResultPanel({
         </section>
       )}
 
-      <Button asChild variant="outline" className="self-start">
-        <Link to="/result" state={check}>
-          Открыть полный результат
-        </Link>
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline">
+          <Link to="/result" state={check}>
+            Открыть полный результат
+          </Link>
+        </Button>
+        {onShowCompatibleModels && (
+          <Button type="button" variant="outline" onClick={onShowCompatibleModels}>
+            Какие модели поместятся
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

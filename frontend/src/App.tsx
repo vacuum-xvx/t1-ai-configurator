@@ -21,6 +21,7 @@ import TestsPage from './pages/TestsPage';
 import StandsPage from './pages/StandsPage';
 import ResultPage from './pages/ResultPage';
 import LoginPage from './pages/LoginPage';
+import WelcomePage from './pages/WelcomePage';
 import SettingsPage from './pages/SettingPage';
 import UsersPage from './pages/UsersPage';
 import { Toaster } from './components/ui/sonner';
@@ -72,6 +73,12 @@ function AuthenticatedLayout() {
     return () => controller.abort();
   }, [attempt]);
 
+  if (
+    pathname === '/welcome' ||
+    (pathname === '/' && !new URLSearchParams(search).has('task') && session.status === 'guest')
+  ) {
+    return <WelcomePage signedIn={session.status === 'authenticated'} />;
+  }
   if (session.status === 'guest') {
     return <Navigate to="/login" replace state={{ from }} />;
   }
@@ -107,6 +114,24 @@ function AuthenticatedLayout() {
   );
 }
 
+// Старые ссылки из истории и закладок открывают нужный режим общего расчёта.
+function LegacyEquipmentRoute() {
+  const { state } = useLocation();
+  return (
+    <Navigate
+      replace
+      to={state?.copiedForm?.equipment_mode === 'upgrade' ? '/?task=upgrade' : '/?task=check'}
+      state={state}
+    />
+  );
+}
+
+function SearchDestination({ catalog = false }: { catalog?: boolean }) {
+  const { search } = useLocation();
+  const query = new URLSearchParams(search).get('q');
+  return catalog ? <CatalogPage key={query} /> : <StandsPage key={query} />;
+}
+
 function App() {
   return (
     <TooltipProvider>
@@ -117,15 +142,16 @@ function App() {
           <Route path="/shared/compare/:token" element={<SharedComparePage />} />
           <Route path="/" element={<AuthenticatedLayout />}>
             <Route index element={<CalculatePage />} />
-            <Route path="own" element={<CalculatePage key="own" ownEquipment />} />
+            <Route path="welcome" element={<WelcomePage />} />
+            <Route path="own" element={<LegacyEquipmentRoute />} />
             <Route path="compare" element={<ComparisonHistoryPage />} />
             <Route path="compare/:comparisonId" element={<ComparePage />} />
             <Route path="calculations/:calculationId/compare" element={<ComparePage />} />
             <Route path="result" element={<ResultPage />} />
             <Route path="history" element={<HistoryPage />} />
-            <Route path="catalog" element={<CatalogPage />} />
+            <Route path="catalog" element={<SearchDestination catalog />} />
             <Route path="tests/:testId?" element={<TestsPage />} />
-            <Route path="stands" element={<StandsPage />} />
+            <Route path="stands" element={<SearchDestination />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="users" element={<UsersPage />} />
           </Route>

@@ -61,7 +61,7 @@ export default function StandsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [standsPage, setStandsPage] = useState(1);
   const [expandedMap, setExpandedMap] = useState<Record<number, boolean>>({});

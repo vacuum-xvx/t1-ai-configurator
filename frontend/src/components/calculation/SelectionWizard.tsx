@@ -1,3 +1,4 @@
+import { workloadPresets } from './workloads';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
@@ -25,33 +26,6 @@ type Preset<Values extends readonly string[]> = {
   hint: string;
   source?: 'MLPerf' | 'оценка';
 };
-
-const workloadPresets: Preset<readonly [string, string, string, string]>[] = [
-  {
-    name: 'Корпоративный ассистент',
-    values: ['10', '100', '2000', '500'],
-    source: 'оценка',
-    hint: 'Типовой запрос с контекстом и ответ до 500 токенов.',
-  },
-  {
-    name: 'Диалоговый чат',
-    values: ['10', '64', '512', '256'],
-    source: 'оценка',
-    hint: 'Короткие реплики в диалоговом чате.',
-  },
-  {
-    name: 'Поиск по документам (RAG)',
-    values: ['8', '64', '4096', '512'],
-    source: 'оценка',
-    hint: 'Восемь фрагментов по 512 токенов в запросе и короткий ответ.',
-  },
-  {
-    name: 'Код и рассуждения',
-    values: ['5', '32', '1024', '2048'],
-    source: 'оценка',
-    hint: 'Короткая задача и развёрнутый ответ с кодом или рассуждением.',
-  },
-];
 
 const slaPresets: Preset<readonly [string, string]>[] = [
   {

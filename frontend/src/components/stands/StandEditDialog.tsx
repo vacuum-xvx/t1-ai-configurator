@@ -380,7 +380,7 @@ function StandEditBody({
         )}
         <Field className="sm:max-w-md">
           <span className="flex items-center gap-1.5">
-            <FieldLabel htmlFor="edit-platform">Серверная платформа</FieldLabel>
+            <FieldLabel htmlFor="edit-platform">Сборка</FieldLabel>
             <InfoHint>
               В какой сервер установлены GPU. Нужна, чтобы результат теста попал в расчёт TCO для
               этой конфигурации. Можно не указывать.

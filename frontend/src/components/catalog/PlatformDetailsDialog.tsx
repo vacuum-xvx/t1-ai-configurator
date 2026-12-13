@@ -1,5 +1,6 @@
 // Карточка платформы: полная конфигурация сервера, с которой пришёл заказчик.
 // Карты к ней подбирает расчёт, поэтому GPU здесь нет – только слоты.
+import { Link } from 'react-router';
 import type { ReactNode } from 'react';
 import { ArrowUpRight, Pencil } from 'lucide-react';
 import type { CatalogRow } from '@/api-types';
@@ -163,7 +164,7 @@ export default function PlatformDetailsDialog({
                 ? 'Конфигурация заказчика: ' + platform.customer + '.'
                 : 'Конфигурация сервера.',
               platform.gpuName
-                ? 'Есть и в «Сборках» – посмотреть, что можно сделать на имеющемся железе.'
+                ? 'Можно проверить текущие карты или подобрать замену.'
                 : 'GPU к ней подбирает расчёт.',
             ].join(' ')}
           </DialogDescription>
@@ -195,13 +196,45 @@ export default function PlatformDetailsDialog({
         {displayText(platform.comment) && (
           <p className="text-sm whitespace-pre-line text-muted-foreground">{platform.comment}</p>
         )}
-        {onEdit && (
-          <DialogFooter>
+        <DialogFooter className="flex-wrap">
+          {platform.gpuId != null && (
+            <Button asChild variant="outline">
+              <Link
+                to="/?task=check"
+                state={{
+                  copiedForm: {
+                    equipment_mode: 'manual',
+                    server_platform: String(platform.id),
+                    gpu: String(platform.gpuId),
+                    cards_per_server: String(platform.gpuCount ?? platform.gpuSlots ?? ''),
+                    existing_servers: String(platform.serverCount ?? 1),
+                  },
+                }}
+              >
+                Проверить текущие GPU
+              </Link>
+            </Button>
+          )}
+          <Button asChild>
+            <Link
+              to="/?task=upgrade"
+              state={{
+                copiedForm: {
+                  equipment_mode: 'upgrade',
+                  server_platform: String(platform.id),
+                  existing_servers: String(platform.serverCount ?? 1),
+                },
+              }}
+            >
+              Подобрать GPU
+            </Link>
+          </Button>
+          {onEdit && (
             <Button type="button" variant="outline" onClick={onEdit}>
               <Pencil aria-hidden="true" /> Изменить
             </Button>
-          </DialogFooter>
-        )}
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

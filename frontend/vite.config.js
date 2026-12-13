@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { env } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -15,11 +16,11 @@ export default defineConfig({
     proxy: {
       // Сервис цен (tools/price-feed), локально – порт 8090. Стоит раньше /api: правила берутся по порядку
       '/api/price-feed': {
-        target: 'http://localhost:8090',
+        target: env.VITE_API_PROXY || 'http://localhost:8090',
         changeOrigin: true,
       },
       '/api': {
-        target: 'http://localhost:8080',
+        target: env.VITE_API_PROXY || 'http://localhost:8080',
         changeOrigin: true,
       },
     },

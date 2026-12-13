@@ -231,8 +231,8 @@ export function reportedAdditionalRacks(warnings?: string[] | null) {
 const rejectionReasons: Record<string, string> = {
   UNSUPPORTED_PRECISION: 'GPU не поддерживает выбранную точность',
   MISSING_GPU_DATA: 'Для GPU не хватает данных',
-  MISSING_PLATFORM_DATA: 'Для платформы не хватает данных',
-  PLATFORM_NOT_FOUND: 'Подходящая платформа не найдена',
+  MISSING_PLATFORM_DATA: 'Для сборки не хватает данных',
+  PLATFORM_NOT_FOUND: 'Подходящая сборка не найдена',
   MEMORY_NOT_FIT: 'Модель не помещается в видеопамять',
   PERFORMANCE_NOT_FIT: 'Конфигурация не укладывается в требования по скорости',
   CALCULATION_ERROR: 'Не удалось рассчитать конфигурацию',

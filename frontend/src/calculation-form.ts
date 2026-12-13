@@ -25,7 +25,7 @@ export interface CalculationForm {
   rack_limit: string;
   gpu: string;
   server_platform: string;
-  equipment_mode: 'manual' | 'catalog';
+  equipment_mode: 'manual' | 'catalog' | 'upgrade';
   configuration: string;
   cards_per_server: string;
   existing_servers: string;

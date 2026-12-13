@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowUpRight, Link2 } from 'lucide-react';
-import { Link, useOutletContext, useSearchParams } from 'react-router';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import type { BenchmarkTest, CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
@@ -47,7 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { searchGpuSpecs, searchHuggingFaceModels } from '@/lib/catalogLookup';
-import GpuModelsDialog from '@/components/catalog/GpuModelsDialog';
+import GpuModelsDialog, { type GpuModelsTarget } from '@/components/catalog/GpuModelsDialog';
 import PlatformDetailsDialog from '@/components/catalog/PlatformDetailsDialog';
 import { parseSources } from '@/lib/sources';
 import { groupByPrecision, parseWeightVariants } from '@/lib/weightVariants';
@@ -68,12 +68,12 @@ const types = {
   model: { label: 'Модели', load: api.getModels, importKey: 'models' },
   gpu: { label: 'GPU', load: api.getGpus, importKey: 'gpus' },
   platform: {
-    label: 'Платформы',
+    label: 'Сборки',
     load: api.getPlatforms,
     importKey: 'platforms',
   },
   config: {
-    label: 'Сборки',
+    label: 'Конфигурации LLM',
     load: api.getConfigurations,
     importKey: 'configurations',
   },
@@ -87,7 +87,7 @@ const configurationTypes = {
 /** Чем является сборка: с тестами, сервер заказчика (из платформы с картами) или сохранённый вариант. */
 function configurationKindLabel(item: CatalogRow) {
   if (item.configurationType === 'BUILD') return 'С тестами';
-  return item.fromPlatformId != null ? 'Сервер заказчика' : 'Сохранённый вариант';
+  return item.fromPlatformId != null ? 'Сборка заказчика' : 'Сохранённый вариант';
 }
 
 const defaultCatalogTab: CatalogType = 'model';
@@ -622,6 +622,7 @@ function gpuTestsColumn(
 }
 
 export default function CatalogPage() {
+  const navigate = useNavigate();
   const canEditCatalog = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const [sections, setSections] = useState<Partial<Record<CatalogType, CatalogSection>>>({});
   const [revision, setRevision] = useState(0);
@@ -650,8 +651,14 @@ export default function CatalogPage() {
   const [slots, setSlots] = useState('all');
   const [nvlink, setNvlink] = useState('all');
   const [editingItem, setEditingItem] = useState<CatalogRow | null>(null);
-  // Карта, для которой открыт список «какие модели потянет»
-  const [modelsGpu, setModelsGpu] = useState<CatalogRow | null>(null);
+  // Карта или сборка, для которой открыт список «какие модели потянет»
+  const [modelsTarget, setModelsTarget] = useState<{
+    gpu: GpuModelsTarget;
+    cardsPerServer?: number;
+    platformName?: string;
+    buildId?: number;
+    weightsPrecision?: string;
+  } | null>(null);
   const [openPlatform, setOpenPlatform] = useState<CatalogRow | null>(null);
   const [itemToDelete, setItemToDelete] = useState<CatalogRow | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -852,6 +859,35 @@ export default function CatalogPage() {
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
   const start = (currentPage - 1) * pageSize;
   const visibleRows = rows.slice(start, start + pageSize);
+  async function openModelsForBuild(item: CatalogRow) {
+    const gpuName = displayText(item.gpuName);
+    if (!gpuName) {
+      toast.info('У этой сборки не указана GPU.');
+      return;
+    }
+    let gpuList: GpuModelsTarget[] = sections.gpu?.rows ?? [];
+    if (!gpuList.length) {
+      try {
+        gpuList = await api.getGpus();
+      } catch {
+        toast.error('Не удалось загрузить справочник GPU.');
+        return;
+      }
+    }
+    const gpu = gpuList.find((g) => g.name.toLowerCase() === gpuName.toLowerCase());
+    if (!gpu) {
+      toast.info(`Видеокарта «${gpuName}» не найдена в каталоге GPU.`);
+      return;
+    }
+    setModelsTarget({
+      gpu,
+      cardsPerServer: Math.max(1, item.cardsPerServer ?? 1),
+      platformName: displayText(item.platformName) ?? undefined,
+      buildId: item.id,
+      weightsPrecision: item.weightsPrecision ?? undefined,
+    });
+  }
+
   const isGpuTable = activeTab === 'gpu';
   const columns: CatalogColumn[] =
     activeTab === 'model'
@@ -865,7 +901,7 @@ export default function CatalogPage() {
                   type="button"
                   className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
                   title={`Какие модели потянет ${item.name}`}
-                  onClick={() => setModelsGpu(item)}
+                  onClick={() => setModelsTarget({ gpu: item })}
                 >
                   {item.name}
                 </button>
@@ -875,7 +911,24 @@ export default function CatalogPage() {
             gpuTestsColumn(gpuTestCounts, gpuTestsFailed),
             ...columnsByType.gpu,
           ]
-        : activeTab === 'platform'
+        : activeTab === 'config'
+          ? [
+              [
+                'Название',
+                (item) => (
+                  <button
+                    type="button"
+                    className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+                    title={`Какие модели потянет сборка ${item.name}`}
+                    onClick={() => void openModelsForBuild(item)}
+                  >
+                    {item.name}
+                  </button>
+                ),
+              ],
+              ...columnsByType.config.slice(1),
+            ]
+          : activeTab === 'platform'
           ? [
               [
                 'Название',
@@ -1251,7 +1304,7 @@ export default function CatalogPage() {
                               variant="ghost"
                               size="icon-sm"
                               aria-label={'Открыть сервер ' + item.name}
-                              title="Сборка из сервера заказчика – меняется в «Платформах»"
+                              title="Оборудование заказчика меняется в разделе «Сборки»"
                               onClick={() => {
                                 const server = sections.platform?.rows.find(
                                   ({ id }) => id === item.fromPlatformId
@@ -1355,7 +1408,30 @@ export default function CatalogPage() {
         </TabsContent>
       </Tabs>
 
-      {modelsGpu && <GpuModelsDialog gpu={modelsGpu} onClose={() => setModelsGpu(null)} />}
+      {modelsTarget && (
+        <GpuModelsDialog
+          gpu={modelsTarget.gpu}
+          cardsPerServer={modelsTarget.cardsPerServer}
+          platformName={modelsTarget.platformName}
+          initialWeightsPrecision={modelsTarget.weightsPrecision}
+          onSelectModel={
+            modelsTarget.buildId != null
+              ? (modelId, precision) =>
+                  navigate('/?task=check', {
+                    state: {
+                      copiedForm: {
+                        equipment_mode: 'catalog',
+                        configuration: String(modelsTarget.buildId),
+                        model: String(modelId),
+                        weight_precision: precision,
+                      },
+                    },
+                  })
+              : undefined
+          }
+          onClose={() => setModelsTarget(null)}
+        />
+      )}
       {openPlatform && (
         <PlatformDetailsDialog
           platform={openPlatform}

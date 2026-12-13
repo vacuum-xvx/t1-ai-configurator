@@ -66,7 +66,7 @@ export const testFieldGroups: [string, Record<string, TestFieldDefinition>][] = 
     {
       modelId: integer('Модель', { options: 'models' }),
       gpuId: integer('GPU', { options: 'gpus' }),
-      platformId: integer('Серверная платформа', { options: 'platforms', required: false }),
+      platformId: integer('Сборка', { options: 'platforms', required: false }),
       gpuCount: integer('Количество карт'),
       tp: integer('TP'),
       runtime: text('Рантайм', { maxLength: 100 }),

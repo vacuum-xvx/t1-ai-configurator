@@ -1,36 +1,74 @@
-// «Какие модели потянет карта»: модели каталога и минимум карт (1, 2, 4, 8), на котором они
-// помещаются в видеопамять. Проверка только по памяти – скорость не оценивается.
-import { useEffect, useState } from 'react';
+// «Какие модели потянет карта / сборка»: модели каталога, раскладка VRAM (веса + KV-кэш)
+// и оценка скорости. Проверка гарантирует достаточность видеопамяти; TTFT/TPOT — расчётная оценка.
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { api, getApiError } from '@/api';
-import type { CatalogRow, GpuModelFit } from '@/api-types';
+import type { GpuModelFit } from '@/api-types';
 import ModelLogo from '@/components/ModelLogo';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import PaginationBar from '@/components/ui/pagination-bar';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const CARD_COUNTS = [1, 2, 4, 8];
-const CONTEXTS = [4_096, 32_768, 131_072];
-const SESSIONS = [1, 8, 32];
-const OUTPUT_TOKENS = 512;
+const BASE_CONTEXTS = [4_096, 32_768, 131_072];
+const BASE_SESSIONS = [1, 8, 32];
+const DEFAULT_OUTPUT_TOKENS = 512;
 const PAGE_SIZE = 10;
 
-const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const intFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const gbFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+
+export type GpuModelsTarget = {
+  id: number;
+  name: string;
+  supportedPrecisions?: string | null;
+  vramGb?: number | null;
+};
+
+export interface GpuModelsPanelProps {
+  gpu: GpuModelsTarget;
+  /** Если задано, открывает режим сборки (подбор моделей под конкретное число карт). */
+  cardsPerServer?: number;
+  platformName?: string;
+  initialWeightsPrecision?: string;
+  initialContext?: number;
+  initialSessions?: number;
+  /** Показывать собственный заголовок внутри панели (для встроенного режима на странице). */
+  showHeader?: boolean;
+  onSelectModel?: (modelId: number, weightsPrecision: string) => void;
+  onClose?: () => void;
+}
+
+type BuildSortKey = 'largest' | 'fastest' | 'lightest';
 
 /** Точности весов, в которых карта считает: INT4 (AWQ, GPTQ) – в 16 битах, есть у всех. */
-function weightOptions(gpu: CatalogRow) {
+function weightOptions(gpu: GpuModelsTarget) {
   const formats = (gpu.supportedPrecisions ?? '')
     .toUpperCase()
     .split(/[;,]/)
-    .map((item) => item.trim());
+    .map((item) => item.trim())
+    .filter(Boolean);
   const sixteen = formats.includes('BF16') || !formats.includes('FP16') ? 'BF16' : 'FP16';
   return [sixteen, ...(formats.includes('FP8') ? ['FP8'] : []), 'INT4'];
 }
 
 function contextLabel(tokens: number) {
-  return Math.round(tokens / 1024) + 'K';
+  if (tokens < 1024) return String(tokens);
+  const k = tokens / 1024;
+  return (Number.isInteger(k) ? k : Math.round(k * 10) / 10) + 'K';
 }
 
 /** Причина в одну строку для ячейки: полный текст бэкенда длинный. */
@@ -39,13 +77,16 @@ function shortReason(row: GpuModelFit, weights: string) {
   if (reason.includes('точность весов')) return `нет весов ${weights}`;
   const limit = reason.match(/максимальный контекст модели \((\d+)/);
   if (limit) return `контекст модели ${contextLabel(Number(limit[1]))}`;
+  if (row.reasonCode === 'MEMORY_NOT_FIT' && row.missingMemoryGb != null) {
+    return `не хватает ${gbFormat.format(row.missingMemoryGb)} ГБ`;
+  }
   return reason || 'не удалось проверить';
 }
 
 type Row = GpuModelFit & { group: 0 | 1 | 2 };
 
-/** Сначала то, что помещается (меньше карт – выше), потом не влезает и в 8, потом нет весов. */
-function sortRows(items: GpuModelFit[]): Row[] {
+/** Сначала то, что помещается (меньше карт – выше), потом не влезает, потом нет весов/контекста. */
+function sortCatalogRows(items: GpuModelFit[]): Row[] {
   return items
     .map((item) => ({
       ...item,
@@ -59,36 +100,170 @@ function sortRows(items: GpuModelFit[]): Row[] {
     );
 }
 
-export default function GpuModelsDialog({
+function sortBuildRows(items: GpuModelFit[], sortBy: BuildSortKey): Row[] {
+  const rows: Row[] = items.map((item) => ({
+    ...item,
+    group: (item.compatible ? 0 : item.reasonCode === 'MEMORY_NOT_FIT' ? 1 : 2) as Row['group'],
+  }));
+  return rows.sort((a, b) => {
+    if (a.group !== b.group) return a.group - b.group;
+    if (sortBy === 'fastest') {
+      return (
+        (a.tpotMs ?? Number.POSITIVE_INFINITY) - (b.tpotMs ?? Number.POSITIVE_INFINITY) ||
+        (a.ttftMs ?? Number.POSITIVE_INFINITY) - (b.ttftMs ?? Number.POSITIVE_INFINITY) ||
+        (b.weightsGb ?? b.requiredMemoryGb ?? 0) - (a.weightsGb ?? a.requiredMemoryGb ?? 0)
+      );
+    }
+    if (sortBy === 'lightest') {
+      return (
+        (a.requiredMemoryGb ?? Number.POSITIVE_INFINITY) -
+          (b.requiredMemoryGb ?? Number.POSITIVE_INFINITY) ||
+        (a.selectedGpuCount ?? 99) - (b.selectedGpuCount ?? 99)
+      );
+    }
+    // 'largest' — самые мощные из помещающихся первыми
+    return (
+      (b.weightsGb ?? b.requiredMemoryGb ?? 0) - (a.weightsGb ?? a.requiredMemoryGb ?? 0) ||
+      (a.tpotMs ?? Number.POSITIVE_INFINITY) - (b.tpotMs ?? Number.POSITIVE_INFINITY)
+    );
+  });
+}
+
+function VramBar({ row, fallbackAvailableGb }: { row: Row; fallbackAvailableGb?: number | null }) {
+  const required = row.requiredMemoryGb;
+  const available = row.availableMemoryGb ?? fallbackAvailableGb;
+  if (row.group === 2 || required == null) {
+    return <span className="text-muted-foreground">–</span>;
+  }
+  const weights = row.weightsGb ?? 0;
+  const kv = row.kvCacheGb ?? 0;
+  const scale = Math.max(available ?? 0, required, 1);
+  const weightsPct = Math.min(100, (weights / scale) * 100);
+  const kvPct = Math.min(100 - weightsPct, (kv / scale) * 100);
+  const other = Math.max(0, required - weights - kv);
+  const otherPct = Math.min(100 - weightsPct - kvPct, (other / scale) * 100);
+  const fits = row.compatible;
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div className="min-w-36 space-y-1">
+          <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
+            <span className={fits ? 'font-medium text-foreground' : 'font-medium text-rose-600'}>
+              {gbFormat.format(required)} ГБ
+            </span>
+            {available != null && (
+              <span className="text-muted-foreground">из {gbFormat.format(available)} ГБ</span>
+            )}
+          </div>
+          <div
+            className="flex h-2 w-full overflow-hidden rounded-full bg-muted"
+            aria-label={`Память ${gbFormat.format(required)} из ${available != null ? gbFormat.format(available) : '?'} ГБ`}
+          >
+            <div
+              style={{ width: `${weightsPct}%` }}
+              className={fits ? 'bg-primary' : 'bg-rose-500'}
+            />
+            <div
+              style={{ width: `${kvPct}%` }}
+              className={fits ? 'bg-sky-400' : 'bg-rose-300'}
+            />
+            {otherPct > 0.5 && (
+              <div
+                style={{ width: `${otherPct}%` }}
+                className={fits ? 'bg-slate-300 dark:bg-slate-600' : 'bg-rose-200'}
+              />
+            )}
+          </div>
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="text-xs">
+        <div className="space-y-0.5 tabular-nums">
+          {row.weightsGb != null && <div>Веса: {gbFormat.format(row.weightsGb)} ГБ</div>}
+          {row.kvCacheGb != null && <div>KV-кэш: {gbFormat.format(row.kvCacheGb)} ГБ</div>}
+          {other > 0.05 && <div>Запас/активации: {gbFormat.format(other)} ГБ</div>}
+          {row.selectedGpuCount != null && row.compatible && (
+            <div>Минимум карт (TP): {row.selectedGpuCount}</div>
+          )}
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function GpuModelsPanel({
   gpu,
+  cardsPerServer,
+  platformName,
+  initialWeightsPrecision,
+  initialContext,
+  initialSessions,
+  showHeader = false,
+  onSelectModel,
   onClose,
-}: {
-  gpu: CatalogRow;
-  onClose: () => void;
-}) {
+}: GpuModelsPanelProps) {
+  const buildMode = cardsPerServer != null && cardsPerServer > 0;
   const precisions = weightOptions(gpu);
-  const [weights, setWeights] = useState(precisions[0]);
-  const [context, setContext] = useState(CONTEXTS[0]);
-  const [sessions, setSessions] = useState(SESSIONS[0]);
+  const initialWeight =
+    initialWeightsPrecision && precisions.includes(initialWeightsPrecision.toUpperCase())
+      ? initialWeightsPrecision.toUpperCase()
+      : precisions[0];
+
+  const contextOptions = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...BASE_CONTEXTS,
+          ...(initialContext && initialContext >= 64 ? [initialContext] : []),
+        ]),
+      ].sort((a, b) => a - b),
+    [initialContext]
+  );
+  const sessionOptions = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...BASE_SESSIONS,
+          ...(initialSessions && initialSessions >= 1 ? [initialSessions] : []),
+        ]),
+      ].sort((a, b) => a - b),
+    [initialSessions]
+  );
+
+  const [weights, setWeights] = useState(initialWeight);
+  const [context, setContext] = useState(
+    initialContext && initialContext >= 64 ? initialContext : BASE_CONTEXTS[0]
+  );
+  const [sessions, setSessions] = useState(
+    initialSessions && initialSessions >= 1 ? initialSessions : BASE_SESSIONS[0]
+  );
+  const [onlyCompatible, setOnlyCompatible] = useState(buildMode);
+  const [sortBy, setSortBy] = useState<BuildSortKey>('largest');
   const [state, setState] = useState<{
     key: string;
-    rows?: Row[];
+    items?: GpuModelFit[];
     error?: string;
   } | null>(null);
 
   // KV-кэш – в 16 битах, как держит движок без отдельного флага
   const kv = weights === 'FP16' ? 'FP16' : 'BF16';
-  const key = [gpu.id, weights, context, sessions].join('/');
+  const requestCards = buildMode ? cardsPerServer : CARD_COUNTS[CARD_COUNTS.length - 1];
+  const key = [gpu.id, requestCards, weights, context, sessions].join('/');
 
   useEffect(() => {
     const controller = new AbortController();
+    const outputTokens = Math.min(
+      DEFAULT_OUTPUT_TOKENS,
+      Math.max(1, Math.floor(context / 4))
+    );
+    const inputTokens = Math.max(1, context - outputTokens);
     api
       .getGpuModels(
         gpu.id,
         {
-          cardsPerServer: CARD_COUNTS[CARD_COUNTS.length - 1],
-          inputTokens: context - OUTPUT_TOKENS,
-          outputTokens: OUTPUT_TOKENS,
+          cardsPerServer: requestCards,
+          inputTokens,
+          outputTokens,
           contextTokens: context,
           sessions,
           weightsPrecision: weights,
@@ -97,29 +272,376 @@ export default function GpuModelsDialog({
         controller.signal
       )
       .then(
-        (items) => setState({ key, rows: sortRows(items) }),
+        (items) => setState({ key, items }),
         (error: unknown) => {
           if (!controller.signal.aborted)
             setState({ key, error: getApiError(error).message || 'Не удалось проверить модели' });
         }
       );
     return () => controller.abort();
-  }, [gpu.id, key, weights, kv, context, sessions]);
+  }, [gpu.id, requestCards, key, weights, kv, context, sessions]);
 
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
 
   const current = state?.key === key ? state : null;
-  const rows = current?.rows ?? [];
-  // Порядок тот же, что у всего списка: поиск только сужает его
+  const currentItems = current?.items;
+  const sortedRows = useMemo(() => {
+    if (!currentItems) return [];
+    return buildMode ? sortBuildRows(currentItems, sortBy) : sortCatalogRows(currentItems);
+  }, [buildMode, currentItems, sortBy]);
+
   const needle = query.trim().toLowerCase();
-  const filtered = needle
-    ? rows.filter(({ modelName }) => modelName.toLowerCase().includes(needle))
-    : rows;
+  const filtered = useMemo(() => {
+    return sortedRows.filter((row) => {
+      if (buildMode && onlyCompatible && !row.compatible) return false;
+      if (needle && !row.modelName.toLowerCase().includes(needle)) return false;
+      return true;
+    });
+  }, [buildMode, needle, onlyCompatible, sortedRows]);
+
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const fitting = rows.filter(({ group }) => group === 0);
+  const fitting = sortedRows.filter(({ group }) => group === 0);
   const onOne = fitting.filter(({ selectedGpuCount }) => selectedGpuCount === 1).length;
+  const totalVramGb = gpu.vramGb != null && buildMode ? gpu.vramGb * cardsPerServer : null;
+
+  const summaryText = buildMode
+    ? [
+        platformName,
+        totalVramGb != null ? `${intFormat.format(totalVramGb)} ГБ VRAM суммарно` : null,
+        current?.items ? `Помещается: ${fitting.length} из ${sortedRows.length}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : current?.items
+      ? `На одной карте: ${onOne} · до 8 карт: ${fitting.length} из ${sortedRows.length}`
+      : '';
+
+  return (
+    <div className="flex flex-col gap-4">
+      {showHeader && (
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+              {buildMode
+                ? `Какие модели потянет ${cardsPerServer} × ${gpu.name}`
+                : `Какие модели потянет ${gpu.name}`}
+              <InfoHint label="Как считаем">
+                Проверка гарантирует достаточность видеопамяти (веса + KV-кэш + запас). Оценка TTFT
+                и TPOT расчётная — целевые SLA проверяются полным расчётом или тестом на стенде.
+              </InfoHint>
+            </h2>
+            {summaryText && <p className="mt-1 text-sm text-muted-foreground">{summaryText}</p>}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-sm">
+        <Choice
+          label="Веса"
+          value={weights}
+          options={precisions.map((value) => [value, value])}
+          onChange={(value) => {
+            setWeights(value);
+            setPage(1);
+          }}
+        />
+        <Choice
+          label="Контекст"
+          value={String(context)}
+          options={contextOptions.map((value) => [String(value), contextLabel(value)])}
+          onChange={(value) => {
+            setContext(Number(value));
+            setPage(1);
+          }}
+        />
+        <Choice
+          label="Сессий"
+          value={String(sessions)}
+          options={sessionOptions.map((value) => [String(value), String(value)])}
+          onChange={(value) => {
+            setSessions(Number(value));
+            setPage(1);
+          }}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {buildMode && (
+          <>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+              <Checkbox
+                checked={onlyCompatible}
+                onCheckedChange={(checked) => {
+                  setOnlyCompatible(checked === true);
+                  setPage(1);
+                }}
+              />
+              Только подходящие
+            </label>
+            <Select
+              value={sortBy}
+              onValueChange={(value) => {
+                setSortBy(value as BuildSortKey);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-8 w-44 text-xs" aria-label="Сортировка моделей">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="largest">Крупнее сначала</SelectItem>
+                <SelectItem value="fastest">Быстрее (TPOT)</SelectItem>
+                <SelectItem value="lightest">Меньше VRAM</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
+              <span className="inline-flex items-center gap-1">
+                <span className="size-2 rounded-full bg-primary" aria-hidden />
+                Веса
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="size-2 rounded-full bg-sky-400" aria-hidden />
+                KV-кэш
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="size-2 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden />
+                Запас
+              </span>
+            </div>
+          </>
+        )}
+        <div className="relative w-full sm:ml-auto sm:w-56">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="Поиск модели"
+            placeholder="Поиск модели…"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+            className="h-8 pl-8"
+          />
+        </div>
+      </div>
+
+      {current?.error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {current.error}
+        </p>
+      ) : !current ? (
+        <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+          Проверяем модели…
+        </p>
+      ) : !filtered.length ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          {sortedRows.length
+            ? onlyCompatible && !fitting.length
+              ? 'В выбранной точности ни одна модель не помещается. Попробуйте FP8 / INT4 или снимите фильтр.'
+              : 'Ничего не найдено'
+            : 'В каталоге нет моделей'}
+        </p>
+      ) : buildMode ? (
+        <>
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/60 text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                    Модель
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                    VRAM (веса + KV)
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap">
+                    TTFT / TPOT
+                  </th>
+                  {onSelectModel && (
+                    <th scope="col" className="w-28 px-3 py-2 text-right font-medium">
+                      <span className="sr-only">Действие</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => (
+                  <tr
+                    key={row.modelId}
+                    className={
+                      'border-t border-border transition-colors hover:bg-muted/30 ' +
+                      (row.group ? 'text-muted-foreground' : '')
+                    }
+                  >
+                    <th scope="row" className="px-3 py-2.5 text-left font-normal">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ModelLogo name={row.modelName} size={18} />
+                        <div className="min-w-0">
+                          <span
+                            className="block truncate font-medium text-foreground"
+                            title={row.modelName}
+                          >
+                            {row.modelName}
+                          </span>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                            {row.compatible ? (
+                              <Badge
+                                variant="outline"
+                                className="h-5 border-emerald-200 bg-emerald-50 px-1.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                              >
+                                Помещается
+                                {row.selectedGpuCount != null ? ` · ${row.selectedGpuCount} GPU` : ''}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground">
+                                {shortReason(row, weights)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </th>
+                    <td className="px-3 py-2.5">
+                      <VramBar row={row} fallbackAvailableGb={totalVramGb} />
+                    </td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
+                      {row.ttftMs != null || row.tpotMs != null ? (
+                        <span>
+                          {row.ttftMs != null ? `${intFormat.format(row.ttftMs)} мс` : '–'}
+                          {' / '}
+                          {row.tpotMs != null ? `${gbFormat.format(row.tpotMs)} мс` : '–'}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">–</span>
+                      )}
+                    </td>
+                    {onSelectModel && (
+                      <td className="px-3 py-2.5 text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={row.compatible ? 'outline' : 'ghost'}
+                          onClick={() => {
+                            onSelectModel(row.modelId, weights);
+                            onClose?.();
+                          }}
+                        >
+                          Выбрать
+                        </Button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {filtered.length > PAGE_SIZE && (
+            <PaginationBar
+              page={currentPage}
+              pageSize={PAGE_SIZE}
+              total={filtered.length}
+              onPageChange={setPage}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/60 text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                    Модель
+                  </th>
+                  <th scope="col" className="w-28 px-3 py-2 text-right font-medium">
+                    Памяти, ГБ
+                  </th>
+                  {CARD_COUNTS.map((count) => (
+                    <th key={count} scope="col" className="w-16 px-2 py-2 text-center font-medium">
+                      {count} GPU
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => (
+                  <tr
+                    key={row.modelId}
+                    className={
+                      'border-t border-border transition-colors hover:bg-muted/30 ' +
+                      (row.group ? 'text-muted-foreground' : '')
+                    }
+                  >
+                    <th scope="row" className="px-3 py-2 text-left font-normal">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ModelLogo name={row.modelName} size={16} />
+                        <span className="min-w-0 truncate" title={row.modelName}>
+                          {row.modelName}
+                        </span>
+                      </span>
+                    </th>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {row.group < 2 && row.requiredMemoryGb != null
+                        ? intFormat.format(row.requiredMemoryGb)
+                        : '–'}
+                    </td>
+                    {row.group === 2 ? (
+                      <td colSpan={CARD_COUNTS.length} className="px-2 py-2 text-center text-xs">
+                        {shortReason(row, weights)}
+                      </td>
+                    ) : (
+                      CARD_COUNTS.map((count) => {
+                        const fits = row.group === 0 && count >= (row.selectedGpuCount ?? 99);
+                        return (
+                          <td key={count} className="px-2 py-2 text-center">
+                            {fits ? (
+                              <Check
+                                className="mx-auto size-4 text-emerald-600"
+                                aria-label={`помещается на ${count} GPU`}
+                              />
+                            ) : (
+                              <span aria-label={`не помещается на ${count} GPU`}>·</span>
+                            )}
+                          </td>
+                        );
+                      })
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {filtered.length > PAGE_SIZE && (
+            <PaginationBar
+              page={currentPage}
+              pageSize={PAGE_SIZE}
+              total={filtered.length}
+              onPageChange={setPage}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function GpuModelsDialog({
+  gpu,
+  cardsPerServer,
+  platformName,
+  initialWeightsPrecision,
+  initialContext,
+  initialSessions,
+  onSelectModel,
+  onClose,
+}: Omit<GpuModelsPanelProps, 'showHeader'> & { onClose: () => void }) {
+  const buildMode = cardsPerServer != null && cardsPerServer > 0;
+  const totalVramGb = gpu.vramGb != null && buildMode ? gpu.vramGb * cardsPerServer : null;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -130,160 +652,40 @@ export default function GpuModelsDialog({
         className="max-h-[92vh] gap-5 overflow-y-auto [--dialog-pad:2rem] sm:max-w-4xl"
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            Какие модели потянет {gpu.name}
+          <DialogTitle className="flex flex-wrap items-center gap-2">
+            {buildMode
+              ? `Какие модели потянет ${cardsPerServer} × ${gpu.name}`
+              : `Какие модели потянет ${gpu.name}`}
             <InfoHint label="Как считаем">
               Только по видеопамяти: веса, KV-кэш на выбранный контекст и число сессий, запас под
-              служебное. Скорость здесь не проверяется – её покажет расчёт или тест на стенде.
-              Модель делится между картами (tensor parallel), поэтому карт 1, 2, 4 или 8.
+              служебное. Оценка TTFT и TPOT расчётная — достижение целевых SLA требует полного
+              расчёта или проверки на стенде.
+              {!buildMode &&
+                ' Модель делится между картами (tensor parallel), поэтому карт 1, 2, 4 или 8.'}
             </InfoHint>
           </DialogTitle>
-          {current?.rows && (
+          {buildMode && (platformName || totalVramGb != null) && (
             <p className="text-sm text-muted-foreground">
-              На одной карте: {onOne} · до 8 карт: {fitting.length} из {rows.length}
+              {[
+                platformName,
+                totalVramGb != null ? `${intFormat.format(totalVramGb)} ГБ VRAM суммарно` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           )}
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-          <Choice
-            label="Веса"
-            value={weights}
-            options={precisions.map((value) => [value, value])}
-            onChange={(value) => {
-              setWeights(value);
-              setPage(1);
-            }}
-          />
-          <Choice
-            label="Контекст"
-            value={String(context)}
-            options={CONTEXTS.map((value) => [String(value), contextLabel(value)])}
-            onChange={(value) => {
-              setContext(Number(value));
-              setPage(1);
-            }}
-          />
-          <Choice
-            label="Сессий"
-            value={String(sessions)}
-            options={SESSIONS.map((value) => [String(value), String(value)])}
-            onChange={(value) => {
-              setSessions(Number(value));
-              setPage(1);
-            }}
-          />
-          <div className="relative w-full sm:ml-auto sm:w-60">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              type="search"
-              aria-label="Поиск модели"
-              placeholder="Модель"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setPage(1);
-              }}
-              className="h-8 pl-8"
-            />
-          </div>
-        </div>
-
-        {current?.error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {current.error}
-          </p>
-        ) : !current ? (
-          <p role="status" className="py-8 text-center text-sm text-muted-foreground">
-            Проверяем модели…
-          </p>
-        ) : !filtered.length ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            {rows.length ? 'Ничего не найдено' : 'В каталоге нет моделей'}
-          </p>
-        ) : (
-          <>
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/60 text-xs text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">
-                      Модель
-                    </th>
-                    <th scope="col" className="w-28 px-3 py-2 text-right font-medium">
-                      Памяти, ГБ
-                    </th>
-                    {CARD_COUNTS.map((count) => (
-                      <th
-                        key={count}
-                        scope="col"
-                        className="w-16 px-2 py-2 text-center font-medium"
-                      >
-                        {count} GPU
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageRows.map((row) => (
-                    <tr
-                      key={row.modelId}
-                      className={
-                        'border-t border-border ' + (row.group ? 'text-muted-foreground' : '')
-                      }
-                    >
-                      <th scope="row" className="px-3 py-2 text-left font-normal">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <ModelLogo name={row.modelName} size={16} />
-                          <span className="min-w-0 truncate" title={row.modelName}>
-                            {row.modelName}
-                          </span>
-                        </span>
-                      </th>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        {row.group < 2 && row.requiredMemoryGb != null
-                          ? numberFormat.format(row.requiredMemoryGb)
-                          : '–'}
-                      </td>
-                      {row.group === 2 ? (
-                        <td colSpan={CARD_COUNTS.length} className="px-2 py-2 text-center text-xs">
-                          {shortReason(row, weights)}
-                        </td>
-                      ) : (
-                        CARD_COUNTS.map((count) => {
-                          const fits = row.group === 0 && count >= (row.selectedGpuCount ?? 99);
-                          return (
-                            <td key={count} className="px-2 py-2 text-center">
-                              {fits ? (
-                                <Check
-                                  className="mx-auto size-4 text-emerald-600"
-                                  aria-label={`помещается на ${count} GPU`}
-                                />
-                              ) : (
-                                <span aria-label={`не помещается на ${count} GPU`}>·</span>
-                              )}
-                            </td>
-                          );
-                        })
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {filtered.length > PAGE_SIZE && (
-              <PaginationBar
-                page={currentPage}
-                pageSize={PAGE_SIZE}
-                total={filtered.length}
-                onPageChange={setPage}
-              />
-            )}
-          </>
-        )}
+        <GpuModelsPanel
+          gpu={gpu}
+          cardsPerServer={cardsPerServer}
+          platformName={platformName}
+          initialWeightsPrecision={initialWeightsPrecision}
+          initialContext={initialContext}
+          initialSessions={initialSessions}
+          onSelectModel={onSelectModel}
+          onClose={onClose}
+        />
       </DialogContent>
     </Dialog>
   );

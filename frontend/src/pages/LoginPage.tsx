@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { getApiError, type LoginCredentials } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -110,6 +111,9 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
           </Button>
         </form>
       </section>
+      <Link to="/welcome" className="mt-5 text-sm text-link hover:underline">
+        О сервисе
+      </Link>
     </main>
   );
 }

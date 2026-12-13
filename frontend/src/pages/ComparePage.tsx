@@ -798,7 +798,7 @@ function OfferDocument({
       : 'TTFT – ' + speedText(candidate.speed.ttft) + ', TPOT – ' + speedText(candidate.speed.tpot);
   const solution: [string, string][] = [
     ['Ускорители', gpuLine || 'нет данных'],
-    ['Серверная платформа', displayText(candidate.platformName) ?? 'нет данных'],
+    ['Сборка', displayText(candidate.platformName) ?? 'нет данных'],
     [
       'Размещение',
       [

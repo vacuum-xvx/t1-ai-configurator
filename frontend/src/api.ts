@@ -365,7 +365,7 @@ export const api = {
       signal,
     }),
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
-  getModels: () => request<AiModel[]>('/models'),
+  getModels: (signal?: AbortSignal) => request<AiModel[]>('/models', { signal }),
   getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
   /** Исполнители тестов на связи и задан ли у них токен Hugging Face (только признак). */
   getWorkerStatus: () => request<WorkerStatus>('/stand/workers'),
@@ -394,7 +394,8 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
+  getConfigurations: (signal?: AbortSignal) =>
+    request<GpuConfiguration[]>('/configurations', { signal }),
   getBuilds: (signal?: AbortSignal) =>
     request<GpuConfiguration[]>('/configurations?type=BUILD', { signal }),
   getPlatforms: (signal?: AbortSignal) => request<ServerPlatform[]>('/platforms', { signal }),

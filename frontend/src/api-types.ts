@@ -935,14 +935,23 @@ export interface GpuModelsQuery {
   kvPrecision: string;
 }
 
-/** Ответ GET /gpus/{id}/models: проверка только по памяти. */
+/** Ответ GET /gpus/{id}/models: проверка совместимости по памяти и оценка скорости. */
 export interface GpuModelFit {
   modelId: number;
   modelName: string;
   compatible: boolean;
+  verdict?: string | null;
   /** Минимум карт, на котором модель помещается (или максимум, который пробовали). */
   selectedGpuCount?: number | null;
   requiredMemoryGb?: number | null;
+  availableMemoryGb?: number | null;
+  missingMemoryGb?: number | null;
+  weightsGb?: number | null;
+  kvCacheGb?: number | null;
+  ttftMs?: number | null;
+  tpotMs?: number | null;
+  performanceStatus?: string | null;
+  performanceNote?: string | null;
   reasonCode?: string | null;
   reason?: string | null;
 }

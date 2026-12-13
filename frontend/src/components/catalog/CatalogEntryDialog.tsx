@@ -170,7 +170,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     customer: text('Заказчик', {
       showOnCreate: true,
       maxLength: 255,
-      hint: 'Если это сервер заказчика – чей. Карты к нему подберёт расчёт.',
+      hint: 'Если это сборка заказчика – чья. Пусто – типовая сборка из прайса.',
     }),
     gpuSlots: number('Слоты GPU', { required: true, max: 8 }),
     gpuFormFactor: text('Форм-фактор GPU', {
@@ -355,30 +355,65 @@ function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredM
   return optional <= required ? 'optional' : 'required';
 }
 
-/** Разделы формы платформы: сервер целиком – так поля не тонут в одном длинном списке. */
-const PLATFORM_GROUPS: { title: string; names: string[] }[] = [
-  { title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
-  { title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
-  { title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
-  { title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
-  { title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
-  { title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
-  { title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
-  { title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
+
+/** Сборка вводится по шагам: сначала сам сервер, потом начинка, карты и цена. */
+const PLATFORM_STEPS: {
+  title: string;
+  note: string;
+  groups: { title: string; names: string[] }[];
+}[] = [
+  {
+    title: 'Сервер',
+    note: 'Что за сервер и чей',
+    groups: [
+      { title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
+      { title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
+    ],
+  },
+  {
+    title: 'Начинка',
+    note: 'CPU, память, диски, сеть',
+    groups: [
+      { title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
+      { title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
+      { title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
+    ],
+  },
+  {
+    title: 'GPU',
+    note: 'Если карты уже стоят',
+    groups: [{ title: 'Карты в сборке', names: ['gpuId', 'gpuCount', 'serverCount'] }],
+  },
+  {
+    title: 'Цена',
+    note: 'Цена и источник',
+    groups: [
+      { title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
+      { title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
+    ],
+  },
 ];
 
 function groupPlatformFields(fields: Record<string, CatalogFieldDefinition>) {
   const used = new Set<string>();
-  const groups = PLATFORM_GROUPS.map(({ title, names }) => ({
+  const steps = PLATFORM_STEPS.map(({ title, note, groups }) => ({
     title,
-    entries: names
-      .filter((name) => fields[name] && !used.has(name) && used.add(name))
-      .map((name) => [name, fields[name]] as [string, CatalogFieldDefinition]),
+    note,
+    groups: groups.map((group) => ({
+      title: group.title,
+      entries: group.names
+        .filter((name) => fields[name] && !used.has(name) && used.add(name))
+        .map((name) => [name, fields[name]] as [string, CatalogFieldDefinition]),
+    })),
   }));
-  // Поле, которого нет в разделах (новое), не теряем – в последний раздел
+  // Поле, которого нет в шагах (новое), не теряем – в последний шаг
   const rest = Object.entries(fields).filter(([name]) => !used.has(name));
-  groups[groups.length - 1].entries.push(...rest);
-  return groups.filter(({ entries }) => entries.length > 0);
+  steps[steps.length - 1].groups.at(-1)!.entries.push(...rest);
+  return steps.map((step) => ({
+    ...step,
+    groups: step.groups.filter(({ entries }) => entries.length > 0),
+    names: step.groups.flatMap(({ entries }) => entries.map(([name]) => name)),
+  }));
 }
 
 function CatalogField({
@@ -596,26 +631,27 @@ export default function CatalogEntryDialog({
   onSave,
   onClose,
 }: CatalogEntryDialogProps) {
-  const { control, handleSubmit, register, setError, setValue, formState } = useForm<FormValues>({
-    defaultValues: item
-      ? {
-          ...item,
-          nvlink: item.nvlink == null ? '' : String(item.nvlink),
-          // Две колонки модели (разрядности и методы) – в одно поле «Варианты весов»
-          ...(item.type === 'model' && {
-            precisions: encodeVariants(
-              parseWeightVariants(item.precisions, item.quantizationMethod)
-            ),
-          }),
-        }
-      : {
-          sourceDate: new Date().toLocaleDateString('sv-SE'),
-          configurationType: initialConfigurationKind,
-          ...preset,
-        },
-    mode: 'onTouched',
-    shouldUnregister: true,
-  });
+  const { control, handleSubmit, register, setError, setValue, trigger, formState } =
+    useForm<FormValues>({
+      defaultValues: item
+        ? {
+            ...item,
+            nvlink: item.nvlink == null ? '' : String(item.nvlink),
+            // Две колонки модели (разрядности и методы) – в одно поле «Варианты весов»
+            ...(item.type === 'model' && {
+              precisions: encodeVariants(
+                parseWeightVariants(item.precisions, item.quantizationMethod)
+              ),
+            }),
+          }
+        : {
+            sourceDate: new Date().toLocaleDateString('sv-SE'),
+            configurationType: initialConfigurationKind,
+            ...preset,
+          },
+      mode: 'onTouched',
+      shouldUnregister: true,
+    });
   const { errors, isSubmitting, dirtyFields } = formState;
   // Найденное в gpu-specs или на Hugging Face уже сохранено в каталог – сразу доступно в полях
   const [addedGpus, setAddedGpus] = useState<Gpu[]>([]);
@@ -630,7 +666,7 @@ export default function CatalogEntryDialog({
   const modelId = useWatch({ control, name: 'modelId' });
   const addingConfiguration = type === 'config' && !item && !preset;
   // В каталоге добавляют только сборки с тестами: сервер заказчика с картами заводится
-  // в «Платформах» (сборка появится сама), вариант из расчёта – кнопкой в результате
+  // в «Сборках» (конфигурация появится сама), вариант из расчёта – кнопкой в результате
   const addingBuild = addingConfiguration;
   const editingBuild = item?.type === 'config' && item.configurationType === 'BUILD';
   const buildModelId = addingBuild && modelId ? Number(modelId) : null;
@@ -692,7 +728,7 @@ export default function CatalogEntryDialog({
         options: Object.fromEntries(
           gpus.filter(({ id }) => id != null).map(({ id, name }) => [String(id), name])
         ),
-        hint: 'Если сервер уже с картами. Тогда он появится и в «Сборках»: в «Своём оборудовании» видно, что можно сделать на нём. Пусто – карты подберёт расчёт.',
+        hint: 'Если сервер уже с картами. Тогда он появится и в «Конфигурациях LLM»: в «Своём оборудовании» видно, что можно сделать на нём. Пусто – карты подберёт расчёт.',
       }),
       gpuCount: number('Карт в сервере', {
         showOnCreate: true,
@@ -708,7 +744,7 @@ export default function CatalogEntryDialog({
       serverCount: number('Таких серверов у заказчика', { showOnCreate: true, min: 1 }),
     }),
     ...(type === 'config' && {
-      platformId: number('Серверная платформа', {
+      platformId: number('Сборка', {
         required: true,
         options: Object.fromEntries(platforms.map(({ id, name }) => [String(id), name])),
       }),
@@ -784,6 +820,29 @@ export default function CatalogEntryDialog({
     }
   };
 
+  const platformSteps = type === 'platform' ? groupPlatformFields(fields) : null;
+  const [platformStep, setPlatformStep] = useState(0);
+
+  async function goToPlatformStep(next: number) {
+    if (!platformSteps || next === platformStep) return;
+    // Вперёд – только когда текущий шаг заполнен верно; назад – всегда
+    if (next > platformStep) {
+      for (let index = platformStep; index < next; index++) {
+        if (!(await trigger(platformSteps[index].names))) {
+          setPlatformStep(index);
+          return;
+        }
+      }
+    }
+    setPlatformStep(next);
+  }
+
+  function onInvalid(invalid: Record<string, unknown>) {
+    if (!platformSteps) return;
+    const index = platformSteps.findIndex(({ names }) => names.some((name) => name in invalid));
+    if (index >= 0) setPlatformStep(index);
+  }
+
   return (
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent
@@ -795,35 +854,95 @@ export default function CatalogEntryDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {preset ? 'Сохранить как пресет' : item ? 'Редактировать запись' : 'Добавить запись'}
+            {preset
+              ? 'Сохранить как пресет'
+              : type === 'platform'
+                ? item
+                  ? 'Сборка: ' + (item.name ?? '')
+                  : 'Новая сборка'
+                : item
+                  ? 'Редактировать запись'
+                  : 'Добавить запись'}
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(save)} className="space-y-4">
-          {type === 'platform' ? (
-            // Платформа – сервер целиком, полей много: разделы по смыслу, по три в ряд
-            <fieldset disabled={isSubmitting} className="grid gap-5">
-              {groupPlatformFields(fields).map(({ title, entries }) => (
-                <section key={title} className="grid gap-3">
-                  <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>
-                  <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
-                    {entries.map(([name, field]) => (
-                      <CatalogField
-                        key={name}
-                        name={name}
-                        field={field}
-                        mark={mark}
-                        storedValue={item?.[name as keyof CatalogRow]}
-                        control={control}
-                        register={register}
-                        error={errors[name]}
-                        lookup={lookup}
-                        wide={field.type === 'textarea'}
-                      />
-                    ))}
-                  </div>
-                </section>
+        <form onSubmit={handleSubmit(save, onInvalid)} className="space-y-4">
+          {platformSteps ? (
+            <div className="grid gap-5">
+              <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Шаги">
+                {platformSteps.map(({ title, note }, index) => (
+                  <li key={title}>
+                    <button
+                      type="button"
+                      onClick={() => goToPlatformStep(index)}
+                      aria-current={index === platformStep ? 'step' : undefined}
+                      className={
+                        'flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ' +
+                        (index === platformStep
+                          ? 'border-primary bg-primary/5'
+                          : 'border-border hover:bg-muted/60')
+                      }
+                    >
+                      <span
+                        className={
+                          'grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ' +
+                          (index < platformStep
+                            ? 'bg-primary/15 text-primary'
+                            : index === platformStep
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-muted text-muted-foreground')
+                        }
+                      >
+                        {index < platformStep ? <Check className="size-3.5" /> : index + 1}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium">{title}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{note}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              {platformSteps.map(({ title, groups }, index) => (
+                // Шаги не размонтируем: форма с shouldUnregister потеряла бы введённое
+                <fieldset
+                  key={title}
+                  disabled={isSubmitting}
+                  hidden={index !== platformStep}
+                  className="grid gap-5"
+                >
+                  {index === 2 && (
+                    <p className="text-sm text-muted-foreground">
+                      Карты уже стоят – укажите какие: сборка сразу появится в «Конфигурациях LLM»,
+                      и на главной можно посмотреть, какие модели она потянет. Карт нет – оставьте
+                      пустым, их подберёт расчёт.
+                    </p>
+                  )}
+                  {groups.map((group) => (
+                    <section key={group.title} className="grid gap-3">
+                      <h3 className="border-b border-border pb-1 text-sm font-semibold">
+                        {group.title}
+                      </h3>
+                      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+                        {group.entries.map(([name, field]) => (
+                          <CatalogField
+                            key={name}
+                            name={name}
+                            field={field}
+                            mark={mark}
+                            storedValue={item?.[name as keyof CatalogRow]}
+                            control={control}
+                            register={register}
+                            error={errors[name]}
+                            lookup={lookup}
+                            wide={field.type === 'textarea'}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </fieldset>
               ))}
-            </fieldset>
+            </div>
           ) : (
             <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
               {Object.entries(fields).map(([name, field]) => (
@@ -868,9 +987,46 @@ export default function CatalogEntryDialog({
               </p>
             ) : null)}
           {errors.root && <FieldError>{errors.root.message}</FieldError>}
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {item ? 'Сохранить изменения' : 'Создать'}
-          </Button>
+          {platformSteps && platformStep < platformSteps.length - 1 ? (
+            <div className="flex gap-2">
+              {platformStep > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPlatformStep(platformStep - 1)}
+                >
+                  Назад
+                </Button>
+              )}
+              <Button
+                type="button"
+                className="flex-1"
+                onClick={() => goToPlatformStep(platformStep + 1)}
+              >
+                Дальше
+              </Button>
+              {item && (
+                <Button type="submit" variant="outline" disabled={isSubmitting}>
+                  Сохранить
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              {platformSteps && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPlatformStep(platformStep - 1)}
+                >
+                  Назад
+                </Button>
+              )}
+              <Button type="submit" className="flex-1" disabled={isSubmitting}>
+                {item ? 'Сохранить изменения' : platformSteps ? 'Создать сборку' : 'Создать'}
+              </Button>
+            </div>
+          )}
         </form>
       </DialogContent>
     </Dialog>

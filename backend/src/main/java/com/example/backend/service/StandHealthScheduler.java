@@ -1,6 +1,12 @@
 package com.example.backend.service;
 
 import java.time.OffsetDateTime;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import jakarta.annotation.PreDestroy;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +28,30 @@ public class StandHealthScheduler {
     private static final Logger log = LoggerFactory.getLogger(StandHealthScheduler.class);
 
     private final StandService standService;
+    private final Set<Long> refreshing = ConcurrentHashMap.newKeySet();
+    private final ExecutorService inspections = Executors.newFixedThreadPool(3,
+            Thread.ofPlatform().daemon().name("stand-inventory-", 0).factory());
+
+    @PreDestroy
+    void stop() {
+        inspections.shutdownNow();
+    }
+
+    /** Не держим транзакцию назначения заявки во время сетевых запросов. */
+    public void requestInventory(Long standId, OffsetDateTime createdAt) {
+        if (!enabled || !refreshing.add(standId)) {
+            return;
+        }
+        inspections.execute(() -> {
+            try {
+                standService.refreshInventory(standId, createdAt.minusSeconds(StandService.INVENTORY_FRESH_SECONDS));
+            } catch (Exception ex) {
+                log.warn("Не удалось обновить стенд {} перед назначением: {}", standId, ex.getMessage());
+            } finally {
+                refreshing.remove(standId);
+            }
+        });
+    }
 
     @Value("${stand.health.enabled:true}")
     private boolean enabled = true;
@@ -46,6 +76,9 @@ public class StandHealthScheduler {
             if (stand.checkedAt() != null && stand.checkedAt().isAfter(now.minusSeconds(interval))) {
                 continue;
             }
+            if (!refreshing.add(stand.id())) {
+                continue;
+            }
             try {
                 if (stand.cleanupRequired()) {
                     // Прошлая очистка не удалась (стенд был недоступен) — повторяем, иначе стенд встанет навсегда
@@ -57,6 +90,8 @@ public class StandHealthScheduler {
                 }
             } catch (Exception ex) {
                 log.warn("Фоновая проверка стенда {} не удалась: {}", stand.id(), ex.getMessage());
+            } finally {
+                refreshing.remove(stand.id());
             }
         }
     }

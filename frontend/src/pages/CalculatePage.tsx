@@ -16,6 +16,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, getApiError, type AuthUser } from '@/api';
 import type { AiModel, CalculationInput, Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm, ManualModelField } from '@/calculation-form';
+import { cn } from '@/lib/utils';
+import { CalculationTasks, type Task } from '@/components/calculation/CalculationTasks';
+import { switchTask, type CalculationDrafts } from '@/components/calculation/switchTask';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -28,6 +31,8 @@ import {
 import { useState, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
+import ModelTiers from '@/components/calculation/ModelTiers';
+import BuildModelsTask from '@/components/calculation/BuildModelsTask';
 import OwnEquipmentFields, {
   OwnEquipmentOptions,
   OwnEquipmentPlacementFields,
@@ -43,6 +48,7 @@ import SelectionWizard, {
   type SelectionStep,
 } from '@/components/calculation/SelectionWizard';
 import GpuPicker from '@/components/catalog/GpuPicker';
+import { GpuModelsPanel } from '@/components/catalog/GpuModelsDialog';
 import ModelPicker from '@/components/catalog/ModelPicker';
 import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
 
@@ -50,7 +56,7 @@ const MANUAL_MODEL = 'manual';
 /** Разрядности весов, которые умеет расчёт (MemoryCalculationService). */
 const precisionOptions = ['FP16', 'BF16', 'FP8', 'INT8', 'INT4', 'FP4', 'NVFP4'];
 /** KV-кэш хранится не ниже 4 бит с плавающей точкой: INT4 для него не предлагаем. */
-const kvPrecisionOptions = ['FP16', 'BF16', 'FP8', 'INT8', 'FP4', 'NVFP4'];
+const kvPrecisionOptions = ['BF16', 'FP16', 'FP8', 'INT8', 'FP4', 'NVFP4'];
 
 // Используем те же форматы вычислений, что и PrecisionSupport на сервере.
 const weightComputeFormats: Partial<Record<string, string>> = {
@@ -140,7 +146,6 @@ const ownDetailsFields: FieldPath<CalculationForm>[] = [
   'ttft_ms',
   'tpot_ms',
   'existing_racks',
-  'server_platform',
   'batch_size',
   'reserve_percent',
   'kv_precision',
@@ -242,7 +247,34 @@ function ModelParameterField({
   );
 }
 
-export default function CalculatePage({ ownEquipment = false }: { ownEquipment?: boolean }) {
+export default function CalculatePage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const rawTask = new URLSearchParams(location.search).get('task');
+  if (rawTask === 'models') {
+    return (
+      <BuildModelsTask
+        taskPicker={
+          <CalculationTasks
+            task="models"
+            disabled={false}
+            onChange={(next) => navigate(next === 'new' ? '/' : '/?task=' + next)}
+          />
+        }
+      />
+    );
+  }
+  return (
+    <CalculationEditor
+      key={location.key}
+      task={rawTask === 'check' || rawTask === 'upgrade' ? 'check' : 'new'}
+      preferAutoGpu={rawTask === 'upgrade'}
+    />
+  );
+}
+
+function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu: boolean }) {
+  const ownEquipment = task !== 'new';
   const [catalog, setCatalog] = useState<{
     models: AiModel[];
     gpus: Gpu[];
@@ -255,12 +287,15 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
   const [isLoading, setIsLoading] = useState(false);
   const [ownCheck, setOwnCheck] = useState<OwnEquipmentCheck | null>(null);
   const ownSubmit = useRef<HTMLButtonElement>(null);
+  const [modelGridRevision, setModelGridRevision] = useState(0);
   const [step, setStep] = useState<SelectionStep>(1);
+  const [ownRightTab, setOwnRightTab] = useState<'check' | 'models'>('check');
   const navigate = useNavigate();
-  const { username } = useOutletContext<AuthUser>();
+  const { username, role } = useOutletContext<AuthUser>();
   const location = useLocation();
   const state = location.state as {
     copiedForm?: Partial<CalculationForm>;
+    drafts?: CalculationDrafts;
   } | null;
   const copiedForm = state?.copiedForm;
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(
@@ -289,16 +324,23 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       batch_size: '16',
       reserve_percent: '20',
       rack_limit: '8',
-      gpu: 'auto',
       server_platform: 'auto',
-      equipment_mode: ownEquipment ? 'catalog' : 'manual',
       configuration: '',
       cards_per_server: '4',
       existing_servers: '1',
       existing_racks: '',
-      kv_precision: '16',
       n_plus_one: false,
       ...copiedForm,
+      kv_precision:
+        copiedForm?.kv_precision && copiedForm.kv_precision !== '16'
+          ? copiedForm.kv_precision.toUpperCase()
+          : 'BF16',
+      gpu:
+        preferAutoGpu || copiedForm?.equipment_mode === 'upgrade'
+          ? 'auto'
+          : (copiedForm?.gpu ?? 'auto'),
+      equipment_mode:
+        task === 'check' && copiedForm?.equipment_mode === 'catalog' ? 'catalog' : 'manual',
       weight_precision: ownEquipment
         ? copiedForm?.weight_precision === '16'
           ? ''
@@ -374,16 +416,6 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                   configurationType === 'BUILD' || fromPlatformId != null
               )
             : [];
-        if (
-          ownEquipment &&
-          buildsResponse.status === 'fulfilled' &&
-          !builds.length &&
-          copiedForm?.equipment_mode == null &&
-          !getFieldState('equipment_mode').isTouched &&
-          !getFieldState('equipment_mode').isDirty
-        ) {
-          setValue('equipment_mode', 'manual');
-        }
         const loadFailed = [modelsResponse, gpusResponse, platformsResponse, buildsResponse].some(
           ({ status }) => status === 'rejected'
         );
@@ -402,7 +434,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     return () => {
       active = false;
     };
-  }, [copiedForm, getFieldState, getValues, ownEquipment, resetField, setValue]);
+  }, [copiedForm, getValues, ownEquipment, resetField, setValue]);
 
   const { errors } = form.formState;
   const [
@@ -439,10 +471,12 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         parseWeightVariants(selectedModel.precisions, selectedModel.quantizationMethod)
       ).filter(({ value }) => precisionOptions.includes(value))
     : precisionOptions.map((value) => ({ value, label: value }));
-  const [equipmentMode, configurationId] = ownValues;
-  const configuredBuild = ownEquipment
-    ? builds.find(({ id }) => String(id) === configurationId)
-    : undefined;
+  const [equipmentMode, configurationId, , , cardsPerServerValue] = ownValues;
+  const upgrade = ownEquipment && equipmentMode === 'manual' && (gpu === 'auto' || !gpu);
+  const configuredBuild =
+    ownEquipment && equipmentMode === 'catalog'
+      ? builds.find(({ id }) => String(id) === configurationId)
+      : undefined;
   const buildWeight =
     configuredBuild?.modelId === selectedModel?.id
       ? configuredBuild?.weightsPrecision?.trim().toUpperCase()
@@ -456,12 +490,19 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       ? gpus.find(({ id }) => String(id) === gpu)
       : gpus.find(({ name }) => name === configuredBuild?.gpuName)
     : undefined;
+  const ownCardsPerServer = ownEquipment
+    ? equipmentMode === 'catalog'
+      ? Math.max(1, configuredBuild?.cardsPerServer ?? 1)
+      : Math.max(1, Number(cardsPerServerValue) || 1)
+    : 1;
+  const ownAvailableVramGb = ownGpu?.vramGb != null ? ownGpu.vramGb * ownCardsPerServer : undefined;
   const ownGpuFormats =
     ownGpu?.supportedPrecisions
       ?.toUpperCase()
       .split(/[;,]/)
       .map((value) => value.trim())
       .filter(Boolean) ?? [];
+  const ownGpuFormatsKey = ownGpuFormats.join(';');
   const ownWeightChoices = selectedModel
     ? [
         ...modelWeightChoices,
@@ -502,6 +543,18 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     }
   }, [catalogPrecision, form, modelId, ownEquipment, weightChoicesKey, weightPrecision]);
 
+  useEffect(() => {
+    if (!ownEquipment || !ownGpuFormatsKey) return;
+    const formats = ownGpuFormatsKey.split(';');
+    if (
+      kvPrecision.toUpperCase() === 'BF16' &&
+      !formats.includes('BF16') &&
+      formats.includes('FP16')
+    ) {
+      form.setValue('kv_precision', 'FP16');
+    }
+  }, [form, kvPrecision, ownEquipment, ownGpuFormatsKey]);
+
   const reqLen = Number(request) || 0;
   const resLen = Number(response) || 0;
   const currentCtx = reqLen + resLen;
@@ -529,7 +582,8 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
   function onInvalid() {
     const fields = ownEquipment ? ownDetailsFields : validationOrder;
-    revealErrors(fields.filter((name) => getFieldState(name).invalid));
+    const invalid = fields.filter((name) => getFieldState(name).invalid);
+    revealErrors(invalid);
   }
 
   async function goToStep(next: SelectionStep) {
@@ -633,13 +687,22 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
       ? builds.find(({ id }) => String(id) === data.configuration)
       : undefined;
     if (usingBuild && !build) {
-      form.setError('configuration', { message: 'Выберите сборку из каталога' });
+      form.setError('configuration', { message: 'Выберите конфигурацию из каталога' });
       return;
     }
-    const selectedGpu = gpus.find(({ id, name }) =>
-      build ? name === build.gpuName : String(id) === data.gpu
-    );
-    if (ownEquipment && !usingBuild && !selectedGpu) {
+    const pickingGpu =
+      ownEquipment && data.equipment_mode !== 'catalog' && (data.gpu === 'auto' || !data.gpu);
+    const targetServer = platforms.find((p) => String(p.id) === data.server_platform);
+    if (pickingGpu && !targetServer) {
+      form.setError('server_platform', {
+        message: 'Выберите сервер для автоподбора GPU или укажите конкретную GPU',
+      });
+      return;
+    }
+    const selectedGpu = pickingGpu
+      ? undefined
+      : gpus.find(({ id, name }) => (build ? name === build.gpuName : String(id) === data.gpu));
+    if (ownEquipment && !pickingGpu && !usingBuild && !selectedGpu) {
       form.setError('gpu', { message: 'Выберите GPU' });
       return;
     }
@@ -653,7 +716,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         : data.kv_precision.toUpperCase();
 
     const payload: CalculationInput = {
-      scenario: ownEquipment ? 'OWN_EQUIPMENT' : 'NEW_SELECTION',
+      scenario: ownEquipment && !pickingGpu ? 'OWN_EQUIPMENT' : 'NEW_SELECTION',
 
       model: modelInput,
 
@@ -684,29 +747,47 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
           ? platforms.find(({ id }) => String(id) === data.server_platform)?.id
           : undefined),
       configurationId: build?.id,
-      equipment: ownEquipment
+      equipment: pickingGpu
         ? {
-            cardsPerServer: usingBuild
-              ? (build?.cardsPerServer ?? undefined)
-              : Number(data.cards_per_server),
-            servers: usingBuild ? (build?.servers ?? undefined) : Number(data.existing_servers),
-            racks: data.existing_racks ? Number(data.existing_racks) : undefined,
+            cardsPerServer: targetServer?.gpuSlots ?? undefined,
+            servers: Number(data.existing_servers),
           }
-        : null,
+        : ownEquipment
+          ? {
+              cardsPerServer: usingBuild
+                ? (build?.cardsPerServer ?? undefined)
+                : Number(data.cards_per_server),
+              servers: usingBuild ? (build?.servers ?? undefined) : Number(data.existing_servers),
+              racks: data.existing_racks ? Number(data.existing_racks) : undefined,
+            }
+          : null,
 
       author: username,
-      comment: ownEquipment ? 'Проверка своего оборудования' : 'Подбор через интерфейс',
+      comment: pickingGpu
+        ? 'Подбор GPU для сервера заказчика'
+        : ownEquipment
+          ? 'Проверка своего оборудования'
+          : 'Подбор через интерфейс',
     };
     const resultInput = {
-      formData: data,
+      formData: pickingGpu
+        ? {
+            ...data,
+            equipment_mode: 'upgrade' as const,
+            gpu: 'auto',
+            configuration: '',
+            cards_per_server: String(targetServer?.gpuSlots ?? ''),
+          }
+        : data,
       calculationInput: payload,
       modelName: model?.name ?? modelInput.modelName,
     };
+    if (ownEquipment && !pickingGpu) setOwnRightTab('check');
     setIsLoading(true);
     try {
       const res = await api.calculate(payload);
       const completed = { ...resultInput, result: res };
-      if (ownEquipment) setOwnCheck(completed);
+      if (ownEquipment && !pickingGpu) setOwnCheck(completed);
       else navigate('/result', { state: completed });
     } catch (cause) {
       const error = getApiError(cause);
@@ -758,9 +839,20 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
   const modelField = (
     <Field className={ownEquipment ? undefined : 'col-span-2'} data-invalid={!!errors.model}>
-      <FieldLabel htmlFor="model" className={ownEquipment ? undefined : 'sr-only'}>
-        {ownEquipment ? 'Модель' : 'Поиск модели'}
-      </FieldLabel>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel htmlFor="model">Модель</FieldLabel>
+        <ModelTiers
+          models={models}
+          form={form}
+          availableVramGb={ownAvailableVramGb}
+          onModelAdded={addModel}
+          onSelect={(id) => {
+            form.setValue('model', String(id), { shouldDirty: true });
+            form.clearErrors('model');
+            setModelGridRevision((revision) => revision + 1);
+          }}
+        />
+      </div>
       <Controller
         name="model"
         control={form.control}
@@ -793,6 +885,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
           return (
             <SelectionModelGrid
+              key={modelGridRevision}
               models={models}
               selectedId={selectedId}
               manual={isManualModel}
@@ -1137,7 +1230,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
         <FieldError id="selection-gpu-error">{errors.gpu?.message}</FieldError>
       </Field>
       <Field data-invalid={!!errors.server_platform}>
-        <FieldLabel htmlFor="selection-platform">Серверная платформа</FieldLabel>
+        <FieldLabel htmlFor="selection-platform">Сборка</FieldLabel>
         <Select
           value={platform}
           onValueChange={(v) => {
@@ -1181,7 +1274,6 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="16">16 бит (авто)</SelectItem>
           {kvPrecisionOptions.map((precision) => (
             <SelectItem key={precision} value={precision}>
               {precision}
@@ -1219,7 +1311,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     <>
       {missingPlatforms && (
         <p role="status" className="text-sm">
-          Для подбора нужна серверная платформа. В каталоге пока нет ни одной.{' '}
+          Для подбора нужна сборка. В каталоге пока нет ни одной.{' '}
           <Link to="/catalog?tab=platform" className="text-link underline">
             Открыть каталог платформ
           </Link>
@@ -1237,9 +1329,36 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     settingsLoading || isLoading || missingPlatforms || form.formState.isSubmitting;
   const submit = form.handleSubmit(onSubmit, onInvalid);
 
+  function changeTask(next: Task) {
+    if (task === next || settingsLoading || isLoading || form.formState.isSubmitting) return;
+    if (next === 'models') {
+      navigate('/?task=models');
+      return;
+    }
+    navigate(next === 'new' ? '/' : '/?task=' + next, {
+      replace: true,
+      state: switchTask(
+        task,
+        next,
+        form.getValues(),
+        state?.drafts ?? {},
+        platforms,
+        configuredBuild
+      ),
+    });
+  }
+
+  const taskPicker = (
+    <CalculationTasks
+      task={task}
+      disabled={settingsLoading || isLoading || form.formState.isSubmitting}
+      onChange={changeTask}
+    />
+  );
   if (!ownEquipment) {
     return (
-      <div className="mx-auto w-full max-w-[908px] p-4 sm:p-6">
+      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-6 p-4 sm:p-6">
+        {taskPicker}
         <form
           className="flex flex-col gap-5"
           noValidate
@@ -1345,6 +1464,11 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
 
   const ownRows = ownCheck ? resultRows(ownCheck.result) : [];
   const ownCandidate = ownRows.find(({ isSelected }) => isSelected) ?? ownRows[0];
+  const ownPlatformName = ownEquipment
+    ? equipmentMode === 'catalog'
+      ? (configuredBuild?.platformName ?? undefined)
+      : platforms.find(({ id }) => String(id) === platform)?.name
+    : undefined;
   const ownResultStale =
     ownCheck != null &&
     ownCheckFields.some((name, index) => ownCheck.formData[name] !== ownValues[index]);
@@ -1365,8 +1489,16 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
     submitButton.form.requestSubmit(submitButton);
   }
 
+  const hasRightPanelContent = ownCheck != null || (!upgrade && ownGpu != null);
+
   return (
-    <div className="mx-auto grid w-full max-w-[1480px] items-start gap-6 p-4 sm:p-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+    <div
+      className={cn(
+        'mx-auto grid w-full items-start gap-6 p-4 sm:p-6 lg:grid-cols-[440px_minmax(0,1fr)]',
+        hasRightPanelContent ? 'max-w-[1480px]' : 'max-w-[1120px]'
+      )}
+    >
+      <div className="col-span-full">{taskPicker}</div>
       <form
         onSubmit={(event) => {
           if (calculationDisabled) event.preventDefault();
@@ -1446,11 +1578,8 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
                 <FieldLabel>Точность KV-кэша</FieldLabel>
                 <OwnEquipmentOptions
                   label="Точность KV-кэша"
-                  options={[
-                    { value: '16', label: '16 бит (авто)' },
-                    ...kvPrecisionOptions.map((value) => ({ value, label: value })),
-                  ]}
-                  value={kvPrecision.toUpperCase()}
+                  options={kvPrecisionOptions.map((value) => ({ value, label: value }))}
+                  value={kvPrecision === '16' ? 'BF16' : kvPrecision.toUpperCase()}
                   onChange={(value) => {
                     setValue('kv_precision', value, { shouldDirty: true });
                     form.clearErrors('kv_precision');
@@ -1466,7 +1595,7 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
               {latencyFields}
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
-              <OwnEquipmentPlacementFields form={form} platforms={platforms} />
+              <OwnEquipmentPlacementFields form={form} />
               {rackLimitField}
               {reserveField}
               <div className="col-span-full">{batchField}</div>
@@ -1483,23 +1612,150 @@ export default function CalculatePage({ ownEquipment = false }: { ownEquipment?:
             ref={ownSubmit}
             disabled={calculationDisabled}
           >
-            {isLoading ? 'Считаем…' : 'Проверить оборудование'}
+            {isLoading ? 'Считаем…' : upgrade ? 'Найти подходящие GPU' : 'Проверить оборудование'}
           </Button>
-          <OwnEquipmentStandCheck
-            check={ownCheck}
-            candidate={ownCandidate}
-            disabled={ownResultStale || isLoading}
-          />
+          {!upgrade &&
+            ownCheck &&
+            !ownResultStale &&
+            ownCheck.calculationInput.platformId != null && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isLoading}
+                onClick={() => {
+                  setValue('equipment_mode', 'manual', { shouldDirty: true });
+                  setValue('gpu', 'auto', { shouldDirty: true });
+                  form.clearErrors(['gpu', 'cards_per_server', 'server_platform']);
+                  setOwnCheck(null);
+                }}
+              >
+                Подобрать замену GPU
+              </Button>
+            )}
+          {!upgrade && ownCheck && (
+            <OwnEquipmentStandCheck
+              check={ownCheck}
+              candidate={ownCandidate}
+              disabled={ownResultStale || isLoading}
+            />
+          )}
         </div>
       </form>
-      <OwnEquipmentResultPanel
-        check={ownCheck}
-        candidate={ownCandidate}
-        loading={isLoading}
-        stale={ownResultStale}
-        formats={availablePrecisions}
-        apply={applyOwnChanges}
-      />
+      {upgrade || (!ownCheck && !isLoading && !ownGpu) ? (
+        <section className="rounded-2xl border bg-background p-6">
+          {upgrade ? (
+            <>
+              <h2 className="text-lg font-semibold">Подбор GPU для сервера</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Сравним карты из каталога по совместимости, памяти, задержкам и стоимости. В каждом
+                варианте используем один тип GPU. Часть слотов может остаться свободной.
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Если карты уже установлены, рассматриваем их замену. В стоимость входит весь сервер.
+                В результате можно проверить выбранный вариант на имеющемся количестве серверов.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-semibold">Хватит ли текущего оборудования?</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {equipmentMode === 'catalog'
+                  ? 'Выберите сохранённую конфигурацию LLM или укажите сервер и GPU.'
+                  : 'Выберите сервер из каталога или укажите только GPU и количество карт.'}{' '}
+                Задайте модель и нагрузку. Проверка покажет, хватает ли видеопамяти и сколько
+                запросов в секунду выдержит оборудование.
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                В CAPEX войдёт только то, что нужно докупить. Если карты ещё не выбраны, оставьте в
+                поле GPU значение «Автоподбор» — или выберите конкретную GPU, чтобы сразу увидеть
+                подходящие LLM.
+              </p>
+            </>
+          )}
+          <Link
+            className="mt-4 inline-flex text-sm font-medium text-link hover:underline"
+            to={role === 'ADMIN' ? '/catalog?tab=platform&add=true' : '/catalog?tab=platform'}
+          >
+            {role === 'ADMIN'
+              ? 'Добавить сервер заказчика в каталог'
+              : 'Посмотреть серверы в каталоге'}
+          </Link>
+        </section>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-3">
+          {ownGpu && (ownCheck || isLoading) && (
+            <div
+              role="tablist"
+              aria-label="Режим результата"
+              className="inline-flex w-fit flex-wrap gap-1 rounded-xl bg-muted p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={ownRightTab === 'check'}
+                onClick={() => setOwnRightTab('check')}
+                className={cn(
+                  'h-8 rounded-lg px-3 text-xs font-medium transition-colors',
+                  ownRightTab === 'check'
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                Проверка модели
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={ownRightTab === 'models'}
+                onClick={() => setOwnRightTab('models')}
+                className={cn(
+                  'h-8 rounded-lg px-3 text-xs font-medium transition-colors',
+                  ownRightTab === 'models'
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                Подходящие LLM ({ownCardsPerServer} × {ownGpu.name})
+              </button>
+            </div>
+          )}
+
+          {ownGpu && ((!ownCheck && !isLoading) || ownRightTab === 'models') ? (
+            <section className="rounded-2xl border border-border bg-background p-5 sm:p-6">
+              <GpuModelsPanel
+                key={`${ownGpu.id}-${ownCardsPerServer}`}
+                gpu={ownGpu}
+                cardsPerServer={ownCardsPerServer}
+                platformName={ownPlatformName}
+                initialWeightsPrecision={weightPrecision || undefined}
+                initialContext={currentCtx > 0 ? currentCtx : undefined}
+                initialSessions={Number(getValues('sessions')) || undefined}
+                showHeader
+                onSelectModel={(selectedModelId, precision) => {
+                  setValue('model', String(selectedModelId), {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                  setValue('weight_precision', precision, { shouldDirty: true });
+                  form.clearErrors(['model', 'weight_precision']);
+                  setOwnRightTab('check');
+                  toast.success('Модель выбрана для проверки');
+                }}
+              />
+            </section>
+          ) : (
+            <OwnEquipmentResultPanel
+              check={ownCheck}
+              candidate={ownCandidate}
+              loading={isLoading}
+              stale={ownResultStale}
+              formats={availablePrecisions}
+              apply={applyOwnChanges}
+              onShowCompatibleModels={ownGpu ? () => setOwnRightTab('models') : undefined}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -77,6 +77,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional
 public class StandService {
 
+    public static final long INVENTORY_FRESH_SECONDS = 15L;
+
+    @org.springframework.beans.factory.annotation.Value("${stand.health.enabled:true}")
+    private boolean healthEnabled = true;
+
     public static final long ONLINE_THRESHOLD_SECONDS = 30L;
     public static final Set<StandJobStatus> ACTIVE_JOB_STATUSES = Set.of(
             StandJobStatus.ASSIGNED,
@@ -467,12 +472,58 @@ public class StandService {
         return result;
     }
 
+    // Порог фиксирован относительно поступления заявки. Пока она ждёт, очередной тик
+    // не порождает новые проверки каждые 15 секунд.
+    public boolean needsInventory(Stand stand, StandJob job, OffsetDateTime now) {
+        if (!healthEnabled || stand.isSimulator() || job.getCreatedAt() == null
+                || job.getCreatedAt().plusSeconds(30).isBefore(now)) {
+            return false;
+        }
+        OffsetDateTime cutoff = job.getCreatedAt().minusSeconds(INVENTORY_FRESH_SECONDS);
+        return sshDue(stand, cutoff) || apiDue(stand, cutoff);
+    }
+
+    /** Повторная проверка перед отказом адресной заявке из-за старого списка моделей. */
+    public void recheckEngine(Stand stand) {
+        OffsetDateTime cutoff = OffsetDateTime.now().minusSeconds(INVENTORY_FRESH_SECONDS);
+        if (healthEnabled && stand.getApiCheckedAt() != null && apiDue(stand, cutoff)) {
+            refreshInventory(stand.getId(), cutoff);
+        }
+    }
+
+    private boolean sshDue(Stand stand, OffsetDateTime cutoff) {
+        return stand.isSshEnabled() && stand.getSshKnownHostKey() != null
+                && !stand.getSshKnownHostKey().isBlank()
+                && (stand.getSshCheckedAt() == null || stand.getSshCheckedAt().isBefore(cutoff));
+    }
+
+    private boolean apiDue(Stand stand, OffsetDateTime cutoff) {
+        return stand.isApiEnabled() && !stand.isApiViaSshTunnel()
+                && (stand.getApiCheckedAt() == null || stand.getApiCheckedAt().isBefore(cutoff));
+    }
+
+    /** Отдельная транзакция фонового потока. SKIP LOCKED защищает от дублирования между репликами. */
+    public void refreshInventory(Long standId, OffsetDateTime cutoff) {
+        Stand stand = standRepository.lockById(standId).orElse(null);
+        if (stand == null || stand.isDraft() || !stand.isAcceptingJobs() || stand.isCleanupRequired()
+                || stand.isGpuBusy(OffsetDateTime.now()) || countActiveJobsForStand(standId) > 0) {
+            return;
+        }
+        if (sshDue(stand, cutoff)) {
+            enqueueBackgroundSshCheck(standId);
+        }
+        if (apiDue(stand, cutoff)) {
+            checkApiConnection(standId);
+        }
+    }
+
     /** Фоновая SSH-проверка: ставит задачу воркеру, не переводя стенд в «проверяется», и не дублирует открытую. */
     public boolean enqueueBackgroundSshCheck(Long standId) {
         if (taskRepository == null) {
             return false;
         }
-        if (taskRepository.existsByStandIdAndTaskTypeAndStatusIn(
+        if (standRepository.lockById(standId).isEmpty()
+                || taskRepository.existsByStandIdAndTaskTypeAndStatusIn(
                 standId, StandTaskType.INSPECT_SSH, List.of(StandTaskStatus.PENDING, StandTaskStatus.RUNNING))) {
             return false;
         }
@@ -1353,7 +1404,7 @@ public class StandService {
     }
 
     /** Диск стенда из последнего отчёта воркера; битый или пустой JSON – как будто отчёта нет. */
-    private StandResponseDto.StorageDto storage(Stand stand) {
+    StandResponseDto.StorageDto storage(Stand stand) {
         if (stand.getStorageJson() == null || stand.getStorageJson().isBlank()) {
             return null;
         }

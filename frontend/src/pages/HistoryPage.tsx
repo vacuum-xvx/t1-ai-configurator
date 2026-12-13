@@ -19,8 +19,8 @@ import {
 import { displayText } from '@/lib/utils';
 
 const scenarios = {
-  NEW_SELECTION: 'Новый расчёт',
-  OWN_EQUIPMENT: 'Своё оборудование',
+  NEW_SELECTION: 'Подбор сервера или GPU',
+  OWN_EQUIPMENT: 'Проверка сервера',
 } as const;
 
 const filterNames = ['author', 'scenario', 'settingsVersionId', 'from', 'to'] as const;
