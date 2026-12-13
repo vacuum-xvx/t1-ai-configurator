@@ -66,7 +66,7 @@ const shots = [
     key: 'models',
     label: 'Что потянет сборка',
     image: '/product-models.webp',
-    alt: 'Какие модели потянет 8 × NVIDIA H100 SXM: память и скорость по каждой модели',
+    alt: 'Какие модели потянет 8 × NVIDIA H100 SXM: 32 из 37 моделей каталога, память и скорость по каждой',
   },
   {
     key: 'wizard',
@@ -198,14 +198,14 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
             <Shot image={shots[0].image} alt={shots[0].alt} priority />
             {/* Плавающие метки – то, что видно на снимке, крупно */}
             <div className="pointer-events-none absolute top-[34%] -left-4 hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
-              <p className="text-xs text-slate-500">Llama 3.3 70B</p>
+              <p className="text-xs text-slate-500">gpt-oss-120b</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
                 <Check className="size-4" aria-hidden /> Помещается · 4 GPU
               </p>
             </div>
             <div className="pointer-events-none absolute right-0 bottom-[22%] hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
               <p className="text-xs text-slate-500">Первый токен · генерация</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums">18 мс · 11,7 мс</p>
+              <p className="mt-0.5 text-sm font-semibold tabular-nums">30 мс · 17,7 мс</p>
             </div>
           </div>
         </section>
