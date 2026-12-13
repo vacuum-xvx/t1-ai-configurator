@@ -46,8 +46,9 @@ type Box = { top: number; left: number; width: number; height: number };
 
 const GAP = 16;
 const PAD = 8;
-const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const MOVE_MS = 520;
+// Мягкое торможение в конце: переезд читается, но не тянется
+const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const MOVE_MS = 650;
 
 function findTarget(name?: string): HTMLElement | null {
   if (!name) return null;
@@ -201,8 +202,10 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
   cardTop = Math.min(Math.max(GAP, cardTop), Math.max(GAP, viewH - cardHeight - GAP));
   cardLeft = Math.min(Math.max(GAP, cardLeft), viewW - cardWidth - GAP);
 
+  // Двигаем через transform – его анимирует видеокарта; top/left с огромной тенью-затемнением
+  // перерисовывали весь экран на каждом кадре и подёргивались
   const move = animate
-    ? ['top', 'left', 'width', 'height'].map((p) => `${p} ${MOVE_MS}ms ${EASE}`).join(', ')
+    ? ['transform', 'width', 'height'].map((p) => `${p} ${MOVE_MS}ms ${EASE}`).join(', ')
     : 'none';
   const last = step === steps.length - 1;
 
@@ -217,7 +220,12 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
         <div
           className="pointer-events-none absolute rounded-2xl motion-reduce:transition-none"
           style={{
-            ...spot,
+            top: 0,
+            left: 0,
+            width: spot.width,
+            height: spot.height,
+            transform: `translate3d(${spot.left}px, ${spot.top}px, 0)`,
+            willChange: 'transform, width, height',
             transition: move,
             boxShadow: box
               ? '0 0 0 3px var(--primary), 0 0 0 9999px rgb(3 24 43 / 0.55)'
@@ -230,8 +238,15 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="tour-title"
-        className="fixed z-[61] overflow-hidden rounded-2xl bg-background shadow-2xl animate-in duration-300 fade-in zoom-in-95 motion-reduce:transition-none"
-        style={{ top: cardTop, left: cardLeft, width: cardWidth, transition: move }}
+        className="fixed z-[61] overflow-hidden rounded-2xl bg-background shadow-2xl animate-in duration-500 fade-in motion-reduce:transition-none"
+        style={{
+          top: 0,
+          left: 0,
+          width: cardWidth,
+          transform: `translate3d(${cardLeft}px, ${cardTop}px, 0)`,
+          willChange: 'transform',
+          transition: move,
+        }}
       >
         <div className="h-1.5 bg-muted">
           <div

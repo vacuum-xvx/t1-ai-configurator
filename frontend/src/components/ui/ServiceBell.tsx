@@ -71,24 +71,17 @@ export default function ServiceBell() {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[400px] p-0">
-        <div className="flex items-center gap-3 border-b px-4 py-3">
+        <div className="flex items-center justify-between gap-4 border-b px-4 py-3">
           <span className="font-semibold">Уведомления</span>
           {unread.length > 0 && (
             <button
               type="button"
               onClick={markAllRead}
-              className="ml-auto text-sm text-muted-foreground hover:text-foreground"
+              className="text-sm text-link hover:underline"
             >
               Прочитать все
             </button>
           )}
-          <Link
-            to="/service"
-            onClick={() => setOpen(false)}
-            className={cn('text-sm text-link hover:underline', unread.length === 0 && 'ml-auto')}
-          >
-            Открыть «Сервис»
-          </Link>
         </div>
         {problems.length === 0 ? (
           <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">

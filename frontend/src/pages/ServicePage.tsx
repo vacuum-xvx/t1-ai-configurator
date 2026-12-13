@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { priceFeed } from '@/lib/priceFeed';
 import { activeJobs, refreshService, useService } from '@/lib/serviceHealth';
 import { cn } from '@/lib/utils';
+import InfoHint from '@/components/ui/info-hint';
 
 const jobStatus: Record<string, string> = {
   QUEUED: 'в очереди',
@@ -233,7 +234,16 @@ export default function ServicePage() {
           )}
         </Card>
 
-        <Card title="Запуск тестов" icon="solar:cpu-bolt-linear">
+        <Card
+          title="Запуск тестов"
+          icon="solar:cpu-bolt-linear"
+          action={
+            <InfoHint label="Что это">
+              Программа benchmark-worker: забирает заявки из очереди и прогоняет тесты на стендах.
+              «Выключен» – от неё нет сигнала последние минуты.
+            </InfoHint>
+          }
+        >
           <p className="flex items-center gap-2 text-sm">
             <span
               className={cn(
@@ -242,31 +252,16 @@ export default function ServicePage() {
               )}
               aria-hidden
             />
-            {workers?.online
-              ? `Работает (экземпляров: ${workers.online}) – заявки уходят на стенды.`
-              : 'Выключен – заявки на тест ждут в очереди.'}
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Это отдельная программа benchmark-worker: раз в несколько секунд сообщает сервису, что
-            жива, забирает заявки из очереди и прогоняет тесты на стендах. «Выключен» – сервис не
-            получал от неё сигнала последние минуты.
+            {workers?.online ? 'Работает' : 'Выключен – заявки ждут в очереди'}
           </p>
           {!workers?.online && admin && (
-            <div className="mt-4 grid gap-2">
-              <p className="text-sm font-medium">Как включить – на сервере с сервисом:</p>
-              <code className="rounded-lg bg-muted px-3 py-2 font-mono text-xs">
-                docker compose up -d benchmark-worker
-              </code>
-              <p className="text-xs text-muted-foreground">
-                В .env должен быть STAND_WORKER_TOKEN. В k3s – включить исполнитель в значениях
-                Helm-чарта. Через минуту статус здесь сменится сам.
-              </p>
-            </div>
+            <code className="mt-3 block rounded-lg bg-muted px-3 py-2 font-mono text-xs">
+              docker compose up -d benchmark-worker
+            </code>
           )}
           {workers?.hfTokenConfigured === false && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Общий токен Hugging Face не задан: закрытые модели скачаются только у тех, кто указал
-              свой токен в профиле.
+              Общий токен Hugging Face не задан – закрытые модели только по личному токену.
             </p>
           )}
         </Card>

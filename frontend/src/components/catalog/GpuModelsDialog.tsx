@@ -475,7 +475,14 @@ export function GpuModelsPanel({
                     VRAM (веса + KV)
                   </th>
                   <th scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap">
-                    TTFT / TPOT
+                    <span className="inline-flex items-center gap-1">
+                      TTFT / TPOT
+                      <InfoHint label="Откуда скорость">
+                        Расчётная оценка по формуле: скорость памяти и вычислений карты, без поправки
+                        по тестам. «Выбрать» откроет полный расчёт – там прогноз уточняется
+                        замерами со стендов, и видно, на какие тесты он опирается.
+                      </InfoHint>
+                    </span>
                   </th>
                   {onSelectModel && (
                     <th scope="col" className="w-28 px-3 py-2 text-right font-medium">
@@ -528,10 +535,17 @@ export function GpuModelsPanel({
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
                       {row.ttftMs != null || row.tpotMs != null ? (
-                        <span>
-                          {row.ttftMs != null ? `${intFormat.format(row.ttftMs)} мс` : '–'}
-                          {' / '}
-                          {row.tpotMs != null ? `${gbFormat.format(row.tpotMs)} мс` : '–'}
+                        <span className="inline-flex flex-col items-end">
+                          <span>
+                            {row.ttftMs != null ? `${intFormat.format(row.ttftMs)} мс` : '–'}
+                            {' / '}
+                            {row.tpotMs != null ? `${gbFormat.format(row.tpotMs)} мс` : '–'}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {row.performanceStatus === 'оценка' || !row.performanceStatus
+                              ? 'по формуле'
+                              : row.performanceStatus}
+                          </span>
                         </span>
                       ) : (
                         <span className="text-muted-foreground">–</span>

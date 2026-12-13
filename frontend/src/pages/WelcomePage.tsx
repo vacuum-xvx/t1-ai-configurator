@@ -129,9 +129,9 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
   return (
     <div className="min-h-dvh bg-white text-slate-950 antialiased">
       <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-6 px-5 py-3.5 sm:px-8">
+        <div className="mx-auto grid max-w-[1240px] grid-cols-[1fr_auto_1fr] items-center gap-6 px-5 py-3.5 sm:px-8">
           <ConfiguratorBrand />
-          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
+          <nav className="hidden items-center justify-center gap-8 text-sm font-medium text-slate-600 md:flex">
             <a className="hover:text-slate-950" href="#tasks">
               Возможности
             </a>
@@ -144,7 +144,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           </nav>
           <Link
             {...entry('/')}
-            className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
+            className="inline-flex items-center gap-2 justify-self-end rounded-full bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
           >
             {signedIn ? 'Открыть сервис' : 'Войти'}
             <ArrowRight className="size-4" aria-hidden />

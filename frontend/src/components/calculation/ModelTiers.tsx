@@ -14,6 +14,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import PaginationBar from '@/components/ui/pagination-bar';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import ModelLogo from '@/components/ModelLogo';
@@ -75,6 +76,7 @@ export default function ModelTiers({
   const [task, setTask] = useState<Task>('assistant');
   const [onlyFitsVram, setOnlyFitsVram] = useState(false);
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
   const [addingHfId, setAddingHfId] = useState('');
   const [actionError, setActionError] = useState('');
 
@@ -161,6 +163,13 @@ export default function ModelTiers({
       }),
     [needle, rankedGlobal]
   );
+
+  // Список длинный (весь мировой топ и весь каталог) – листаем по 10, поиск работает по всему
+  const PAGE = 10;
+  const pageOf = <T,>(items: T[]) => {
+    const current = Math.min(page, Math.max(1, Math.ceil(items.length / PAGE)));
+    return items.slice((current - 1) * PAGE, current * PAGE);
+  };
 
   const fittingVramCount = useMemo(
     () => rankedCatalog.filter((item) => item.fitsVram === true).length,
@@ -283,6 +292,7 @@ export default function ModelTiers({
                   aria-pressed={source === 'global'}
                   onClick={() => {
                     setSource('global');
+                    setPage(1);
                     setActionError('');
                     if (globalState.status === 'error' || globalState.status === 'idle') {
                       setGlobalState({ status: 'loading', items: [] });
@@ -302,6 +312,7 @@ export default function ModelTiers({
                   aria-pressed={source === 'catalog'}
                   onClick={() => {
                     setSource('catalog');
+                    setPage(1);
                     setActionError('');
                   }}
                   className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
@@ -329,7 +340,10 @@ export default function ModelTiers({
                   disabled={!!addingHfId}
                   aria-pressed={task === item.task}
                   className="h-8 flex-auto rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
-                  onClick={() => setTask(item.task)}
+                  onClick={() => {
+                    setTask(item.task);
+                    setPage(1);
+                  }}
                 >
                   {taskLabels[item.task]}
                 </button>
@@ -352,7 +366,10 @@ export default function ModelTiers({
                 aria-label="Поиск в тир-листе"
                 placeholder="Фильтр по названию или автору…"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
                 className="h-8 pl-8 text-xs"
               />
             </div>
@@ -387,150 +404,160 @@ export default function ModelTiers({
                   В мировом топе ничего не найдено по запросу.
                 </p>
               ) : (
-                <ol className="space-y-2">
-                  {visibleGlobal.map((item) => {
-                    const existing = item.catalogModel;
-                    const selected = existing && String(existing.id) === currentModel;
-                    const short = !item.contextFits;
-                    return (
-                      <li
-                        key={item.hfId}
-                        className={cn(
-                          'grid grid-cols-[auto_1fr] items-start gap-3.5 rounded-xl border border-border/70 p-3.5 transition-colors hover:bg-muted/35',
-                          selected && 'border-primary/40 bg-blue-50/40 dark:bg-blue-950/20'
-                        )}
-                      >
-                        <div className="flex flex-col items-center gap-1 pt-0.5">
-                          <span
-                            className={cn(
-                              'grid size-8 place-items-center rounded-lg border text-sm font-bold',
-                              tierBadgeStyles[item.tier]
-                            )}
-                          >
-                            {item.tier}
-                          </span>
-                          <span
-                            title="Индекс Artificial Analysis Intelligence"
-                            className="text-[11px] font-medium text-muted-foreground tabular-nums"
-                          >
-                            AA {item.intelligenceIndex}
-                          </span>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <a
-                              className="inline-flex min-w-0 items-center gap-2 font-semibold hover:text-link"
-                              href={'https://huggingface.co/' + item.hfId}
-                              target="_blank"
-                              rel="noreferrer"
+                <>
+                  <ol className="space-y-2">
+                    {pageOf(visibleGlobal).map((item) => {
+                      const existing = item.catalogModel;
+                      const selected = existing && String(existing.id) === currentModel;
+                      const short = !item.contextFits;
+                      return (
+                        <li
+                          key={item.hfId}
+                          className={cn(
+                            'grid grid-cols-[auto_1fr] items-start gap-3.5 rounded-xl border border-border/70 p-3.5 transition-colors hover:bg-muted/35',
+                            selected && 'border-primary/40 bg-blue-50/40 dark:bg-blue-950/20'
+                          )}
+                        >
+                          <div className="flex flex-col items-center gap-1 pt-0.5">
+                            <span
+                              className={cn(
+                                'grid size-8 place-items-center rounded-lg border text-sm font-bold',
+                                tierBadgeStyles[item.tier]
+                              )}
                             >
-                              <ModelLogo name={item.hfId} size={22} />
-                              <span className="break-words">{item.displayName}</span>
-                              <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
-                            </a>
-                            {existing && (
-                              <Badge
-                                variant="outline"
-                                className="h-5 border-emerald-200 bg-emerald-500/10 px-1.5 text-[11px] text-emerald-700 dark:border-emerald-800 dark:text-emerald-300"
-                              >
-                                В каталоге
-                              </Badge>
-                            )}
-                            {item.isMultimodal && (
-                              <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
-                                Vision
-                              </Badge>
-                            )}
-                            {item.hasTools && (
-                              <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
-                                Tools
-                              </Badge>
-                            )}
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button
-                                  type="button"
-                                  aria-label={'Почему ранг ' + item.tier + ' у ' + item.displayName}
-                                  className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-link focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-link"
-                                >
-                                  <CircleHelp className="size-4" aria-hidden />
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent
-                                align="end"
-                                collisionPadding={14}
-                                aria-label={'Обоснование для ' + item.displayName}
-                                className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] overflow-auto text-xs leading-5"
-                              >
-                                <h4 className="text-sm font-semibold">
-                                  {taskLabels[task]} · Тир {item.tier} ({item.score}/100)
-                                </h4>
-                                <ul className="mt-2 list-disc space-y-1 pl-4 text-muted-foreground">
-                                  {item.factors.map((factor) => (
-                                    <li key={factor}>{factor}</li>
-                                  ))}
-                                </ul>
-                                <p className="mt-2.5 border-t pt-2 text-[11px] text-muted-foreground">
-                                  HF: <span className="font-mono">{item.hfId}</span>
-                                </p>
-                              </PopoverContent>
-                            </Popover>
+                              {item.tier}
+                            </span>
+                            <span
+                              title="Индекс Artificial Analysis Intelligence"
+                              className="text-[11px] font-medium text-muted-foreground tabular-nums"
+                            >
+                              AA {item.intelligenceIndex}
+                            </span>
                           </div>
-
-                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                            {item.summary}
-                          </p>
-
-                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-                              {item.paramsHintB != null && (
-                                <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
-                                  {numberFormat.format(item.paramsHintB)}B
-                                  {item.activeHintB != null
-                                    ? ` · акт. ${numberFormat.format(item.activeHintB)}B`
-                                    : ''}
-                                </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <a
+                                className="inline-flex min-w-0 items-center gap-2 font-semibold hover:text-link"
+                                href={'https://huggingface.co/' + item.hfId}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <ModelLogo name={item.hfId} size={22} />
+                                <span className="break-words">{item.displayName}</span>
+                                <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
+                              </a>
+                              {existing && (
+                                <Badge
+                                  variant="outline"
+                                  className="h-5 border-emerald-200 bg-emerald-500/10 px-1.5 text-[11px] text-emerald-700 dark:border-emerald-800 dark:text-emerald-300"
+                                >
+                                  В каталоге
+                                </Badge>
                               )}
-                              {item.contextLength != null && (
-                                <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
-                                  {intFormat.format(item.contextLength / 1024)}K ток.
-                                </span>
+                              {item.isMultimodal && (
+                                <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
+                                  Vision
+                                </Badge>
                               )}
-                              {item.pricePerMOutputUsd != null && (
-                                <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
-                                  ~${numberFormat.format(item.pricePerMOutputUsd)}/1M вых.
-                                </span>
+                              {item.hasTools && (
+                                <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
+                                  Tools
+                                </Badge>
                               )}
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <button
+                                    type="button"
+                                    aria-label={
+                                      'Почему ранг ' + item.tier + ' у ' + item.displayName
+                                    }
+                                    className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-link focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-link"
+                                  >
+                                    <CircleHelp className="size-4" aria-hidden />
+                                  </button>
+                                </PopoverTrigger>
+                                <PopoverContent
+                                  align="end"
+                                  collisionPadding={14}
+                                  aria-label={'Обоснование для ' + item.displayName}
+                                  className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] overflow-auto text-xs leading-5"
+                                >
+                                  <h4 className="text-sm font-semibold">
+                                    {taskLabels[task]} · Тир {item.tier} ({item.score}/100)
+                                  </h4>
+                                  <ul className="mt-2 list-disc space-y-1 pl-4 text-muted-foreground">
+                                    {item.factors.map((factor) => (
+                                      <li key={factor}>{factor}</li>
+                                    ))}
+                                  </ul>
+                                  <p className="mt-2.5 border-t pt-2 text-[11px] text-muted-foreground">
+                                    HF: <span className="font-mono">{item.hfId}</span>
+                                  </p>
+                                </PopoverContent>
+                              </Popover>
                             </div>
 
-                            <Button
-                              type="button"
-                              variant={selected ? 'secondary' : 'outline'}
-                              size="sm"
-                              disabled={short || !!addingHfId}
-                              onClick={() => void chooseGlobalModel(item.hfId, existing)}
-                            >
-                              {short ? (
-                                'Малый контекст'
-                              ) : addingHfId === item.hfId ? (
-                                'Добавляем…'
-                              ) : selected ? (
-                                <>
-                                  <Check />
-                                  Выбрана
-                                </>
-                              ) : existing ? (
-                                'Выбрать'
-                              ) : (
-                                'Добавить и выбрать'
-                              )}
-                            </Button>
+                            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                              {item.summary}
+                            </p>
+
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                                {item.paramsHintB != null && (
+                                  <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
+                                    {numberFormat.format(item.paramsHintB)}B
+                                    {item.activeHintB != null
+                                      ? ` · акт. ${numberFormat.format(item.activeHintB)}B`
+                                      : ''}
+                                  </span>
+                                )}
+                                {item.contextLength != null && (
+                                  <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
+                                    {intFormat.format(item.contextLength / 1024)}K ток.
+                                  </span>
+                                )}
+                                {item.pricePerMOutputUsd != null && (
+                                  <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
+                                    ~${numberFormat.format(item.pricePerMOutputUsd)}/1M вых.
+                                  </span>
+                                )}
+                              </div>
+
+                              <Button
+                                type="button"
+                                variant={selected ? 'secondary' : 'outline'}
+                                size="sm"
+                                disabled={short || !!addingHfId}
+                                onClick={() => void chooseGlobalModel(item.hfId, existing)}
+                              >
+                                {short ? (
+                                  'Малый контекст'
+                                ) : addingHfId === item.hfId ? (
+                                  'Добавляем…'
+                                ) : selected ? (
+                                  <>
+                                    <Check />
+                                    Выбрана
+                                  </>
+                                ) : existing ? (
+                                  'Выбрать'
+                                ) : (
+                                  'Добавить и выбрать'
+                                )}
+                              </Button>
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <PaginationBar
+                    page={page}
+                    pageSize={PAGE}
+                    total={visibleGlobal.length}
+                    onPageChange={setPage}
+                  />
+                </>
               )
             ) : !models.length ? (
               <p className="py-10 text-center text-sm text-muted-foreground">
@@ -550,144 +577,152 @@ export default function ModelTiers({
                 )}
               </p>
             ) : (
-              <ol className="space-y-2">
-                {visibleCatalog.map((item) => {
-                  const { model, tier, score, summary, factors } = item;
-                  const selected = String(model.id) === currentModel;
-                  const short = !item.contextFits;
-                  return (
-                    <li
-                      key={model.id}
-                      className={cn(
-                        'grid grid-cols-[auto_1fr] items-start gap-3.5 rounded-xl border border-border/70 p-3.5 transition-colors hover:bg-muted/35',
-                        selected && 'border-primary/40 bg-blue-50/40 dark:bg-blue-950/20'
-                      )}
-                    >
-                      <div className="flex flex-col items-center gap-1 pt-0.5">
-                        <span
-                          className={cn(
-                            'grid size-8 place-items-center rounded-lg border text-sm font-bold',
-                            tierBadgeStyles[tier]
-                          )}
-                        >
-                          {tier}
-                        </span>
-                        <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-                          {score}/100
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
-                            <ModelLogo name={model.hfId ?? model.name} size={22} />
-                            <span className="break-words">{model.name}</span>
+              <>
+                <ol className="space-y-2">
+                  {pageOf(visibleCatalog).map((item) => {
+                    const { model, tier, score, summary, factors } = item;
+                    const selected = String(model.id) === currentModel;
+                    const short = !item.contextFits;
+                    return (
+                      <li
+                        key={model.id}
+                        className={cn(
+                          'grid grid-cols-[auto_1fr] items-start gap-3.5 rounded-xl border border-border/70 p-3.5 transition-colors hover:bg-muted/35',
+                          selected && 'border-primary/40 bg-blue-50/40 dark:bg-blue-950/20'
+                        )}
+                      >
+                        <div className="flex flex-col items-center gap-1 pt-0.5">
+                          <span
+                            className={cn(
+                              'grid size-8 place-items-center rounded-lg border text-sm font-bold',
+                              tierBadgeStyles[tier]
+                            )}
+                          >
+                            {tier}
                           </span>
-                          {item.isMoE && (
-                            <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
-                              MoE
-                            </Badge>
-                          )}
-                          {item.isMultimodal && (
-                            <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
-                              Vision
-                            </Badge>
-                          )}
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={'Почему ранг ' + tier + ' у ' + model.name}
-                                className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-link focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-link"
-                              >
-                                <CircleHelp className="size-4" aria-hidden />
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent
-                              align="end"
-                              collisionPadding={14}
-                              aria-label={'Обоснование для ' + model.name}
-                              className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] overflow-auto text-xs leading-5"
-                            >
-                              <h4 className="text-sm font-semibold">
-                                {taskLabels[task]} · Тир {tier} ({score}/100)
-                              </h4>
-                              <ul className="mt-2 list-disc space-y-1 pl-4 text-muted-foreground">
-                                {factors.map((factor) => (
-                                  <li key={factor}>{factor}</li>
-                                ))}
-                              </ul>
-                              {model.source && (
-                                <a
-                                  className="mt-3 inline-flex items-center gap-1 font-medium text-link hover:underline"
-                                  href={model.source}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  Источник в каталоге
-                                </a>
-                              )}
-                            </PopoverContent>
-                          </Popover>
+                          <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                            {score}/100
+                          </span>
                         </div>
-
-                        <p className="mt-1 text-xs leading-5 text-muted-foreground">{summary}</p>
-
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-                            {model.paramsMrd != null && (
-                              <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
-                                {numberFormat.format(model.paramsMrd)}B
-                                {item.isMoE && model.activeParamsMrd != null
-                                  ? ` · акт. ${numberFormat.format(model.activeParamsMrd)}B`
-                                  : ''}
-                              </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
+                              <ModelLogo name={model.hfId ?? model.name} size={22} />
+                              <span className="break-words">{model.name}</span>
+                            </span>
+                            {item.isMoE && (
+                              <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
+                                MoE
+                              </Badge>
                             )}
-                            {model.maxContextTokens != null && (
-                              <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
-                                {intFormat.format(model.maxContextTokens / 1024)}K ток.
-                              </span>
+                            {item.isMultimodal && (
+                              <Badge variant="outline" className="h-5 px-1.5 text-[11px]">
+                                Vision
+                              </Badge>
                             )}
-                            {item.estimatedMinVramGb != null && (
-                              <span
-                                className={cn(
-                                  'rounded-md px-1.5 py-0.5',
-                                  item.fitsVram === true
-                                    ? 'bg-emerald-500/10 font-medium text-emerald-700 dark:text-emerald-300'
-                                    : item.fitsVram === false
-                                      ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                      : 'bg-muted/70'
-                                )}
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label={'Почему ранг ' + tier + ' у ' + model.name}
+                                  className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-link focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-link"
+                                >
+                                  <CircleHelp className="size-4" aria-hidden />
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent
+                                align="end"
+                                collisionPadding={14}
+                                aria-label={'Обоснование для ' + model.name}
+                                className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] overflow-auto text-xs leading-5"
                               >
-                                от ~{numberFormat.format(item.estimatedMinVramGb)} ГБ (
-                                {item.bestPrecision})
-                              </span>
-                            )}
+                                <h4 className="text-sm font-semibold">
+                                  {taskLabels[task]} · Тир {tier} ({score}/100)
+                                </h4>
+                                <ul className="mt-2 list-disc space-y-1 pl-4 text-muted-foreground">
+                                  {factors.map((factor) => (
+                                    <li key={factor}>{factor}</li>
+                                  ))}
+                                </ul>
+                                {model.source && (
+                                  <a
+                                    className="mt-3 inline-flex items-center gap-1 font-medium text-link hover:underline"
+                                    href={model.source}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    Источник в каталоге
+                                  </a>
+                                )}
+                              </PopoverContent>
+                            </Popover>
                           </div>
 
-                          <Button
-                            type="button"
-                            variant={selected ? 'secondary' : 'outline'}
-                            size="sm"
-                            disabled={short}
-                            onClick={() => chooseCatalogModel(model)}
-                          >
-                            {short ? (
-                              'Малый контекст'
-                            ) : selected ? (
-                              <>
-                                <Check />
-                                Выбрана
-                              </>
-                            ) : (
-                              'Выбрать'
-                            )}
-                          </Button>
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">{summary}</p>
+
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                              {model.paramsMrd != null && (
+                                <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
+                                  {numberFormat.format(model.paramsMrd)}B
+                                  {item.isMoE && model.activeParamsMrd != null
+                                    ? ` · акт. ${numberFormat.format(model.activeParamsMrd)}B`
+                                    : ''}
+                                </span>
+                              )}
+                              {model.maxContextTokens != null && (
+                                <span className="rounded-md bg-muted/70 px-1.5 py-0.5">
+                                  {intFormat.format(model.maxContextTokens / 1024)}K ток.
+                                </span>
+                              )}
+                              {item.estimatedMinVramGb != null && (
+                                <span
+                                  className={cn(
+                                    'rounded-md px-1.5 py-0.5',
+                                    item.fitsVram === true
+                                      ? 'bg-emerald-500/10 font-medium text-emerald-700 dark:text-emerald-300'
+                                      : item.fitsVram === false
+                                        ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                        : 'bg-muted/70'
+                                  )}
+                                >
+                                  от ~{numberFormat.format(item.estimatedMinVramGb)} ГБ (
+                                  {item.bestPrecision})
+                                </span>
+                              )}
+                            </div>
+
+                            <Button
+                              type="button"
+                              variant={selected ? 'secondary' : 'outline'}
+                              size="sm"
+                              disabled={short}
+                              onClick={() => chooseCatalogModel(model)}
+                            >
+                              {short ? (
+                                'Малый контекст'
+                              ) : selected ? (
+                                <>
+                                  <Check />
+                                  Выбрана
+                                </>
+                              ) : (
+                                'Выбрать'
+                              )}
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <PaginationBar
+                  page={page}
+                  pageSize={PAGE}
+                  total={visibleCatalog.length}
+                  onPageChange={setPage}
+                />
+              </>
             )}
           </section>
         </Primitive.Content>
