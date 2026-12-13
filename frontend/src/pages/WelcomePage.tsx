@@ -29,36 +29,36 @@ const tasks: { icon: LucideIcon; title: string; text: string; to: string }[] = [
   {
     icon: Layers,
     title: 'Новая сборка',
-    text: 'Какой сервер и сколько карт купить под модель и нагрузку.',
+    text: 'Какой сервер и сколько видеокарт купить под задачу.',
     to: '/',
   },
   {
     icon: TrendingUp,
     title: 'Своё оборудование',
-    text: 'Хватит ли сервера заказчика и что докупить под новую LLM.',
+    text: 'Хватит ли сервера заказчика и что докупить под новую нейросеть.',
     to: '/?task=check',
   },
   {
     icon: Sparkles,
     title: 'Что потянет сборка',
-    text: 'Какие модели запустятся на этом железе и как быстро ответят.',
+    text: 'Какие нейросети пойдут на этом сервере и как быстро ответят.',
     to: '/?task=models',
   },
 ];
 
 const journey = [
-  ['Требования', 'Модель, пользователи, скорость – цифрами из ТЗ'],
-  ['Сборка', 'Сервер заказчика по шагам, детали и цены – из прайсов'],
-  ['Расчёт', 'Варианты с памятью, скоростью и стоимостью владения'],
-  ['Стенд', 'Тест на свободном сервере, замеры уточняют прогноз'],
-  ['КП', 'Сравнение двух вариантов – ссылкой или документом'],
+  ['Требования', 'Какая нейросеть, сколько людей, какая нужна скорость'],
+  ['Сервер', 'Сервер заказчика по шагам – детали и цены из прайсов'],
+  ['Расчёт', 'Варианты: сколько видеокарт, как быстро и сколько стоит'],
+  ['Проверка', 'Тест на настоящем сервере уточняет прогноз'],
+  ['Предложение', 'Сравнение двух вариантов – ссылкой или документом'],
 ];
 
 const speedups = [
-  ['Перевод ТЗ в параметры', 'вручную, в уме', 'сразу в форме'],
-  ['Подбор карт и серверов', 'таблица на каждый вариант', 'один расчёт перебирает все'],
-  ['Проверка прогноза', 'искать стенд, переносить цифры', 'стенд находится сам'],
-  ['Предложение заказчику', 'отдельный файл', 'из сравнения в один клик'],
+  ['Понять требования', 'пересчитывать вручную', 'сразу в форме'],
+  ['Подобрать сервер', 'таблица на каждый вариант', 'один расчёт сравнивает все'],
+  ['Проверить прогноз', 'искать сервер, переносить цифры', 'сервер находится сам'],
+  ['Сделать предложение', 'отдельный файл', 'из сравнения в один клик'],
 ];
 
 const shots = [
@@ -78,23 +78,24 @@ const shots = [
 
 // Где на снимке «Что потянет сборка» стоят детали (доли кадра 2400 × 1520)
 const heroMarkers: Marker[] = [
-  { n: 1, x1: 0.249, y1: 0.543, x2: 0.486, y2: 0.614, tag: 'tl' },
-  { n: 2, x1: 0.068, y1: 0.787, x2: 0.184, y2: 0.823, tag: 'tr' },
-  { n: 3, x1: 0.424, y1: 0.753, x2: 0.67, y2: 0.82, tag: 'tr' },
-  { n: 4, x1: 0.76, y1: 0.753, x2: 0.862, y2: 0.82, tag: 'tl' },
+  // Координаты – границы настоящих элементов страницы, измеренные при съёмке
+  { n: 1, x1: 0.2592, y1: 0.5451, x2: 0.4858, y2: 0.6109, tag: 'tl' },
+  { n: 2, x1: 0.071, y1: 0.782, x2: 0.179, y2: 0.816, tag: 'tr' },
+  { n: 3, x1: 0.4305, y1: 0.7595, x2: 0.6654, y2: 0.8095, tag: 'tr' },
+  { n: 4, x1: 0.7608, y1: 0.7545, x2: 0.8592, y2: 0.8146, tag: 'tl' },
 ];
 
 const heroNotes = [
-  'Профиль нагрузки – как в расчёте: чат, поиск по документам, пакетная обработка',
-  'Поместится ли модель и на скольких картах',
-  'Память по полочкам: веса, KV-кэш и запас',
-  'Скорость: первый токен и генерация',
+  'Тип нагрузки: чат, поиск по документам или пакетная обработка',
+  'Поместится ли нейросеть и сколько видеокарт нужно',
+  'Сколько памяти видеокарт она займёт',
+  'Как быстро ответит: первое слово и скорость текста',
 ];
 
 const highlights: [LucideIcon, string, string][] = [
-  [Gauge, 'Скорость каждой модели', 'время до первого токена и генерация'],
-  [Server, 'Память по полочкам', 'веса, KV-кэш и запас на карте'],
-  [ListChecks, 'Причина каждого отсева', 'почему вариант не подошёл'],
+  [Gauge, 'Скорость каждой нейросети', 'первое слово и скорость текста'],
+  [Server, 'Память по частям', 'сама нейросеть, история диалога и запас'],
+  [ListChecks, 'Почему вариант не подошёл', 'причина у каждого отказа'],
 ];
 
 /** Снимок интерфейса в рамке браузера. Без увеличения: при зуме снимок теряет чёткость. */
@@ -116,7 +117,7 @@ function Shot({
   markers?: Marker[];
 }) {
   return (
-    <figure className="overflow-hidden rounded-[22px] bg-white shadow-[0_40px_100px_-40px_rgba(21,80,200,0.45)] ring-1 ring-slate-900/10">
+    <figure className="overflow-hidden rounded-[22px] bg-white shadow-[0_24px_60px_-30px_rgba(15,23,42,0.35)] ring-1 ring-slate-900/10">
       <div className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
         <span className="size-2.5 rounded-full bg-slate-300" />
         <span className="size-2.5 rounded-full bg-slate-300" />
@@ -143,7 +144,7 @@ function Shot({
               width: `${(x2 - x1) * 100}%`,
               height: `${(y2 - y1) * 100}%`,
             }}
-            className="absolute rounded-lg bg-[#1570ef]/[0.06] ring-2 ring-[#1570ef]"
+            className="absolute rounded-xl ring-[1.5px] ring-[#1570ef]"
           >
             <span
               className={cn(
@@ -193,27 +194,20 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
 
       <main>
         <section className="relative isolate overflow-hidden">
-          <div
-            aria-hidden
-            className="absolute inset-x-0 top-0 -z-10 h-[900px] bg-[radial-gradient(45%_40%_at_15%_10%,#dce9ff_0%,transparent_75%),radial-gradient(40%_35%_at_88%_18%,#dff6ff_0%,transparent_75%),linear-gradient(180deg,#f7faff_0%,#ffffff_70%)]"
-          />
           <div className="mx-auto max-w-[1240px] px-5 pt-16 pb-12 text-center sm:px-8 sm:pt-24">
             <h1 className="mx-auto max-w-[1100px] text-[clamp(2.4rem,6vw,5rem)] leading-[1.02] font-extrabold tracking-[-0.045em]">
               Сервер под нейросеть
               <br />
-              <span className="bg-linear-to-r from-[#1570ef] via-[#3b82f6] to-[#06b6d4] bg-clip-text text-transparent">
-                за минуты
-              </span>
-              , а не за день
+              <span className="text-[#1570ef]">за минуты</span>, а не за день
             </h1>
             <p className="mx-auto mt-7 max-w-[640px] text-lg leading-relaxed text-slate-600 sm:text-xl">
-              Перенесите требования заказчика – сервис подберёт карты и серверы, посчитает скорость
-              и стоимость, проверит прогноз на стенде и соберёт КП.
+              Укажите нейросеть и сколько людей будут с ней работать – сервис подберёт сервер,
+              посчитает цену и скорость и проверит прогноз на настоящем железе.
             </p>
             <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
               <Link
                 {...entry('/')}
-                className="inline-flex items-center gap-2 rounded-full bg-[#1570ef] px-7 py-4 text-base font-semibold text-white shadow-[0_10px_30px_-10px_#1570ef] transition hover:-translate-y-0.5 hover:bg-[#0f5fd6]"
+                className="inline-flex items-center gap-2 rounded-full bg-[#1570ef] px-7 py-4 text-base font-semibold text-white transition hover:-translate-y-0.5 hover:bg-[#0f5fd6]"
               >
                 Начать расчёт <ArrowRight className="size-5" aria-hidden />
               </Link>
@@ -272,7 +266,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               <Link
                 key={title}
                 {...entry(to)}
-                className="group relative flex min-h-56 flex-col overflow-hidden rounded-3xl bg-slate-50 p-7 ring-1 ring-slate-200/70 transition hover:-translate-y-1 hover:bg-white hover:shadow-[0_24px_60px_-30px_rgba(21,80,200,0.4)]"
+                className="group relative flex min-h-56 flex-col overflow-hidden rounded-3xl bg-slate-50 p-7 ring-1 ring-slate-200/70 transition hover:-translate-y-1 hover:bg-white hover:shadow-[0_20px_40px_-24px_rgba(15,23,42,0.3)]"
               >
                 <span className="grid size-12 place-items-center rounded-2xl bg-white text-[#1570ef] shadow-sm ring-1 ring-slate-200">
                   <TaskIcon className="size-6" aria-hidden />
@@ -285,19 +279,15 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
                 />
               </Link>
             ))}
-            <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#1570ef] to-[#0ea5e9] p-7 text-white md:col-span-2">
+            <div className="relative overflow-hidden rounded-3xl bg-[#1570ef] p-7 text-white md:col-span-2">
               <FlaskConical className="size-7 opacity-90" aria-hidden />
               <h3 className="mt-10 text-2xl font-bold tracking-tight">
                 Прогноз проверяется на железе
               </h3>
               <p className="mt-2 max-w-[540px] text-[15px] leading-relaxed text-blue-50">
-                Один клик – сервис найдёт свободный стенд с нужными картами, запустит тест и вернёт
-                замеры. Новые замеры уточняют следующие расчёты, а сравнение можно обновить.
+                Один клик – сервис найдёт свободный сервер с нужными видеокартами, запустит тест и
+                покажет реальную скорость. Замеры делают следующие расчёты точнее.
               </p>
-              <div
-                aria-hidden
-                className="absolute -right-10 -bottom-16 size-64 rounded-full bg-white/15 blur-2xl"
-              />
             </div>
             <div className="grid gap-4">
               <div className="rounded-3xl bg-slate-50 p-6 ring-1 ring-slate-200/70">
@@ -324,12 +314,12 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               Как работает
             </p>
             <h2 className="mt-3 text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
-              От ТЗ до предложения – пять шагов
+              От требований до предложения – пять шагов
             </h2>
             <ol className="relative mt-14 grid gap-8 md:grid-cols-5 md:gap-4">
               <span
                 aria-hidden
-                className="absolute top-6 right-[10%] left-[10%] hidden h-px bg-linear-to-r from-[#1570ef]/10 via-[#1570ef]/50 to-[#1570ef]/10 md:block"
+                className="absolute top-6 right-[10%] left-[10%] hidden h-px bg-slate-200 md:block"
               />
               {journey.map(([title, text], index) => (
                 <li key={title} className="relative md:text-center">
@@ -413,13 +403,9 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
         </section>
 
         <section className="px-5 pb-24 sm:px-8">
-          <div className="relative mx-auto max-w-[1240px] overflow-hidden rounded-[36px] bg-linear-to-br from-[#eaf2ff] via-[#f3f8ff] to-[#e6f8ff] px-8 py-16 text-center ring-1 ring-[#1570ef]/10 sm:py-20">
-            <div
-              aria-hidden
-              className="absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full bg-[#1570ef]/15 blur-3xl"
-            />
+          <div className="relative mx-auto max-w-[1240px] overflow-hidden rounded-[36px] bg-slate-50 px-8 py-16 text-center ring-1 ring-slate-200 sm:py-20">
             <h2 className="relative mx-auto max-w-[720px] text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
-              Есть ТЗ? Посчитайте прямо сейчас
+              Попробуйте прямо сейчас
             </h2>
             <p className="relative mx-auto mt-4 max-w-[520px] text-lg text-slate-600">
               При первом входе сервис покажет, что где, – за минуту.
