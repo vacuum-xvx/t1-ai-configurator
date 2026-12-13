@@ -234,13 +234,37 @@ export default function ServicePage() {
         </Card>
 
         <Card title="Запуск тестов" icon="solar:cpu-bolt-linear">
-          <p className="text-sm">
+          <p className="flex items-center gap-2 text-sm">
+            <span
+              className={cn(
+                'size-2.5 rounded-full',
+                workers?.online ? 'bg-emerald-500' : 'bg-rose-500'
+              )}
+              aria-hidden
+            />
             {workers?.online
-              ? `Работает (экземпляров: ${workers.online}). Забирает заявки из очереди и прогоняет тесты на стендах.`
-              : 'Выключен – заявки будут ждать в очереди. Это сервис benchmark-worker: он забирает заявки и прогоняет тесты на стендах.'}
+              ? `Работает (экземпляров: ${workers.online}) – заявки уходят на стенды.`
+              : 'Выключен – заявки на тест ждут в очереди.'}
           </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Это отдельная программа benchmark-worker: раз в несколько секунд сообщает сервису, что
+            жива, забирает заявки из очереди и прогоняет тесты на стендах. «Выключен» – сервис не
+            получал от неё сигнала последние минуты.
+          </p>
+          {!workers?.online && admin && (
+            <div className="mt-4 grid gap-2">
+              <p className="text-sm font-medium">Как включить – на сервере с сервисом:</p>
+              <code className="rounded-lg bg-muted px-3 py-2 font-mono text-xs">
+                docker compose up -d benchmark-worker
+              </code>
+              <p className="text-xs text-muted-foreground">
+                В .env должен быть STAND_WORKER_TOKEN. В k3s – включить исполнитель в значениях
+                Helm-чарта. Через минуту статус здесь сменится сам.
+              </p>
+            </div>
+          )}
           {workers?.hfTokenConfigured === false && (
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="mt-3 text-sm text-muted-foreground">
               Общий токен Hugging Face не задан: закрытые модели скачаются только у тех, кто указал
               свой токен в профиле.
             </p>

@@ -62,15 +62,19 @@ export interface GpuModelsPanelProps {
 
 type BuildSortKey = 'largest' | 'fastest' | 'lightest';
 
-/** Точности весов, в которых карта считает: INT4 (AWQ, GPTQ) – в 16 битах, есть у всех. */
+/**
+ * Точности весов – по тому, что умеет карта (модель в каждой строке своя: нет таких весов –
+ * строка помечается «нет весов»). INT4 (AWQ, GPTQ) считается в 16 битах – есть у всех.
+ */
 function weightOptions(gpu: GpuModelsTarget) {
   const formats = (gpu.supportedPrecisions ?? '')
     .toUpperCase()
-    .split(/[;,]/)
+    .split(/[;,/\s]+/)
     .map((item) => item.trim())
     .filter(Boolean);
   const sixteen = formats.includes('BF16') || !formats.includes('FP16') ? 'BF16' : 'FP16';
-  return [sixteen, ...(formats.includes('FP8') ? ['FP8'] : []), 'INT4'];
+  const native = ['FP8', 'INT8', 'FP4', 'NVFP4'].filter((format) => formats.includes(format));
+  return [sixteen, ...native, 'INT4'];
 }
 
 function contextLabel(tokens: number) {

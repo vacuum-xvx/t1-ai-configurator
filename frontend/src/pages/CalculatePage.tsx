@@ -40,7 +40,6 @@ import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import ModelTiers from '@/components/calculation/ModelTiers';
 import BuildModelsTask from '@/components/calculation/BuildModelsTask';
-import TzImportDialog from '@/components/calculation/TzImportDialog';
 import OwnEquipmentFields, {
   OwnEquipmentOptions,
   OwnEquipmentPlacementFields,
@@ -1378,30 +1377,11 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   }
 
   const taskPicker = (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">Расчёт</h1>
-        <TzImportDialog
-          models={models}
-          onModelAdded={addModel}
-          onApply={(values) => {
-            for (const [name, value] of Object.entries(values)) {
-              setValue(name as keyof CalculationForm, value as string, {
-                shouldDirty: true,
-                shouldValidate: true,
-              });
-            }
-            if (values.model) setModelGridRevision((revision) => revision + 1);
-            toast.success('Требования из ТЗ перенесены в расчёт');
-          }}
-        />
-      </div>
-      <CalculationTasks
-        task={task}
-        disabled={settingsLoading || isLoading || form.formState.isSubmitting}
-        onChange={changeTask}
-      />
-    </div>
+    <CalculationTasks
+      task={task}
+      disabled={settingsLoading || isLoading || form.formState.isSubmitting}
+      onChange={changeTask}
+    />
   );
   if (!ownEquipment) {
     return (

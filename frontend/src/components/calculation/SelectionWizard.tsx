@@ -183,7 +183,7 @@ function StepIndicator({
   busy: boolean;
 }) {
   return (
-    <nav aria-label="Этапы расчёта" className="flex items-center">
+    <nav aria-label="Этапы расчёта" data-tour="wizard" className="flex items-center">
       {steps.map((item) => (
         <div key={item} className="contents">
           <button
