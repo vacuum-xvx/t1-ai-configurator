@@ -476,17 +476,19 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
   ],
   platform: [
     nameColumn,
-    ['Производитель', (item) => displayText(item.manufacturer) ?? 'нет данных'],
-    ['Форм-фактор', (item) => displayText(item.gpuFormFactor) ?? 'нет данных'],
-    ['Слоты GPU', (item) => formatNumber(item.gpuSlots)],
-    ['Высота', (item) => (item.heightU == null ? 'оценка' : formatNumber(item.heightU) + 'U')],
+    // В таблице – то, по чему выбирают сборку; высота, питание и связь карт – в карточке
+    [
+      'Слоты GPU',
+      (item) =>
+        [formatNumber(item.gpuSlots), displayText(item.gpuFormFactor)].filter(Boolean).join(' × '),
+    ],
     [
       'Карты',
       (item) =>
         item.gpuName ? (
           formatNumber(item.gpuCount ?? item.gpuSlots) + ' × ' + item.gpuName
         ) : (
-          <span className="text-muted-foreground">подбор</span>
+          <span className="text-muted-foreground">подберёт расчёт</span>
         ),
     ],
     [
@@ -494,20 +496,13 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
       (item) =>
         [
           displayText(item.cpuModel) &&
-            (item.cpuCount != null ? item.cpuCount + ' × ' : '') + item.cpuModel,
+            (item.cpuCount != null ? item.cpuCount + ' × ' : '') +
+              // «AMD EPYC 7543 (32c/64t, 2.9GHz…)» → «AMD EPYC 7543»: подробности – в карточке
+              item.cpuModel!.replace(/\s*\(.*$/, ''),
           item.ramGb != null && formatNumber(item.ramGb) + ' ГБ',
         ]
           .filter(Boolean)
-          .join(' · ') || 'нет данных',
-    ],
-    [
-      'Быстрая связь карт',
-      (item) => (item.nvlink == null ? 'нет данных' : item.nvlink ? 'Да' : 'Нет'),
-    ],
-    [
-      'Мощность без GPU (Вт)',
-      (item) =>
-        formatNumber(Number(item.cpuCount) * Number(item.cpuTdpW) + Number(item.otherPowerW)),
+          .join(' · ') || '–',
     ],
     [
       'Цена сервера, ₽',
@@ -516,7 +511,7 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
           item.gpuName && item.gpuPriceRub != null
             ? (item.gpuCount ?? item.gpuSlots ?? 0) * item.gpuPriceRub
             : null;
-        if (item.priceWithoutGpuRub == null) return 'нет данных';
+        if (item.priceWithoutGpuRub == null) return '–';
         return cards == null ? (
           formatNumber(item.priceWithoutGpuRub)
         ) : (

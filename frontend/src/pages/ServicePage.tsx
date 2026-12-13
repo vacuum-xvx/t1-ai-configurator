@@ -74,7 +74,11 @@ export default function ServicePage() {
           ['Проблемы', problems.length, problems.length ? 'text-rose-600' : 'text-emerald-600'],
           ['Стенды на связи', `${online} из ${stands?.length ?? 0}`, ''],
           ['Тестов в работе', queue.length, ''],
-          ['Исполнителей', workers?.online ?? '–', workers?.online ? '' : 'text-rose-600'],
+          [
+            'Запуск тестов',
+            workers?.online ? 'работает' : 'выключен',
+            workers?.online ? 'text-emerald-600' : 'text-rose-600',
+          ],
         ].map(([label, value, tone]) => (
           <div key={String(label)} className="rounded-2xl border bg-background p-5">
             <span className="text-sm text-muted-foreground">{label}</span>
@@ -229,11 +233,11 @@ export default function ServicePage() {
           )}
         </Card>
 
-        <Card title="Исполнители тестов" icon="solar:cpu-bolt-linear">
+        <Card title="Запуск тестов" icon="solar:cpu-bolt-linear">
           <p className="text-sm">
             {workers?.online
-              ? `На связи: ${workers.online}.`
-              : 'Ни один исполнитель не на связи – тесты не запустятся.'}
+              ? `Работает (экземпляров: ${workers.online}). Забирает заявки из очереди и прогоняет тесты на стендах.`
+              : 'Выключен – заявки будут ждать в очереди. Это сервис benchmark-worker: он забирает заявки и прогоняет тесты на стендах.'}
           </p>
           {workers?.hfTokenConfigured === false && (
             <p className="mt-2 text-sm text-muted-foreground">

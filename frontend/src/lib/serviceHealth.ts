@@ -76,8 +76,8 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
     list.push({
       key: 'workers',
       level: 'error',
-      title: 'Исполнитель тестов не на связи',
-      detail: 'Заявки на стенды не будут запускаться.',
+      title: 'Запуск тестов выключен',
+      detail: 'Сервис benchmark-worker не на связи – заявки ждут в очереди.',
       to: '/service',
     });
   }

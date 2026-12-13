@@ -116,7 +116,7 @@ export default function TzImportDialog({
                     role="radio"
                     aria-checked={values.precision === value}
                     onClick={() => set('precision', value)}
-                    className="h-8 rounded-lg border bg-background px-3 text-sm transition-colors hover:border-primary/50 aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground"
+                    className="h-8 rounded-lg border bg-background px-3 text-sm transition-colors outline-none hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground"
                   >
                     {value || 'Любая'}
                   </button>

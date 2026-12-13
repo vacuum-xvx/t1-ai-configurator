@@ -6,24 +6,19 @@ import { ArrowRight, Check, ChevronRight, Maximize2 } from 'lucide-react';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
+// Снимки настоящего интерфейса (демоданные, без цен и имён заказчиков)
 const examples = [
   {
-    title: 'Задайте нагрузку',
-    note: 'Выберите модель и укажите запросы в секунду, длину контекста и допустимые задержки. Для чата, RAG и пакетной обработки есть готовые профили.',
-    image: '/example-load.webp',
-    alt: 'Выбор профиля нагрузки для расчёта',
+    title: 'Модель и нагрузка',
+    note: 'Выберите модель из каталога или тир-листа и профиль нагрузки: чат, поиск по документам или пакетная обработка. Цифры из ТЗ переносятся одной формой.',
+    image: '/product-wizard.webp',
+    alt: 'Первый шаг расчёта: выбор модели и точности весов',
   },
   {
-    title: 'Сравните варианты',
-    note: 'Конфигуратор перебирает совместимые GPU, число карт на копию и размер батча. В результате видны скорость, количество серверов и стоимость владения.',
-    image: '/example-result.webp',
-    alt: 'Подбор сервера с MetaX C550 для Qwen3-8B на демоданных',
-  },
-  {
-    title: 'Проверьте расчёт',
-    note: 'Раскройте вариант, чтобы увидеть расход памяти и затраты по годам. Нажмите на статус скорости, чтобы узнать, какие тесты повлияли на прогноз. Для проверки отправьте вариант на стенд.',
-    image: '/example-details.webp',
-    alt: 'Расшифровка расчёта видеопамяти, скорости и затрат',
+    title: 'Что потянет сборка',
+    note: 'Для сервера заказчика или любой карты – какие модели поместятся в видеопамять и с какой скоростью ответят. Любую можно сразу отправить в полный расчёт.',
+    image: '/product-models.webp',
+    alt: 'Какие модели потянет 8 × NVIDIA H100 SXM: память и скорость по каждой',
   },
 ];
 
@@ -203,26 +198,12 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
             <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
               <div>
                 <p className="mb-2 text-sm font-semibold text-link">
-                  Пример на демоданных · Qwen3-8B
+                  Настоящий интерфейс · демоданные
                 </p>
                 <h2 className="text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[36px]">
                   Как проходит расчёт
                 </h2>
               </div>
-              <dl className="flex flex-wrap gap-x-6 gap-y-3 sm:gap-x-10">
-                {[
-                  ['Нагрузка', '0,2 RPS'],
-                  ['Видеокарты', '1 × C550'],
-                  ['TCO за 5 лет', '3,64 млн ₽'],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-sm text-slate-500">{label}</dt>
-                    <dd className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
             </div>
             <div className="grid items-start gap-8 lg:grid-cols-[0.8fr_1.65fr] lg:gap-12">
               <div className="divide-y divide-slate-200 border-y border-slate-200">
@@ -253,13 +234,13 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
                     <button
                       type="button"
                       aria-label="Увеличить пример"
-                      className="group relative grid aspect-[1.8] w-full place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_12px_42px_-20px_#21447444] sm:p-4"
+                      className="group relative block aspect-[1.58] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_60px_-28px_#1d3b6b66]"
                     >
                       <img
                         alt={example.alt}
                         src={example.image}
                         loading="lazy"
-                        className="absolute inset-0 size-full object-contain p-2 sm:p-4"
+                        className="absolute inset-0 size-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.01]"
                       />
                       <span className="absolute right-3 bottom-3 rounded-lg border bg-white p-2 shadow-sm group-hover:text-link">
                         <Maximize2 className="size-4" />
@@ -275,9 +256,6 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
                     />
                   </DialogContent>
                 </Dialog>
-                <p className="mt-3 text-sm text-slate-600">
-                  Скорость оценена с поправкой по трём тестам. Цены оборудования демонстрационные.
-                </p>
               </div>
             </div>
           </div>
