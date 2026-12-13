@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { Check, ChevronDown } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
@@ -35,10 +35,13 @@ import ModelPicker from '@/components/catalog/ModelPicker';
 import GpuFormatsField from '@/components/catalog/GpuFormatsField';
 import WeightVariantsField from '@/components/catalog/WeightVariantsField';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { WizardStepIndicator } from '@/components/ui/wizard-step-indicator';
+import { cn } from '@/lib/utils';
 
 type FormValues = Record<string, string | number | boolean | number[] | null>;
 type ConfigurationKind = NonNullable<GpuConfiguration['configurationType']>;
@@ -82,6 +85,11 @@ function number(
 
 const source = text('Источник', { required: true });
 const sourceDate = text('Дата сверки', { type: 'date', required: true });
+
+function validatePrice(value: FormValues[string]) {
+  const price = Number(value);
+  return price === Number(price.toFixed(2)) || 'Укажите цену с точностью до копеек';
+}
 
 function formatOptions(formats: string[], saved?: string | null) {
   const available = saved ? [...new Set([...formats, saved])] : formats;
@@ -151,6 +159,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     priceRub: number('Цена (₽)', {
       step: '0.01',
       showOnCreate: true,
+      validate: validatePrice,
       hint: 'Нужна для нового подбора и TCO. Для расчёта на своём оборудовании можно не указывать.',
     }),
     priceSource: text('Источник цены', { required: true }),
@@ -220,6 +229,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     priceWithoutGpuRub: number('Цена сервера без GPU (₽)', {
       required: true,
       step: '0.01',
+      validate: validatePrice,
       hint: 'Сервер целиком, кроме карт: шасси, процессоры, ОЗУ, диски и сеть. Карты расчёт добавит сам. В CAPEX: цена сервера × серверов + цена карт.',
     }),
     source: text('Источник (ссылка)', { required: true }),
@@ -355,21 +365,108 @@ function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredM
   return optional <= required ? 'optional' : 'required';
 }
 
-/** Разделы формы платформы: сервер целиком – так поля не тонут в одном длинном списке. */
-const PLATFORM_GROUPS: { title: string; names: string[] }[] = [
-  { title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
-  { title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
-  { title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
-  { title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
-  { title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
-  { title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
-  { title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
-  { title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
-];
+type CatalogStep = 1 | 2 | 3;
+type CatalogFieldGroup = { step: CatalogStep; title?: string; names: string[] };
 
-function groupPlatformFields(fields: Record<string, CatalogFieldDefinition>) {
+const CATALOG_WIZARDS: Record<
+  CatalogType,
+  {
+    title: string;
+    navigationLabel: string;
+    steps: { id: CatalogStep; title: string }[];
+    groups: CatalogFieldGroup[];
+  }
+> = {
+  model: {
+    title: 'Добавить модель',
+    navigationLabel: 'Этапы добавления модели',
+    steps: [
+      { id: 1, title: 'Основное' },
+      { id: 2, title: 'Архитектура' },
+      { id: 3, title: 'Веса и источник' },
+    ],
+    groups: [
+      { step: 1, names: ['name', 'developer', 'modality', 'hfId'] },
+      {
+        step: 2,
+        title: 'Параметры и контекст',
+        names: ['paramsMrd', 'activeParamsMrd', 'maxContextTokens'],
+      },
+      {
+        step: 2,
+        title: 'Слои и головы',
+        names: ['layersCount', 'headSize', 'attentionHeads', 'kvHeads'],
+      },
+      { step: 3, names: ['precisions', 'source', 'sourceDate'] },
+    ],
+  },
+  platform: {
+    title: 'Добавить платформу',
+    navigationLabel: 'Этапы добавления платформы',
+    steps: [
+      { id: 1, title: 'Основное' },
+      { id: 2, title: 'Комплектация' },
+      { id: 3, title: 'Цена и источник' },
+    ],
+    groups: [
+      { step: 1, title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
+      { step: 1, title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
+      { step: 2, title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
+      { step: 2, title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
+      { step: 2, title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
+      { step: 2, title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
+      { step: 3, title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
+      { step: 3, title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
+    ],
+  },
+  gpu: {
+    title: 'Добавить GPU',
+    navigationLabel: 'Этапы добавления GPU',
+    steps: [
+      { id: 1, title: 'Характеристики' },
+      { id: 2, title: 'Производительность' },
+      { id: 3, title: 'Цена и источники' },
+    ],
+    groups: [
+      { step: 1, names: ['name', 'formFactor', 'vramGb', 'memoryBandwidthTbS', 'powerW'] },
+      {
+        step: 2,
+        names: ['supportedPrecisions', 'tflopsFp16', 'tflopsFp8', 'topsInt8', 'tflopsFp4'],
+      },
+      { step: 3, title: 'Источник характеристик', names: ['source', 'sourceDate'] },
+      { step: 3, title: 'Цена', names: ['priceSource', 'priceDate', 'priceRub'] },
+    ],
+  },
+  config: {
+    title: 'Добавить сборку',
+    navigationLabel: 'Этапы добавления сборки',
+    steps: [
+      { id: 1, title: 'Оборудование' },
+      { id: 2, title: 'Модель и нагрузка' },
+      { id: 3, title: 'Источник и тест' },
+    ],
+    groups: [
+      {
+        step: 1,
+        names: ['name', 'platformId', 'gpuName', 'cardsPerServer', 'servers', 'rackLimitKw'],
+      },
+      {
+        step: 2,
+        names: ['modelId', 'loadType', 'tp', 'weightsPrecision', 'kvPrecision', 'quantizationMethod'],
+      },
+      { step: 3, names: ['source', 'sourceDate'] },
+      { step: 3, names: ['testId'] },
+    ],
+  },
+};
+
+function groupCatalogFields(
+  fields: Record<string, CatalogFieldDefinition>,
+  definitions: CatalogFieldGroup[]
+) {
   const used = new Set<string>();
-  const groups = PLATFORM_GROUPS.map(({ title, names }) => ({
+  const groups = definitions.map(({ step, title, names }) => ({
+    step,
     title,
     entries: names
       .filter((name) => fields[name] && !used.has(name) && used.add(name))
@@ -390,7 +487,7 @@ function CatalogField({
   register,
   error,
   lookup,
-  wide,
+  alignControls,
 }: {
   name: string;
   field: CatalogFieldDefinition;
@@ -400,8 +497,7 @@ function CatalogField({
   register: UseFormRegister<FormValues>;
   error?: FormError;
   lookup?: CatalogLookupData;
-  /** Поле на всю ширину раздела (комментарий в форме платформы). */
-  wide?: boolean;
+  alignControls?: boolean;
 }) {
   if (field.hidden) return null;
   const inputProps = {
@@ -438,34 +534,8 @@ function CatalogField({
     options.push([storedValue, storedValue]);
   }
 
-  return (
-    <Field
-      data-invalid={!!error}
-      className={
-        wide
-          ? 'sm:col-span-full'
-          : field.type === 'textarea' || field.variants || field.gpuFormats
-            ? 'sm:col-span-2'
-            : ''
-      }
-    >
-      {field.hint ? (
-        <div className="flex items-center gap-1">
-          {label}
-          <Tooltip>
-            <TooltipTrigger
-              type="button"
-              aria-label={`Что означает ${field.label}`}
-              className="inline-flex text-muted-foreground"
-            >
-              <Icon icon="solar:question-circle-linear" aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipContent sideOffset={5}>{field.hint}</TooltipContent>
-          </Tooltip>
-        </div>
-      ) : (
-        label
-      )}
+  const fieldContent = (
+    <>
       {field.gpuFormats ? (
         <GpuFormatsField
           control={control as unknown as Control<FieldValues>}
@@ -565,6 +635,37 @@ function CatalogField({
         />
       )}
       {error && <FieldError id={inputProps.id + '-error'}>{error.message}</FieldError>}
+    </>
+  );
+
+  return (
+    <Field
+      data-invalid={!!error}
+      className={cn(
+        alignControls && 'sm:row-span-2 sm:grid sm:grid-rows-subgrid sm:items-start sm:gap-y-2',
+        field.type === 'textarea' && alignControls && 'sm:col-span-full',
+        ((field.type === 'textarea' && !alignControls) || field.variants || field.gpuFormats) &&
+          'sm:col-span-2'
+      )}
+    >
+      {field.hint ? (
+        <div className="flex items-center gap-1">
+          {label}
+          <Tooltip>
+            <TooltipTrigger
+              type="button"
+              aria-label={`Что означает ${field.label}`}
+              className="inline-flex text-muted-foreground"
+            >
+              <Icon icon="solar:question-circle-linear" aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent sideOffset={5}>{field.hint}</TooltipContent>
+          </Tooltip>
+        </div>
+      ) : (
+        label
+      )}
+      {alignControls ? <div className="grid content-start gap-2">{fieldContent}</div> : fieldContent}
     </Field>
   );
 }
@@ -596,7 +697,28 @@ export default function CatalogEntryDialog({
   onSave,
   onClose,
 }: CatalogEntryDialogProps) {
-  const { control, handleSubmit, register, setError, setValue, formState } = useForm<FormValues>({
+  const wizard = !item && !preset ? CATALOG_WIZARDS[type] : null;
+  const panelIdPrefix = type + '-step';
+  const [step, setStep] = useState<CatalogStep>(1);
+  const previousStep = useRef(step);
+  const activePanel = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (step !== previousStep.current) activePanel.current?.focus();
+    previousStep.current = step;
+  }, [step]);
+
+  const {
+    control,
+    getFieldState,
+    handleSubmit,
+    register,
+    resetField,
+    setError,
+    setFocus,
+    trigger,
+    formState,
+  } = useForm<FormValues>({
     defaultValues: item
       ? {
           ...item,
@@ -619,6 +741,7 @@ export default function CatalogEntryDialog({
         },
     mode: 'onTouched',
     shouldUnregister: true,
+    shouldFocusError: !wizard,
   });
   const { errors, isSubmitting, dirtyFields } = formState;
   // Найденное в gpu-specs или на Hugging Face уже сохранено в каталог – сразу доступно в полях
@@ -632,10 +755,9 @@ export default function CatalogEntryDialog({
     onModelAdded: (model) => setAddedModels((prev) => [...prev, model]),
   };
   const modelId = useWatch({ control, name: 'modelId' });
-  const addingConfiguration = type === 'config' && !item && !preset;
   // В каталоге добавляют только сборки с тестами: сервер заказчика с картами заводится
   // в «Платформах» (сборка появится сама), вариант из расчёта – кнопкой в результате
-  const addingBuild = addingConfiguration;
+  const addingBuild = type === 'config' && !!wizard;
   const editingBuild = item?.type === 'config' && item.configurationType === 'BUILD';
   const buildModelId = addingBuild && modelId ? Number(modelId) : null;
   const [testState, setTestState] = useState<{
@@ -672,8 +794,8 @@ export default function CatalogEntryDialog({
   }, [buildModelId, testAttempt]);
 
   useEffect(() => {
-    if (addingBuild) setValue('testId', '');
-  }, [addingBuild, modelId, setValue]);
+    if (addingBuild) resetField('testId', { defaultValue: '' });
+  }, [addingBuild, modelId, resetField]);
 
   const modelTests = testState?.modelId === buildModelId ? testState : null;
   const testOptions = Object.fromEntries(
@@ -687,7 +809,7 @@ export default function CatalogEntryDialog({
     name: text('Название', { required: true, maxLength: 255 }),
     ...Object.fromEntries(
       Object.entries(fieldsByType[type]).filter(
-        ([, field]) => item || field.required || field.showOnCreate
+        ([, field]) => item || field.required || field.showOnCreate || field.hidden
       )
     ),
     ...(type === 'platform' && {
@@ -717,10 +839,8 @@ export default function CatalogEntryDialog({
         options: Object.fromEntries(platforms.map(({ id, name }) => [String(id), name])),
       }),
     }),
-    ...(addingConfiguration && {
-      gpuName: text('GPU', { required: true, picker: 'gpu' }),
-    }),
     ...(addingBuild && {
+      gpuName: text('GPU', { required: true, picker: 'gpu' }),
       modelId: number('Модель', { required: true, picker: 'model' }),
       tp: number('TP', { required: true }),
     }),
@@ -745,6 +865,36 @@ export default function CatalogEntryDialog({
   };
 
   const mark = requiredMark(fields);
+  const groupDefinitions =
+    wizard?.groups ?? (type === 'platform' ? CATALOG_WIZARDS.platform.groups : null);
+  const groups = groupDefinitions ? groupCatalogFields(fields, groupDefinitions) : [];
+
+  function revealWizardError(fieldNames: string[]) {
+    const group = groups.find(({ entries }) =>
+      entries.some(([name]) => fieldNames.includes(name))
+    );
+    if (!group) return;
+    if (group.step !== step) {
+      setStep(group.step);
+    } else {
+      const first = group.entries.find(([name]) => fieldNames.includes(name));
+      if (first) setFocus(first[0]);
+    }
+  }
+
+  async function goToStep(next: CatalogStep) {
+    if (isSubmitting) return;
+    if (next > step) {
+      const names = groups
+        .filter(({ step }) => step < next)
+        .flatMap(({ entries }) => entries.map(([name]) => name));
+      if (!(await trigger(names))) {
+        revealWizardError(names.filter((name) => getFieldState(name).invalid));
+        return;
+      }
+    }
+    setStep(next);
+  }
 
   const save = async (values: FormValues) => {
     const { testId, ...payload }: CatalogPayload = Object.fromEntries(
@@ -789,8 +939,44 @@ export default function CatalogEntryDialog({
         if (Object.hasOwn(fields, name)) setError(name, { type: 'server', message });
       }
       setError('root', { message: error.message });
+      if (wizard) {
+        revealWizardError(Object.keys(error.fieldErrors ?? {}));
+      }
     }
   };
+
+  const submit = handleSubmit(save, (invalid) => {
+    if (wizard) revealWizardError(Object.keys(invalid));
+  });
+
+  function renderGroups(groups: ReturnType<typeof groupCatalogFields>) {
+    return groups.map(({ title, entries }) => (
+      <section key={entries[0][0]} className="grid gap-3">
+        {title && <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>}
+        <div
+          className={cn(
+            'grid grid-cols-1 gap-x-4 gap-y-3',
+            type === 'platform' ? 'sm:grid-cols-3' : entries.length > 1 && 'sm:grid-cols-2'
+          )}
+        >
+          {entries.map(([name, field]) => (
+            <CatalogField
+              key={name}
+              name={name}
+              field={field}
+              mark={mark}
+              storedValue={item?.[name as keyof CatalogRow]}
+              control={control}
+              register={register}
+              error={errors[name]}
+              lookup={lookup}
+              alignControls
+            />
+          ))}
+        </div>
+      </section>
+    ));
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
@@ -803,34 +989,79 @@ export default function CatalogEntryDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {preset ? 'Сохранить как пресет' : item ? 'Редактировать запись' : 'Добавить запись'}
+            {wizard?.title ??
+              (preset ? 'Сохранить как пресет' : item ? 'Редактировать запись' : 'Добавить запись')}
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit(save)} className="space-y-4">
-          {type === 'platform' ? (
-            // Платформа – сервер целиком, полей много: разделы по смыслу, по три в ряд
+        <form
+          noValidate={!!wizard}
+          onSubmit={(event) => {
+            if (wizard && step < 3) {
+              event.preventDefault();
+              void goToStep(step === 1 ? 2 : 3);
+            } else {
+              void submit(event);
+            }
+          }}
+          className="space-y-4"
+        >
+          {wizard ? (
+            <>
+              <WizardStepIndicator
+                label={wizard.navigationLabel}
+                panelIdPrefix={panelIdPrefix}
+                steps={wizard.steps}
+                step={step}
+                onStep={(next) => void goToStep(next)}
+                busy={isSubmitting}
+              />
+              <Card className="overflow-visible rounded-2xl border border-border bg-background p-4 shadow-none ring-0 sm:p-7 [&_input]:h-10 [&_select]:h-10">
+                {wizard.steps.map(({ id, title }) => (
+                  <section
+                    key={id}
+                    id={`${panelIdPrefix}-${id}`}
+                    aria-label={title}
+                    hidden={id !== step}
+                    ref={id === step ? activePanel : undefined}
+                    tabIndex={-1}
+                    className="outline-none"
+                  >
+                    <fieldset disabled={isSubmitting} className="grid gap-5">
+                      {renderGroups(groups.filter(({ step }) => step === id))}
+                      {id === 3 &&
+                        buildModelId != null &&
+                        (modelTests?.error ? (
+                          <div className="flex items-center gap-2">
+                            <p role="alert" className="text-sm text-destructive-text">
+                              {modelTests.error}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setTestState(null);
+                                setTestAttempt((value) => value + 1);
+                              }}
+                            >
+                              Повторить
+                            </Button>
+                          </div>
+                        ) : !modelTests || modelTests.tests.length === 0 ? (
+                          <p role="status" className="text-sm text-muted-foreground">
+                            {modelTests
+                              ? 'У модели нет тестов с TTFT p99 и TPOT p99.'
+                              : 'Загружаем тесты модели…'}
+                          </p>
+                        ) : null)}
+                    </fieldset>
+                  </section>
+                ))}
+              </Card>
+            </>
+          ) : type === 'platform' ? (
             <fieldset disabled={isSubmitting} className="grid gap-5">
-              {groupPlatformFields(fields).map(({ title, entries }) => (
-                <section key={title} className="grid gap-3">
-                  <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>
-                  <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
-                    {entries.map(([name, field]) => (
-                      <CatalogField
-                        key={name}
-                        name={name}
-                        field={field}
-                        mark={mark}
-                        storedValue={item?.[name as keyof CatalogRow]}
-                        control={control}
-                        register={register}
-                        error={errors[name]}
-                        lookup={lookup}
-                        wide={field.type === 'textarea'}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))}
+              {renderGroups(groups)}
             </fieldset>
           ) : (
             <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
@@ -849,36 +1080,38 @@ export default function CatalogEntryDialog({
               ))}
             </fieldset>
           )}
-          {addingBuild &&
-            buildModelId != null &&
-            (modelTests?.error ? (
-              <div className="flex items-center gap-2">
-                <p role="alert" className="text-sm text-destructive-text">
-                  {modelTests.error}
-                </p>
+          {errors.root && <FieldError>{errors.root.message}</FieldError>}
+          {wizard ? (
+            <div className="flex items-center justify-end gap-3">
+              {step > 1 && (
                 <Button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setTestState(null);
-                    setTestAttempt((value) => value + 1);
-                  }}
+                  variant="ghost"
+                  className="mr-auto h-11 rounded-xl px-4"
+                  disabled={isSubmitting}
+                  onClick={() => void goToStep(step === 3 ? 2 : 1)}
                 >
-                  Повторить
+                  <Icon icon="solar:alt-arrow-left-linear" aria-hidden="true" />
+                  Назад
                 </Button>
-              </div>
-            ) : !modelTests || modelTests.tests.length === 0 ? (
-              <p role="status" className="text-sm text-muted-foreground">
-                {modelTests
-                  ? 'У модели нет тестов с TTFT p99 и TPOT p99.'
-                  : 'Загружаем тесты модели…'}
-              </p>
-            ) : null)}
-          {errors.root && <FieldError>{errors.root.message}</FieldError>}
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {item ? 'Сохранить изменения' : 'Создать'}
-          </Button>
+              )}
+              <Button
+                type="submit"
+                className={
+                  step < 3
+                    ? 'h-11 rounded-xl bg-foreground px-7 font-semibold text-background hover:bg-foreground/90'
+                    : 'h-11 rounded-xl px-8 font-bold'
+                }
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Создаём…' : step < 3 ? 'Далее' : 'Создать'}
+              </Button>
+            </div>
+          ) : (
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {item ? 'Сохранить изменения' : 'Создать'}
+            </Button>
+          )}
         </form>
       </DialogContent>
     </Dialog>
