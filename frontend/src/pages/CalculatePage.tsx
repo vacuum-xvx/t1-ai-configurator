@@ -1378,14 +1378,9 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   }
 
   const taskPicker = (
-    <div className="grid gap-3">
-      <CalculationTasks
-        task={task}
-        disabled={settingsLoading || isLoading || form.formState.isSubmitting}
-        onChange={changeTask}
-      />
-      <div className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted-foreground">
-        <span className="hidden sm:inline">Пришли с ТЗ – перенесите требования одной формой</span>
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">Расчёт</h1>
         <TzImportDialog
           models={models}
           onModelAdded={addModel}
@@ -1401,6 +1396,11 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
           }}
         />
       </div>
+      <CalculationTasks
+        task={task}
+        disabled={settingsLoading || isLoading || form.formState.isSubmitting}
+        onChange={changeTask}
+      />
     </div>
   );
   if (!ownEquipment) {

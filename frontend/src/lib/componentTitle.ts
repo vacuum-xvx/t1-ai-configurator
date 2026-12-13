@@ -35,3 +35,33 @@ export const componentTitles: Record<
 export function shortTitle(kind: ComponentKind, title: string) {
   return title.replace(componentTitles[kind].prefix, '').trim();
 }
+
+/** Быстрые фильтры под серверы: проверены на живых прайсах, у каждого есть позиции с ценой. */
+export const componentPresets: Record<ComponentKind, [label: string, query: string][]> = {
+  platform: [
+    ['Supermicro', 'supermicro'],
+    ['ASUS', 'asus'],
+    ['Gigabyte', 'gigabyte'],
+  ],
+  cpu: [
+    ['AMD EPYC 9004/9005', 'epyc 9'],
+    ['Xeon Platinum', 'xeon platinum'],
+    ['Xeon Gold', 'xeon gold'],
+  ],
+  ram: [
+    ['DDR5 ECC', 'ddr5 ecc'],
+    ['64 ГБ DDR5', '64gb ddr5'],
+    ['96 ГБ DDR5', '96gb ddr5'],
+    ['128 ГБ DDR5', '128gb ddr5'],
+  ],
+  disk: [
+    ['NVMe U.2', 'u.2'],
+    ['HDD', 'жесткий'],
+  ],
+  nic: [
+    ['100G', '100gbe'],
+    ['200G', '200gbe'],
+    ['400G', '400g'],
+    ['ConnectX', 'connectx'],
+  ],
+};

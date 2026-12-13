@@ -24,6 +24,8 @@ import tii from '@/assets/model-logos/tii-color.svg';
 import xai from '@/assets/model-logos/xai.svg';
 import yandex from '@/assets/model-logos/yandex.svg';
 import yi from '@/assets/model-logos/yi-color.svg';
+import liquid from '@/assets/model-logos/liquid.svg';
+import zai from '@/assets/model-logos/zai.svg';
 import zhipu from '@/assets/model-logos/zhipu-color.svg';
 
 function resolveLogo(name: string): string {
@@ -31,7 +33,11 @@ function resolveLogo(name: string): string {
   if (s.includes('deepseek')) return deepseek;
   if (s.includes('qwen') || s.includes('qwq')) return qwen;
   if (s.includes('kimi') || s.includes('moonshot')) return kimi;
-  if (s.includes('glm') || s.includes('zhipu')) return zhipu;
+  // GLM с 2025 года выпускает Z.ai (zai-org) под своим знаком; старый логотип Zhipu – только для ChatGLM
+  if (s.includes('chatglm')) return zhipu;
+  if (s.includes('glm') || s.includes('zai-org') || s.includes('z.ai') || s.includes('thudm')) return zai;
+  if (s.includes('zhipu')) return zhipu;
+  if (/\blfm\d/.test(s) || s.includes('liquid')) return liquid;
   if (s.includes('minimax')) return minimax;
   if (/\bphi[-\s]?\d/.test(s) || s.includes('microsoft')) return microsoft;
   if (s.includes('yandex')) return yandex;

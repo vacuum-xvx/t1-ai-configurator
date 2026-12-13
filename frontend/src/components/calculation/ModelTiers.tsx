@@ -167,17 +167,19 @@ export default function ModelTiers({
     [rankedCatalog]
   );
 
+  // Выбрали сценарий и модель в нём – нагрузку сценария подставляем вместе с моделью,
+  // отдельная кнопка «Подставить нагрузку» была лишним шагом
   function applyProfile() {
     loadKeys.forEach((key, i) =>
       form.setValue(key, preset.values[i], { shouldDirty: true, shouldValidate: true })
     );
-    toast.success('Нагрузка заполнена · ' + preset.name);
   }
 
   function chooseCatalogModel(model: AiModel) {
     onSelect(model.id);
+    applyProfile();
     setOpen(false);
-    toast.success('Выбрана модель ' + model.name);
+    toast.success(model.name + ' · нагрузка «' + preset.name + '»');
   }
 
   async function chooseGlobalModel(hfId: string, existing?: AiModel) {
@@ -200,6 +202,7 @@ export default function ModelTiers({
       const created = await api.createModel(match.input);
       onModelAdded?.(created);
       onSelect(created.id);
+      applyProfile();
       setOpen(false);
       toast.success(`Добавлена из мирового топа: ${created.name}`);
     } catch (cause) {
@@ -332,20 +335,10 @@ export default function ModelTiers({
                 </button>
               ))}
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="tabular-nums">
-                <strong className="font-medium text-foreground">{preset.name}</strong> · {rps} RPS ·{' '}
-                {sessions} сессий · <TokenPair input={request} output={response} /> ток.
-              </span>
-              <button
-                type="button"
-                disabled={!!addingHfId}
-                onClick={applyProfile}
-                className="font-medium text-link underline-offset-2 hover:underline"
-              >
-                Подставить нагрузку
-              </button>
-            </div>
+            <p className="mt-3 text-xs text-muted-foreground tabular-nums">
+              С моделью подставим нагрузку: {rps} RPS · {sessions} сессий ·{' '}
+              <TokenPair input={request} output={response} /> ток.
+            </p>
           </header>
 
           <div className="flex flex-wrap items-center gap-3 border-b bg-muted/30 px-5 py-2.5 sm:px-7">

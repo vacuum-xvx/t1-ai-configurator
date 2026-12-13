@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { priceFeed, type ComponentKind, type PriceOffer } from '@/lib/priceFeed';
-import { componentTitles as titles, shortTitle } from '@/lib/componentTitle';
+import { componentPresets, componentTitles as titles, shortTitle } from '@/lib/componentTitle';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -64,7 +64,8 @@ export default function ComponentPriceDialog({
   onClose: () => void;
 }) {
   const { title, placeholder } = titles[kind];
-  const [query, setQuery] = useState(defaultQuery);
+  // Сразу показываем первый типовой вариант, а не пустое окно
+  const [query, setQuery] = useState(defaultQuery || componentPresets[kind][0]?.[1] || '');
   const [quantity, setQuantity] = useState(defaultQuantity);
   const [state, setState] = useState<State>({ status: 'idle' });
   const trimmed = query.trim();
@@ -129,6 +130,19 @@ export default function ComponentPriceDialog({
               />
             </label>
           )}
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Быстрый выбор">
+          {componentPresets[kind].map(([label, value]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={trimmed.toLowerCase() === value}
+              onClick={() => setQuery(value)}
+              className="h-8 rounded-full border px-3 text-sm transition-colors hover:border-primary/50 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-link"
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <div className="min-h-48 flex-1 overflow-y-auto rounded-xl border" aria-live="polite">
           {results == null ? (

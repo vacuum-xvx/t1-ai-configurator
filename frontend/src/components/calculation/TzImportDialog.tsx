@@ -63,6 +63,16 @@ export default function TzImportDialog({
     );
   }
 
+  const chips: [string, string][] = preview
+    ? [
+        ['Сессий', String(preview.sessions)],
+        ['Запросов в секунду', String(preview.rps).replace('.', ',')],
+        ['TTFT', preview.ttft_ms + ' мс'],
+        ['TPOT', preview.tpot_ms + ' мс'],
+        ['Запрос / ответ', preview.request + ' / ' + preview.response + ' ток.'],
+      ]
+    : [];
+
   return (
     <Dialog
       open={open}
@@ -72,95 +82,100 @@ export default function TzImportDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" data-tour="tz">
-          <FileText aria-hidden /> Перенести из ТЗ
+        <Button type="button" variant="outline" data-tour="tz">
+          <FileText aria-hidden /> Заполнить по ТЗ
         </Button>
       </DialogTrigger>
       <DialogContent size="md" onOpenAutoFocus={(event) => event.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Перенести из ТЗ заказчика</DialogTitle>
+          <DialogTitle>Требования из ТЗ</DialogTitle>
           <DialogDescription>
-            Поля – как в типовом ТЗ. Переведём их в параметры расчёта: токены в секунду – в TPOT,
-            пользователей и длину ответа – в RPS.
+            Перепишите цифры из ТЗ как есть – в параметры расчёта переведём сами.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-5">
-          <section className="grid gap-3">
-            <h3 className="border-b pb-1 text-sm font-semibold">Модель и точность</h3>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
-              <Field>
-                <FieldLabel htmlFor="tz-model">Модель</FieldLabel>
-                <ModelPicker
-                  id="tz-model"
-                  models={models}
-                  value={values.model}
-                  onChange={(id) => set('model', id)}
-                  onModelAdded={onModelAdded}
-                  placeholder="Как в ТЗ, например GLM"
-                />
-              </Field>
-              <Field data-invalid={!!errors.precision}>
-                <FieldLabel htmlFor="tz-precision">Точность весов</FieldLabel>
-                <select
-                  id="tz-precision"
-                  value={values.precision}
-                  onChange={(event) => set('precision', event.target.value)}
-                  className="h-9 rounded-md border bg-background px-3 text-sm"
-                >
-                  {PRECISIONS.map((value) => (
-                    <option key={value} value={value}>
-                      {value || 'Не указана'}
-                    </option>
-                  ))}
-                </select>
-                {errors.precision && <FieldError>{errors.precision}</FieldError>}
-              </Field>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={values.noLowBit}
-                onCheckedChange={(checked) => set('noLowBit', checked === true)}
+        <div className="grid gap-6">
+          <section className="grid gap-4 rounded-2xl bg-muted/40 p-5">
+            <Field>
+              <FieldLabel htmlFor="tz-model">Модель</FieldLabel>
+              <ModelPicker
+                id="tz-model"
+                models={models}
+                value={values.model}
+                onChange={(id) => set('model', id)}
+                onModelAdded={onModelAdded}
+                placeholder="Например, GLM"
               />
-              Квантизация ниже 8 бит не допускается
-            </label>
-          </section>
-          <section className="grid gap-3">
-            <h3 className="border-b pb-1 text-sm font-semibold">Нагрузка</h3>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {number('users', 'Одновременных пользователей', 'чел.')}
-              {number('tokensPerSecond', 'Скорость на пользователя', 'ток/с')}
-              {number('ttftSeconds', 'Время до первого токена', 'с')}
-              {number('context', 'Контекст диалога', 'ток.')}
-              {number('prompt', 'Типичный промпт (верхняя граница)', 'ток.')}
-              <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            </Field>
+            <div className="grid gap-2">
+              <span className="text-sm font-medium">Точность весов</span>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Точность весов">
+                {PRECISIONS.map((value) => (
+                  <button
+                    key={value || 'any'}
+                    type="button"
+                    role="radio"
+                    aria-checked={values.precision === value}
+                    onClick={() => set('precision', value)}
+                    className="h-8 rounded-lg border bg-background px-3 text-sm transition-colors hover:border-primary/50 aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground"
+                  >
+                    {value || 'Любая'}
+                  </button>
+                ))}
+              </div>
+              {errors.precision && <FieldError>{errors.precision}</FieldError>}
+              <label className="mt-1 flex items-center gap-2 text-sm">
                 <Checkbox
-                  checked={values.reasoning}
-                  onCheckedChange={(checked) => set('reasoning', checked === true)}
+                  checked={values.noLowBit}
+                  onCheckedChange={(checked) => set('noLowBit', checked === true)}
                 />
-                Нужен режим рассуждения
+                Ниже 8 бит нельзя
               </label>
             </div>
           </section>
-          {preview && (
-            <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
-              В расчёт уйдёт: {preview.sessions} сессий, {preview.rps} запр/с, TTFT{' '}
-              {preview.ttft_ms} мс, TPOT {preview.tpot_ms} мс, запрос {preview.request} и ответ{' '}
-              {preview.response} токенов
-              {values.reasoning ? ' (ответ с рассуждением длиннее)' : ''}.
-            </p>
+          <section className="grid gap-4 sm:grid-cols-3">
+            {number('users', 'Пользователей', 'чел.')}
+            {number('tokensPerSecond', 'Скорость на каждого', 'ток/с')}
+            {number('ttftSeconds', 'Первый токен за', 'с')}
+            {number('context', 'Контекст', 'ток.')}
+            {number('prompt', 'Промпт до', 'ток.')}
+            <label className="flex items-center gap-2 self-end pb-2.5 text-sm">
+              <Checkbox
+                checked={values.reasoning}
+                onCheckedChange={(checked) => set('reasoning', checked === true)}
+              />
+              Рассуждение
+            </label>
+          </section>
+          {chips.length > 0 && (
+            <div className="grid gap-2">
+              <span className="text-sm font-medium text-muted-foreground">В расчёт уйдёт</span>
+              <div className="flex flex-wrap gap-2">
+                {chips.map(([label, value]) => (
+                  <span key={label} className="rounded-lg bg-primary/10 px-3 py-1.5 text-sm">
+                    <span className="text-muted-foreground">{label}</span>{' '}
+                    <span className="font-semibold tabular-nums">{value}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
           )}
-          <Button
-            type="button"
-            onClick={() => {
-              const result = tzToForm(values);
-              setErrors(result.errors);
-              if (!result.form) return;
-              onApply(result.form);
-              setOpen(false);
-            }}
-          >
-            Заполнить расчёт
-          </Button>
+          <div className="flex justify-end gap-2 border-t pt-5">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Отмена
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                const result = tzToForm(values);
+                setErrors(result.errors);
+                if (!result.form) return;
+                onApply(result.form);
+                setOpen(false);
+              }}
+            >
+              Заполнить расчёт
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
