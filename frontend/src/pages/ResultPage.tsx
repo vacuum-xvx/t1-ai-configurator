@@ -1227,19 +1227,33 @@ function ResultContent({ data }: { data: ResultState }) {
                                         Подходящие LLM
                                       </Button>
                                     )}
-                                    {upgrade && row.gpuId != null && (
+                                    {row.gpuId != null && (
                                       <Button
                                         type="button"
                                         size="sm"
                                         variant="ghost"
                                         className="w-full justify-start font-normal"
+                                        title="Открыть эту сборку в «Своём оборудовании»: поменять карты, серверы или точность и пересчитать"
                                         onClick={() =>
                                           navigate('/?task=check', {
                                             state: {
+                                              // Сразу посчитать эту сборку как есть, дальше правят поля слева
+                                              autoRun: true,
                                               copiedForm: {
                                                 ...copiedForm,
                                                 equipment_mode: 'manual',
                                                 gpu: String(row.gpuId),
+                                                server_platform:
+                                                  row.platformId != null
+                                                    ? String(row.platformId)
+                                                    : 'auto',
+                                                weight_precision:
+                                                  row.weightsPrecision ??
+                                                  copiedForm?.weight_precision,
+                                                existing_servers:
+                                                  row.servers != null
+                                                    ? String(row.servers)
+                                                    : copiedForm?.existing_servers,
                                                 cards_per_server:
                                                   row.placement?.copiesPerServer &&
                                                   row.placement.cardsPerCopy &&
@@ -1251,13 +1265,13 @@ function ResultContent({ data }: { data: ResultState }) {
                                                             row.placement.cardsPerCopy
                                                         )
                                                       )
-                                                    : copiedForm.cards_per_server,
+                                                    : copiedForm?.cards_per_server,
                                               },
                                             },
                                           })
                                         }
                                       >
-                                        Проверить вариант
+                                        Изменить вручную
                                       </Button>
                                     )}
                                     {canSavePreset && (
