@@ -182,7 +182,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
       required: true,
       options: { SXM: 'SXM', PCIe: 'PCIe', OAM: 'OAM' },
     }),
-    nvlink: text('Быстрая связь между картами', {
+    nvlink: text('Связь между картами', {
       required: true,
       options: { true: 'Да', false: 'Нет' },
       hint: 'Прямая связь карт внутри сервера в обход PCIe: NVLink у NVIDIA, MetaXLink у MetaX, HCCS у Huawei Ascend и т. п. Нужна, чтобы модель, разделённая на несколько карт, не упиралась в обмен данными.',
@@ -301,7 +301,7 @@ function PrecisionSelect({
         aria-label={label}
         aria-invalid={!!error}
         aria-describedby={error ? id + '-error' : undefined}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input px-2.5 text-left text-sm focus-visible:outline-ring"
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input px-2.5 text-left text-sm focus-visible:outline-ring"
       >
         <span className="truncate">{selected.join(', ') || 'Выберите форматы'}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -471,7 +471,7 @@ function CatalogField({
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? 'catalog-' + name + '-error' : undefined,
   };
-  const controlClass = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5';
+  const controlClass = 'h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm';
   const markText =
     mark === 'optional' && !field.required
       ? 'необязательно'
@@ -479,7 +479,7 @@ function CatalogField({
         ? 'обязательно'
         : null;
   const label = (
-    <FieldLabel htmlFor={inputProps.id}>
+    <FieldLabel htmlFor={inputProps.id} className="min-h-5 whitespace-nowrap">
       {field.label}
       {markText && <span className="text-xs font-normal text-muted-foreground">{markText}</span>}
     </FieldLabel>
@@ -664,10 +664,7 @@ export default function CatalogEntryDialog({
             nvlink: item.nvlink == null ? '' : String(item.nvlink),
             // Две колонки модели (разрядности и методы) – в одно поле «Варианты весов»
             ...(item.type === 'model' && {
-              modality: item.modality?.replace(
-                /(^|\/)(\s*)text(?=\s*(?:\/|$))/gi,
-                '$1$2Текст'
-              ),
+              modality: item.modality?.replace(/(^|\/)(\s*)text(?=\s*(?:\/|$))/gi, '$1$2Текст'),
               precisions: encodeVariants(
                 parseWeightVariants(item.precisions, item.quantizationMethod)
               ),
@@ -1047,7 +1044,7 @@ export default function CatalogEntryDialog({
                           </div>
                         )}
                       </div>
-                      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+                      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 md:grid-cols-3">
                         {group.entries.map(([name, field]) => (
                           <CatalogField
                             key={name}
