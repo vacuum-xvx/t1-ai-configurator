@@ -369,7 +369,7 @@ type CatalogStep = 1 | 2 | 3;
 type CatalogFieldGroup = { step: CatalogStep; title?: string; names: string[] };
 
 const CATALOG_WIZARDS: Record<
-  Exclude<CatalogType, 'config'>,
+  CatalogType,
   {
     title: string;
     navigationLabel: string;
@@ -435,6 +435,27 @@ const CATALOG_WIZARDS: Record<
       },
       { step: 3, title: 'Источник характеристик', names: ['source', 'sourceDate'] },
       { step: 3, title: 'Цена', names: ['priceSource', 'priceDate', 'priceRub'] },
+    ],
+  },
+  config: {
+    title: 'Добавить сборку',
+    navigationLabel: 'Этапы добавления сборки',
+    steps: [
+      { id: 1, title: 'Оборудование' },
+      { id: 2, title: 'Модель и нагрузка' },
+      { id: 3, title: 'Источник и тест' },
+    ],
+    groups: [
+      {
+        step: 1,
+        names: ['name', 'platformId', 'gpuName', 'cardsPerServer', 'servers', 'rackLimitKw'],
+      },
+      {
+        step: 2,
+        names: ['modelId', 'loadType', 'tp', 'weightsPrecision', 'kvPrecision', 'quantizationMethod'],
+      },
+      { step: 3, names: ['source', 'sourceDate'] },
+      { step: 3, names: ['testId'] },
     ],
   },
 };
@@ -676,7 +697,7 @@ export default function CatalogEntryDialog({
   onSave,
   onClose,
 }: CatalogEntryDialogProps) {
-  const wizard = !item && type !== 'config' ? CATALOG_WIZARDS[type] : null;
+  const wizard = !item && !preset ? CATALOG_WIZARDS[type] : null;
   const panelIdPrefix = type + '-step';
   const [step, setStep] = useState<CatalogStep>(1);
   const previousStep = useRef(step);
@@ -692,9 +713,9 @@ export default function CatalogEntryDialog({
     getFieldState,
     handleSubmit,
     register,
+    resetField,
     setError,
     setFocus,
-    setValue,
     trigger,
     formState,
   } = useForm<FormValues>({
@@ -734,10 +755,9 @@ export default function CatalogEntryDialog({
     onModelAdded: (model) => setAddedModels((prev) => [...prev, model]),
   };
   const modelId = useWatch({ control, name: 'modelId' });
-  const addingConfiguration = type === 'config' && !item && !preset;
   // В каталоге добавляют только сборки с тестами: сервер заказчика с картами заводится
   // в «Платформах» (сборка появится сама), вариант из расчёта – кнопкой в результате
-  const addingBuild = addingConfiguration;
+  const addingBuild = type === 'config' && !!wizard;
   const editingBuild = item?.type === 'config' && item.configurationType === 'BUILD';
   const buildModelId = addingBuild && modelId ? Number(modelId) : null;
   const [testState, setTestState] = useState<{
@@ -774,8 +794,8 @@ export default function CatalogEntryDialog({
   }, [buildModelId, testAttempt]);
 
   useEffect(() => {
-    if (addingBuild) setValue('testId', '');
-  }, [addingBuild, modelId, setValue]);
+    if (addingBuild) resetField('testId', { defaultValue: '' });
+  }, [addingBuild, modelId, resetField]);
 
   const modelTests = testState?.modelId === buildModelId ? testState : null;
   const testOptions = Object.fromEntries(
@@ -819,10 +839,8 @@ export default function CatalogEntryDialog({
         options: Object.fromEntries(platforms.map(({ id, name }) => [String(id), name])),
       }),
     }),
-    ...(addingConfiguration && {
-      gpuName: text('GPU', { required: true, picker: 'gpu' }),
-    }),
     ...(addingBuild && {
+      gpuName: text('GPU', { required: true, picker: 'gpu' }),
       modelId: number('Модель', { required: true, picker: 'model' }),
       tp: number('TP', { required: true }),
     }),
@@ -936,7 +954,10 @@ export default function CatalogEntryDialog({
       <section key={entries[0][0]} className="grid gap-3">
         {title && <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>}
         <div
-          className={cn('grid gap-x-4 gap-y-3', type === 'platform' ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}
+          className={cn(
+            'grid grid-cols-1 gap-x-4 gap-y-3',
+            type === 'platform' ? 'sm:grid-cols-3' : entries.length > 1 && 'sm:grid-cols-2'
+          )}
         >
           {entries.map(([name, field]) => (
             <CatalogField
@@ -1007,6 +1028,32 @@ export default function CatalogEntryDialog({
                   >
                     <fieldset disabled={isSubmitting} className="grid gap-5">
                       {renderGroups(groups.filter(({ step }) => step === id))}
+                      {id === 3 &&
+                        buildModelId != null &&
+                        (modelTests?.error ? (
+                          <div className="flex items-center gap-2">
+                            <p role="alert" className="text-sm text-destructive-text">
+                              {modelTests.error}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setTestState(null);
+                                setTestAttempt((value) => value + 1);
+                              }}
+                            >
+                              Повторить
+                            </Button>
+                          </div>
+                        ) : !modelTests || modelTests.tests.length === 0 ? (
+                          <p role="status" className="text-sm text-muted-foreground">
+                            {modelTests
+                              ? 'У модели нет тестов с TTFT p99 и TPOT p99.'
+                              : 'Загружаем тесты модели…'}
+                          </p>
+                        ) : null)}
                     </fieldset>
                   </section>
                 ))}
@@ -1033,32 +1080,6 @@ export default function CatalogEntryDialog({
               ))}
             </fieldset>
           )}
-          {addingBuild &&
-            buildModelId != null &&
-            (modelTests?.error ? (
-              <div className="flex items-center gap-2">
-                <p role="alert" className="text-sm text-destructive-text">
-                  {modelTests.error}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setTestState(null);
-                    setTestAttempt((value) => value + 1);
-                  }}
-                >
-                  Повторить
-                </Button>
-              </div>
-            ) : !modelTests || modelTests.tests.length === 0 ? (
-              <p role="status" className="text-sm text-muted-foreground">
-                {modelTests
-                  ? 'У модели нет тестов с TTFT p99 и TPOT p99.'
-                  : 'Загружаем тесты модели…'}
-              </p>
-            ) : null)}
           {errors.root && <FieldError>{errors.root.message}</FieldError>}
           {wizard ? (
             <div className="flex items-center justify-end gap-3">
