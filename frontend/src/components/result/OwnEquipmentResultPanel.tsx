@@ -326,7 +326,7 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
   return (
     <Card className="gap-1 rounded-2xl border-0 bg-muted/75 p-4 shadow-none ring-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-bold tabular-nums">{value}</dd>
+      <dd className="text-lg font-bold whitespace-nowrap tabular-nums">{value}</dd>
       {detail && <dd className="text-xs text-muted-foreground">{detail}</dd>}
     </Card>
   );
