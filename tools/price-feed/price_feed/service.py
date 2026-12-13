@@ -4,7 +4,7 @@
 API (только JSON):
   GET  /health          – жив ли сервис
   GET  /status          – когда обновлялись источники, что изменилось в каталоге, ошибки
-  GET  /offers          – нормализованные предложения; фильтры ?kind=gpu|platform&q=…&matched=1
+  GET  /offers          – нормализованные предложения; фильтры ?kind=gpu|platform|cpu|ram|disk|nic&q=…&matched=1&limit=N
   GET  /prices          – по каждой позиции каталога: текущая цена, новая, по каким предложениям
   POST /refresh         – обновить сейчас (не чаще раза в 10 минут)
   POST /apply           – применить посчитанную цену {"kind": "gpu", "catalogId": 1}
@@ -29,7 +29,10 @@ from urllib.parse import parse_qs, urlparse
 
 from .catalog import Backend
 from .http import HttpError
+from .components import COMPONENT_KINDS
 from .offers import Offer
+
+OFFER_KINDS = ("gpu", "platform", *COMPONENT_KINDS)
 from .pricing import Proposal, gpu_body, match_offers, platform_body, propose
 from .sources import SOURCES
 
@@ -274,8 +277,11 @@ class PriceFeed:
                 "lastRun": self.last_run,
             }
 
-    def offers(self, kind: str | None, query: str | None, matched_only: bool) -> list[dict]:
-        q = (query or "").lower()
+    def offers(
+        self, kind: str | None, query: str | None, matched_only: bool, limit: int | None = None
+    ) -> list[dict]:
+        # Все слова запроса в любом порядке: «epyc 9354» найдёт «AMD EPYC 9354P (32c/64t…)»
+        words = (query or "").lower().split()
         with self.lock:
             result = []
             for entry in self.sources.values():
@@ -284,10 +290,13 @@ class PriceFeed:
                         continue
                     if matched_only and not offer.get("catalog_id"):
                         continue
-                    if q and q not in offer.get("title", "").lower():
+                    title = offer.get("title", "").lower()
+                    if any(word not in title for word in words):
                         continue
                     result.append(offer)
-            return result
+        # С ценой – по возрастанию, «по запросу» – в конце
+        result.sort(key=lambda o: (o.get("price_rub") is None, o.get("price_rub") or 0))
+        return result if limit is None else result[:limit]
 
     def prices(self) -> list[dict]:
         with self.lock:
@@ -345,9 +354,11 @@ def make_handler(feed: PriceFeed):
             if path == "/status":
                 return self._json(200, feed.status())
             if path == "/offers":
-                kind = params.get("kind") if params.get("kind") in ("gpu", "platform") else None
+                kind = params.get("kind") if params.get("kind") in OFFER_KINDS else None
+                raw_limit = params.get("limit", "")
+                limit = min(int(raw_limit), 200) if raw_limit.isdigit() and int(raw_limit) > 0 else None
                 matched = params.get("matched") in ("1", "true")
-                return self._json(200, feed.offers(kind, params.get("q"), matched))
+                return self._json(200, feed.offers(kind, params.get("q"), matched, limit))
             if path == "/prices":
                 return self._json(200, feed.prices())
             return self._json(404, {"error": "not found"})

@@ -819,7 +819,10 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
                                 title="Открыть источник"
                                 className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
                               >
-                                <Icon icon="solar:square-arrow-right-up-linear" aria-hidden="true" />
+                                <Icon
+                                  icon="solar:square-arrow-right-up-linear"
+                                  aria-hidden="true"
+                                />
                               </a>
                             )
                           );

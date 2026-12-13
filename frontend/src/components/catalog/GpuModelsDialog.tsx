@@ -164,10 +164,7 @@ function VramBar({ row, fallbackAvailableGb }: { row: Row; fallbackAvailableGb?:
               style={{ width: `${weightsPct}%` }}
               className={fits ? 'bg-primary' : 'bg-rose-500'}
             />
-            <div
-              style={{ width: `${kvPct}%` }}
-              className={fits ? 'bg-sky-400' : 'bg-rose-300'}
-            />
+            <div style={{ width: `${kvPct}%` }} className={fits ? 'bg-sky-400' : 'bg-rose-300'} />
             {otherPct > 0.5 && (
               <div
                 style={{ width: `${otherPct}%` }}
@@ -252,10 +249,7 @@ export function GpuModelsPanel({
 
   useEffect(() => {
     const controller = new AbortController();
-    const outputTokens = Math.min(
-      DEFAULT_OUTPUT_TOKENS,
-      Math.max(1, Math.floor(context / 4))
-    );
+    const outputTokens = Math.min(DEFAULT_OUTPUT_TOKENS, Math.max(1, Math.floor(context / 4)));
     const inputTokens = Math.max(1, context - outputTokens);
     api
       .getGpuModels(
@@ -495,7 +489,9 @@ export function GpuModelsPanel({
                                 className="h-5 border-emerald-200 bg-emerald-50 px-1.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                               >
                                 Помещается
-                                {row.selectedGpuCount != null ? ` · ${row.selectedGpuCount} GPU` : ''}
+                                {row.selectedGpuCount != null
+                                  ? ` · ${row.selectedGpuCount} GPU`
+                                  : ''}
                               </Badge>
                             ) : (
                               <span className="text-muted-foreground">

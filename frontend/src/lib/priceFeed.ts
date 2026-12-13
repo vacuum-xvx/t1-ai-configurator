@@ -5,6 +5,32 @@
 const BASE = '/api/price-feed';
 
 export type PriceKind = 'gpu' | 'platform';
+/** Комплектующие сборки: только поиск в прайсах, в каталог не пишутся. */
+export type ComponentKind = 'platform' | 'cpu' | 'ram' | 'disk' | 'nic';
+
+export interface PriceOffer {
+  source: string;
+  sku: string;
+  kind: PriceKind | ComponentKind;
+  title: string;
+  brand: string;
+  price_rub: number | null;
+  url: string;
+  availability: string;
+  lead_time: string;
+  extra: {
+    tdpW?: number;
+    cores?: number;
+    socket?: string;
+    moduleGb?: number;
+    standard?: string;
+    capacityTb?: number;
+    interface?: string;
+    ports?: number;
+    portSpeed?: string;
+    priceListDate?: string;
+  };
+}
 export type PriceState = 'applied' | 'update' | 'held' | 'same' | 'no-offers' | 'failed';
 
 export interface PriceSourceStatus {
@@ -78,6 +104,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 export const priceFeed = {
   status: () => call<PriceFeedStatus>('/status'),
   prices: () => call<PriceProposal[]>('/prices'),
+  offers: (kind: ComponentKind, query: string, signal?: AbortSignal) =>
+    call<PriceOffer[]>(
+      '/offers?' + new URLSearchParams({ kind, q: query, limit: '40' }).toString(),
+      { signal }
+    ),
   refresh: () => call<{ status: string }>('/refresh', { method: 'POST' }),
   apply: (kind: PriceKind, catalogId: number) =>
     call<PriceProposal>('/apply', { method: 'POST', body: JSON.stringify({ kind, catalogId }) }),

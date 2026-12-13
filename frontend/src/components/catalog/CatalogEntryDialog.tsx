@@ -34,6 +34,11 @@ import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
 import GpuFormatsField from '@/components/catalog/GpuFormatsField';
 import WeightVariantsField from '@/components/catalog/WeightVariantsField';
+import ComponentPriceDialog, {
+  type PickedComponent,
+} from '@/components/catalog/ComponentPriceDialog';
+import { shortTitle } from '@/lib/componentTitle';
+import type { ComponentKind } from '@/lib/priceFeed';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -355,6 +360,23 @@ function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredM
   return optional <= required ? 'optional' : 'required';
 }
 
+/** Разделы сборки, детали которых можно взять из прайсов поставщиков. */
+const SECTION_COMPONENTS: Record<string, ComponentKind[]> = {
+  Основное: ['platform'],
+  Процессоры: ['cpu'],
+  'Память и диски': ['ram', 'disk'],
+  'Сеть и связь карт': ['nic'],
+};
+
+const componentButton: Record<ComponentKind, string> = {
+  platform: 'Платформа',
+  cpu: 'CPU',
+  ram: 'ОЗУ',
+  disk: 'Диски',
+  nic: 'Сетевая карта',
+};
+
+const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 
 /** Сборка вводится по шагам: сначала сам сервер, потом начинка, карты и цена. */
 const PLATFORM_STEPS: {
@@ -631,7 +653,10 @@ export default function CatalogEntryDialog({
   onSave,
   onClose,
 }: CatalogEntryDialogProps) {
-  const { control, handleSubmit, register, setError, setValue, trigger, formState } =
+  // Детали из прайсов: по одной на вид, цена × количество складывается в цену сервера без GPU
+  const [components, setComponents] = useState<Partial<Record<ComponentKind, PickedComponent>>>({});
+  const [componentKind, setComponentKind] = useState<ComponentKind | null>(null);
+  const { control, handleSubmit, register, setError, setValue, getValues, trigger, formState } =
     useForm<FormValues>({
       defaultValues: item
         ? {
@@ -777,6 +802,56 @@ export default function CatalogEntryDialog({
   };
 
   const mark = requiredMark(fields);
+  const componentLines = Object.values(components);
+  const componentsTotal = componentLines.reduce(
+    (sum, { offer, quantity }) => sum + (offer.price_rub ?? 0) * quantity,
+    0
+  );
+
+  function pickComponent(picked: PickedComponent) {
+    const { kind, offer, quantity } = picked;
+    const { extra } = offer;
+    const name = shortTitle(kind, offer.title);
+    const set = (field: string, value: string | number | undefined | null) =>
+      value != null &&
+      value !== '' &&
+      setValue(field, String(value), { shouldDirty: true, shouldValidate: true });
+    if (kind === 'platform') {
+      if (!String(getValues('name') ?? '').trim()) set('name', name);
+      set('manufacturer', offer.brand || name.split(' ')[0]);
+    } else if (kind === 'cpu') {
+      set('cpuModel', name);
+      set('cpuCount', quantity);
+      set('cpuTdpW', extra.tdpW);
+    } else if (kind === 'ram') {
+      set('ramGb', extra.moduleGb != null ? extra.moduleGb * quantity : null);
+    } else if (kind === 'disk') {
+      set('storage', quantity + ' × ' + name);
+      set(
+        'storageTb',
+        extra.capacityTb != null ? Math.round(extra.capacityTb * quantity * 100) / 100 : null
+      );
+    } else if (kind === 'nic') {
+      set(
+        'network',
+        quantity +
+          ' × ' +
+          (extra.ports != null && extra.portSpeed
+            ? extra.ports + ' × ' + extra.portSpeed + ' – '
+            : '') +
+          name
+      );
+    }
+    if (!String(getValues('source') ?? '').trim()) set('source', offer.url);
+    const next = { ...components, [kind]: picked };
+    setComponents(next);
+    const total = Object.values(next).reduce(
+      (sum, line) => sum + (line.offer.price_rub ?? 0) * line.quantity,
+      0
+    );
+    set('priceWithoutGpuRub', Math.round(total * 100) / 100);
+    setComponentKind(null);
+  }
 
   const save = async (values: FormValues) => {
     const { testId, ...payload }: CatalogPayload = Object.fromEntries(
@@ -807,6 +882,29 @@ export default function CatalogEntryDialog({
         payload.tp = item.tp ?? null;
         payload.testIds = item.testIds ?? null;
       }
+    }
+
+    if (type === 'platform' && componentLines.length > 0) {
+      // Из чего собрана цена – в комментарий, чтобы через месяц было видно, откуда цифра
+      const note =
+        '[Цена из прайсов, ' +
+        new Date().toLocaleDateString('ru-RU') +
+        ': ' +
+        componentLines
+          .map(
+            ({ kind, offer, quantity }) =>
+              shortTitle(kind, offer.title) +
+              (quantity > 1 ? ' × ' + quantity : '') +
+              ' – ' +
+              rubles.format((offer.price_rub ?? 0) * quantity) +
+              ' ₽'
+          )
+          .join('; ') +
+        ']';
+      const comment = String(payload.comment ?? '')
+        .replace(/\[Цена из прайсов[^\]]*\]/, '')
+        .trim();
+      payload.comment = comment ? comment + '\n' + note : note;
     }
 
     try {
@@ -919,9 +1017,30 @@ export default function CatalogEntryDialog({
                   )}
                   {groups.map((group) => (
                     <section key={group.title} className="grid gap-3">
-                      <h3 className="border-b border-border pb-1 text-sm font-semibold">
-                        {group.title}
-                      </h3>
+                      <div className="flex items-center justify-between gap-3 border-b border-border pb-1.5">
+                        <h3 className="text-sm font-semibold">{group.title}</h3>
+                        {SECTION_COMPONENTS[group.title] && (
+                          <div className="flex gap-1.5">
+                            {SECTION_COMPONENTS[group.title].map((kind) => (
+                              <Button
+                                key={kind}
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 gap-1.5 text-link"
+                                onClick={() => setComponentKind(kind)}
+                              >
+                                <Icon
+                                  icon="solar:tag-price-linear"
+                                  className="size-4"
+                                  aria-hidden
+                                />
+                                {componentButton[kind]} из прайса
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
                         {group.entries.map(([name, field]) => (
                           <CatalogField
@@ -938,6 +1057,28 @@ export default function CatalogEntryDialog({
                           />
                         ))}
                       </div>
+                      {group.title === 'Питание и цена' && componentLines.length > 0 && (
+                        <div className="rounded-xl bg-muted/50 px-4 py-3 text-sm">
+                          <p className="mb-2 font-medium">Цена сервера без GPU из прайсов</p>
+                          <ul className="grid gap-1">
+                            {componentLines.map(({ kind, offer, quantity }) => (
+                              <li key={kind} className="flex justify-between gap-4">
+                                <span className="truncate text-muted-foreground">
+                                  {shortTitle(kind, offer.title)}
+                                  {quantity > 1 && ' × ' + quantity}
+                                </span>
+                                <span className="tabular-nums">
+                                  {rubles.format((offer.price_rub ?? 0) * quantity)} ₽
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="mt-2 flex justify-between border-t pt-2 font-semibold">
+                            <span>Итого</span>
+                            <span className="tabular-nums">{rubles.format(componentsTotal)} ₽</span>
+                          </p>
+                        </div>
+                      )}
                     </section>
                   ))}
                 </fieldset>
@@ -1028,6 +1169,17 @@ export default function CatalogEntryDialog({
             </div>
           )}
         </form>
+        {componentKind && (
+          <ComponentPriceDialog
+            kind={componentKind}
+            defaultQuantity={
+              components[componentKind]?.quantity ?? (componentKind === 'cpu' ? 2 : 1)
+            }
+            maxQuantity={componentKind === 'cpu' ? 2 : 64}
+            onPick={pickComponent}
+            onClose={() => setComponentKind(null)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

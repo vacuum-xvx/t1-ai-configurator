@@ -8,6 +8,7 @@ P/N, Артикул, Наименование, Бренд, Характерис�
 from __future__ import annotations
 
 from ..http import download
+from ..components import component_extra, component_kind
 from ..offers import VAT_RATE, Kind, Offer, parse_price
 from ..xlsx import read_records
 
@@ -20,6 +21,11 @@ DOWNLOAD = "https://server-box.ru/prays-list/download?category={category}"
 CATEGORIES: dict[str, Kind] = {
     "videokarty": "gpu",  # видеокарты и GPU-ускорители
     "servery-shd": "platform",  # серверы и СХД; берём только «Серверная платформа …» (без GPU)
+    # Комплектующие сборки – из своих разделов, вид уточняем по названию
+    "processory": "cpu",
+    "pamyat": "ram",
+    "ssd-hdd": "disk",
+    "set": "nic",  # из сети – только сетевые карты, без коммутаторов и кабелей
 }
 
 
@@ -33,6 +39,12 @@ def parse(data: bytes, kind: Kind) -> list[Offer]:
         if kind == "platform" and not title.lower().startswith("серверная платформа"):
             # Готовые серверы с CPU/RAM/дисками – не «платформа без GPU», цена несравнима
             continue
+        extra = {"pn": row.get("P/N", "").strip()} if row.get("P/N") else {}
+        if kind in ("cpu", "ram", "disk", "nic"):
+            if component_kind(title) != kind:
+                continue
+            title = title.replace("\u200b", "").strip()
+            extra.update(component_extra(kind, title, row.get("Характеристики", "")))
         with_vat = parse_price(row.get("Цена с НДС, ₽"))
         without_vat = parse_price(row.get("Цена без НДС, ₽"))
         derived = False
@@ -52,7 +64,7 @@ def parse(data: bytes, kind: Kind) -> list[Offer]:
                 url=row.get("Ссылка", "").strip() or PAGE,
                 availability=row.get("Наличие", "").strip(),
                 lead_time=row.get("Срок поставки", "").strip(),
-                extra={"pn": row.get("P/N", "").strip()} if row.get("P/N") else {},
+                extra=extra,
             )
         )
     return offers

@@ -59,7 +59,8 @@ def match_offers(offers: list[Offer], gpus: list[dict], platforms: list[dict]) -
                 if gpu_matches(catalog_key, key):
                     offer.catalog_id, offer.catalog_name = gpu["id"], gpu["name"]
                     break
-        else:
+        elif offer.kind == "platform":
+            # Комплектующие (cpu, ram, disk, nic) с каталогом не сопоставляем
             for platform in platforms:
                 if platform_matches(platform["name"], offer.title):
                     offer.catalog_id, offer.catalog_name = platform["id"], platform["name"]
