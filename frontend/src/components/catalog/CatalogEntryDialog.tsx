@@ -86,6 +86,11 @@ function number(
 const source = text('Источник', { required: true });
 const sourceDate = text('Дата сверки', { type: 'date', required: true });
 
+function validatePrice(value: FormValues[string]) {
+  const price = Number(value);
+  return price === Number(price.toFixed(2)) || 'Укажите цену с точностью до копеек';
+}
+
 function formatOptions(formats: string[], saved?: string | null) {
   const available = saved ? [...new Set([...formats, saved])] : formats;
   return Object.fromEntries(available.map((format) => [format, format]));
@@ -154,6 +159,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     priceRub: number('Цена (₽)', {
       step: '0.01',
       showOnCreate: true,
+      validate: validatePrice,
       hint: 'Нужна для нового подбора и TCO. Для расчёта на своём оборудовании можно не указывать.',
     }),
     priceSource: text('Источник цены', { required: true }),
@@ -223,8 +229,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     priceWithoutGpuRub: number('Цена сервера без GPU (₽)', {
       required: true,
       step: '0.01',
-      validate: (value) =>
-        Number(value) === Number(Number(value).toFixed(2)) || 'Укажите цену с точностью до копеек',
+      validate: validatePrice,
       hint: 'Сервер целиком, кроме карт: шасси, процессоры, ОЗУ, диски и сеть. Карты расчёт добавит сам. В CAPEX: цена сервера × серверов + цена карт.',
     }),
     source: text('Источник (ссылка)', { required: true }),
@@ -360,27 +365,63 @@ function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredM
   return optional <= required ? 'optional' : 'required';
 }
 
-const PLATFORM_STEPS = [
-  { id: 1, title: 'Основное' },
-  { id: 2, title: 'Комплектация' },
-  { id: 3, title: 'Цена и источник' },
-] as const;
-type PlatformStep = (typeof PLATFORM_STEPS)[number]['id'];
+type CatalogStep = 1 | 2 | 3;
+type CatalogFieldGroup = { step: CatalogStep; title?: string; names: string[] };
 
-const PLATFORM_GROUPS: { step: PlatformStep; title: string; names: string[] }[] = [
-  { step: 1, title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
-  { step: 1, title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
-  { step: 2, title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
-  { step: 2, title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
-  { step: 2, title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
-  { step: 2, title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
-  { step: 3, title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
-  { step: 3, title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
-];
+const CATALOG_WIZARDS: Record<
+  'platform' | 'gpu',
+  {
+    title: string;
+    navigationLabel: string;
+    steps: { id: CatalogStep; title: string }[];
+    groups: CatalogFieldGroup[];
+  }
+> = {
+  platform: {
+    title: 'Добавить платформу',
+    navigationLabel: 'Этапы добавления платформы',
+    steps: [
+      { id: 1, title: 'Основное' },
+      { id: 2, title: 'Комплектация' },
+      { id: 3, title: 'Цена и источник' },
+    ],
+    groups: [
+      { step: 1, title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
+      { step: 1, title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
+      { step: 2, title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
+      { step: 2, title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
+      { step: 2, title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
+      { step: 2, title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
+      { step: 3, title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
+      { step: 3, title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
+    ],
+  },
+  gpu: {
+    title: 'Добавить GPU',
+    navigationLabel: 'Этапы добавления GPU',
+    steps: [
+      { id: 1, title: 'Характеристики' },
+      { id: 2, title: 'Производительность' },
+      { id: 3, title: 'Цена и источники' },
+    ],
+    groups: [
+      { step: 1, names: ['name', 'formFactor', 'vramGb', 'memoryBandwidthTbS', 'powerW'] },
+      {
+        step: 2,
+        names: ['supportedPrecisions', 'tflopsFp16', 'tflopsFp8', 'topsInt8', 'tflopsFp4'],
+      },
+      { step: 3, title: 'Источник характеристик', names: ['source', 'sourceDate'] },
+      { step: 3, title: 'Цена', names: ['priceSource', 'priceDate', 'priceRub'] },
+    ],
+  },
+};
 
-function groupPlatformFields(fields: Record<string, CatalogFieldDefinition>) {
+function groupCatalogFields(
+  fields: Record<string, CatalogFieldDefinition>,
+  definitions: CatalogFieldGroup[]
+) {
   const used = new Set<string>();
-  const groups = PLATFORM_GROUPS.map(({ step, title, names }) => ({
+  const groups = definitions.map(({ step, title, names }) => ({
     step,
     title,
     entries: names
@@ -402,7 +443,7 @@ function CatalogField({
   register,
   error,
   lookup,
-  platformLayout,
+  alignControls,
 }: {
   name: string;
   field: CatalogFieldDefinition;
@@ -412,7 +453,7 @@ function CatalogField({
   register: UseFormRegister<FormValues>;
   error?: FormError;
   lookup?: CatalogLookupData;
-  platformLayout?: boolean;
+  alignControls?: boolean;
 }) {
   if (field.hidden) return null;
   const inputProps = {
@@ -557,9 +598,9 @@ function CatalogField({
     <Field
       data-invalid={!!error}
       className={cn(
-        platformLayout && 'sm:row-span-2 sm:grid sm:grid-rows-subgrid sm:items-start sm:gap-y-2',
-        field.type === 'textarea' && platformLayout && 'sm:col-span-full',
-        ((field.type === 'textarea' && !platformLayout) || field.variants || field.gpuFormats) &&
+        alignControls && 'sm:row-span-2 sm:grid sm:grid-rows-subgrid sm:items-start sm:gap-y-2',
+        field.type === 'textarea' && alignControls && 'sm:col-span-full',
+        ((field.type === 'textarea' && !alignControls) || field.variants || field.gpuFormats) &&
           'sm:col-span-2'
       )}
     >
@@ -580,7 +621,7 @@ function CatalogField({
       ) : (
         label
       )}
-      {platformLayout ? <div className="grid content-start gap-2">{fieldContent}</div> : fieldContent}
+      {alignControls ? <div className="grid content-start gap-2">{fieldContent}</div> : fieldContent}
     </Field>
   );
 }
@@ -612,15 +653,16 @@ export default function CatalogEntryDialog({
   onSave,
   onClose,
 }: CatalogEntryDialogProps) {
-  const creatingPlatform = type === 'platform' && !item;
-  const [platformStep, setPlatformStep] = useState<PlatformStep>(1);
-  const previousPlatformStep = useRef(platformStep);
-  const activePlatformPanel = useRef<HTMLElement>(null);
+  const wizard = !item && (type === 'platform' || type === 'gpu') ? CATALOG_WIZARDS[type] : null;
+  const panelIdPrefix = type + '-step';
+  const [step, setStep] = useState<CatalogStep>(1);
+  const previousStep = useRef(step);
+  const activePanel = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (platformStep !== previousPlatformStep.current) activePlatformPanel.current?.focus();
-    previousPlatformStep.current = platformStep;
-  }, [platformStep]);
+    if (step !== previousStep.current) activePanel.current?.focus();
+    previousStep.current = step;
+  }, [step]);
 
   const {
     control,
@@ -655,7 +697,7 @@ export default function CatalogEntryDialog({
         },
     mode: 'onTouched',
     shouldUnregister: true,
-    shouldFocusError: !creatingPlatform,
+    shouldFocusError: !wizard,
   });
   const { errors, isSubmitting, dirtyFields } = formState;
   // Найденное в gpu-specs или на Hugging Face уже сохранено в каталог – сразу доступно в полях
@@ -724,7 +766,7 @@ export default function CatalogEntryDialog({
     name: text('Название', { required: true, maxLength: 255 }),
     ...Object.fromEntries(
       Object.entries(fieldsByType[type]).filter(
-        ([, field]) => item || field.required || field.showOnCreate
+        ([, field]) => item || field.required || field.showOnCreate || field.hidden
       )
     ),
     ...(type === 'platform' && {
@@ -782,33 +824,35 @@ export default function CatalogEntryDialog({
   };
 
   const mark = requiredMark(fields);
-  const platformGroups = type === 'platform' ? groupPlatformFields(fields) : [];
+  const groupDefinitions =
+    wizard?.groups ?? (type === 'platform' ? CATALOG_WIZARDS.platform.groups : null);
+  const groups = groupDefinitions ? groupCatalogFields(fields, groupDefinitions) : [];
 
-  function revealPlatformError(fieldNames: string[]) {
-    const group = platformGroups.find(({ entries }) =>
+  function revealWizardError(fieldNames: string[]) {
+    const group = groups.find(({ entries }) =>
       entries.some(([name]) => fieldNames.includes(name))
     );
     if (!group) return;
-    if (group.step !== platformStep) {
-      setPlatformStep(group.step);
+    if (group.step !== step) {
+      setStep(group.step);
     } else {
       const first = group.entries.find(([name]) => fieldNames.includes(name));
       if (first) setFocus(first[0]);
     }
   }
 
-  async function goToPlatformStep(next: PlatformStep) {
+  async function goToStep(next: CatalogStep) {
     if (isSubmitting) return;
-    if (next > platformStep) {
-      const names = platformGroups
+    if (next > step) {
+      const names = groups
         .filter(({ step }) => step < next)
         .flatMap(({ entries }) => entries.map(([name]) => name));
       if (!(await trigger(names))) {
-        revealPlatformError(names.filter((name) => getFieldState(name).invalid));
+        revealWizardError(names.filter((name) => getFieldState(name).invalid));
         return;
       }
     }
-    setPlatformStep(next);
+    setStep(next);
   }
 
   const save = async (values: FormValues) => {
@@ -854,21 +898,23 @@ export default function CatalogEntryDialog({
         if (Object.hasOwn(fields, name)) setError(name, { type: 'server', message });
       }
       setError('root', { message: error.message });
-      if (creatingPlatform) {
-        revealPlatformError(Object.keys(error.fieldErrors ?? {}));
+      if (wizard) {
+        revealWizardError(Object.keys(error.fieldErrors ?? {}));
       }
     }
   };
 
   const submit = handleSubmit(save, (invalid) => {
-    if (creatingPlatform) revealPlatformError(Object.keys(invalid));
+    if (wizard) revealWizardError(Object.keys(invalid));
   });
 
-  function renderPlatformGroups(groups: typeof platformGroups) {
+  function renderGroups(groups: ReturnType<typeof groupCatalogFields>) {
     return groups.map(({ title, entries }) => (
-      <section key={title} className="grid gap-3">
-        <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>
-        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+      <section key={entries[0][0]} className="grid gap-3">
+        {title && <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>}
+        <div
+          className={cn('grid gap-x-4 gap-y-3', type === 'platform' ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}
+        >
           {entries.map(([name, field]) => (
             <CatalogField
               key={name}
@@ -880,7 +926,7 @@ export default function CatalogEntryDialog({
               register={register}
               error={errors[name]}
               lookup={lookup}
-              platformLayout
+              alignControls
             />
           ))}
         </div>
@@ -899,50 +945,45 @@ export default function CatalogEntryDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {creatingPlatform
-              ? 'Добавить платформу'
-              : preset
-                ? 'Сохранить как пресет'
-                : item
-                  ? 'Редактировать запись'
-                  : 'Добавить запись'}
+            {wizard?.title ??
+              (preset ? 'Сохранить как пресет' : item ? 'Редактировать запись' : 'Добавить запись')}
           </DialogTitle>
         </DialogHeader>
         <form
-          noValidate={creatingPlatform}
+          noValidate={!!wizard}
           onSubmit={(event) => {
-            if (creatingPlatform && platformStep < 3) {
+            if (wizard && step < 3) {
               event.preventDefault();
-              void goToPlatformStep(platformStep === 1 ? 2 : 3);
+              void goToStep(step === 1 ? 2 : 3);
             } else {
               void submit(event);
             }
           }}
           className="space-y-4"
         >
-          {creatingPlatform ? (
+          {wizard ? (
             <>
               <WizardStepIndicator
-                label="Этапы добавления платформы"
-                panelIdPrefix="platform-step"
-                steps={PLATFORM_STEPS}
-                step={platformStep}
-                onStep={(next) => void goToPlatformStep(next)}
+                label={wizard.navigationLabel}
+                panelIdPrefix={panelIdPrefix}
+                steps={wizard.steps}
+                step={step}
+                onStep={(next) => void goToStep(next)}
                 busy={isSubmitting}
               />
               <Card className="overflow-visible rounded-2xl border border-border bg-background p-4 shadow-none ring-0 sm:p-7 [&_input]:h-10 [&_select]:h-10">
-                {PLATFORM_STEPS.map(({ id, title }) => (
+                {wizard.steps.map(({ id, title }) => (
                   <section
                     key={id}
-                    id={`platform-step-${id}`}
+                    id={`${panelIdPrefix}-${id}`}
                     aria-label={title}
-                    hidden={id !== platformStep}
-                    ref={id === platformStep ? activePlatformPanel : undefined}
+                    hidden={id !== step}
+                    ref={id === step ? activePanel : undefined}
                     tabIndex={-1}
                     className="outline-none"
                   >
                     <fieldset disabled={isSubmitting} className="grid gap-5">
-                      {renderPlatformGroups(platformGroups.filter(({ step }) => step === id))}
+                      {renderGroups(groups.filter(({ step }) => step === id))}
                     </fieldset>
                   </section>
                 ))}
@@ -950,7 +991,7 @@ export default function CatalogEntryDialog({
             </>
           ) : type === 'platform' ? (
             <fieldset disabled={isSubmitting} className="grid gap-5">
-              {renderPlatformGroups(platformGroups)}
+              {renderGroups(groups)}
             </fieldset>
           ) : (
             <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
@@ -996,15 +1037,15 @@ export default function CatalogEntryDialog({
               </p>
             ) : null)}
           {errors.root && <FieldError>{errors.root.message}</FieldError>}
-          {creatingPlatform ? (
+          {wizard ? (
             <div className="flex items-center justify-end gap-3">
-              {platformStep > 1 && (
+              {step > 1 && (
                 <Button
                   type="button"
                   variant="ghost"
                   className="mr-auto h-11 rounded-xl px-4"
                   disabled={isSubmitting}
-                  onClick={() => void goToPlatformStep(platformStep === 3 ? 2 : 1)}
+                  onClick={() => void goToStep(step === 3 ? 2 : 1)}
                 >
                   <Icon icon="solar:alt-arrow-left-linear" aria-hidden="true" />
                   Назад
@@ -1013,13 +1054,13 @@ export default function CatalogEntryDialog({
               <Button
                 type="submit"
                 className={
-                  platformStep < 3
+                  step < 3
                     ? 'h-11 rounded-xl bg-foreground px-7 font-semibold text-background hover:bg-foreground/90'
                     : 'h-11 rounded-xl px-8 font-bold'
                 }
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Создаём…' : platformStep < 3 ? 'Далее' : 'Создать'}
+                {isSubmitting ? 'Создаём…' : step < 3 ? 'Далее' : 'Создать'}
               </Button>
             </div>
           ) : (
