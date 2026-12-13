@@ -204,6 +204,17 @@ export const api = {
     sessionVersion += 1;
     return user;
   },
+  /** Вход для жюри без пароля: сессию открывает сервис, если демо-вход включён. */
+  demoLogin: async () => {
+    const user = await request<AuthUser>('/auth/demo', { method: 'POST' });
+    sessionVersion += 1;
+    return user;
+  },
+  isDemoAvailable: (signal?: AbortSignal) =>
+    request<{ available: boolean }>('/auth/demo', { signal }).then(
+      ({ available }) => available,
+      () => false
+    ),
   getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
   getProfile: (signal?: AbortSignal) => request<Profile>('/profile', { signal }),
   setHfToken: (token: string) =>

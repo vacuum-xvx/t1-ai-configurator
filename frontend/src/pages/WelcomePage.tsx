@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import ModelLogo from '@/components/ModelLogo';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
+import JuryLoginButton from '@/components/ui/JuryLoginButton';
 import { cn } from '@/lib/utils';
 
 // Публичная страница для жюри и заказчика: без входа, без цен и без имён заказчиков.
@@ -75,6 +76,21 @@ const shots = [
   },
 ];
 
+// Где на снимке «Что потянет сборка» стоят детали (доли кадра 2400 × 1520)
+const heroMarkers: Marker[] = [
+  { n: 1, x: 0.265, y: 0.575 },
+  { n: 2, x: 0.185, y: 0.8 },
+  { n: 3, x: 0.67, y: 0.78 },
+  { n: 4, x: 0.755, y: 0.774 },
+];
+
+const heroNotes = [
+  'Профиль нагрузки – как в расчёте: чат, поиск по документам, пакетная обработка',
+  'Поместится ли модель и на скольких картах',
+  'Память по полочкам: веса, KV-кэш и запас',
+  'Скорость: первый токен и генерация',
+];
+
 const highlights: [LucideIcon, string, string][] = [
   [Gauge, 'Скорость каждой модели', 'время до первого токена и генерация'],
   [Server, 'Память по полочкам', 'веса, KV-кэш и запас на карте'],
@@ -82,14 +98,19 @@ const highlights: [LucideIcon, string, string][] = [
 ];
 
 /** Снимок интерфейса в рамке браузера. Без увеличения: при зуме снимок теряет чёткость. */
+/** Номерные метки на снимке: x и y – доля ширины и высоты кадра, где стоит деталь. */
+type Marker = { n: number; x: number; y: number };
+
 function Shot({
   image,
   alt,
   priority = false,
+  markers = [],
 }: {
   image: string;
   alt: string;
   priority?: boolean;
+  markers?: Marker[];
 }) {
   return (
     <figure className="overflow-hidden rounded-[22px] bg-white shadow-[0_40px_100px_-40px_rgba(21,80,200,0.45)] ring-1 ring-slate-900/10">
@@ -99,15 +120,27 @@ function Shot({
         <span className="size-2.5 rounded-full bg-slate-300" />
         <span className="ml-3 h-5 flex-1 rounded-md bg-white ring-1 ring-slate-200" />
       </div>
-      <img
-        src={image}
-        alt={alt}
-        width={2400}
-        height={1520}
-        loading={priority ? 'eager' : 'lazy'}
-        decoding="async"
-        className="aspect-[1.58] w-full object-cover object-top"
-      />
+      <div className="relative">
+        <img
+          src={image}
+          alt={alt}
+          width={2400}
+          height={1520}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
+          className="aspect-[1.58] w-full object-cover object-top"
+        />
+        {markers.map(({ n, x, y }) => (
+          <span
+            key={n}
+            aria-hidden
+            style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
+            className="absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#1570ef] text-sm font-bold text-white shadow-[0_4px_14px_rgba(21,112,239,0.5)] ring-4 ring-white"
+          >
+            {n}
+          </span>
+        ))}
+      </div>
     </figure>
   );
 }
@@ -173,28 +206,31 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               >
                 Начать расчёт <ArrowRight className="size-5" aria-hidden />
               </Link>
-              <a
-                href="#how"
-                className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-4 text-base font-semibold text-slate-800 ring-1 ring-slate-200 transition hover:ring-slate-300"
-              >
-                Как это работает
-              </a>
+              {signedIn ? (
+                <a
+                  href="#how"
+                  className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-4 text-base font-semibold text-slate-800 ring-1 ring-slate-200 transition hover:ring-slate-300"
+                >
+                  Как это работает
+                </a>
+              ) : (
+                <JuryLoginButton className="bg-white px-7 py-4 text-slate-800 ring-slate-200 hover:ring-slate-300" />
+              )}
             </div>
           </div>
 
           <div className="relative mx-auto max-w-[1120px] px-5 pb-20 sm:px-8">
-            <Shot image={shots[0].image} alt={shots[0].alt} priority />
-            {/* Плавающие метки – то, что видно на снимке, крупно */}
-            <div className="pointer-events-none absolute top-[66%] -left-28 hidden rounded-2xl bg-white px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 xl:block">
-              <p className="text-xs text-slate-500">gpt-oss-120b</p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
-                <Check className="size-4" aria-hidden /> Помещается · 4 GPU
-              </p>
-            </div>
-            <div className="pointer-events-none absolute top-[66%] -right-28 hidden rounded-2xl bg-white px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 xl:block">
-              <p className="text-xs text-slate-500">Первый токен · генерация</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums">30 мс · 17,7 мс</p>
-            </div>
+            <Shot image={shots[0].image} alt={shots[0].alt} priority markers={heroMarkers} />
+            <ol className="mt-8 grid gap-x-8 gap-y-3 text-left text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4">
+              {heroNotes.map((note, index) => (
+                <li key={note} className="flex gap-3">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#1570ef] text-xs font-bold text-white">
+                    {index + 1}
+                  </span>
+                  {note}
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 

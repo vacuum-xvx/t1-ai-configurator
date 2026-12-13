@@ -105,6 +105,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/auth/login",
                                 "/auth/csrf",
+                                "/auth/demo",
                                 "/docs",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
