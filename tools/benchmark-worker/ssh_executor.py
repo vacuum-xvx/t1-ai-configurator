@@ -2,6 +2,7 @@
 удалённый запуск движка, бенчмарк через TunnelManager, сбор телеметрии GPU и безопасная очистка."""
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
@@ -559,8 +560,18 @@ def _fix_nvidia_driver_mismatch(ssh_cfg: SshConfig, stand: dict, env_info: dict,
     return reboot_hint + f" — модуль перезагрузить не удалось (GPU занята или нет прав): {(err or out or '').strip()[-300:]}"
 
 
+# Личный токен автора заявки (из профиля) – только на время её выполнения и только в её потоке
+_job_hf_token: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("job_hf_token", default=None)
+
+
 def hf_token() -> Optional[str]:
-    """Токен Hugging Face сервиса (секрет HF_TOKEN): нужен для закрытых моделей — Llama, Gemma и т. п."""
+    """Токен Hugging Face для закрытых моделей (Llama, Gemma и т. п.).
+
+    Личный токен автора заявки важнее общего секрета сервиса HF_TOKEN.
+    """
+    personal = (_job_hf_token.get() or "").strip()
+    if personal:
+        return personal
     token = (os.environ.get("HF_TOKEN") or "").strip()
     return token or None
 
@@ -1046,6 +1057,24 @@ def _ensure_engine_running_over_ssh(
 
 
 def execute_ssh_job(
+    job: dict,
+    tunnel_manager: TunnelManager,
+    report_progress: Callable[[str, int, Optional[str], Optional[float]], bool],
+    run_timeout: int = 900,
+    num_warmups: int = 16,
+    default_tokenizer: Optional[str] = None,
+) -> tuple[Optional[dict], Optional[dict]]:
+    """SSH заявка с личным токеном Hugging Face автора, если он пришёл в задаче."""
+    reset = _job_hf_token.set(job.get("hfToken") or None)
+    try:
+        return _execute_ssh_job(
+            job, tunnel_manager, report_progress, run_timeout, num_warmups, default_tokenizer
+        )
+    finally:
+        _job_hf_token.reset(reset)
+
+
+def _execute_ssh_job(
     job: dict,
     tunnel_manager: TunnelManager,
     report_progress: Callable[[str, int, Optional[str], Optional[float]], bool],

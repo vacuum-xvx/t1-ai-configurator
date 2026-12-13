@@ -14,7 +14,9 @@ public record WorkerJobAssignmentDto(
         com.example.backend.entity.StandBenchTool benchTool,
         StandJobResponseDto.VariantDto variant,
         StandJobResponseDto.LoadDto load,
-        StandTargetDto stand
+        StandTargetDto stand,
+        /** Личный токен Hugging Face автора заявки; null – исполнитель берёт общий HF_TOKEN. */
+        String hfToken
 ) {
     public record StandTargetDto(
             Long id,

@@ -587,6 +587,18 @@ class HfTokenTest(unittest.TestCase):
         msg = summarize_engine_failure("OSError: You are trying to access a gated repo.\n401 Client Error")
         self.assertIn("токен Hugging Face", msg)
 
+    def test_personal_token_only_inside_job(self):
+        import ssh_executor
+
+        seen = []
+        with patch.dict(os.environ, {"HF_TOKEN": "hf_shared"}), patch.object(
+            ssh_executor, "_execute_ssh_job", side_effect=lambda *a: seen.append(ssh_executor.hf_token()) or (None, None)
+        ):
+            ssh_executor.execute_ssh_job({"hfToken": "hf_personal"}, MagicMock(), MagicMock())
+            ssh_executor.execute_ssh_job({}, MagicMock(), MagicMock())
+            self.assertEqual(seen, ["hf_personal", "hf_shared"])
+            self.assertEqual(ssh_executor.hf_token(), "hf_shared")
+
 
 if __name__ == "__main__":
     unittest.main()

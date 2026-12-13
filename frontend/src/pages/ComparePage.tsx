@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useOutletContext, useParams, useSearchParams } from 'react-router';
+import FavoriteStar from '@/components/FavoriteStar';
 import { CheckCircle2, Copy, Download, Link2, Link2Off, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -599,7 +600,10 @@ function ComparisonHeader({
   variants,
   share,
   readOnly,
+  favorite,
 }: {
+  /** Сохранённое сравнение – звёздочка «в избранное» у заголовка. */
+  favorite?: { id: number; name: string };
   variants?: {
     a: CandidateRow;
     b: CandidateRow;
@@ -614,7 +618,10 @@ function ComparisonHeader({
 }) {
   return (
     <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[720px]:grid-cols-[minmax(0,1fr)_auto]">
-      <h1 className="flex min-h-8 items-center text-xl font-bold">Сравнение конфигураций</h1>
+      <h1 className="flex min-h-8 items-center gap-1.5 text-xl font-bold">
+        Сравнение конфигураций
+        {favorite && <FavoriteStar kind="comparison" id={favorite.id} name={favorite.name} />}
+      </h1>
       {variants && (
         <>
           <p className="text-sm font-semibold text-muted-foreground @min-[720px]:col-span-2">
@@ -1235,6 +1242,9 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
     <>
       <ComparisonHeader
         readOnly={readOnly}
+        favorite={
+          comparison && !readOnly ? { id: Number(comparison.id), name: comparison.name } : undefined
+        }
         share={
           comparison && !readOnly
             ? {

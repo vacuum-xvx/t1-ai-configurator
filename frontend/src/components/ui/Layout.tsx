@@ -172,20 +172,26 @@ export function Layout({ user }: { user: AuthUser }) {
           )}
         </div>
         <div className="mt-auto flex min-w-0 items-center gap-2.5 rounded-[10px] border border-border bg-background p-2.5 text-[13px] shadow-xs md:flex-col md:px-0 lg:flex-row lg:px-2.5">
-          <div
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-xs font-bold text-primary"
+          <Link
+            to="/profile"
+            title="Профиль: избранное, ключи, мои тесты"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:text-primary md:flex-col lg:flex-row"
           >
-            {initials}
-          </div>
-          <div className="min-w-0 flex-1 md:hidden lg:block">
-            <div className="truncate font-medium" title={name}>
-              {name}
+            <div
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-xs font-bold text-primary"
+            >
+              {initials}
             </div>
-            <small className="block text-muted-foreground">
-              роль: {isAdmin ? 'админ' : 'пользователь'}
-            </small>
-          </div>
+            <div className="min-w-0 flex-1 md:hidden lg:block">
+              <div className="truncate font-medium" title={name}>
+                {name}
+              </div>
+              <small className="block text-muted-foreground">
+                роль: {isAdmin ? 'админ' : 'пользователь'}
+              </small>
+            </div>
+          </Link>
           <Button
             type="button"
             variant="ghost"

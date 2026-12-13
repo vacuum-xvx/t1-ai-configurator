@@ -43,6 +43,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import FavoriteStar from '@/components/FavoriteStar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -886,7 +887,7 @@ export default function CatalogPage() {
   }
 
   const isGpuTable = activeTab === 'gpu';
-  const columns: CatalogColumn[] =
+  const baseColumns: CatalogColumn[] =
     activeTab === 'model'
       ? [modelNameColumn(currentRecords), ...columnsByType.model]
       : isGpuTable
@@ -943,6 +944,22 @@ export default function CatalogPage() {
                 ...columnsByType.platform.slice(1),
               ]
             : columnsByType[activeTab];
+  // Звёздочка «в избранное» – у названия на любой вкладке
+  // Новый массив, а не правка на месте: базовые колонки – общие константы
+  const [[firstTitle, firstCell, firstOptions], ...otherColumns] = baseColumns;
+  const columns: CatalogColumn[] = [
+    [
+      firstTitle,
+      (item) => (
+        <div className="flex items-center justify-center gap-1">
+          <FavoriteStar kind={activeTab} id={item.id} name={item.name} />
+          <div className="min-w-0">{firstCell(item)}</div>
+        </div>
+      ),
+      firstOptions,
+    ],
+    ...otherColumns,
+  ];
   const emptyTableMessage = loading
     ? 'Загрузка…'
     : failed

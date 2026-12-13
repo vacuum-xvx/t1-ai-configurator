@@ -52,6 +52,13 @@ public class AppUser {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    /** Личный токен Hugging Face, зашифрован. Наружу отдаём только «задан / не задан». */
+    @Column(name = "hf_token_enc", columnDefinition = "TEXT")
+    private String hfTokenEnc;
+
+    @Column(name = "hf_token_updated_at")
+    private Instant hfTokenUpdatedAt;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {

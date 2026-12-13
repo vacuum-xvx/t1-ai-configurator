@@ -34,6 +34,8 @@ import com.example.backend.entity.StandJobStatus;
 import com.example.backend.entity.StandVerificationLevel;
 import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.AiModelRepository;
+import com.example.backend.repository.AppUserRepository;
+import com.example.backend.security.CurrentUser;
 import com.example.backend.repository.BenchmarkTestRepository;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.GpuRepository;
@@ -59,6 +61,10 @@ public class StandJobService {
     private final StandAgentAuthService authService;
     private final StandRoutingEngine routingEngine;
     private final ObjectMapper objectMapper;
+
+    /** Необязательно: в юнит-тестах сервис собирают без него – тогда заявка просто без автора. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AppUserRepository userRepository;
 
     @Autowired
     public StandJobService(
@@ -142,6 +148,9 @@ public class StandJobService {
         }
 
         StandJob job = new StandJob();
+        if (userRepository != null) {
+            CurrentUser.username().flatMap(userRepository::findByUsernameIgnoreCase).ifPresent(job::setAuthor);
+        }
 
         job.setCalculation(calculation);
         job.setTargetStand(targetStand);
@@ -216,6 +225,16 @@ public class StandJobService {
         return jobs.stream()
                 .map(job -> toResponse(job, sourceTypesByTestId))
                 .toList();
+    }
+
+    /** «Мои тесты» в профиле: последние заявки автора. */
+    @Transactional(readOnly = true)
+    public List<StandJobResponseDto> getForAuthor(Long authorId, int limit) {
+        int size = Math.max(1, Math.min(limit, MAX_JOBS_LIMIT));
+        List<StandJob> jobs = jobRepository.findRecentForAuthor(
+                authorId, org.springframework.data.domain.PageRequest.of(0, size));
+        Map<Long, TestSourceType> sourceTypesByTestId = loadSourceTypesForDeletedStands(jobs);
+        return jobs.stream().map(job -> toResponse(job, sourceTypesByTestId)).toList();
     }
 
     @Transactional(readOnly = true)

@@ -124,6 +124,11 @@ public class StandJob {
     @Column(name = "network_rtt_ms")
     private Double networkRttMs;
 
+    /** Кто поставил заявку; null – старые и автоматические заявки. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id")
+    private AppUser author;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 

@@ -32,6 +32,9 @@ import type {
   StandImageCheck,
   StandInput,
   StandJob,
+  Profile,
+  Favorite,
+  FavoriteKind,
   StandJobInput,
   StandJobRouting,
   StandRegistry,
@@ -202,6 +205,27 @@ export const api = {
     return user;
   },
   getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
+  getProfile: (signal?: AbortSignal) => request<Profile>('/profile', { signal }),
+  setHfToken: (token: string) =>
+    request<Profile>('/profile/hf-token', { method: 'PUT', body: JSON.stringify({ token }) }),
+  clearHfToken: () => request<Profile>('/profile/hf-token', { method: 'DELETE' }),
+  addSshKey: (name: string, privateKey: string) =>
+    request<Profile>('/profile/ssh-keys', {
+      method: 'POST',
+      body: JSON.stringify({ name, privateKey }),
+    }),
+  deleteSshKey: (id: Id) =>
+    request<Profile>('/profile/ssh-keys/' + encodeURIComponent(id), { method: 'DELETE' }),
+  getFavorites: (signal?: AbortSignal) => request<Favorite[]>('/profile/favorites', { signal }),
+  addFavorite: (kind: FavoriteKind, itemId: Id) =>
+    request<void>('/profile/favorites/' + kind + '/' + encodeURIComponent(itemId), {
+      method: 'PUT',
+    }),
+  removeFavorite: (kind: FavoriteKind, itemId: Id) =>
+    request<void>('/profile/favorites/' + kind + '/' + encodeURIComponent(itemId), {
+      method: 'DELETE',
+    }),
+  getMyStandJobs: (signal?: AbortSignal) => request<StandJob[]>('/profile/tests', { signal }),
   getUsers: (signal?: AbortSignal) => request<UserAccount[]>('/users', { signal }),
   createUser: (input: CreateUserInput) =>
     request<UserAccount>('/users', { method: 'POST', body: JSON.stringify(input) }),

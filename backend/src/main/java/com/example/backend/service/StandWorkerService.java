@@ -81,8 +81,19 @@ public class StandWorkerService {
                 job.getBenchTool(),
                 standJobService.toVariantDto(job),
                 standJobService.toLoadDto(job),
-                toTargetDto(stand)
+                toTargetDto(stand),
+                authorHfToken(job)
         );
+    }
+
+    /** Личный токен автора важнее общего; не расшифровался (сменили ключ) – молча берём общий. */
+    private String authorHfToken(StandJob job) {
+        if (job.getAuthor() == null || job.getAuthor().getHfTokenEnc() == null) return null;
+        try {
+            return cryptoService.decrypt(job.getAuthor().getHfTokenEnc());
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     public WorkerJobProgressResponseDto reportProgress(Long jobId, WorkerJobProgressRequestDto dto) {

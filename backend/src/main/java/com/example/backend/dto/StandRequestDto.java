@@ -89,6 +89,9 @@ public class StandRequestDto {
 
     private String sshSecret;
 
+    /** Сохранённый в профиле SSH-ключ вместо sshSecret: сервис подставит его сам, ключ не ходит через браузер. */
+    private Long sshKeyId;
+
     private String sshKnownHostKey;
 
     private Boolean sshIsContainer;

@@ -106,6 +106,11 @@ public class StandService {
     private final SsrfGuard ssrfGuard;
     private final ObjectMapper objectMapper;
 
+    /** Необязательно: в юнит-тестах сервис собирают без него – тогда sshKeyId не поддерживается. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private ProfileService profileService;
+
     @Autowired
     public StandService(
             StandRepository standRepository,
@@ -1120,7 +1125,16 @@ public class StandService {
                 ? dto.getSshAuthType()
                 : (stand.getSshAuthType() != null ? stand.getSshAuthType() : StandSshAuthType.KEY));
 
-        if (dto.getSshSecret() != null && !dto.getSshSecret().isBlank()) {
+        if (dto.getSshKeyId() != null) {
+            String key = profileService == null ? null : com.example.backend.security.CurrentUser.username()
+                    .flatMap(username -> profileService.ownSshKey(username, dto.getSshKeyId()))
+                    .orElse(null);
+            if (key == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Сохранённый SSH-ключ не найден");
+            }
+            stand.setSshAuthType(StandSshAuthType.KEY);
+            stand.setSshSecretEnc(cryptoService.encrypt(key));
+        } else if (dto.getSshSecret() != null && !dto.getSshSecret().isBlank()) {
             stand.setSshSecretEnc(cryptoService.encrypt(dto.getSshSecret()));
         }
         if (dto.getSshKnownHostKey() != null && !dto.getSshKnownHostKey().isBlank()) {

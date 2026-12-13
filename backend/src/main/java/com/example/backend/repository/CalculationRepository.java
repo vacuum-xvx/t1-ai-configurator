@@ -6,4 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import com.example.backend.entity.Calculation;
 
 public interface CalculationRepository extends JpaRepository<Calculation, Long>, JpaSpecificationExecutor<Calculation> {
+
+    long countByAuthorIgnoreCase(String author);
+
 }

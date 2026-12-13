@@ -162,7 +162,12 @@ function loadLabel(load?: StandJob['load']) {
   );
 }
 
-export default function StandJobsList() {
+export default function StandJobsList({
+  load = api.getStandJobs,
+}: {
+  /** Откуда брать заявки: по умолчанию все, в профиле – только свои. */
+  load?: (signal: AbortSignal) => Promise<StandJob[]>;
+} = {}) {
   const canCancel = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const [list, setList] = useState<{ jobs?: StandJob[]; error?: string } | null>(null);
   const [authors, setAuthors] = useState(new Map<number, string | null | undefined>());
@@ -201,7 +206,7 @@ export default function StandJobsList() {
       refreshing = true;
       const requestRevision = revision.current;
       try {
-        const jobs = await api.getStandJobs(signal);
+        const jobs = await load(signal);
         if (!signal.aborted && requestRevision === revision.current) {
           setList({ jobs });
           loadAuthors(jobs);
@@ -225,7 +230,7 @@ export default function StandJobsList() {
       clearInterval(timer);
       controller.abort();
     };
-  }, []);
+  }, [load]);
 
   async function cancel(id: number) {
     if (!canCancel || pendingCancellations.current.has(id)) return;
