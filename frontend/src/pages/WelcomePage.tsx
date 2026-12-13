@@ -183,11 +183,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
             className="absolute inset-x-0 top-0 -z-10 h-[900px] bg-[radial-gradient(45%_40%_at_15%_10%,#dce9ff_0%,transparent_75%),radial-gradient(40%_35%_at_88%_18%,#dff6ff_0%,transparent_75%),linear-gradient(180deg,#f7faff_0%,#ffffff_70%)]"
           />
           <div className="mx-auto max-w-[1240px] px-5 pt-16 pb-12 text-center sm:px-8 sm:pt-24">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-200">
-              <span className="size-1.5 rounded-full bg-[#1570ef]" aria-hidden />
-              Подбор серверов под инференс LLM
-            </span>
-            <h1 className="mx-auto mt-7 max-w-[1100px] text-[clamp(2.4rem,6vw,5rem)] leading-[1.02] font-extrabold tracking-[-0.045em]">
+            <h1 className="mx-auto max-w-[1100px] text-[clamp(2.4rem,6vw,5rem)] leading-[1.02] font-extrabold tracking-[-0.045em]">
               Сервер под нейросеть
               <br />
               <span className="bg-linear-to-r from-[#1570ef] via-[#3b82f6] to-[#06b6d4] bg-clip-text text-transparent">
