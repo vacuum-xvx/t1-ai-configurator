@@ -486,6 +486,9 @@ function ResultContent({ data }: { data: ResultState }) {
   const [loadingGpuId, setLoadingGpuId] = useState<number | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('totalTcoRub');
   const [candidateQuery, setCandidateQuery] = useState('');
+  // Простые фильтры вместо порогов: бюджет на вложения и только то, что подтверждено замерами
+  const [budgetMln, setBudgetMln] = useState('');
+  const [onlyTested, setOnlyTested] = useState(false);
   const [candidatePage, setCandidatePage] = useState(1);
   const [openTestId, setOpenTestId] = useState<string | null>(null);
   // Заявки на тесты: кнопка «Тестировать» не даёт отправить одну конфигурацию дважды.
@@ -559,8 +562,15 @@ function ResultContent({ data }: { data: ResultState }) {
     });
   }
   const rows = resultRows(response);
-  const filteredRows = rows.filter((row) =>
-    matchesQuery(candidateQuery, row.gpuName, row.platformName)
+  const budgetRub = Number(budgetMln.replace(',', '.')) * 1_000_000;
+  const filteredRows = rows.filter(
+    (row) =>
+      matchesQuery(candidateQuery, row.gpuName, row.platformName) &&
+      (!budgetRub || (row.capexRub != null && row.capexRub <= budgetRub)) &&
+      (!onlyTested ||
+        [row.speed.ttft.text, row.speed.tpot.text].some(
+          (text) => text === 'подтверждено тестом' || text === 'с поправкой'
+        ))
   );
   filteredRows.sort((a, b) => compareCandidates(a, b, sortKey));
   const candidatePageCount = Math.max(1, Math.ceil(filteredRows.length / RESULT_PAGE_SIZE));
@@ -947,16 +957,45 @@ function ResultContent({ data }: { data: ResultState }) {
           </div>
         </div>
 
-        {rows.length > RESULT_PAGE_SIZE && (
-          <ResultSearch
-            label="Поиск по кандидатам"
-            value={candidateQuery}
-            onChange={(value) => {
-              setExpanded(null);
-              setCandidateQuery(value);
-              setCandidatePage(1);
-            }}
-          />
+        {rows.length > 1 && (
+          <div className="flex flex-wrap items-center gap-3">
+            {rows.length > RESULT_PAGE_SIZE && (
+              <ResultSearch
+                label="Поиск по кандидатам"
+                value={candidateQuery}
+                onChange={(value) => {
+                  setExpanded(null);
+                  setCandidateQuery(value);
+                  setCandidatePage(1);
+                }}
+              />
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Бюджет до</span>
+              <Input
+                inputMode="decimal"
+                value={budgetMln}
+                placeholder="любой"
+                aria-label="Бюджет на вложения, млн ₽"
+                onChange={(event) => {
+                  setBudgetMln(event.target.value);
+                  setCandidatePage(1);
+                }}
+                className="h-9 w-24"
+              />
+              <span className="text-muted-foreground">млн ₽</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={onlyTested}
+                onCheckedChange={(checked) => {
+                  setOnlyTested(checked === true);
+                  setCandidatePage(1);
+                }}
+              />
+              Только подтверждённые тестами
+            </label>
+          </div>
         )}
         {rows.length ? (
           <div
