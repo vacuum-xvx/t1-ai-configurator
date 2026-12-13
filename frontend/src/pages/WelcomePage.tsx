@@ -2,7 +2,7 @@ import ServerDiagram from '@/components/ServerDiagram';
 import StandExample from '@/components/StandExample';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowDown, ArrowRight, Check, ChevronRight, Maximize2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, Maximize2 } from 'lucide-react';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
@@ -29,6 +29,11 @@ const examples = [
 
 const workflow = [
   [
+    'ТЗ заказчика',
+    'Переводить «20 токенов в секунду на пользователя» в задержки и нагрузку вручную.',
+    'Поля ТЗ переносятся одной формой, пересчёт в TPOT, TTFT и RPS – автоматически.',
+  ],
+  [
     'Совместимость',
     'Сверять слоты, объём памяти и форматы весов для каждой карты.',
     'Сервис проверяет каталог и показывает причину отсева каждого варианта.',
@@ -41,7 +46,7 @@ const workflow = [
   [
     'Тестирование',
     'Искать свободный стенд, запускать тест и переносить метрики в таблицу.',
-    'Планировщик находит стенд, а исполнитель передаёт результаты теста в каталог.',
+    'Планировщик находит стенд, а замеры сами поправляют прогноз скорости.',
   ],
   [
     'Предложение',
@@ -50,39 +55,47 @@ const workflow = [
   ],
 ];
 
+/** Путь инженера от ТЗ до КП – то, что сервис делает по шагам. */
+const flow = [
+  ['ТЗ', 'Перенести требования', 'Модель, точность, пользователи, скорость и задержки – как в ТЗ.'],
+  [
+    'Сборка',
+    'Завести сборку',
+    'Сервер заказчика с CPU, памятью, сетью и картами, если они уже есть.',
+  ],
+  [
+    'Расчёт',
+    'Выбрать задачу',
+    'Новая сборка под нагрузку, проверка своего оборудования или что потянет сборка.',
+  ],
+  ['Стенд', 'Проверить на железе', 'Тест на свободном стенде, замеры уточняют прогноз.'],
+  ['КП', 'Отдать заказчику', 'Сравнение двух вариантов и предложение по ссылке.'],
+];
+
 const scenarios = [
   {
-    label: 'Новый сервер',
-    compact: 'Поставка',
+    label: 'Новая сборка',
     to: '/',
-    action: 'Начать расчёт',
-    title: 'Сколько GPU',
-    prefix: 'нужно для ',
-    accent: 'LLM?',
+    action: 'Подобрать сборку',
+    title: 'Сколько GPU и серверов нужно под модель и нагрузку',
     description:
-      'Выберите модель и задайте нагрузку. Сравните серверы по скорости и стоимости владения, затем проверьте прогноз на стенде.',
+      'Сервис переберёт сборки и карты из каталога, посчитает скорость, число серверов и стоимость владения за пять лет.',
   },
   {
-    label: 'Проверить сервер',
-    compact: 'Проверка',
+    label: 'Своё оборудование',
     to: '/?task=check',
-    action: 'Проверить сервер',
-    title: 'Хватит ли GPU',
-    prefix: 'для ',
-    accent: 'вашей LLM?',
+    action: 'Проверить сборку',
+    title: 'Хватит ли сборки заказчика под новую модель',
     description:
-      'Укажите сервер заказчика и установленные карты. Узнайте, хватит ли памяти и скорости для выбранной модели и что потребуется докупить.',
+      'Укажите сборку и установленные карты. Сервис покажет, хватит ли памяти и скорости и что придётся докупить для масштабирования.',
   },
   {
-    label: 'Подобрать GPU',
-    compact: 'Выбор GPU',
-    to: '/?task=upgrade',
-    action: 'Найти видеокарты',
-    title: 'Какие GPU',
-    prefix: 'подойдут ',
-    accent: 'вам?',
+    label: 'Что потянет сборка',
+    to: '/?task=models',
+    action: 'Посмотреть модели',
+    title: 'Какие модели запустятся на сборке и с какой скоростью',
     description:
-      'Выберите сервер из каталога. Сравните совместимые карты, проверьте задержки и узнайте, сколько GPU потребуется под вашу нагрузку.',
+      'Список моделей каталога с прогнозом задержек и памяти – для разговора с заказчиком до расчёта.',
   },
 ];
 
@@ -95,22 +108,25 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
   const start = signedIn ? '/' : '/login';
   return (
     <div className="min-h-dvh bg-white text-[#101828]">
-      <header className="border-b border-sky-200/15 bg-[#030815] text-white">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-5 py-5 sm:px-10 lg:px-14">
-          <ConfiguratorBrand className="[&_small]:text-slate-400" />
-          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-300 lg:flex">
-            <a className="hover:text-sky-300" href="#example">
+      <header className="border-b">
+        <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-4 px-5 py-4 sm:px-10 lg:px-14">
+          <ConfiguratorBrand />
+          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 lg:flex">
+            <a className="hover:text-link" href="#flow">
+              Как работаем
+            </a>
+            <a className="hover:text-link" href="#example">
               Пример расчёта
             </a>
-            <a className="hover:text-sky-300" href="#stands">
+            <a className="hover:text-link" href="#stands">
               Тест на стенде
             </a>
-            <a className="hover:text-sky-300" href="#process">
+            <a className="hover:text-link" href="#process">
               Что ускорили
             </a>
           </nav>
           <Link
-            className="inline-flex items-center gap-2 rounded-full border border-sky-200/30 px-5 py-2.5 text-sm font-semibold transition-colors hover:border-sky-200 hover:bg-sky-300/10"
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
             to={start}
           >
             {signedIn ? 'К расчёту' : 'Войти'} <ArrowRight className="size-4" />
@@ -118,65 +134,68 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
         </div>
       </header>
       <main>
-        <section className="relative isolate overflow-hidden bg-[#030815] text-white">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_72%_78%,#08358485,transparent_50%),radial-gradient(ellipse_at_15%_110%,#032250,transparent_45%)]"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(#5ea6ef10_1px,transparent_1px),linear-gradient(90deg,#5ea6ef10_1px,transparent_1px)] bg-size-[52px_52px] [mask-image:linear-gradient(105deg,transparent_14%,black_85%)]"
-          />
-          <div className="mx-auto grid max-w-[1400px] items-center gap-5 px-5 py-10 sm:px-10 lg:grid-cols-[1fr_1.05fr] lg:gap-0 lg:px-14 xl:py-12">
+        <section className="bg-[#f3f7fc]">
+          <div className="mx-auto grid max-w-[1320px] items-center gap-10 px-5 py-12 sm:px-10 lg:grid-cols-[1fr_1fr] lg:px-14 lg:py-16">
             <div>
+              <p className="mb-3 text-sm font-semibold text-link">
+                Конфигуратор серверов для инференса LLM
+              </p>
+              <h1 className="text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[44px]">
+                От ТЗ заказчика до коммерческого предложения
+              </h1>
+              <p className="mt-5 max-w-[34rem] text-base leading-relaxed text-slate-600 sm:text-lg">
+                Подбираем сервер и GPU под модель и нагрузку, проверяем прогноз на стендах и
+                собираем сравнение для заказчика. Расчёт, на который уходил день, – за несколько
+                минут.
+              </p>
               <div
                 role="group"
                 aria-label="Задача инженера"
-                className="mb-8 inline-flex rounded-full border border-white/15 bg-white/5 p-1 text-xs font-semibold sm:text-sm"
+                className="mt-8 grid gap-2 sm:grid-cols-3"
               >
-                {scenarios.map(({ label, compact }, i) => (
+                {scenarios.map(({ label }, i) => (
                   <button
                     key={label}
-                    aria-label={label}
                     type="button"
                     aria-pressed={scenario === i}
-                    className="rounded-full px-2 py-2 text-slate-300 transition-colors hover:text-white aria-pressed:bg-[#164886] aria-pressed:text-white aria-pressed:ring-1 aria-pressed:ring-sky-300/40 sm:px-3"
+                    className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-primary/60 aria-pressed:border-primary aria-pressed:text-link aria-pressed:ring-1 aria-pressed:ring-primary"
                     onClick={() => setScenario(i)}
                   >
-                    <span className="sm:hidden">{compact}</span>
-                    <span className="hidden sm:inline">{label}</span>
+                    {label}
                   </button>
                 ))}
               </div>
-              <h1 className="text-[clamp(2.27rem,5.56vw,5rem)] leading-[1.04] font-bold tracking-[-0.055em]">
-                {goal.title}
-                <br />
-                {goal.prefix}
-                <span className="bg-linear-to-r from-[#49dfff] to-[#4081ff] bg-clip-text text-transparent">
-                  {goal.accent}
-                </span>
-              </h1>
-              <p className="mt-6 max-w-[31rem] text-base leading-relaxed text-slate-300 sm:text-lg">
-                {goal.description}
-              </p>
-              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-4 sm:gap-x-7">
+              <div className="mt-5 rounded-xl border bg-white p-5">
+                <h2 className="text-lg font-semibold">{goal.title}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">{goal.description}</p>
                 <Link
                   to={signedIn ? destination : '/login'}
                   state={{ from: destination }}
-                  className="inline-flex items-center gap-3 rounded-full bg-[#086dff] px-5 py-4 text-sm font-semibold text-white shadow-[0_8px_36px_-6px_#006dff70] transition-colors hover:bg-[#2681ff] sm:px-7"
+                  className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-link hover:underline"
                 >
                   {goal.action} <ArrowRight className="size-4" />
                 </Link>
-                <a
-                  href="#example"
-                  className="inline-flex items-center gap-2 text-sm font-semibold hover:text-sky-300"
-                >
-                  Смотреть пример <ArrowDown className="size-4" />
-                </a>
               </div>
             </div>
             <ServerDiagram />
           </div>
+        </section>
+
+        <section id="flow" className="mx-auto max-w-[1320px] px-5 py-12 sm:px-10 lg:px-14 lg:py-16">
+          <h2 className="mb-8 text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[36px]">
+            Как работает инженер
+          </h2>
+          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {flow.map(([tag, title, note], i) => (
+              <li key={tag} className="relative rounded-xl border p-5">
+                <span className="text-sm font-semibold text-link tabular-nums">
+                  {i + 1}. {tag}
+                </span>
+                <h3 className="mt-2 font-semibold">{title}</h3>
+                <p className="mt-1 text-sm leading-6 text-slate-600">{note}</p>
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section id="example" className="bg-[#f3f7fc]">
@@ -186,7 +205,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
                 <p className="mb-2 text-sm font-semibold text-link">
                   Пример на демоданных · Qwen3-8B
                 </p>
-                <h2 className="text-3xl leading-tight font-bold tracking-[-0.04em] sm:text-[42px]">
+                <h2 className="text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[36px]">
                   Как проходит расчёт
                 </h2>
               </div>
@@ -272,7 +291,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           id="process"
           className="mx-auto max-w-[1320px] px-5 py-14 sm:px-10 lg:px-14 lg:py-20"
         >
-          <h2 className="mb-9 text-3xl leading-tight font-bold tracking-[-0.04em] sm:text-[42px]">
+          <h2 className="mb-9 text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[36px]">
             Что ускорили в работе инженера
           </h2>
           <div className="hidden gap-10 border-b pb-4 text-sm font-semibold text-slate-500 md:grid md:grid-cols-[1fr_2fr_2fr]">
@@ -296,13 +315,13 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               </p>
             </div>
           ))}
-          <div className="mt-12 flex flex-wrap items-center justify-between gap-6 rounded-2xl bg-[#005fd6] px-7 py-9 text-white sm:px-10">
+          <div className="mt-12 flex flex-wrap items-center justify-between gap-6 rounded-2xl bg-primary px-7 py-9 text-white sm:px-10">
             <div>
               <h3 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                 Начните с задачи заказчика
               </h3>
               <p className="mt-2 text-sm leading-6 text-blue-50">
-                Выберите модель из каталога или откройте тир-лист по задачам.
+                Перенесите ТЗ, выберите задачу – остальное посчитает сервис.
               </p>
             </div>
             <Link

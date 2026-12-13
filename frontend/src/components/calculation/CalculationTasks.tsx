@@ -29,7 +29,12 @@ export function CalculationTasks({
   disabled: boolean;
 }) {
   return (
-    <div role="group" aria-label="Задача расчёта" className="grid grid-cols-3 gap-1.5 sm:gap-3">
+    <div
+      role="group"
+      data-tour="tasks"
+      aria-label="Задача расчёта"
+      className="grid grid-cols-3 gap-1.5 sm:gap-3"
+    >
       {tasks.map(({ id, title, note, icon: Icon }) => (
         <button
           type="button"

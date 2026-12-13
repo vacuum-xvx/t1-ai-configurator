@@ -7,6 +7,7 @@ import { Icon } from '@iconify/react';
 import { Users } from 'lucide-react';
 import { Button } from './button';
 import QuickSearch from './QuickSearch';
+import Tour from './Tour';
 import ConfiguratorBrand from './ConfiguratorBrand';
 
 export type LayoutContext = AuthUser & {
@@ -87,6 +88,7 @@ export function Layout({ user }: { user: AuthUser }) {
           </NavLink>
           <NavLink
             to="/compare"
+            data-tour="nav-compare"
             className={({ isActive }) =>
               `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
             }
@@ -109,6 +111,7 @@ export function Layout({ user }: { user: AuthUser }) {
           </div>
           <NavLink
             to="/catalog"
+            data-tour="nav-catalog"
             className={({ isActive }) =>
               `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
             }
@@ -127,6 +130,7 @@ export function Layout({ user }: { user: AuthUser }) {
           </NavLink>
           <NavLink
             to="/stands"
+            data-tour="nav-stands"
             className={({ isActive }) =>
               `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
             }
@@ -208,7 +212,10 @@ export function Layout({ user }: { user: AuthUser }) {
             {page.section} <Icon icon="solar:alt-arrow-right-linear" />{' '}
             <b className="text-foreground">{pageTitle}</b>
           </div>
-          <QuickSearch admin={isAdmin} username={name} />
+          <div className="flex items-center gap-2">
+            <Tour />
+            <QuickSearch admin={isAdmin} username={name} />
+          </div>
         </header>
 
         <main className="flex-1 flex flex-col">
