@@ -6,6 +6,7 @@ import { displayText } from '@/lib/utils';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import ConfigurationTestLinks from '@/components/tests/ConfigurationTestLinks';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import InfoHint from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -49,30 +50,30 @@ export default function OwnEquipmentFields({
     <>
       {(builds.length > 0 || mode === 'catalog') && (
         <div className="w-full max-w-80">
-        <Controller
-          name="equipment_mode"
-          control={form.control}
-          render={({ field }) => (
-            <OwnEquipmentOptions
-              label="Источник оборудования"
-              options={[
-                { value: 'manual', label: 'Сервер и GPU' },
-                { value: 'catalog', label: 'Конфигурация LLM' },
-              ]}
-              value={field.value === 'catalog' ? 'catalog' : 'manual'}
-              onChange={(value) => {
-                field.onChange(value);
-                form.clearErrors([
-                  'configuration',
-                  'gpu',
-                  'server_platform',
-                  'cards_per_server',
-                  'existing_servers',
-                ]);
-              }}
-            />
-          )}
-        />
+          <Controller
+            name="equipment_mode"
+            control={form.control}
+            render={({ field }) => (
+              <OwnEquipmentOptions
+                label="Источник оборудования"
+                options={[
+                  { value: 'manual', label: 'Сервер и GPU' },
+                  { value: 'catalog', label: 'Конфигурация LLM' },
+                ]}
+                value={field.value === 'catalog' ? 'catalog' : 'manual'}
+                onChange={(value) => {
+                  field.onChange(value);
+                  form.clearErrors([
+                    'configuration',
+                    'gpu',
+                    'server_platform',
+                    'cards_per_server',
+                    'existing_servers',
+                  ]);
+                }}
+              />
+            )}
+          />
         </div>
       )}
       {modelField}
@@ -156,7 +157,13 @@ export default function OwnEquipmentFields({
       ) : (
         <div className="grid grid-cols-2 gap-3 @max-[256px]/own-form:grid-cols-1">
           <Field className="col-span-full" data-invalid={!!errors.server_platform}>
-            <FieldLabel htmlFor="own-platform">Сервер заказчика</FieldLabel>
+            <FieldLabel htmlFor="own-platform">
+              Сервер заказчика
+              <InfoHint label="Зачем сервер">
+                Из сборки возьмём слоты, процессоры и питание. Без сервера в мощности учитываем
+                только GPU.
+              </InfoHint>
+            </FieldLabel>
             <Controller
               name="server_platform"
               control={form.control}
@@ -237,18 +244,22 @@ export default function OwnEquipmentFields({
               )}
             />
             <FieldError id="own-platform-error">{errors.server_platform?.message}</FieldError>
-            {platform === 'auto' ? (
-              <FieldDescription>В мощности сервера учитываются только GPU.</FieldDescription>
-            ) : (
-              platformSummary(platforms.find(({ id }) => String(id) === platform)) && (
-                <FieldDescription>
-                  {platformSummary(platforms.find(({ id }) => String(id) === platform))}
-                </FieldDescription>
-              )
-            )}
+            {platform === 'auto'
+              ? null
+              : platformSummary(platforms.find(({ id }) => String(id) === platform)) && (
+                  <FieldDescription>
+                    {platformSummary(platforms.find(({ id }) => String(id) === platform))}
+                  </FieldDescription>
+                )}
           </Field>
           <Field data-invalid={!!errors.gpu} className="col-span-full">
-            <FieldLabel htmlFor="own-gpu">GPU</FieldLabel>
+            <FieldLabel htmlFor="own-gpu">
+              GPU
+              <InfoHint label="Автоподбор GPU">
+                «Автоподбор» сравнит совместимые карты из каталога для выбранного сервера. Карты уже
+                стоят – выберите их.
+              </InfoHint>
+            </FieldLabel>
             <Controller
               name="gpu"
               control={form.control}
@@ -281,13 +292,6 @@ export default function OwnEquipmentFields({
               )}
             />
             <FieldError id="own-gpu-error">{errors.gpu?.message}</FieldError>
-            {autoGpu && (
-              <FieldDescription>
-                {platform !== 'auto'
-                  ? 'Автоподбор: сравним совместимые GPU из каталога для этого сервера.'
-                  : 'Оставьте «Автоподбор» и выберите сервер выше, либо укажите конкретную GPU.'}
-              </FieldDescription>
-            )}
           </Field>
           {!autoGpu && (
             <Field data-invalid={!!errors.cards_per_server}>
