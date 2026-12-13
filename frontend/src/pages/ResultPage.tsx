@@ -37,7 +37,7 @@ import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
 import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
-import { displayText } from '@/lib/utils';
+import { cn, displayText } from '@/lib/utils';
 import { testSourceMeta } from '@/components/tests/testFields';
 import StandTestButton from '@/components/result/StandTestButton';
 import { Input } from '@/components/ui/input';
@@ -967,7 +967,7 @@ function ResultContent({ data }: { data: ResultState }) {
             <table
               role="table"
               aria-label={single ? 'Конфигурация' : 'Кандидаты'}
-              className="result-candidates-table w-full text-xs"
+              className={cn('result-candidates-table w-full text-xs', demo && 'compact-actions')}
             >
               <thead
                 role="rowgroup"

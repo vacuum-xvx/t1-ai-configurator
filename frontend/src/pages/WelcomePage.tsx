@@ -78,11 +78,10 @@ const shots = [
 
 // Где на снимке «Что потянет сборка» стоят детали (доли кадра 2400 × 1520)
 const heroMarkers: Marker[] = [
-  // Рядом с деталью, а не поверх: над переключателем профиля, справа от бейджа и шкалы, слева от скорости
-  { n: 1, x: 0.369, y: 0.534 },
-  { n: 2, x: 0.197, y: 0.8 },
-  { n: 3, x: 0.68, y: 0.8 },
-  { n: 4, x: 0.742, y: 0.775 },
+  { n: 1, x1: 0.249, y1: 0.543, x2: 0.486, y2: 0.614, tag: 'tl' },
+  { n: 2, x1: 0.068, y1: 0.787, x2: 0.184, y2: 0.823, tag: 'tr' },
+  { n: 3, x1: 0.424, y1: 0.753, x2: 0.67, y2: 0.82, tag: 'tr' },
+  { n: 4, x1: 0.76, y1: 0.753, x2: 0.862, y2: 0.82, tag: 'tl' },
 ];
 
 const heroNotes = [
@@ -99,8 +98,11 @@ const highlights: [LucideIcon, string, string][] = [
 ];
 
 /** Снимок интерфейса в рамке браузера. Без увеличения: при зуме снимок теряет чёткость. */
-/** Номерные метки на снимке: x и y – доля ширины и высоты кадра, где стоит деталь. */
-type Marker = { n: number; x: number; y: number };
+/**
+ * Выделенная деталь на снимке: рамка (доли ширины и высоты кадра) и номер на её углу –
+ * угол выбран там, где номер ничего не закрывает.
+ */
+type Marker = { n: number; x1: number; y1: number; x2: number; y2: number; tag: 'tl' | 'tr' };
 
 function Shot({
   image,
@@ -131,14 +133,26 @@ function Shot({
           decoding="async"
           className="aspect-[1.58] w-full object-cover object-top"
         />
-        {markers.map(({ n, x, y }) => (
+        {markers.map(({ n, x1, y1, x2, y2, tag }) => (
           <span
             key={n}
             aria-hidden
-            style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-            className="absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#1570ef] text-sm font-bold text-white shadow-[0_4px_14px_rgba(21,112,239,0.5)] ring-4 ring-white"
+            style={{
+              left: `${x1 * 100}%`,
+              top: `${y1 * 100}%`,
+              width: `${(x2 - x1) * 100}%`,
+              height: `${(y2 - y1) * 100}%`,
+            }}
+            className="absolute rounded-lg bg-[#1570ef]/[0.06] ring-2 ring-[#1570ef]"
           >
-            {n}
+            <span
+              className={cn(
+                'absolute -top-2.5 grid size-5 place-items-center rounded-full bg-[#1570ef] text-[11px] font-bold text-white ring-2 ring-white',
+                tag === 'tl' ? '-left-2.5' : '-right-2.5'
+              )}
+            >
+              {n}
+            </span>
           </span>
         ))}
       </div>

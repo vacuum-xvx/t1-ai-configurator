@@ -55,6 +55,11 @@
   width: clamp(7.5rem, 10%, 10rem);
 }
 
+/* Демо-вход: «Тестировать» нет, в столбце только «…» – не оставляем пустую полосу */
+.result-candidates-table.compact-actions > thead .candidate-actions {
+  width: 3rem;
+}
+
 .result-candidates-table .candidate-cell-label,
 .result-candidates-table .candidate-select-label {
   display: none;
