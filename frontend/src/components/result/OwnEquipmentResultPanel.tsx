@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useIsDemo } from '@/lib/role';
 import { Icon } from '@iconify/react';
 import { Link } from 'react-router';
 import { api } from '@/api';
@@ -374,11 +375,12 @@ export function OwnEquipmentStandCheck({
   candidate?: CandidateRow;
   disabled: boolean;
 }) {
+  const demo = useIsDemo();
   const [jobs, setJobs] = useState<StandJob[]>([]);
   const calculationId = check?.result.calculationId ?? check?.result.id;
   const ready = !!(calculationId && candidate?.gpuId && candidate?.tp && candidate.canSendToTest);
   useEffect(() => {
-    if (!ready || disabled) return;
+    if (!ready || disabled || demo) return;
     const controller = new AbortController();
     api.getStandJobs(controller.signal).then(
       (items) => {
@@ -387,22 +389,10 @@ export function OwnEquipmentStandCheck({
       () => {}
     );
     return () => controller.abort();
-  }, [calculationId, ready, disabled]);
+  }, [calculationId, ready, disabled, demo]);
 
-  if (disabled || !ready || !check || !candidate) {
-    return (
-      <Button
-        type="button"
-        variant="outline"
-        disabled
-        title="Доступно после расчёта конфигурации, которую можно протестировать"
-        className="w-full"
-      >
-        <Icon icon="solar:test-tube-linear" aria-hidden="true" />
-        Проверить на стенде
-      </Button>
-    );
-  }
+  // Кнопка появляется, когда есть что проверять; демо-вход заявки на стенды не ставит
+  if (demo || disabled || !ready || !check || !candidate) return null;
 
   return (
     <StandTestButton

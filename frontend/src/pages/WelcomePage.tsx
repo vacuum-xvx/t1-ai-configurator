@@ -1,323 +1,408 @@
-import ServerDiagram from '@/components/ServerDiagram';
-import StandExample from '@/components/StandExample';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, Check, ChevronRight, Maximize2 } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  FlaskConical,
+  Gauge,
+  Layers,
+  Link2,
+  ListChecks,
+  Server,
+  Sparkles,
+  Tag,
+  TrendingUp,
+  type LucideIcon,
+} from 'lucide-react';
+import ModelLogo from '@/components/ModelLogo';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 
-// Снимки настоящего интерфейса (демоданные, без цен и имён заказчиков)
-const examples = [
+// Публичная страница для жюри и заказчика: без входа, без цен и без имён заказчиков.
+// Скриншоты – настоящий интерфейс на демоданных.
+
+const models = ['Qwen', 'Llama', 'DeepSeek', 'GLM', 'Gemma', 'Mistral', 'Kimi', 'gpt-oss'];
+
+const tasks: { icon: LucideIcon; title: string; text: string; to: string }[] = [
   {
-    title: 'Модель и нагрузка',
-    note: 'Выберите модель из каталога или тир-листа и профиль нагрузки: чат, поиск по документам или пакетная обработка. Цифры из ТЗ переносятся одной формой.',
+    icon: Layers,
+    title: 'Новая сборка',
+    text: 'Какой сервер и сколько карт купить под модель и нагрузку.',
+    to: '/',
+  },
+  {
+    icon: TrendingUp,
+    title: 'Своё оборудование',
+    text: 'Хватит ли сервера заказчика и что докупить под новую LLM.',
+    to: '/?task=check',
+  },
+  {
+    icon: Sparkles,
+    title: 'Что потянет сборка',
+    text: 'Какие модели запустятся на этом железе и как быстро ответят.',
+    to: '/?task=models',
+  },
+];
+
+const journey = [
+  ['Требования', 'Модель, пользователи, скорость – цифрами из ТЗ'],
+  ['Сборка', 'Сервер заказчика по шагам, детали и цены – из прайсов'],
+  ['Расчёт', 'Варианты с памятью, скоростью и стоимостью владения'],
+  ['Стенд', 'Тест на свободном сервере, замеры уточняют прогноз'],
+  ['КП', 'Сравнение двух вариантов – ссылкой или документом'],
+];
+
+const speedups = [
+  ['Перевод ТЗ в параметры', 'вручную, в уме', 'сразу в форме'],
+  ['Подбор карт и серверов', 'таблица на каждый вариант', 'один расчёт перебирает все'],
+  ['Проверка прогноза', 'искать стенд, переносить цифры', 'стенд находится сам'],
+  ['Предложение заказчику', 'отдельный файл', 'из сравнения в один клик'],
+];
+
+const shots = [
+  {
+    key: 'models',
+    label: 'Что потянет сборка',
+    image: '/product-models.webp',
+    alt: 'Какие модели потянет 8 × NVIDIA H100 SXM: память и скорость по каждой модели',
+  },
+  {
+    key: 'wizard',
+    label: 'Новый расчёт',
     image: '/product-wizard.webp',
     alt: 'Первый шаг расчёта: выбор модели и точности весов',
   },
-  {
-    title: 'Что потянет сборка',
-    note: 'Для сервера заказчика или любой карты – какие модели поместятся в видеопамять и с какой скоростью ответят. Любую можно сразу отправить в полный расчёт.',
-    image: '/product-models.webp',
-    alt: 'Какие модели потянет 8 × NVIDIA H100 SXM: память и скорость по каждой',
-  },
 ];
 
-const workflow = [
-  [
-    'ТЗ заказчика',
-    'Переводить «20 токенов в секунду на пользователя» в задержки и нагрузку вручную.',
-    'Поля ТЗ переносятся одной формой, пересчёт в TPOT, TTFT и RPS – автоматически.',
-  ],
-  [
-    'Совместимость',
-    'Сверять слоты, объём памяти и форматы весов для каждой карты.',
-    'Сервис проверяет каталог и показывает причину отсева каждого варианта.',
-  ],
-  [
-    'Нагрузка',
-    'Пересчитывать число копий модели и серверов для каждого профиля.',
-    'Один расчёт проверяет несколько вариантов распределения модели по GPU и подбирает батч.',
-  ],
-  [
-    'Тестирование',
-    'Искать свободный стенд, запускать тест и переносить метрики в таблицу.',
-    'Планировщик находит стенд, а замеры сами поправляют прогноз скорости.',
-  ],
-  [
-    'Предложение',
-    'Сводить цены, энергозатраты и гарантию в отдельном файле.',
-    'Выберите два варианта и сформируйте коммерческое предложение из сравнения.',
-  ],
+const highlights: [LucideIcon, string, string][] = [
+  [Gauge, 'Скорость каждой модели', 'время до первого токена и генерация'],
+  [Server, 'Память по полочкам', 'веса, KV-кэш и запас на карте'],
+  [ListChecks, 'Причина каждого отсева', 'почему вариант не подошёл'],
 ];
 
-/** Путь инженера от ТЗ до КП – то, что сервис делает по шагам. */
-const flow = [
-  ['ТЗ', 'Перенести требования', 'Модель, точность, пользователи, скорость и задержки – как в ТЗ.'],
-  [
-    'Сборка',
-    'Завести сборку',
-    'Сервер заказчика с CPU, памятью, сетью и картами, если они уже есть.',
-  ],
-  [
-    'Расчёт',
-    'Выбрать задачу',
-    'Новая сборка под нагрузку, проверка своего оборудования или что потянет сборка.',
-  ],
-  ['Стенд', 'Проверить на железе', 'Тест на свободном стенде, замеры уточняют прогноз.'],
-  ['КП', 'Отдать заказчику', 'Сравнение двух вариантов и предложение по ссылке.'],
-];
-
-const scenarios = [
-  {
-    label: 'Новая сборка',
-    to: '/',
-    action: 'Подобрать сборку',
-    title: 'Сколько GPU и серверов нужно под модель и нагрузку',
-    description:
-      'Сервис переберёт сборки и карты из каталога, посчитает скорость, число серверов и стоимость владения за пять лет.',
-  },
-  {
-    label: 'Своё оборудование',
-    to: '/?task=check',
-    action: 'Проверить сборку',
-    title: 'Хватит ли сборки заказчика под новую модель',
-    description:
-      'Укажите сборку и установленные карты. Сервис покажет, хватит ли памяти и скорости и что придётся докупить для масштабирования.',
-  },
-  {
-    label: 'Что потянет сборка',
-    to: '/?task=models',
-    action: 'Посмотреть модели',
-    title: 'Какие модели запустятся на сборке и с какой скоростью',
-    description:
-      'Список моделей каталога с прогнозом задержек и памяти – для разговора с заказчиком до расчёта.',
-  },
-];
+function Shot({
+  image,
+  alt,
+  priority = false,
+}: {
+  image: string;
+  alt: string;
+  priority?: boolean;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          aria-label="Открыть снимок крупнее"
+          className="group block w-full overflow-hidden rounded-[22px] bg-white text-left shadow-[0_40px_100px_-40px_rgba(21,80,200,0.45)] ring-1 ring-slate-900/10"
+        >
+          <div className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+            <span className="size-2.5 rounded-full bg-slate-300" />
+            <span className="size-2.5 rounded-full bg-slate-300" />
+            <span className="size-2.5 rounded-full bg-slate-300" />
+            <span className="ml-3 h-5 flex-1 rounded-md bg-white ring-1 ring-slate-200" />
+          </div>
+          <img
+            src={image}
+            alt={alt}
+            loading={priority ? 'eager' : 'lazy'}
+            className="aspect-[1.58] w-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.015]"
+          />
+        </button>
+      </DialogTrigger>
+      <DialogContent size="xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">{alt}</DialogTitle>
+        <img src={image} alt={alt} className="w-full rounded-xl" />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }) {
-  const [scenario, setScenario] = useState(0);
-  const goal = scenarios[scenario];
-  const [active, setActive] = useState(0);
-  const example = examples[active];
-  const destination = goal.to;
-  const start = signedIn ? '/' : '/login';
+  const [shot, setShot] = useState(1);
+  const entry = (to: string) => (signedIn ? { to } : { to: '/login', state: { from: to } });
+  const shown = shots[shot];
+
   return (
-    <div className="min-h-dvh bg-white text-[#101828]">
-      <header className="border-b">
-        <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-4 px-5 py-4 sm:px-10 lg:px-14">
+    <div className="min-h-dvh bg-white text-slate-950 antialiased">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-6 px-5 py-3.5 sm:px-8">
           <ConfiguratorBrand />
-          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 lg:flex">
-            <a className="hover:text-link" href="#flow">
-              Как работаем
+          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
+            <a className="hover:text-slate-950" href="#tasks">
+              Возможности
             </a>
-            <a className="hover:text-link" href="#example">
-              Пример расчёта
+            <a className="hover:text-slate-950" href="#how">
+              Как работает
             </a>
-            <a className="hover:text-link" href="#stands">
-              Тест на стенде
-            </a>
-            <a className="hover:text-link" href="#process">
-              Что ускорили
+            <a className="hover:text-slate-950" href="#product">
+              Интерфейс
             </a>
           </nav>
           <Link
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-            to={start}
+            {...entry('/')}
+            className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
           >
-            {signedIn ? 'К расчёту' : 'Войти'} <ArrowRight className="size-4" />
+            {signedIn ? 'Открыть сервис' : 'Войти'}
+            <ArrowRight className="size-4" aria-hidden />
           </Link>
         </div>
       </header>
+
       <main>
-        <section className="bg-[#f3f7fc]">
-          <div className="mx-auto grid max-w-[1320px] items-center gap-10 px-5 py-12 sm:px-10 lg:grid-cols-[1fr_1fr] lg:px-14 lg:py-16">
-            <div>
-              <p className="mb-3 text-sm font-semibold text-link">
-                Конфигуратор серверов для инференса LLM
+        <section className="relative isolate overflow-hidden">
+          <div
+            aria-hidden
+            className="absolute inset-x-0 top-0 -z-10 h-[720px] bg-[radial-gradient(60%_50%_at_20%_0%,#dbe8ff_0%,transparent_70%),radial-gradient(50%_45%_at_85%_10%,#e0f5ff_0%,transparent_70%)]"
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0 -z-10 bg-[linear-gradient(#0f172a08_1px,transparent_1px),linear-gradient(90deg,#0f172a08_1px,transparent_1px)] bg-size-[48px_48px] [mask-image:radial-gradient(70%_60%_at_50%_0%,black,transparent)]"
+          />
+          <div className="mx-auto max-w-[1240px] px-5 pt-16 pb-12 text-center sm:px-8 sm:pt-24">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-200">
+              <span className="size-1.5 rounded-full bg-[#1570ef]" aria-hidden />
+              Подбор серверов под инференс LLM
+            </span>
+            <h1 className="mx-auto mt-7 max-w-[980px] text-[clamp(2.6rem,7vw,5.6rem)] leading-[0.98] font-extrabold tracking-[-0.045em]">
+              Сервер под нейросеть –{' '}
+              <span className="bg-linear-to-r from-[#1570ef] via-[#3b82f6] to-[#06b6d4] bg-clip-text text-transparent">
+                за минуты
+              </span>
+              , а не за день
+            </h1>
+            <p className="mx-auto mt-7 max-w-[640px] text-lg leading-relaxed text-slate-600 sm:text-xl">
+              Перенесите требования заказчика – сервис подберёт карты и серверы, посчитает скорость
+              и стоимость, проверит прогноз на стенде и соберёт КП.
+            </p>
+            <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                {...entry('/')}
+                className="inline-flex items-center gap-2 rounded-full bg-[#1570ef] px-7 py-4 text-base font-semibold text-white shadow-[0_10px_30px_-10px_#1570ef] transition hover:-translate-y-0.5 hover:bg-[#0f5fd6]"
+              >
+                Начать расчёт <ArrowRight className="size-5" aria-hidden />
+              </Link>
+              <a
+                href="#how"
+                className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-4 text-base font-semibold text-slate-800 ring-1 ring-slate-200 transition hover:ring-slate-300"
+              >
+                Как это работает
+              </a>
+            </div>
+          </div>
+
+          <div className="relative mx-auto max-w-[1120px] px-5 pb-20 sm:px-8">
+            <Shot image={shots[0].image} alt={shots[0].alt} priority />
+            {/* Плавающие метки – то, что видно на снимке, крупно */}
+            <div className="pointer-events-none absolute top-[16%] -left-4 hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
+              <p className="text-xs text-slate-500">Llama 3.3 70B</p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
+                <Check className="size-4" aria-hidden /> Помещается · 4 GPU
               </p>
-              <h1 className="text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[44px]">
-                От ТЗ заказчика до коммерческого предложения
-              </h1>
-              <p className="mt-5 max-w-[34rem] text-base leading-relaxed text-slate-600 sm:text-lg">
-                Подбираем сервер и GPU под модель и нагрузку, проверяем прогноз на стендах и
-                собираем сравнение для заказчика. Расчёт, на который уходил день, – за несколько
-                минут.
+            </div>
+            <div className="pointer-events-none absolute right-0 bottom-[22%] hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
+              <p className="text-xs text-slate-500">Первый токен · генерация</p>
+              <p className="mt-0.5 text-sm font-semibold tabular-nums">18 мс · 11,7 мс</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="border-y border-slate-100 bg-slate-50/60">
+          <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-center gap-x-10 gap-y-4 px-5 py-8 sm:px-8">
+            <span className="text-sm font-medium text-slate-500">Модели в каталоге</span>
+            {models.map((name) => (
+              <span
+                key={name}
+                className="inline-flex items-center gap-2 text-base font-semibold text-slate-700"
+              >
+                <ModelLogo name={name} size={26} />
+                {name}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        <section id="tasks" className="mx-auto max-w-[1240px] scroll-mt-20 px-5 py-24 sm:px-8">
+          <p className="text-sm font-semibold tracking-wide text-[#1570ef] uppercase">
+            Возможности
+          </p>
+          <h2 className="mt-3 max-w-[760px] text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
+            Три вопроса заказчика – три задачи расчёта
+          </h2>
+          <div className="mt-12 grid gap-4 md:grid-cols-3">
+            {tasks.map(({ icon: TaskIcon, title, text, to }) => (
+              <Link
+                key={title}
+                {...entry(to)}
+                className="group relative flex min-h-56 flex-col overflow-hidden rounded-3xl bg-slate-50 p-7 ring-1 ring-slate-200/70 transition hover:-translate-y-1 hover:bg-white hover:shadow-[0_24px_60px_-30px_rgba(21,80,200,0.4)]"
+              >
+                <span className="grid size-12 place-items-center rounded-2xl bg-white text-[#1570ef] shadow-sm ring-1 ring-slate-200">
+                  <TaskIcon className="size-6" aria-hidden />
+                </span>
+                <h3 className="mt-auto pt-10 text-2xl font-bold tracking-tight">{title}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-slate-600">{text}</p>
+                <ArrowUpRight
+                  className="absolute top-7 right-7 size-5 text-slate-400 transition group-hover:text-[#1570ef]"
+                  aria-hidden
+                />
+              </Link>
+            ))}
+            <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#1570ef] to-[#0ea5e9] p-7 text-white md:col-span-2">
+              <FlaskConical className="size-7 opacity-90" aria-hidden />
+              <h3 className="mt-10 text-2xl font-bold tracking-tight">
+                Прогноз проверяется на железе
+              </h3>
+              <p className="mt-2 max-w-[540px] text-[15px] leading-relaxed text-blue-50">
+                Один клик – сервис найдёт свободный стенд с нужными картами, запустит тест и вернёт
+                замеры. Новые замеры уточняют следующие расчёты, а сравнение можно обновить.
               </p>
               <div
-                role="group"
-                aria-label="Задача инженера"
-                className="mt-8 grid gap-2 sm:grid-cols-3"
-              >
-                {scenarios.map(({ label }, i) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={scenario === i}
-                    className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-primary/60 aria-pressed:border-primary aria-pressed:text-link aria-pressed:ring-1 aria-pressed:ring-primary"
-                    onClick={() => setScenario(i)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-5 rounded-xl border bg-white p-5">
-                <h2 className="text-lg font-semibold">{goal.title}</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">{goal.description}</p>
-                <Link
-                  to={signedIn ? destination : '/login'}
-                  state={{ from: destination }}
-                  className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-link hover:underline"
-                >
-                  {goal.action} <ArrowRight className="size-4" />
-                </Link>
-              </div>
+                aria-hidden
+                className="absolute -right-10 -bottom-16 size-64 rounded-full bg-white/15 blur-2xl"
+              />
             </div>
-            <ServerDiagram />
-          </div>
-        </section>
-
-        <section id="flow" className="mx-auto max-w-[1320px] px-5 py-12 sm:px-10 lg:px-14 lg:py-16">
-          <h2 className="mb-8 text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[36px]">
-            Как работает инженер
-          </h2>
-          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {flow.map(([tag, title, note], i) => (
-              <li key={tag} className="relative rounded-xl border p-5">
-                <span className="text-sm font-semibold text-link tabular-nums">
-                  {i + 1}. {tag}
-                </span>
-                <h3 className="mt-2 font-semibold">{title}</h3>
-                <p className="mt-1 text-sm leading-6 text-slate-600">{note}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section id="example" className="bg-[#f3f7fc]">
-          <div className="mx-auto max-w-[1320px] px-5 py-12 sm:px-10 lg:px-14 lg:py-20">
-            <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
-              <div>
-                <p className="mb-2 text-sm font-semibold text-link">
-                  Настоящий интерфейс · демоданные
+            <div className="grid gap-4">
+              <div className="rounded-3xl bg-slate-50 p-6 ring-1 ring-slate-200/70">
+                <Link2 className="size-6 text-[#1570ef]" aria-hidden />
+                <h3 className="mt-4 text-lg font-bold">КП по ссылке</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Сравнение двух вариантов – с QR на живой расчёт.
                 </p>
-                <h2 className="text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[36px]">
-                  Как проходит расчёт
-                </h2>
               </div>
-            </div>
-            <div className="grid items-start gap-8 lg:grid-cols-[0.8fr_1.65fr] lg:gap-12">
-              <div className="divide-y divide-slate-200 border-y border-slate-200">
-                {examples.map((item, i) => (
-                  <div key={item.title}>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-4 py-5 text-left text-lg font-semibold hover:text-link aria-pressed:text-link"
-                      aria-pressed={i === active}
-                      aria-controls="example-view"
-                      onClick={() => setActive(i)}
-                    >
-                      <span className="text-sm font-medium tabular-nums text-slate-500">
-                        0{i + 1}
-                      </span>{' '}
-                      {item.title}
-                      <ChevronRight aria-hidden className="ml-auto size-5" />
-                    </button>
-                    {i === active && (
-                      <p className="pb-6 text-[15px] leading-6 text-slate-600">{item.note}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div id="example-view">
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Увеличить пример"
-                      className="group relative block aspect-[1.58] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_60px_-28px_#1d3b6b66]"
-                    >
-                      <img
-                        alt={example.alt}
-                        src={example.image}
-                        loading="lazy"
-                        className="absolute inset-0 size-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.01]"
-                      />
-                      <span className="absolute right-3 bottom-3 rounded-lg border bg-white p-2 shadow-sm group-hover:text-link">
-                        <Maximize2 className="size-4" />
-                      </span>
-                    </button>
-                  </DialogTrigger>
-                  <DialogContent size="xl" aria-describedby={undefined}>
-                    <DialogTitle>{example.title}</DialogTitle>
-                    <img
-                      className="max-h-[80dvh] w-full object-contain"
-                      src={example.image}
-                      alt={example.alt}
-                    />
-                  </DialogContent>
-                </Dialog>
+              <div className="rounded-3xl bg-slate-50 p-6 ring-1 ring-slate-200/70">
+                <Tag className="size-6 text-[#1570ef]" aria-hidden />
+                <h3 className="mt-4 text-lg font-bold">Цены из прайсов</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Карты, процессоры, память и диски – у поставщиков.
+                </p>
               </div>
             </div>
           </div>
         </section>
 
-        <StandExample />
-        <section
-          id="process"
-          className="mx-auto max-w-[1320px] px-5 py-14 sm:px-10 lg:px-14 lg:py-20"
-        >
-          <h2 className="mb-9 text-3xl leading-tight font-bold tracking-[-0.03em] sm:text-[36px]">
-            Что ускорили в работе инженера
-          </h2>
-          <div className="hidden gap-10 border-b pb-4 text-sm font-semibold text-slate-500 md:grid md:grid-cols-[1fr_2fr_2fr]">
-            <span>Этап</span>
-            <span>Вручную</span>
-            <span className="text-link">С конфигуратором</span>
+        <section id="how" className="scroll-mt-20 bg-slate-50/70">
+          <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8">
+            <p className="text-sm font-semibold tracking-wide text-[#1570ef] uppercase">
+              Как работает
+            </p>
+            <h2 className="mt-3 text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
+              От ТЗ до предложения – пять шагов
+            </h2>
+            <ol className="relative mt-14 grid gap-8 md:grid-cols-5 md:gap-4">
+              <span
+                aria-hidden
+                className="absolute top-6 right-[10%] left-[10%] hidden h-px bg-linear-to-r from-[#1570ef]/10 via-[#1570ef]/50 to-[#1570ef]/10 md:block"
+              />
+              {journey.map(([title, text], index) => (
+                <li key={title} className="relative md:text-center">
+                  <span className="relative z-10 grid size-12 place-items-center rounded-full bg-white text-lg font-bold text-[#1570ef] shadow-sm ring-1 ring-slate-200 md:mx-auto">
+                    {index + 1}
+                  </span>
+                  <h3 className="mt-5 text-lg font-bold">{title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{text}</p>
+                </li>
+              ))}
+            </ol>
           </div>
-          {workflow.map(([name, before, after]) => (
-            <div
-              key={name}
-              className="grid gap-3 border-b py-6 leading-relaxed md:grid-cols-[1fr_2fr_2fr] md:gap-10"
-            >
-              <h3 className="text-lg leading-snug">{name}</h3>
-              <p className="text-slate-500">
-                <span className="font-semibold md:hidden">Вручную. </span>
-                {before}
-              </p>
-              <p className="flex items-start gap-3">
-                <Check aria-hidden className="mt-1 size-5 shrink-0 text-link" />
-                {after}
-              </p>
-            </div>
-          ))}
-          <div className="mt-12 flex flex-wrap items-center justify-between gap-6 rounded-2xl bg-primary px-7 py-9 text-white sm:px-10">
+        </section>
+
+        <section id="product" className="mx-auto max-w-[1240px] scroll-mt-20 px-5 py-24 sm:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
-              <h3 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                Начните с задачи заказчика
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-blue-50">
-                Перенесите ТЗ, выберите задачу – остальное посчитает сервис.
+              <p className="text-sm font-semibold tracking-wide text-[#1570ef] uppercase">
+                Интерфейс
               </p>
+              <h2 className="mt-3 text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
+                Всё видно сразу
+              </h2>
             </div>
+            <div role="tablist" className="inline-flex rounded-full bg-slate-100 p-1">
+              {shots.map(({ key, label }, index) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={shot === index}
+                  onClick={() => setShot(index)}
+                  className={cn(
+                    'rounded-full px-5 py-2 text-sm font-semibold transition',
+                    shot === index
+                      ? 'bg-white text-slate-950 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-10">
+            <Shot key={shown.key} image={shown.image} alt={shown.alt} />
+          </div>
+          <div className="mt-8 grid gap-4 text-sm text-slate-600 sm:grid-cols-3">
+            {highlights.map(([ItemIcon, title, text]) => (
+              <div key={title} className="flex gap-3">
+                <ItemIcon className="mt-0.5 size-5 shrink-0 text-[#1570ef]" aria-hidden />
+                <p>
+                  <span className="font-semibold text-slate-900">{title}</span> – {text}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-[1240px] px-5 pb-24 sm:px-8">
+          <div className="overflow-hidden rounded-3xl ring-1 ring-slate-200">
+            <div className="grid grid-cols-[1.3fr_1fr_1fr] bg-slate-50 px-6 py-4 text-sm font-semibold text-slate-500 sm:px-8">
+              <span>Работа инженера</span>
+              <span>Раньше</span>
+              <span className="text-[#1570ef]">Теперь</span>
+            </div>
+            {speedups.map(([title, before, after]) => (
+              <div
+                key={title}
+                className="grid grid-cols-[1.3fr_1fr_1fr] items-center gap-3 border-t border-slate-100 px-6 py-5 sm:px-8"
+              >
+                <span className="font-semibold">{title}</span>
+                <span className="text-slate-500 line-through decoration-slate-300">{before}</span>
+                <span className="flex items-center gap-2 font-medium">
+                  <Check className="size-4 shrink-0 text-emerald-500" aria-hidden />
+                  {after}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="px-5 pb-24 sm:px-8">
+          <div className="relative mx-auto max-w-[1240px] overflow-hidden rounded-[36px] bg-linear-to-br from-[#eaf2ff] via-[#f3f8ff] to-[#e6f8ff] px-8 py-16 text-center ring-1 ring-[#1570ef]/10 sm:py-20">
+            <div
+              aria-hidden
+              className="absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full bg-[#1570ef]/15 blur-3xl"
+            />
+            <h2 className="relative mx-auto max-w-[720px] text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
+              Есть ТЗ? Посчитайте прямо сейчас
+            </h2>
+            <p className="relative mx-auto mt-4 max-w-[520px] text-lg text-slate-600">
+              При первом входе сервис покажет, что где, – за минуту.
+            </p>
             <Link
-              to={start}
-              className="inline-flex items-center gap-3 rounded-xl bg-white px-5 py-3.5 text-sm font-semibold text-[#0055c0] hover:bg-sky-50"
+              {...entry('/')}
+              className="relative mt-9 inline-flex items-center gap-2 rounded-full bg-slate-950 px-8 py-4 text-base font-semibold text-white transition hover:-translate-y-0.5 hover:bg-slate-800"
             >
-              Перейти к расчёту <ArrowRight className="size-4" />
+              Перейти к расчёту <ArrowRight className="size-5" aria-hidden />
             </Link>
           </div>
         </section>
       </main>
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-5 py-8 sm:px-10 lg:px-14">
+
+      <footer className="border-t border-slate-100">
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-slate-500 sm:px-8">
           <ConfiguratorBrand />
-          <Link
-            className="inline-flex items-center gap-2 text-sm font-semibold text-link"
-            to={signedIn ? '/?task=check' : '/login'}
-            state={{ from: '/?task=check' }}
-          >
-            Проверить своё оборудование <ArrowRight className="size-4" />
-          </Link>
+          <span>Команда «5 Указателей» · кейс Т1</span>
         </div>
       </footer>
     </div>

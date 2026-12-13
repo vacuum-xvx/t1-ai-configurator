@@ -129,7 +129,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/tests", "/tests/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/calculations", "/calculations/**",
