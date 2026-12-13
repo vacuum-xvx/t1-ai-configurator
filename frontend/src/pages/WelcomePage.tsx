@@ -168,7 +168,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               Подбор серверов под инференс LLM
             </span>
             <h1 className="mx-auto mt-7 max-w-[980px] text-[clamp(2.6rem,7vw,5.6rem)] leading-[0.98] font-extrabold tracking-[-0.045em]">
-              Сервер под нейросеть –{' '}
+              Сервер под нейросеть –{' '}
               <span className="bg-linear-to-r from-[#1570ef] via-[#3b82f6] to-[#06b6d4] bg-clip-text text-transparent">
                 за минуты
               </span>
@@ -197,7 +197,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           <div className="relative mx-auto max-w-[1120px] px-5 pb-20 sm:px-8">
             <Shot image={shots[0].image} alt={shots[0].alt} priority />
             {/* Плавающие метки – то, что видно на снимке, крупно */}
-            <div className="pointer-events-none absolute top-[16%] -left-4 hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
+            <div className="pointer-events-none absolute top-[34%] -left-4 hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
               <p className="text-xs text-slate-500">Llama 3.3 70B</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
                 <Check className="size-4" aria-hidden /> Помещается · 4 GPU
