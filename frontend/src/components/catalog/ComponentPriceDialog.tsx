@@ -92,7 +92,7 @@ export default function ComponentPriceDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-3xl">
+      <DialogContent size="md" className="flex flex-col">
         <DialogHeader>
           <DialogTitle>{title} из прайса</DialogTitle>
           <DialogDescription>

@@ -167,10 +167,7 @@ export default function TestDetailsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-3xl"
-        aria-describedby={undefined}
-      >
+      <DialogContent size="lg" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             Тест №{id}

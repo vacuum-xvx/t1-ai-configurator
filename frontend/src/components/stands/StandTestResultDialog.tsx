@@ -90,9 +90,9 @@ export default function StandTestResultDialog({
 
   return (
     <Dialog open={testId != null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-3xl">
+      <DialogContent size="lg">
         <DialogHeader>
-          <div className="flex flex-wrap items-center gap-2 pr-6">
+          <div className="flex flex-wrap items-center gap-2">
             <DialogTitle>Результат теста №{testId}</DialogTitle>
             {source && (
               <Badge variant="outline" className={source.color}>

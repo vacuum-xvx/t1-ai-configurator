@@ -644,9 +644,9 @@ function safeHost(raw: string): string {
 export default function StandEditDialog({ stand, onClose, ...rest }: StandEditDialogProps) {
   return (
     <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-4xl">
+      <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle className="text-xl">{stand?.name}</DialogTitle>
+          <DialogTitle>{stand?.name}</DialogTitle>
         </DialogHeader>
         {stand && <StandEditBody key={stand.id} stand={stand} onClose={onClose} {...rest} />}
       </DialogContent>

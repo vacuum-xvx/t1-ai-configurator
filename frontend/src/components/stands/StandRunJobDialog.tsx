@@ -594,9 +594,9 @@ export default function StandRunJobDialog({
 }: StandRunJobDialogProps) {
   return (
     <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-3xl">
+      <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle className="text-xl">Тест на стенде {stand?.name}</DialogTitle>
+          <DialogTitle>Тест на стенде {stand?.name}</DialogTitle>
           <DialogDescription>Результат появится в «Тестах скорости».</DialogDescription>
         </DialogHeader>
         {stand && (

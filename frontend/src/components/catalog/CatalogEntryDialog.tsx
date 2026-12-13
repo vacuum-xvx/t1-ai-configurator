@@ -944,9 +944,7 @@ export default function CatalogEntryDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent
-        className={
-          'max-h-[95vh] overflow-y-auto ' + (type === 'platform' ? 'sm:max-w-5xl' : 'sm:max-w-2xl')
-        }
+        size={type === 'platform' ? 'lg' : 'md'}
         aria-describedby={undefined}
         showCloseButton={!isSubmitting}
       >

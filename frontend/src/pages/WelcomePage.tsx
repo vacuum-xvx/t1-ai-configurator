@@ -266,10 +266,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
                       </span>
                     </button>
                   </DialogTrigger>
-                  <DialogContent
-                    className="max-h-[94dvh] sm:max-w-[min(94vw,1400px)]"
-                    aria-describedby={undefined}
-                  >
+                  <DialogContent size="xl" aria-describedby={undefined}>
                     <DialogTitle>{example.title}</DialogTitle>
                     <img
                       className="max-h-[80dvh] w-full object-contain"

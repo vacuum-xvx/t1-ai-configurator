@@ -138,7 +138,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
         </Button>
       </DialogTrigger>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl p-6 sm:max-w-[540px] [&>[data-slot=dialog-close]]:top-[1.15rem] [&>[data-slot=dialog-close]]:right-[1.15rem]"
+        size="sm"
         onOpenAutoFocus={(event) => event.preventDefault()}
         showCloseButton={!isSubmitting}
       >

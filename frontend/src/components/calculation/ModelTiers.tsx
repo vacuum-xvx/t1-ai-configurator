@@ -247,7 +247,7 @@ export default function ModelTiers({
         <DialogOverlay />
         <Primitive.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[580px] flex-col overflow-hidden border-l bg-background text-sm shadow-xl outline-none motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-right motion-safe:data-closed:animate-out motion-safe:data-closed:slide-out-to-right duration-200">
           <header className="relative border-b px-5 py-5 sm:px-7">
-            <DialogTitle className="flex items-center gap-2 pr-10 text-xl font-bold">
+            <DialogTitle className="flex items-center gap-2 pr-10 text-lg font-semibold">
               Тир-лист open-source LLM
             </DialogTitle>
             <DialogDescription className="mt-1.5 text-xs leading-5">

@@ -214,7 +214,7 @@ export default function QuickSearch({ admin, username }: { admin: boolean; usern
           </kbd>
         </button>
       </DialogTrigger>
-      <DialogContent aria-describedby={undefined} className="gap-0 overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent aria-describedby={undefined} size="sm" className="gap-0 overflow-hidden p-0">
         <SearchResults admin={admin} username={username} close={() => setOpen(false)} />
       </DialogContent>
     </Dialog>

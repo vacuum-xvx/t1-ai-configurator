@@ -202,12 +202,9 @@ export default function CatalogApiImportDialog({
 }: CatalogApiImportDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        className="max-h-[92vh] gap-5 overflow-y-auto [--dialog-pad:2rem] sm:max-w-4xl"
-      >
+      <DialogContent onOpenAutoFocus={(event) => event.preventDefault()} size="lg">
         <DialogHeader>
-          <DialogTitle className="text-xl">Импорт по API</DialogTitle>
+          <DialogTitle>Импорт по API</DialogTitle>
           <p className="text-sm text-muted-foreground">
             Выберите, что пополнить. В каталог попадёт только отмеченное.
           </p>

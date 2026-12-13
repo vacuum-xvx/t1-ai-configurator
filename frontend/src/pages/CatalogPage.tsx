@@ -184,11 +184,8 @@ function modelNameColumn(models: CatalogRow[]): CatalogColumn {
               {name}
             </button>
           </DialogTrigger>
-          <DialogContent
-            aria-describedby={undefined}
-            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
-          >
-            <DialogTitle className="pr-7 [overflow-wrap:anywhere]">{name}</DialogTitle>
+          <DialogContent aria-describedby={undefined} size="md">
+            <DialogTitle className="[overflow-wrap:anywhere]">{name}</DialogTitle>
             <dl className="grid gap-3">
               {name !== model.name && (
                 <div>
@@ -929,23 +926,23 @@ export default function CatalogPage() {
               ...columnsByType.config.slice(1),
             ]
           : activeTab === 'platform'
-          ? [
-              [
-                'Название',
-                (item) => (
-                  <button
-                    type="button"
-                    className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
-                    title={'Полная конфигурация ' + item.name}
-                    onClick={() => setOpenPlatform(item)}
-                  >
-                    {item.name}
-                  </button>
-                ),
-              ],
-              ...columnsByType.platform.slice(1),
-            ]
-          : columnsByType[activeTab];
+            ? [
+                [
+                  'Название',
+                  (item) => (
+                    <button
+                      type="button"
+                      className="mx-auto block max-w-[200px] font-semibold text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+                      title={'Полная конфигурация ' + item.name}
+                      onClick={() => setOpenPlatform(item)}
+                    >
+                      {item.name}
+                    </button>
+                  ),
+                ],
+                ...columnsByType.platform.slice(1),
+              ]
+            : columnsByType[activeTab];
   const emptyTableMessage = loading
     ? 'Загрузка…'
     : failed

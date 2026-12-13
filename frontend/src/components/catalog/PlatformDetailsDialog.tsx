@@ -155,9 +155,9 @@ export default function PlatformDetailsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle className="text-xl">{platform.name}</DialogTitle>
+          <DialogTitle>{platform.name}</DialogTitle>
           <DialogDescription>
             {[
               displayText(platform.customer)

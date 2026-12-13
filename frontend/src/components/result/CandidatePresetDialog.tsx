@@ -149,7 +149,7 @@ export default function CandidatePresetDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent size="sm" aria-describedby={undefined}>
         <DialogTitle>Сохранить как пресет</DialogTitle>
         {state ? (
           <>
