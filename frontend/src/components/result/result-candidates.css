@@ -55,9 +55,22 @@
   width: clamp(7.5rem, 10%, 10rem);
 }
 
-/* Демо-вход: «Тестировать» нет, в столбце только «…» – не оставляем пустую полосу */
+/* Демо-вход: «Тестировать» нет, в столбце только «…». Освободившееся место отдаём
+   названиям и статусу – иначе браузер раздаёт его всем столбцам, и галочка уезжает от стрелки */
 .result-candidates-table.compact-actions > thead .candidate-actions {
   width: 3rem;
+}
+
+.result-candidates-table.compact-actions > thead [data-column='gpuName'] {
+  width: 13%;
+}
+
+.result-candidates-table.compact-actions > thead [data-column='platformName'] {
+  width: 16%;
+}
+
+.result-candidates-table.compact-actions > thead .candidate-speed {
+  width: 12%;
 }
 
 .result-candidates-table .candidate-cell-label,
