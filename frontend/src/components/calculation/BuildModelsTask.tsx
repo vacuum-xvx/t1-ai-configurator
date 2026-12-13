@@ -7,7 +7,7 @@ import type { Gpu, ServerPlatform } from '@/api-types';
 import { GpuModelsPanel } from '@/components/catalog/GpuModelsDialog';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import { Field, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { InfoHint } from '@/components/ui/info-hint';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 type Source = 'build' | 'gpu';
@@ -43,9 +43,7 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
       ? catalog?.gpus.find(({ id }) => id === build?.gpuId)
       : catalog?.gpus.find(({ id }) => String(id) === gpuId);
   const cardCount =
-    source === 'build'
-      ? Math.max(1, build?.gpuCount ?? build?.gpuSlots ?? 1)
-      : Math.min(16, Math.max(1, Math.trunc(Number(cards)) || 1));
+    source === 'build' ? Math.max(1, build?.gpuCount ?? build?.gpuSlots ?? 1) : Number(cards);
 
   return (
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 p-4 sm:p-6">
@@ -108,15 +106,30 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="build-models-cards">Карт</FieldLabel>
-                  <Input
-                    id="build-models-cards"
-                    type="number"
-                    min={1}
-                    max={16}
+                  <FieldLabel>
+                    Карт в сервере
+                    <InfoHint label="Почему не больше 8">
+                      Модель делится максимум на 8 карт одного сервера. Больше карт не даёт одной
+                      копии больше памяти – только больше копий, а их считает полный расчёт.
+                    </InfoHint>
+                  </FieldLabel>
+                  <ToggleGroup
+                    type="single"
                     value={cards}
-                    onChange={(event) => setCards(event.target.value)}
-                  />
+                    onValueChange={(value) => value && setCards(value)}
+                    aria-label="Карт в сервере"
+                    className="h-10 gap-1 rounded-lg bg-muted p-1"
+                  >
+                    {['1', '2', '4', '8'].map((value) => (
+                      <ToggleGroupItem
+                        key={value}
+                        value={value}
+                        className="h-8 min-w-10 rounded-md px-3 data-[state=on]:bg-background data-[state=on]:shadow-xs"
+                      >
+                        {value}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
                 </Field>
               </div>
             )}
