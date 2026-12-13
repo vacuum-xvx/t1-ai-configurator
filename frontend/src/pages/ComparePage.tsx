@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useOutletContext, useParams, useSearchParams } from 'react-router';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
+import { Icon } from '@iconify/react';
 import FavoriteStar from '@/components/FavoriteStar';
 import { CheckCircle2, Copy, Download, Link2, Link2Off, Printer } from 'lucide-react';
 import { toast } from 'sonner';
@@ -1033,6 +1034,59 @@ function offerConfiguration(candidate: CandidateRow) {
   );
 }
 
+/** Появились замеры со стендов после расчёта – прогноз скорости в сравнении и КП можно уточнить. */
+function NewTestsBanner({ comparison }: { comparison: CalculationComparison }) {
+  const navigate = useNavigate();
+  const [count, setCount] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const ids = [...new Set([comparison.variantA.calculationId, comparison.variantB.calculationId])];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all(
+      ids.map((id) =>
+        api.getCalculationNewTests(id, controller.signal).then(
+          ({ count }) => count,
+          () => 0
+        )
+      )
+    ).then((counts) => {
+      if (!controller.signal.aborted) setCount(counts.reduce((sum, value) => sum + value, 0));
+    });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comparison.id]);
+
+  if (count === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm dark:border-sky-900 dark:bg-sky-950/40">
+      <Icon icon="solar:stopwatch-linear" className="size-5 text-link" aria-hidden />
+      <span className="min-w-0 flex-1">
+        После расчёта появились новые тесты на стендах: {count}. Скорость в сравнении и КП можно
+        уточнить.
+      </span>
+      <Button
+        size="sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            const fresh = await api.refreshComparison(comparison.id);
+            toast.success('Сравнение пересчитано с новыми тестами');
+            navigate('/compare/' + fresh.id);
+          } catch (cause) {
+            toast.error(getApiError(cause).message || 'Не удалось обновить сравнение');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? 'Считаем…' : 'Обновить сравнение'}
+      </Button>
+    </div>
+  );
+}
+
 function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
   const readOnly = token != null;
   const [state, setState] = useState<ComparisonData | { error: string; notFound?: boolean } | null>(
@@ -1264,6 +1318,7 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
           openOffer,
         }}
       />
+      {!readOnly && comparison && <NewTestsBanner comparison={comparison} />}
       {readOnly && comparison && (
         <p className="-mt-2 text-sm text-muted-foreground">
           Только просмотр · сохранено {new Date(comparison.createdAt).toLocaleDateString('ru-RU')} ·{' '}

@@ -8,6 +8,7 @@ import { Users } from 'lucide-react';
 import { Button } from './button';
 import QuickSearch from './QuickSearch';
 import Tour from './Tour';
+import ServiceBell from './ServiceBell';
 import ConfiguratorBrand from './ConfiguratorBrand';
 
 export type LayoutContext = AuthUser & {
@@ -144,6 +145,16 @@ export function Layout({ user }: { user: AuthUser }) {
                 АДМИНИСТРИРОВАНИЕ
               </div>
               <NavLink
+                to="/service"
+                end
+                className={({ isActive }) =>
+                  `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
+                }
+              >
+                <Icon icon="solar:pulse-2-linear" className="text-[18px] shrink-0" />
+                <span className="hidden lg:block">Сервис</span>
+              </NavLink>
+              <NavLink
                 to="/settings"
                 end
                 className={({ isActive }) =>
@@ -220,6 +231,7 @@ export function Layout({ user }: { user: AuthUser }) {
           </div>
           <div className="flex items-center gap-2">
             <Tour />
+            <ServiceBell />
             <QuickSearch admin={isAdmin} username={name} />
           </div>
         </header>

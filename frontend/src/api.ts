@@ -435,6 +435,11 @@ export const api = {
     ),
   exportCalculationCsv: (id: Id, signal?: AbortSignal) =>
     requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv', signal),
+  /** Пересчитать оба варианта с текущими тестами – новое сравнение, старое не меняется. */
+  refreshComparison: (id: Id) =>
+    request<CalculationComparison>('/comparisons/' + encodeURIComponent(id) + '/refresh', {
+      method: 'POST',
+    }),
   createComparison: (payload: CreateComparisonInput) =>
     request<CalculationComparison>('/comparisons', {
       method: 'POST',

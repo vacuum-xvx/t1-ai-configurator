@@ -951,9 +951,9 @@ export default function CatalogPage() {
     [
       firstTitle,
       (item) => (
-        <div className="flex items-center justify-center gap-1">
+        <div className="flex min-w-44 items-center gap-1.5 text-left">
           <FavoriteStar kind={activeTab} id={item.id} name={item.name} />
-          <div className="min-w-0">{firstCell(item)}</div>
+          <div className="min-w-0 flex-1 [&>*]:mx-0 [&>*]:text-left">{firstCell(item)}</div>
         </div>
       ),
       firstOptions,

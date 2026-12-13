@@ -29,6 +29,8 @@ export const pages: Record<string, { section: string; title: string; text?: stri
     title: 'Стенды',
   },
   '/users': { section: 'Администрирование', title: 'Пользователи' },
+  '/profile': { section: 'Аккаунт', title: 'Профиль' },
+  '/service': { section: 'Администрирование', title: 'Сервис' },
   '/settings': {
     section: 'Администрирование',
     title: 'Настройки',

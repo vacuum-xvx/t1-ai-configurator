@@ -25,6 +25,7 @@ import WelcomePage from './pages/WelcomePage';
 import SettingsPage from './pages/SettingPage';
 import UsersPage from './pages/UsersPage';
 import ProfilePage from './pages/ProfilePage';
+import ServicePage from './pages/ServicePage';
 import { Toaster } from './components/ui/sonner';
 
 function LoginRoute() {
@@ -156,6 +157,7 @@ function App() {
             <Route path="settings" element={<SettingsPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="service" element={<ServicePage />} />
           </Route>
         </Routes>
       </BrowserRouter>
