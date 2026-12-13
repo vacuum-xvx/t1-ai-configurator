@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
@@ -10,7 +9,6 @@ import { cn } from '@/lib/utils';
  * стенде не включён (не задан BOOTSTRAP_DEMO_USERNAME).
  */
 export default function JuryLoginButton({ className }: { className?: string }) {
-  const navigate = useNavigate();
   const [available, setAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -31,7 +29,8 @@ export default function JuryLoginButton({ className }: { className?: string }) {
         setBusy(true);
         try {
           await api.demoLogin();
-          navigate('/', { replace: true });
+          // Полная перезагрузка: страница могла запомнить, что пользователь – гость
+          window.location.assign('/');
         } catch (cause) {
           toast.error(getApiError(cause).message || 'Не удалось войти');
         } finally {
