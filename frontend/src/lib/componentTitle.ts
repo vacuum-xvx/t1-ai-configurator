@@ -37,6 +37,7 @@ export function shortTitle(kind: ComponentKind, title: string) {
 }
 
 /** Быстрые фильтры под серверы: проверены на живых прайсах, у каждого есть позиции с ценой. */
+// Кавычки – искать фразу целиком: «"epyc 9"» не найдёт EPYC 4245P по «3.9GHz»
 export const componentPresets: Record<ComponentKind, [label: string, query: string][]> = {
   platform: [
     ['Supermicro', 'supermicro'],
@@ -44,15 +45,15 @@ export const componentPresets: Record<ComponentKind, [label: string, query: stri
     ['Gigabyte', 'gigabyte'],
   ],
   cpu: [
-    ['AMD EPYC 9004/9005', 'epyc 9'],
-    ['Xeon Platinum', 'xeon platinum'],
-    ['Xeon Gold', 'xeon gold'],
+    ['AMD EPYC 9004/9005', '"epyc 9"'],
+    ['Xeon Platinum', '"xeon platinum"'],
+    ['Xeon Gold', '"xeon gold"'],
   ],
   ram: [
-    ['DDR5 ECC', 'ddr5 ecc'],
-    ['64 ГБ DDR5', '64gb ddr5'],
-    ['96 ГБ DDR5', '96gb ddr5'],
-    ['128 ГБ DDR5', '128gb ddr5'],
+    ['64 ГБ DDR5', '"64gb ddr5"'],
+    ['96 ГБ DDR5', '"96gb ddr5"'],
+    ['128 ГБ DDR5', '"128gb ddr5"'],
+    ['DDR5 ECC', '"ddr5 ecc"'],
   ],
   disk: [
     ['NVMe U.2', 'u.2'],
@@ -64,4 +65,13 @@ export const componentPresets: Record<ComponentKind, [label: string, query: stri
     ['400G', '400g'],
     ['ConnectX', 'connectx'],
   ],
+};
+
+/** Сколько штук предложить сразу: типовой сервер под 8 GPU – 2 CPU, 16 модулей памяти, 2 диска. */
+export const componentDefaultQuantity: Record<ComponentKind, number> = {
+  platform: 1,
+  cpu: 2,
+  ram: 16,
+  disk: 2,
+  nic: 1,
 };

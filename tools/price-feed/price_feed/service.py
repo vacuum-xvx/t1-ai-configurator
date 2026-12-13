@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import logging
 import os
 import threading
@@ -280,8 +281,10 @@ class PriceFeed:
     def offers(
         self, kind: str | None, query: str | None, matched_only: bool, limit: int | None = None
     ) -> list[dict]:
-        # Все слова запроса в любом порядке: «epyc 9354» найдёт «AMD EPYC 9354P (32c/64t…)»
-        words = (query or "").lower().split()
+        # Все слова запроса в любом порядке: «epyc 9354» найдёт «AMD EPYC 9354P (32c/64t…)».
+        # Фраза в кавычках ищется целиком: «"epyc 9"» – только EPYC 9xxx, а не «3.9GHz» у EPYC 4245P
+        text = (query or "").lower()
+        words = re.findall(r'"([^"]+)"', text) + re.sub(r'"[^"]*"', " ", text).split()
         with self.lock:
             result = []
             for entry in self.sources.values():

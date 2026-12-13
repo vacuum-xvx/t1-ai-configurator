@@ -37,7 +37,7 @@ import WeightVariantsField from '@/components/catalog/WeightVariantsField';
 import ComponentPriceDialog, {
   type PickedComponent,
 } from '@/components/catalog/ComponentPriceDialog';
-import { shortTitle } from '@/lib/componentTitle';
+import { componentDefaultQuantity, shortTitle } from '@/lib/componentTitle';
 import type { ComponentKind } from '@/lib/priceFeed';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -1176,7 +1176,7 @@ export default function CatalogEntryDialog({
           <ComponentPriceDialog
             kind={componentKind}
             defaultQuantity={
-              components[componentKind]?.quantity ?? (componentKind === 'cpu' ? 2 : 1)
+              components[componentKind]?.quantity ?? componentDefaultQuantity[componentKind]
             }
             maxQuantity={componentKind === 'cpu' ? 2 : 64}
             onPick={pickComponent}
