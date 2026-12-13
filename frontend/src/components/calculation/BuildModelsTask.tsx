@@ -95,7 +95,7 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
                 </select>
               </Field>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <Field>
                   <FieldLabel htmlFor="build-models-gpu">GPU</FieldLabel>
                   <GpuPicker
@@ -106,7 +106,7 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
                   />
                 </Field>
                 <Field>
-                  <FieldLabel>
+                  <FieldLabel className="whitespace-nowrap">
                     Карт в сервере
                     <InfoHint label="Почему не больше 8">
                       Модель делится максимум на 8 карт одного сервера. Больше карт не даёт одной
@@ -115,17 +115,13 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
                   </FieldLabel>
                   <ToggleGroup
                     type="single"
+                    variant="outline"
                     value={cards}
                     onValueChange={(value) => value && setCards(value)}
                     aria-label="Карт в сервере"
-                    className="h-10 gap-1 rounded-lg bg-muted p-1"
                   >
                     {['1', '2', '4', '8'].map((value) => (
-                      <ToggleGroupItem
-                        key={value}
-                        value={value}
-                        className="h-8 min-w-10 rounded-md px-3 data-[state=on]:bg-background data-[state=on]:shadow-xs"
-                      >
+                      <ToggleGroupItem key={value} value={value} className="min-w-10">
                         {value}
                       </ToggleGroupItem>
                     ))}
