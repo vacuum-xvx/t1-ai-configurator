@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import type { Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
@@ -21,6 +22,8 @@ export default function OwnEquipmentFields({
   gpus,
   platforms,
   loading,
+  modelField,
+  weightPrecisionField,
   onGpuAdded,
 }: {
   form: UseFormReturn<CalculationForm>;
@@ -28,6 +31,8 @@ export default function OwnEquipmentFields({
   gpus: Gpu[];
   platforms: ServerPlatform[];
   loading: boolean;
+  modelField: ReactNode;
+  weightPrecisionField: ReactNode;
   /** GPU найден в gpu-specs и добавлен в каталог. */
   onGpuAdded?: (gpu: Gpu) => void;
 }) {
@@ -43,6 +48,7 @@ export default function OwnEquipmentFields({
   return (
     <>
       {(builds.length > 0 || mode === 'catalog') && (
+        <div className="w-full max-w-80">
         <Controller
           name="equipment_mode"
           control={form.control}
@@ -67,7 +73,9 @@ export default function OwnEquipmentFields({
             />
           )}
         />
+        </div>
       )}
+      {modelField}
       {mode === 'catalog' ? (
         <Field data-invalid={!!errors.configuration}>
           <FieldLabel htmlFor="configuration">Конфигурация</FieldLabel>
@@ -91,9 +99,7 @@ export default function OwnEquipmentFields({
                   if (selected?.modelId != null) {
                     form.setValue('model', String(selected.modelId), { shouldValidate: true });
                   }
-                  if (selected?.weightsPrecision) {
-                    form.setValue('weight_precision', selected.weightsPrecision);
-                  }
+                  form.setValue('weight_precision', selected?.weightsPrecision ?? '');
                   form.clearErrors('weight_precision');
                   if (selected?.kvPrecision) form.setValue('kv_precision', selected.kvPrecision);
                 }}
@@ -148,7 +154,7 @@ export default function OwnEquipmentFields({
           )}
         </Field>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 @max-[256px]/own-form:grid-cols-1">
           <Field className="col-span-full" data-invalid={!!errors.server_platform}>
             <FieldLabel htmlFor="own-platform">Сервер заказчика</FieldLabel>
             <Controller
@@ -330,6 +336,7 @@ export default function OwnEquipmentFields({
           </Field>
         </div>
       )}
+      {weightPrecisionField}
     </>
   );
 }

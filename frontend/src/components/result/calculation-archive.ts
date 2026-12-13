@@ -1,6 +1,6 @@
 import { api } from '@/api';
 import type { CalculationInput } from '@/api-types';
-import { csvNumber, downloadBlob, downloadCalculationCsv } from './result-data';
+import { csvNumber, downloadCalculationCsv } from './result-data';
 
 const archiveHeader = 'Тип;Раздел;Показатель;Значение;Единица измерения';
 const resultSections = new Set([
@@ -9,6 +9,17 @@ const resultSections = new Set([
   'Итоговые показатели',
 ]);
 const unitlessResultMetrics = new Set(['throughput', 'rps', 'ttftK', 'tpotK']);
+const internalResultFields = new Set([
+  'scenario',
+  'сценарий',
+  'сценарийрасчета',
+  'calculationtype',
+  'типрасчета',
+  'sourcetype',
+  'типисточника',
+  'quantizationmethod',
+  'методквантования',
+]);
 
 export interface CalculationArchive {
   input: Map<string, string>;
@@ -68,11 +79,26 @@ function readCsv(text: string) {
 export async function downloadResultCsv(fileName: string, file: Blob) {
   const [header, ...records] = readCsv(await file.text());
   if (header?.join(';') !== archiveHeader) {
-    downloadBlob(fileName, file);
-    return;
+    throw new Error('Выгрузка расчёта имеет неизвестный формат.');
   }
 
-  const formatted = records.map((record) => {
+  const visibleRecords = records.filter(([, section, field, value]) => {
+    const name = field
+      ?.split('.')
+      .at(-1)
+      ?.toLowerCase()
+      .replaceAll('ё', 'е')
+      .replace(/\[\d+\]|[\s_]/g, '');
+    const isSettingsComment =
+      section === 'Настройки на момент расчёта' && (name === 'comment' || name === 'комментарий');
+    return (
+      !internalResultFields.has(name ?? '') &&
+      !isSettingsComment &&
+      !/^(true|false)$/i.test(value?.trim() ?? '')
+    );
+  });
+
+  const formatted = visibleRecords.map((record) => {
     const [type, section, field, value, unit] = record;
     if (!value) return record;
 

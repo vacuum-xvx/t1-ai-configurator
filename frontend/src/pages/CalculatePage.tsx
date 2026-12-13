@@ -14,7 +14,14 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, getApiError, type AuthUser } from '@/api';
-import type { AiModel, CalculationInput, Gpu, GpuConfiguration, ServerPlatform } from '@/api-types';
+import type {
+  AiModel,
+  CalculationInput,
+  Gpu,
+  GpuConfiguration,
+  LoadProfile,
+  ServerPlatform,
+} from '@/api-types';
 import type { CalculationForm, ManualModelField } from '@/calculation-form';
 import { cn } from '@/lib/utils';
 import { CalculationTasks, type Task } from '@/components/calculation/CalculationTasks';
@@ -44,6 +51,7 @@ import OwnEquipmentResultPanel, {
 } from '@/components/result/OwnEquipmentResultPanel';
 import { formatNumber, resultRows } from '@/components/result/result-data';
 import SelectionModelGrid from '@/components/calculation/SelectionModelGrid';
+import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
 import SelectionWizard, {
   WeightPrecisionOptions,
   type SelectionStep,
@@ -131,6 +139,7 @@ const ownCheckFields = [
   'model',
   'weight_precision',
   'kv_precision',
+  'load_profile',
   ...workloadFields,
   'ttft_ms',
   'tpot_ms',
@@ -315,6 +324,7 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   const form = useForm<CalculationForm>({
     defaultValues: {
       model: '',
+      load_profile: ownEquipment || copiedForm ? 'MANUAL' : 'CHAT',
       ttft_ms: '500',
       tpot_ms: '50',
       rps: '10',
@@ -440,6 +450,7 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   const { errors } = form.formState;
   const [
     modelChoice,
+    loadProfile,
     batchMode,
     request,
     response,
@@ -453,6 +464,7 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
     control: form.control,
     name: [
       'model',
+      'load_profile',
       'batch_mode',
       'request',
       'response',
@@ -725,6 +737,7 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
       kvPrecision,
 
       load: {
+        profile: data.load_profile,
         inputTokens,
         outputTokens,
         contextTokens: inputTokens + outputTokens,
@@ -977,6 +990,17 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
     </>
   );
 
+  function applyLoadProfile(profile: LoadProfile, overrides?: Partial<LoadProfileDefaults>) {
+    setValue('load_profile', profile, { shouldDirty: true });
+    const defaults = { ...loadProfiles[profile].defaults, ...overrides };
+    for (const field of Object.keys(defaults) as (keyof LoadProfileDefaults)[]) {
+      const value = defaults[field];
+      if (value == null) continue;
+      setValue(field, value, { shouldDirty: true });
+      form.clearErrors(field);
+    }
+  }
+
   const loadTargets = (
     <>
       <Field>
@@ -1006,7 +1030,11 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
       </Field>
       <Field data-invalid={!!errors.sessions}>
         <FieldLabel htmlFor="sessions">
-          {ownEquipment ? 'Сессий' : 'Сессий одновременно'}
+          {loadProfile === 'BATCH'
+            ? 'Заданий одновременно'
+            : ownEquipment
+              ? 'Сессий'
+              : 'Сессий одновременно'}
         </FieldLabel>
         <Input
           id="sessions"
@@ -1377,10 +1405,12 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   );
   if (!ownEquipment) {
     return (
-      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-6 p-4 sm:p-6">
-        {taskPicker}
+      <div className="@container w-full min-w-0">
+        <div className="mx-auto w-full max-w-[calc(908px_+_max(0px,_(1280px_-_100cqw)_/_2))] px-4 pt-4 sm:px-6 sm:pt-6">
+          {taskPicker}
+        </div>
         <form
-          className="flex flex-col gap-5"
+          className="mx-auto flex w-full max-w-[calc(908px_+_max(0px,_(1280px_-_100cqw)_/_2))] flex-col gap-5 p-4 sm:p-6"
           noValidate
           onSubmit={(event) => {
             if (step < 3) {
@@ -1451,6 +1481,7 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
                 </Field>
               </div>
             }
+            onApplyProfile={applyLoadProfile}
             workload={
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 {loadTargets}
@@ -1509,273 +1540,239 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
     submitButton.form.requestSubmit(submitButton);
   }
 
-  const hasRightPanelContent = ownCheck != null || (!upgrade && ownGpu != null);
+  const ownWeightPrecisionField = (
+    <Field data-invalid={!!errors.weight_precision}>
+      <FieldLabel>
+        Точность весов
+        <InfoHint label="Как выбирается точность весов">
+          Доступные форматы зависят от модели и GPU.
+        </InfoHint>
+      </FieldLabel>
+      {weightChoices.length ? (
+        <div className="max-w-lg">
+          <OwnEquipmentOptions
+            label="Точность весов"
+            options={weightChoices.map(({ value, label }) => ({
+              value,
+              label: value,
+              title: label,
+            }))}
+            value={weightPrecision.trim().toUpperCase()}
+            onChange={(value) => {
+              setValue('weight_precision', value, { shouldDirty: true });
+              form.clearErrors('weight_precision');
+            }}
+            describedBy={errors.weight_precision ? 'weight-precision-error' : undefined}
+          />
+        </div>
+      ) : (
+        !errors.weight_precision && (
+          <p className="text-xs text-muted-foreground">{noWeightChoicesMessage}</p>
+        )
+      )}
+      <FieldError id="weight-precision-error">{errors.weight_precision?.message}</FieldError>
+    </Field>
+  );
 
   return (
-    <div
-      className={cn(
-        'mx-auto grid w-full items-start gap-6 p-4 sm:p-6 lg:grid-cols-[440px_minmax(0,1fr)]',
-        hasRightPanelContent ? 'max-w-[1480px]' : 'max-w-[1120px]'
-      )}
-    >
-      <div className="col-span-full">{taskPicker}</div>
-      <form
-        onSubmit={(event) => {
-          if (calculationDisabled) event.preventDefault();
-          else void submit(event);
-        }}
-        noValidate
-        className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-background p-4 sm:p-5 [&_input]:h-10"
-      >
-        <OwnEquipmentFields
-          form={form}
-          builds={builds}
-          gpus={gpus}
-          platforms={platforms}
-          loading={settingsLoading}
-          onGpuAdded={addGpu}
-        />
-        {modelField}
-        <Field data-invalid={!!errors.weight_precision}>
-          <FieldLabel>
-            Точность весов
-            <InfoHint label="Как выбирается точность весов">
-              Доступные форматы зависят от модели и GPU.
-            </InfoHint>
-          </FieldLabel>
-          {weightChoices.length ? (
-            <OwnEquipmentOptions
-              label="Точность весов"
-              options={weightChoices.map(({ value, label }) => ({
-                value,
-                label: value,
-                title: label,
-              }))}
-              value={weightPrecision.trim().toUpperCase()}
-              onChange={(value) => {
-                setValue('weight_precision', value, { shouldDirty: true });
-                form.clearErrors('weight_precision');
-              }}
-              describedBy={errors.weight_precision ? 'weight-precision-error' : undefined}
-            />
-          ) : (
-            !errors.weight_precision && (
-              <p className="text-xs text-muted-foreground">{noWeightChoicesMessage}</p>
-            )
-          )}
-          <FieldError id="weight-precision-error">{errors.weight_precision?.message}</FieldError>
-        </Field>
-        <div className="grid grid-cols-2 gap-3">{loadTargets}</div>
+    <div className="@container/own-page mx-auto w-full min-w-0 max-w-[1920px] px-3 py-4 sm:px-6 sm:py-6">
+      <div className="mb-5">{taskPicker}</div>
+      <div className="grid min-w-0 items-start gap-4 @min-[1152px]/own-page:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @min-[1152px]/own-page:gap-6">
+        <form
+          onSubmit={(event) => {
+            if (calculationDisabled) event.preventDefault();
+            else void submit(event);
+          }}
+          noValidate
+          className="@container/own-form flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-background p-4 [&_input]:h-10 [&_[data-slot=select-trigger]]:h-10"
+        >
+          <OwnEquipmentFields
+            form={form}
+            builds={builds}
+            gpus={gpus}
+            platforms={platforms}
+            loading={settingsLoading}
+            modelField={modelField}
+            weightPrecisionField={ownWeightPrecisionField}
+            onGpuAdded={addGpu}
+          />
+          <div className="grid grid-cols-2 gap-3 @max-[256px]/own-form:grid-cols-1">
+            {loadTargets}
+          </div>
 
-        <div className="rounded-xl border border-border px-3 py-2.5">
-          <button
-            type="button"
-            aria-expanded={isAdvancedOpen}
-            aria-controls="own-advanced"
-            onClick={() => setIsAdvancedOpen(!isAdvancedOpen)}
-            className="flex w-full flex-wrap items-center justify-between gap-1 text-left text-xs font-semibold"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Icon
-                icon={
-                  isAdvancedOpen ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'
-                }
-                aria-hidden="true"
-              />
-              Токены, KV-кэш и SLA
-            </span>
-            <span className="font-normal text-muted-foreground tabular-nums">
-              {formatNumber(request)} / {formatNumber(response)} ток.
-            </span>
-          </button>
-          <div
-            id="own-advanced"
-            hidden={!isAdvancedOpen}
-            className="mt-3 border-t border-border pt-3"
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <Field className="col-span-full" data-invalid={!!errors.kv_precision}>
-                <FieldLabel>Точность KV-кэша</FieldLabel>
-                <OwnEquipmentOptions
-                  label="Точность KV-кэша"
-                  options={kvPrecisionOptions.map((value) => ({ value, label: value }))}
-                  value={kvPrecision === '16' ? 'BF16' : kvPrecision.toUpperCase()}
-                  onChange={(value) => {
-                    setValue('kv_precision', value, { shouldDirty: true });
-                    form.clearErrors('kv_precision');
-                  }}
-                  describedBy={errors.kv_precision ? 'kv-precision-error' : undefined}
+          {notices}
+          <div className="rounded-xl border border-border">
+            <button
+              type="button"
+              aria-expanded={isAdvancedOpen}
+              aria-controls="own-advanced"
+              onClick={() => setIsAdvancedOpen((open) => !open)}
+              className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Icon
+                  icon={
+                    isAdvancedOpen ? 'solar:alt-arrow-down-linear' : 'solar:alt-arrow-right-linear'
+                  }
+                  aria-hidden="true"
                 />
-                <FieldError id="kv-precision-error">{errors.kv_precision?.message}</FieldError>
-              </Field>
-              {tokenFields}
-              {maxCtx > 0 && currentCtx > maxCtx && (
-                <div className="col-span-full">{contextSummary}</div>
-              )}
-              {latencyFields}
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
-              <OwnEquipmentPlacementFields form={form} />
-              {rackLimitField}
-              {reserveField}
-              <div className="col-span-full">{batchField}</div>
-              <div className="col-span-full">{redundancyField}</div>
+                Токены, KV-кэш и SLA
+              </span>
+              <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                {formatNumber(request)} / {formatNumber(response)} ток.
+              </span>
+            </button>
+            <div id="own-advanced" hidden={!isAdvancedOpen} className="border-t border-border p-3">
+              <div className="grid grid-cols-2 gap-3 @max-[256px]/own-form:grid-cols-1 @min-[560px]/own-form:grid-cols-4">
+                <Field className="col-span-full" data-invalid={!!errors.kv_precision}>
+                  <FieldLabel>Точность KV-кэша</FieldLabel>
+                  <OwnEquipmentOptions
+                    label="Точность KV-кэша"
+                    options={[
+                      { value: '16', label: '16 бит (авто)' },
+                      ...kvPrecisionOptions.map((value) => ({ value, label: value })),
+                    ]}
+                    value={kvPrecision.toUpperCase()}
+                    onChange={(value) => {
+                      setValue('kv_precision', value, { shouldDirty: true });
+                      form.clearErrors('kv_precision');
+                    }}
+                    describedBy={errors.kv_precision ? 'kv-precision-error' : undefined}
+                  />
+                  <FieldError id="kv-precision-error">{errors.kv_precision?.message}</FieldError>
+                </Field>
+                {tokenFields}
+                {maxCtx > 0 && currentCtx > maxCtx && (
+                  <div className="col-span-full">{contextSummary}</div>
+                )}
+                {latencyFields}
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 @max-[256px]/own-form:grid-cols-1 @min-[512px]/own-form:grid-cols-3">
+                <OwnEquipmentPlacementFields form={form} />
+                {rackLimitField}
+                {reserveField}
+                <div className="col-span-full">{batchField}</div>
+                <div className="col-span-full">{redundancyField}</div>
+              </div>
             </div>
           </div>
-        </div>
-        {notices}
-        <div className="grid gap-2">
-          <Button
-            type="submit"
-            size="lg"
-            className="h-10 w-full rounded-xl font-bold"
-            ref={ownSubmit}
-            disabled={calculationDisabled}
-          >
-            {isLoading ? 'Считаем…' : upgrade ? 'Найти подходящие GPU' : 'Проверить оборудование'}
-          </Button>
-          {!upgrade &&
-            ownCheck &&
-            !ownResultStale &&
-            ownCheck.calculationInput.platformId != null && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isLoading}
-                onClick={() => {
-                  setValue('equipment_mode', 'manual', { shouldDirty: true });
-                  setValue('gpu', 'auto', { shouldDirty: true });
-                  form.clearErrors(['gpu', 'cards_per_server', 'server_platform']);
-                  setOwnCheck(null);
-                }}
-              >
-                Подобрать замену GPU
-              </Button>
-            )}
-          {!upgrade && ownCheck && (
+          <div className="grid gap-2">
+            <Button
+              type="submit"
+              size="lg"
+              className="h-11 w-full rounded-xl font-bold"
+              ref={ownSubmit}
+              disabled={calculationDisabled}
+            >
+              {isLoading ? 'Считаем…' : 'Проверить оборудование'}
+            </Button>
             <OwnEquipmentStandCheck
               check={ownCheck}
               candidate={ownCandidate}
               disabled={ownResultStale || isLoading}
             />
-          )}
-        </div>
-      </form>
-      {upgrade || (!ownCheck && !isLoading && !ownGpu) ? (
-        <section className="rounded-2xl border bg-background p-6">
-          {upgrade ? (
-            <>
-              <h2 className="text-lg font-semibold">Подбор GPU для сервера</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Сравним карты из каталога по совместимости, памяти, задержкам и стоимости. В каждом
-                варианте используем один тип GPU. Часть слотов может остаться свободной.
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Если карты уже установлены, рассматриваем их замену. В стоимость входит весь сервер.
-                В результате можно проверить выбранный вариант на имеющемся количестве серверов.
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="text-lg font-semibold">Хватит ли текущего оборудования?</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {equipmentMode === 'catalog'
-                  ? 'Выберите сохранённую конфигурацию LLM или укажите сервер и GPU.'
-                  : 'Выберите сервер из каталога или укажите только GPU и количество карт.'}{' '}
-                Задайте модель и нагрузку. Проверка покажет, хватает ли видеопамяти и сколько
-                запросов в секунду выдержит оборудование.
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                В CAPEX войдёт только то, что нужно докупить. Если карты ещё не выбраны, оставьте в
-                поле GPU значение «Автоподбор» — или выберите конкретную GPU, чтобы сразу увидеть
-                подходящие LLM.
-              </p>
-            </>
-          )}
-          <Link
-            className="mt-4 inline-flex text-sm font-medium text-link hover:underline"
-            to={role === 'ADMIN' ? '/catalog?tab=platform&add=true' : '/catalog?tab=platform'}
-          >
-            {role === 'ADMIN'
-              ? 'Добавить сервер заказчика в каталог'
-              : 'Посмотреть серверы в каталоге'}
-          </Link>
-        </section>
-      ) : (
-        <div className="flex min-w-0 flex-col gap-3">
-          {ownGpu && (ownCheck || isLoading) && (
-            <div
-              role="tablist"
-              aria-label="Режим результата"
-              className="inline-flex w-fit flex-wrap gap-1 rounded-xl bg-muted p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={ownRightTab === 'check'}
-                onClick={() => setOwnRightTab('check')}
-                className={cn(
-                  'h-8 rounded-lg px-3 text-xs font-medium transition-colors',
-                  ownRightTab === 'check'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                Проверка модели
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={ownRightTab === 'models'}
-                onClick={() => setOwnRightTab('models')}
-                className={cn(
-                  'h-8 rounded-lg px-3 text-xs font-medium transition-colors',
-                  ownRightTab === 'models'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                Подходящие LLM ({ownCardsPerServer} × {ownGpu.name})
-              </button>
-            </div>
-          )}
-
-          {ownGpu && ((!ownCheck && !isLoading) || ownRightTab === 'models') ? (
-            <section className="rounded-2xl border border-border bg-background p-5 sm:p-6">
-              <GpuModelsPanel
-                key={`${ownGpu.id}-${ownCardsPerServer}`}
-                gpu={ownGpu}
-                cardsPerServer={ownCardsPerServer}
-                platformName={ownPlatformName}
-                initialWeightsPrecision={weightPrecision || undefined}
-                initialContext={currentCtx > 0 ? currentCtx : undefined}
-                initialSessions={Number(getValues('sessions')) || undefined}
-                showHeader
-                onSelectModel={(selectedModelId, precision) => {
-                  setValue('model', String(selectedModelId), {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  });
-                  setValue('weight_precision', precision, { shouldDirty: true });
-                  form.clearErrors(['model', 'weight_precision']);
-                  setOwnRightTab('check');
-                  toast.success('Модель выбрана для проверки');
-                }}
+          </div>
+        </form>
+        {upgrade || (!ownCheck && !isLoading && !ownGpu) ? (
+          <section className="flex flex-col items-start gap-3 rounded-2xl border border-dashed bg-background p-6">
+            <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Icon
+                icon={upgrade ? 'solar:cpu-bolt-linear' : 'solar:server-square-linear'}
+                className="size-6"
+                aria-hidden
               />
-            </section>
-          ) : (
-            <OwnEquipmentResultPanel
-              check={ownCheck}
-              candidate={ownCandidate}
-              loading={isLoading}
-              stale={ownResultStale}
-              formats={availablePrecisions}
-              apply={applyOwnChanges}
-              onShowCompatibleModels={ownGpu ? () => setOwnRightTab('models') : undefined}
-            />
-          )}
-        </div>
-      )}
+            </span>
+            <h2 className="text-lg font-semibold">
+              {upgrade ? 'Подбор GPU для сервера' : 'Хватит ли текущего оборудования?'}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {upgrade
+                ? 'Сравним подходящие карты по памяти, скорости и цене.'
+                : 'Выберите сборку, модель и нагрузку – покажем, хватит ли памяти и скорости.'}
+            </p>
+            <Link
+              className="text-sm font-medium text-link hover:underline"
+              to={role === 'ADMIN' ? '/catalog?tab=platform&add=true' : '/catalog?tab=platform'}
+            >
+              {role === 'ADMIN' ? 'Добавить сборку заказчика' : 'Сборки в каталоге'}
+            </Link>
+          </section>
+        ) : (
+          <div className="flex min-w-0 flex-col gap-3">
+            {ownGpu && (ownCheck || isLoading) && (
+              <div
+                role="tablist"
+                aria-label="Режим результата"
+                className="inline-flex w-fit flex-wrap gap-1 rounded-xl bg-muted p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={ownRightTab === 'check'}
+                  onClick={() => setOwnRightTab('check')}
+                  className={cn(
+                    'h-8 rounded-lg px-3 text-xs font-medium transition-colors',
+                    ownRightTab === 'check'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  Проверка модели
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={ownRightTab === 'models'}
+                  onClick={() => setOwnRightTab('models')}
+                  className={cn(
+                    'h-8 rounded-lg px-3 text-xs font-medium transition-colors',
+                    ownRightTab === 'models'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  Подходящие LLM ({ownCardsPerServer} × {ownGpu.name})
+                </button>
+              </div>
+            )}
+
+            {ownGpu && ((!ownCheck && !isLoading) || ownRightTab === 'models') ? (
+              <section className="rounded-2xl border border-border bg-background p-5 sm:p-6">
+                <GpuModelsPanel
+                  key={`${ownGpu.id}-${ownCardsPerServer}`}
+                  gpu={ownGpu}
+                  cardsPerServer={ownCardsPerServer}
+                  platformName={ownPlatformName}
+                  initialWeightsPrecision={weightPrecision || undefined}
+                  initialContext={currentCtx > 0 ? currentCtx : undefined}
+                  initialSessions={Number(getValues('sessions')) || undefined}
+                  showHeader
+                  onSelectModel={(selectedModelId, precision) => {
+                    setValue('model', String(selectedModelId), {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    });
+                    setValue('weight_precision', precision, { shouldDirty: true });
+                    form.clearErrors(['model', 'weight_precision']);
+                    setOwnRightTab('check');
+                    toast.success('Модель выбрана для проверки');
+                  }}
+                />
+              </section>
+            ) : (
+              <OwnEquipmentResultPanel
+                check={ownCheck}
+                candidate={ownCandidate}
+                loading={isLoading}
+                stale={ownResultStale}
+                formats={availablePrecisions}
+                apply={applyOwnChanges}
+                onShowCompatibleModels={ownGpu ? () => setOwnRightTab('models') : undefined}
+              />
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

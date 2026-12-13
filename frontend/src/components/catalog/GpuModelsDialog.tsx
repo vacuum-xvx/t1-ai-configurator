@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { api, getApiError } from '@/api';
-import type { GpuModelFit } from '@/api-types';
+import type { GpuModelFit, LoadProfile } from '@/api-types';
+import LoadProfileSelect from '@/components/calculation/LoadProfileSelect';
+import { loadProfiles } from '@/load-profiles';
 import ModelLogo from '@/components/ModelLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,9 +25,15 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const CARD_COUNTS = [1, 2, 4, 8];
-const BASE_CONTEXTS = [4_096, 32_768, 131_072];
-const BASE_SESSIONS = [1, 8, 32];
-const DEFAULT_OUTPUT_TOKENS = 512;
+const MAX_TOKENS = 1_000_000;
+
+/** Нагрузка для проверки: профили те же, что в форме расчёта (Chat, RAG, Batch) или свои числа. */
+type Load = { request: number; response: number; sessions: number };
+
+function profileLoad(profile: Exclude<LoadProfile, 'MANUAL'>): Load {
+  const { request, response, sessions } = loadProfiles[profile].defaults;
+  return { request: Number(request), response: Number(response), sessions: Number(sessions) };
+}
 const PAGE_SIZE = 10;
 
 const intFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
@@ -206,34 +214,21 @@ export function GpuModelsPanel({
       ? initialWeightsPrecision.toUpperCase()
       : precisions[0];
 
-  const contextOptions = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...BASE_CONTEXTS,
-          ...(initialContext && initialContext >= 64 ? [initialContext] : []),
-        ]),
-      ].sort((a, b) => a - b),
-    [initialContext]
-  );
-  const sessionOptions = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...BASE_SESSIONS,
-          ...(initialSessions && initialSessions >= 1 ? [initialSessions] : []),
-        ]),
-      ].sort((a, b) => a - b),
-    [initialSessions]
-  );
-
+  // Пришли из расчёта – берём его нагрузку как «Ручной», иначе типовой чат
+  const fromCalculation = Boolean(initialContext && initialContext >= 64);
   const [weights, setWeights] = useState(initialWeight);
-  const [context, setContext] = useState(
-    initialContext && initialContext >= 64 ? initialContext : BASE_CONTEXTS[0]
-  );
-  const [sessions, setSessions] = useState(
-    initialSessions && initialSessions >= 1 ? initialSessions : BASE_SESSIONS[0]
-  );
+  const [profile, setProfile] = useState<LoadProfile>(fromCalculation ? 'MANUAL' : 'CHAT');
+  const [load, setLoad] = useState<Load>(() => {
+    if (!fromCalculation) return profileLoad('CHAT');
+    const response = Math.min(512, Math.max(1, Math.floor(initialContext! / 4)));
+    return {
+      request: initialContext! - response,
+      response,
+      sessions: initialSessions && initialSessions >= 1 ? initialSessions : 1,
+    };
+  });
+  const context = load.request + load.response;
+  const sessions = load.sessions;
   const [onlyCompatible, setOnlyCompatible] = useState(buildMode);
   const [sortBy, setSortBy] = useState<BuildSortKey>('largest');
   const [state, setState] = useState<{
@@ -245,12 +240,12 @@ export function GpuModelsPanel({
   // KV-кэш – в 16 битах, как держит движок без отдельного флага
   const kv = weights === 'FP16' ? 'FP16' : 'BF16';
   const requestCards = buildMode ? cardsPerServer : CARD_COUNTS[CARD_COUNTS.length - 1];
-  const key = [gpu.id, requestCards, weights, context, sessions].join('/');
+  const key = [gpu.id, requestCards, weights, load.request, load.response, sessions].join('/');
 
   useEffect(() => {
     const controller = new AbortController();
-    const outputTokens = Math.min(DEFAULT_OUTPUT_TOKENS, Math.max(1, Math.floor(context / 4)));
-    const inputTokens = Math.max(1, context - outputTokens);
+    const outputTokens = load.response;
+    const inputTokens = load.request;
     api
       .getGpuModels(
         gpu.id,
@@ -273,7 +268,7 @@ export function GpuModelsPanel({
         }
       );
     return () => controller.abort();
-  }, [gpu.id, requestCards, key, weights, kv, context, sessions]);
+  }, [gpu.id, requestCards, key, weights, kv, context, sessions, load]);
 
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -341,24 +336,46 @@ export function GpuModelsPanel({
             setPage(1);
           }}
         />
-        <Choice
-          label="Контекст"
-          value={String(context)}
-          options={contextOptions.map((value) => [String(value), contextLabel(value)])}
-          onChange={(value) => {
-            setContext(Number(value));
+        <LoadProfileSelect
+          value={profile}
+          onChange={(next) => {
+            setProfile(next);
+            if (next !== 'MANUAL') setLoad(profileLoad(next));
             setPage(1);
           }}
         />
-        <Choice
-          label="Сессий"
-          value={String(sessions)}
-          options={sessionOptions.map((value) => [String(value), String(value)])}
-          onChange={(value) => {
-            setSessions(Number(value));
-            setPage(1);
-          }}
-        />
+        {profile === 'MANUAL' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ['request', 'Запрос'],
+                ['response', 'Ответ'],
+                ['sessions', 'Сессий'],
+              ] as const
+            ).map(([name, label]) => (
+              <label key={name} className="flex items-center gap-1.5 text-muted-foreground">
+                {label}
+                <Input
+                  type="number"
+                  min={1}
+                  max={MAX_TOKENS}
+                  value={load[name]}
+                  onChange={(event) => {
+                    const value = Math.min(MAX_TOKENS, Math.max(1, Number(event.target.value) || 1));
+                    setLoad((current) => ({ ...current, [name]: value }));
+                    setPage(1);
+                  }}
+                  className="h-8 w-24"
+                />
+              </label>
+            ))}
+          </div>
+        ) : (
+          <span className="text-muted-foreground">
+            {intFormat.format(load.request)} + {intFormat.format(load.response)} ток. ·{' '}
+            {sessions} сессий
+          </span>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 text-sm">

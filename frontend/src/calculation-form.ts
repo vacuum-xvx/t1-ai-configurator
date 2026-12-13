@@ -1,4 +1,4 @@
-import type { CalculationInput, CalculationResponse } from './api-types';
+import type { CalculationInput, CalculationResponse, LoadProfile } from './api-types';
 
 export type ManualModelField =
   | 'paramsMrd'
@@ -11,6 +11,7 @@ export type ManualModelField =
 
 export interface CalculationForm {
   model: string;
+  load_profile: LoadProfile;
   weight_precision: string;
   ttft_ms: string;
   ttft?: string;
