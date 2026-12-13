@@ -1,4 +1,5 @@
 import TokenPair from '@/components/ui/TokenPair';
+import { useIsDemo } from '@/lib/role';
 import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import {
@@ -491,7 +492,10 @@ function ResultContent({ data }: { data: ResultState }) {
   // Пока есть незавершённые заявки, список обновляется – кнопка вернётся, когда тест закончится
   const [standJobs, setStandJobs] = useState<StandJob[]>([]);
   const hasActiveJobs = standJobs.some(isActiveStandJob);
+  const demo = useIsDemo();
   useEffect(() => {
+    // Демо-входу заявки на стенды не нужны и закрыты
+    if (demo) return;
     const controller = new AbortController();
     const load = () => api.getStandJobs(controller.signal).then(setStandJobs, () => {});
     load();
@@ -500,7 +504,7 @@ function ResultContent({ data }: { data: ResultState }) {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [hasActiveJobs]);
+  }, [hasActiveJobs, demo]);
   const [rerunning, setRerunning] = useState(false);
   // Тесты, появившиеся после расчёта: сохранённый результат их не учитывает
   const [newTests, setNewTests] = useState<{ id: string; testIds: number[] } | null>(null);

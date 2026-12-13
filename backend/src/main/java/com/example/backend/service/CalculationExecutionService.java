@@ -175,7 +175,15 @@ public class CalculationExecutionService {
         Map<String, BigDecimal> settings = loadSettings(settingsVersion);
 
         List<CostItem> costItems = costItemRepository.findAllBySettingsVersionId(settingsVersion.getId());
-        List<ServerPlatform> catalogPlatforms = platformRepository.findAllByOrderByNameAsc();
+        // Сборка конкретного заказчика – не платформа для чужой покупки: в новом подборе она
+        // участвует, только если её выбрали явно
+        Long explicitPlatformId = calculationRequest.platformId();
+        List<ServerPlatform> catalogPlatforms = platformRepository.findAllByOrderByNameAsc().stream()
+                .filter(platform -> request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                        || platform.getCustomer() == null
+                        || platform.getCustomer().isBlank()
+                        || platform.getId().equals(explicitPlatformId))
+                .toList();
         List<BenchmarkTest> benchmarkTests = mergeBenchmarkTests(
                 benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc(),
                 ownConfiguration
@@ -1360,7 +1368,9 @@ public class CalculationExecutionService {
 
         int serversPerRack = Math.min(serversPerRackByPower, serversPerRackBySpace);
 
-        warnings.addAll(serverConfigWarnings(selectedPlatform, selectedGpu, cardsPerServer, selected.weightsGb()));
+        // Карт в сервере фактически: в новой сборке слотов может быть больше, чем нужно варианту
+        int cardsInServer = Math.min(cardsPerServer, Math.max(cardsPerCopy, totalCopies * cardsPerCopy));
+        warnings.addAll(serverConfigWarnings(selectedPlatform, selectedGpu, cardsInServer, selected.weightsGb()));
 
         int calculatedRacks = divideCeiling(BigDecimal.valueOf(calculatedServers), BigDecimal.valueOf(serversPerRack));
 
