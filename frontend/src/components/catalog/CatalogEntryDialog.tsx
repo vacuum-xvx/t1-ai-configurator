@@ -369,7 +369,7 @@ type CatalogStep = 1 | 2 | 3;
 type CatalogFieldGroup = { step: CatalogStep; title?: string; names: string[] };
 
 const CATALOG_WIZARDS: Record<
-  'platform' | 'gpu',
+  Exclude<CatalogType, 'config'>,
   {
     title: string;
     navigationLabel: string;
@@ -377,6 +377,29 @@ const CATALOG_WIZARDS: Record<
     groups: CatalogFieldGroup[];
   }
 > = {
+  model: {
+    title: 'Добавить модель',
+    navigationLabel: 'Этапы добавления модели',
+    steps: [
+      { id: 1, title: 'Основное' },
+      { id: 2, title: 'Архитектура' },
+      { id: 3, title: 'Веса и источник' },
+    ],
+    groups: [
+      { step: 1, names: ['name', 'developer', 'modality', 'hfId'] },
+      {
+        step: 2,
+        title: 'Параметры и контекст',
+        names: ['paramsMrd', 'activeParamsMrd', 'maxContextTokens'],
+      },
+      {
+        step: 2,
+        title: 'Слои и головы',
+        names: ['layersCount', 'headSize', 'attentionHeads', 'kvHeads'],
+      },
+      { step: 3, names: ['precisions', 'source', 'sourceDate'] },
+    ],
+  },
   platform: {
     title: 'Добавить платформу',
     navigationLabel: 'Этапы добавления платформы',
@@ -653,7 +676,7 @@ export default function CatalogEntryDialog({
   onSave,
   onClose,
 }: CatalogEntryDialogProps) {
-  const wizard = !item && (type === 'platform' || type === 'gpu') ? CATALOG_WIZARDS[type] : null;
+  const wizard = !item && type !== 'config' ? CATALOG_WIZARDS[type] : null;
   const panelIdPrefix = type + '-step';
   const [step, setStep] = useState<CatalogStep>(1);
   const previousStep = useRef(step);
