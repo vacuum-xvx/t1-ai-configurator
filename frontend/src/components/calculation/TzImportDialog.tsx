@@ -76,7 +76,10 @@ export default function TzImportDialog({
           <FileText aria-hidden /> Перенести из ТЗ
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[95vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent
+        className="max-h-[95vh] overflow-y-auto sm:max-w-3xl"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>Перенести из ТЗ заказчика</DialogTitle>
           <DialogDescription>
