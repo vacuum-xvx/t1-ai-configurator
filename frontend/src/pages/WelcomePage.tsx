@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import ModelLogo from '@/components/ModelLogo';
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
 // Публичная страница для жюри и заказчика: без входа, без цен и без имён заказчиков.
@@ -82,6 +81,7 @@ const highlights: [LucideIcon, string, string][] = [
   [ListChecks, 'Причина каждого отсева', 'почему вариант не подошёл'],
 ];
 
+/** Снимок интерфейса в рамке браузера. Без увеличения: при зуме снимок теряет чёткость. */
 function Shot({
   image,
   alt,
@@ -92,32 +92,23 @@ function Shot({
   priority?: boolean;
 }) {
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label="Открыть снимок крупнее"
-          className="group block w-full overflow-hidden rounded-[22px] bg-white text-left shadow-[0_40px_100px_-40px_rgba(21,80,200,0.45)] ring-1 ring-slate-900/10"
-        >
-          <div className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
-            <span className="size-2.5 rounded-full bg-slate-300" />
-            <span className="size-2.5 rounded-full bg-slate-300" />
-            <span className="size-2.5 rounded-full bg-slate-300" />
-            <span className="ml-3 h-5 flex-1 rounded-md bg-white ring-1 ring-slate-200" />
-          </div>
-          <img
-            src={image}
-            alt={alt}
-            loading={priority ? 'eager' : 'lazy'}
-            className="aspect-[1.58] w-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.015]"
-          />
-        </button>
-      </DialogTrigger>
-      <DialogContent size="xl" aria-describedby={undefined}>
-        <DialogTitle className="sr-only">{alt}</DialogTitle>
-        <img src={image} alt={alt} className="w-full rounded-xl" />
-      </DialogContent>
-    </Dialog>
+    <figure className="overflow-hidden rounded-[22px] bg-white shadow-[0_40px_100px_-40px_rgba(21,80,200,0.45)] ring-1 ring-slate-900/10">
+      <div className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+        <span className="size-2.5 rounded-full bg-slate-300" />
+        <span className="size-2.5 rounded-full bg-slate-300" />
+        <span className="size-2.5 rounded-full bg-slate-300" />
+        <span className="ml-3 h-5 flex-1 rounded-md bg-white ring-1 ring-slate-200" />
+      </div>
+      <img
+        src={image}
+        alt={alt}
+        width={2400}
+        height={1520}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        className="aspect-[1.58] w-full object-cover object-top"
+      />
+    </figure>
   );
 }
 
@@ -156,19 +147,16 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
         <section className="relative isolate overflow-hidden">
           <div
             aria-hidden
-            className="absolute inset-x-0 top-0 -z-10 h-[720px] bg-[radial-gradient(60%_50%_at_20%_0%,#dbe8ff_0%,transparent_70%),radial-gradient(50%_45%_at_85%_10%,#e0f5ff_0%,transparent_70%)]"
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 -z-10 bg-[linear-gradient(#0f172a08_1px,transparent_1px),linear-gradient(90deg,#0f172a08_1px,transparent_1px)] bg-size-[48px_48px] [mask-image:radial-gradient(70%_60%_at_50%_0%,black,transparent)]"
+            className="absolute inset-x-0 top-0 -z-10 h-[900px] bg-[radial-gradient(45%_40%_at_15%_10%,#dce9ff_0%,transparent_75%),radial-gradient(40%_35%_at_88%_18%,#dff6ff_0%,transparent_75%),linear-gradient(180deg,#f7faff_0%,#ffffff_70%)]"
           />
           <div className="mx-auto max-w-[1240px] px-5 pt-16 pb-12 text-center sm:px-8 sm:pt-24">
             <span className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-200">
               <span className="size-1.5 rounded-full bg-[#1570ef]" aria-hidden />
               Подбор серверов под инференс LLM
             </span>
-            <h1 className="mx-auto mt-7 max-w-[980px] text-[clamp(2.6rem,7vw,5.6rem)] leading-[0.98] font-extrabold tracking-[-0.045em]">
-              Сервер под нейросеть –{' '}
+            <h1 className="mx-auto mt-7 max-w-[1100px] text-[clamp(2.4rem,6vw,5rem)] leading-[1.02] font-extrabold tracking-[-0.045em]">
+              Сервер под нейросеть
+              <br />
               <span className="bg-linear-to-r from-[#1570ef] via-[#3b82f6] to-[#06b6d4] bg-clip-text text-transparent">
                 за минуты
               </span>
@@ -197,13 +185,13 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           <div className="relative mx-auto max-w-[1120px] px-5 pb-20 sm:px-8">
             <Shot image={shots[0].image} alt={shots[0].alt} priority />
             {/* Плавающие метки – то, что видно на снимке, крупно */}
-            <div className="pointer-events-none absolute top-[34%] -left-4 hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
+            <div className="pointer-events-none absolute top-[66%] -left-28 hidden rounded-2xl bg-white px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 xl:block">
               <p className="text-xs text-slate-500">gpt-oss-120b</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
                 <Check className="size-4" aria-hidden /> Помещается · 4 GPU
               </p>
             </div>
-            <div className="pointer-events-none absolute right-0 bottom-[22%] hidden rounded-2xl bg-white/95 px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 lg:block">
+            <div className="pointer-events-none absolute top-[66%] -right-28 hidden rounded-2xl bg-white px-4 py-3 text-left shadow-xl ring-1 ring-slate-900/5 xl:block">
               <p className="text-xs text-slate-500">Первый токен · генерация</p>
               <p className="mt-0.5 text-sm font-semibold tabular-nums">30 мс · 17,7 мс</p>
             </div>
