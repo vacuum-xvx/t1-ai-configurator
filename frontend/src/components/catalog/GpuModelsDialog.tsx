@@ -330,9 +330,56 @@ export function GpuModelsPanel({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-sm">
+      {/* Что проверяем: нагрузка и точность – подписанными группами, а не одной строкой */}
+      <div className="grid gap-5 rounded-xl bg-muted/40 p-4 text-sm sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="grid gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Нагрузка</span>
+          <LoadProfileSelect
+            value={profile}
+            onChange={(next) => {
+              setProfile(next);
+              if (next !== 'MANUAL') setLoad(profileLoad(next));
+              setPage(1);
+            }}
+          />
+          {profile === 'MANUAL' ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {(
+                [
+                  ['request', 'Запрос'],
+                  ['response', 'Ответ'],
+                  ['sessions', 'Сессий'],
+                ] as const
+              ).map(([name, label]) => (
+                <label key={name} className="flex items-center gap-1.5 text-muted-foreground">
+                  {label}
+                  <Input
+                    type="number"
+                    min={1}
+                    max={MAX_TOKENS}
+                    value={load[name]}
+                    onChange={(event) => {
+                      const value = Math.min(
+                        MAX_TOKENS,
+                        Math.max(1, Number(event.target.value) || 1)
+                      );
+                      setLoad((current) => ({ ...current, [name]: value }));
+                      setPage(1);
+                    }}
+                    className="h-8 w-24"
+                  />
+                </label>
+              ))}
+            </div>
+          ) : (
+            <span className="text-muted-foreground">
+              {intFormat.format(load.request)} + {intFormat.format(load.response)} ток. · {sessions}{' '}
+              сессий
+            </span>
+          )}
+        </div>
         <Choice
-          label="Веса"
+          label="Точность весов"
           value={weights}
           options={precisions.map((value) => [value, value])}
           onChange={(value) => {
@@ -340,55 +387,30 @@ export function GpuModelsPanel({
             setPage(1);
           }}
         />
-        <LoadProfileSelect
-          value={profile}
-          onChange={(next) => {
-            setProfile(next);
-            if (next !== 'MANUAL') setLoad(profileLoad(next));
-            setPage(1);
-          }}
-        />
-        {profile === 'MANUAL' ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                ['request', 'Запрос'],
-                ['response', 'Ответ'],
-                ['sessions', 'Сессий'],
-              ] as const
-            ).map(([name, label]) => (
-              <label key={name} className="flex items-center gap-1.5 text-muted-foreground">
-                {label}
-                <Input
-                  type="number"
-                  min={1}
-                  max={MAX_TOKENS}
-                  value={load[name]}
-                  onChange={(event) => {
-                    const value = Math.min(
-                      MAX_TOKENS,
-                      Math.max(1, Number(event.target.value) || 1)
-                    );
-                    setLoad((current) => ({ ...current, [name]: value }));
-                    setPage(1);
-                  }}
-                  className="h-8 w-24"
-                />
-              </label>
-            ))}
-          </div>
-        ) : (
-          <span className="text-muted-foreground">
-            {intFormat.format(load.request)} + {intFormat.format(load.response)} ток. · {sessions}{' '}
-            сессий
-          </span>
-        )}
       </div>
 
+      {/* Как показать: поиск слева, отбор и порядок справа */}
       <div className="flex flex-wrap items-center gap-3 text-sm">
+        <div className="relative w-full sm:w-64">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="Поиск модели"
+            placeholder="Поиск модели…"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+            className="h-9 pl-8"
+          />
+        </div>
         {buildMode && (
-          <>
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+            <label className="flex cursor-pointer items-center gap-2">
               <Checkbox
                 checked={onlyCompatible}
                 onCheckedChange={(checked) => {
@@ -405,7 +427,7 @@ export function GpuModelsPanel({
                 setPage(1);
               }}
             >
-              <SelectTrigger className="h-8 w-44 text-xs" aria-label="Сортировка моделей">
+              <SelectTrigger className="h-9 w-44" aria-label="Сортировка моделей">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -414,39 +436,8 @@ export function GpuModelsPanel({
                 <SelectItem value="lightest">Меньше VRAM</SelectItem>
               </SelectContent>
             </Select>
-            <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
-              <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-full bg-primary" aria-hidden />
-                Веса
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-full bg-sky-400" aria-hidden />
-                KV-кэш
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-full bg-slate-300 dark:bg-slate-600" aria-hidden />
-                Запас
-              </span>
-            </div>
-          </>
+          </div>
         )}
-        <div className="relative w-full sm:ml-auto sm:w-56">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            aria-label="Поиск модели"
-            placeholder="Поиск модели…"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPage(1);
-            }}
-            className="h-8 pl-8"
-          />
-        </div>
       </div>
 
       {current?.error ? (
@@ -475,7 +466,13 @@ export function GpuModelsPanel({
                     Модель
                   </th>
                   <th scope="col" className="px-3 py-2 text-left font-medium">
-                    VRAM (веса + KV)
+                    <span className="inline-flex items-center gap-1">
+                      VRAM (веса + KV)
+                      <InfoHint label="Цвета полосы">
+                        Синий – сама модель (веса), голубой – память под диалоги (KV-кэш), серый –
+                        свободный запас карты.
+                      </InfoHint>
+                    </span>
                   </th>
                   <th scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap">
                     <span className="inline-flex items-center gap-1">
@@ -737,20 +734,20 @@ function Choice({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-muted-foreground">{label}</span>
+    <div className="grid content-start gap-2 self-start">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <ToggleGroup
         type="single"
         value={value}
         onValueChange={(next) => next && onChange(next)}
         aria-label={label}
-        className="gap-1 bg-muted p-1"
+        className="w-fit gap-1 bg-muted p-1"
       >
         {options.map(([optionValue, optionLabel]) => (
           <ToggleGroupItem
             key={optionValue}
             value={optionValue}
-            className="h-7 rounded-md px-2.5 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs"
+            className="h-8 rounded-md px-3 text-sm data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs"
           >
             {optionLabel}
           </ToggleGroupItem>
