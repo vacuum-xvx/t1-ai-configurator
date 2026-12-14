@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useOutletContext } from 'react-router';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
-import type { CalculationComparison, Favorite, FavoriteKind, Profile } from '@/api-types';
+import type {
+  CalculationComparison,
+  CalculationHistoryItem,
+  Favorite,
+  FavoriteKind,
+  Profile,
+} from '@/api-types';
+import ModelLogo from '@/components/ModelLogo';
+import type { LayoutContext } from '@/components/ui/Layout';
+import { Switch } from '@/components/ui/switch';
+import { getOwnCalculations } from '@/lib/profileData';
+import { notificationSettings } from '@/lib/profilePreferences';
 import PaginationBar from '@/components/ui/pagination-bar';
 import FavoriteStar from '@/components/FavoriteStar';
 import StandJobsList from '@/components/tests/StandJobsList';
@@ -23,12 +34,14 @@ import { useFavorites } from '@/lib/favorites';
 import { cn } from '@/lib/utils';
 import { roleLabels, useIsDemo } from '@/lib/role';
 
-type Tab = 'tests' | 'offers' | 'favorites' | 'access';
+type Tab = 'tests' | 'calcs' | 'offers' | 'favorites' | 'notify' | 'access';
 
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: 'tests', label: 'Мои тесты', icon: 'solar:stopwatch-linear' },
+  { id: 'calcs', label: 'Расчёты', icon: 'solar:calculator-linear' },
   { id: 'offers', label: 'КП и сравнения', icon: 'solar:document-text-linear' },
   { id: 'favorites', label: 'Избранное', icon: 'solar:star-linear' },
+  { id: 'notify', label: 'Уведомления', icon: 'solar:bell-linear' },
   { id: 'access', label: 'Доступы', icon: 'solar:key-linear' },
 ];
 
@@ -74,6 +87,87 @@ function Empty({ icon, title, children }: { icon: string; title: string; childre
 }
 
 const OFFERS_PAGE = 8;
+
+/** Свои расчёты – открыть результат или скопировать ссылку на него. */
+function Calculations({ username }: { username: string }) {
+  const [state, setState] = useState<{ items?: CalculationHistoryItem[]; error?: string } | null>(
+    null
+  );
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getOwnCalculations(username, controller.signal, 500).then(
+      (items) => setState({ items }),
+      (cause) =>
+        !controller.signal.aborted &&
+        setState({ error: getApiError(cause).message || 'Не удалось загрузить расчёты' })
+    );
+    return () => controller.abort();
+  }, [username]);
+
+  if (!state) return <p className="text-sm text-muted-foreground">Загружаем…</p>;
+  if (state.error) return <p className="text-sm text-destructive-text">{state.error}</p>;
+  if (!state.items?.length)
+    return (
+      <Empty icon="solar:calculator-linear" title="Расчётов пока нет">
+        Сохранённые расчёты появятся здесь.
+      </Empty>
+    );
+  const shown = state.items.slice((page - 1) * OFFERS_PAGE, page * OFFERS_PAGE);
+  return (
+    <section className="grid gap-3 rounded-2xl border bg-background p-5">
+      <ul className="divide-y">
+        {shown.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <ModelLogo name={item.modelName ?? ''} size={28} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{item.modelName || 'Расчёт №' + item.id}</p>
+              <p className="text-sm text-muted-foreground">
+                №{item.id} · {dateTime(item.createdAt)}
+                {item.gpuName ? ' · ' + item.gpuName : ''}
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link to={'/result?calculationId=' + item.id}>Открыть</Link>
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <PaginationBar
+        page={page}
+        pageSize={OFFERS_PAGE}
+        total={state.items.length}
+        onPageChange={setPage}
+      />
+    </section>
+  );
+}
+
+/** Всплывающие уведомления внутри приложения – без почты и мессенджеров. */
+function Notifications() {
+  const { profilePreferences } = useOutletContext<LayoutContext>();
+  return (
+    <section className="divide-y rounded-2xl border bg-background">
+      {notificationSettings.map(({ key, title, description }) => (
+        <label key={key} className="flex cursor-pointer items-center gap-4 px-5 py-4">
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">{title}</span>
+            <span className="block text-sm text-muted-foreground">{description}</span>
+          </span>
+          <Switch
+            checked={profilePreferences.notifications[key]}
+            onCheckedChange={(checked) => profilePreferences.setNotification(key, checked)}
+            aria-label={title}
+          />
+        </label>
+      ))}
+      <p className="px-5 py-4 text-sm text-muted-foreground">
+        Уведомления появляются, пока приложение открыто. Текущие проблемы – в колокольчике вверху.
+      </p>
+    </section>
+  );
+}
 
 /** Свои сравнения: открыть, сразу выгрузить КП, видно, открыта ли ссылка заказчику. */
 function Offers({ username }: { username: string }) {
@@ -455,7 +549,7 @@ export default function ProfilePage() {
     {
       label: 'Расчётов',
       value: profile.stats.calculations,
-      to: '/history?author=' + encodeURIComponent(profile.username),
+      tab: 'calcs',
     },
     { label: 'Сравнений', value: profile.stats.comparisons, to: '/compare' },
     ...(demo ? [] : [{ label: 'Заявок на тест', value: profile.stats.tests, tab: 'tests' as Tab }]),
@@ -522,7 +616,7 @@ export default function ProfilePage() {
 
       <div role="tablist" className="inline-flex w-fit gap-1 rounded-xl border bg-background p-1">
         {tabs
-          .filter(({ id }) => !demo || id === 'favorites' || id === 'offers')
+          .filter(({ id }) => !demo || id === 'favorites' || id === 'offers' || id === 'calcs')
           .map(({ id, label, icon }) => (
             <button
               key={id}
@@ -551,7 +645,9 @@ export default function ProfilePage() {
         ) : (
           <StandJobsList load={loadMine} canRepeat />
         ))}
+      {tab === 'calcs' && <Calculations username={profile.username} />}
       {tab === 'offers' && <Offers username={profile.username} />}
+      {tab === 'notify' && <Notifications />}
       {tab === 'favorites' && <Favorites />}
       {tab === 'access' && <Access profile={profile} onChange={setProfile} />}
     </div>

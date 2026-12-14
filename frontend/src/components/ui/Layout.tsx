@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 import { roleLabels } from '@/lib/role';
+import { useProfilePreferences } from '@/lib/profilePreferences';
+import { useProfileJobs } from '@/lib/profileJobs';
+import { useProfileCatalogNotifications } from '@/lib/profileCatalogNotifications';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import { ownEquipmentResultTitle, pages } from '@/pages';
@@ -14,6 +17,8 @@ import ConfiguratorBrand from './ConfiguratorBrand';
 
 export type LayoutContext = AuthUser & {
   setOwnEquipmentResult: (ownEquipment: boolean) => void;
+  /** Какие всплывающие уведомления показывать (вкладка «Уведомления» в профиле). */
+  profilePreferences: ReturnType<typeof useProfilePreferences>;
 };
 
 export function Layout({ user }: { user: AuthUser }) {
@@ -21,7 +26,14 @@ export function Layout({ user }: { user: AuthUser }) {
   const pendingLogout = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [ownEquipmentResult, setOwnEquipmentResult] = useState(false);
-  const outletContext = useMemo<LayoutContext>(() => ({ ...user, setOwnEquipmentResult }), [user]);
+  // Уведомления, пока приложение открыто: тест готов или упал, стенд ушёл, данные устарели
+  const profilePreferences = useProfilePreferences(user.username);
+  useProfileCatalogNotifications(user.username, profilePreferences.notifications);
+  useProfileJobs(user.username, false, profilePreferences.notifications);
+  const outletContext = useMemo<LayoutContext>(
+    () => ({ ...user, setOwnEquipmentResult, profilePreferences }),
+    [user, profilePreferences]
+  );
   const name = user.username;
   const initials = name
     .split(/\s+/, 2)
