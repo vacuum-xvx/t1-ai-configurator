@@ -971,7 +971,9 @@ export default function CatalogEntryDialog({
       (sum, line) => sum + (line.offer.price_rub ?? 0) * line.quantity,
       0
     );
-    set('priceWithoutGpuRub', Math.round(total * 100) / 100);
+    // Новая сборка собирается из деталей с нуля – цену считаем сами. У существующей (вариант
+    // сервера заказчика) деталь – лишь часть цены: не затираем её, сумму подставят кнопкой
+    if (!item) set('priceWithoutGpuRub', Math.round(total * 100) / 100);
     setComponentKind(null);
   }
 
@@ -1133,6 +1135,25 @@ export default function CatalogEntryDialog({
               <span>Итого</span>
               <span className="tabular-nums">{rubles.format(componentsTotal)} ₽</span>
             </p>
+            {item && (
+              <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
+                Цена сервера выше не изменена: здесь только выбранные детали.
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setValue(
+                      'priceWithoutGpuRub',
+                      String(Math.round(componentsTotal * 100) / 100),
+                      { shouldDirty: true, shouldValidate: true }
+                    )
+                  }
+                >
+                  Подставить в цену
+                </Button>
+              </p>
+            )}
           </div>
         )}
       </section>
