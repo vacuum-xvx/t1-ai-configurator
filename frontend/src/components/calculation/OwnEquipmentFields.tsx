@@ -256,7 +256,7 @@ export default function OwnEquipmentFields({
             {onEditPlatform && platform && platform !== 'auto' && (
               <button
                 type="button"
-                className="w-fit text-sm text-link hover:underline"
+                className="w-fit self-start text-sm text-link hover:underline"
                 onClick={() => {
                   const server = platforms.find(({ id }) => String(id) === platform);
                   if (server) onEditPlatform(server);
