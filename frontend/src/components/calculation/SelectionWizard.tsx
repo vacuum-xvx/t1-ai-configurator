@@ -7,6 +7,7 @@ import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import InfoHint from '@/components/ui/info-hint';
+import { WizardStepIndicator } from '@/components/ui/wizard-step-indicator';
 import { cn } from '@/lib/utils';
 
 const steps = [1, 2, 3] as const;
@@ -17,6 +18,7 @@ const stepTitles = {
   2: 'Профиль нагрузки',
   3: 'Требования SLA',
 };
+const selectionSteps = steps.map((id) => ({ id, title: stepTitles[id] }));
 
 const workloadFields = ['rps', 'sessions', 'request', 'response'] as const;
 const slaFields = ['ttft_ms', 'tpot_ms'] as const;
@@ -173,67 +175,6 @@ function PresetOption({
   );
 }
 
-function StepIndicator({
-  step,
-  onStep,
-  busy,
-}: {
-  step: SelectionStep;
-  onStep: (step: SelectionStep) => void;
-  busy: boolean;
-}) {
-  return (
-    <nav aria-label="Этапы расчёта" data-tour="wizard" className="flex items-center">
-      {steps.map((item) => (
-        <div key={item} className="contents">
-          <button
-            type="button"
-            aria-current={step === item ? 'step' : undefined}
-            aria-controls={`selection-step-${item}`}
-            aria-label={stepTitles[item]}
-            disabled={busy}
-            onClick={() => onStep(item)}
-            className="group inline-flex shrink-0 items-center gap-2.5 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-70"
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                'grid size-9 place-items-center rounded-xl border text-sm font-bold transition-colors',
-                step === item && 'border-foreground bg-foreground text-background',
-                step > item &&
-                  'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-                step < item &&
-                  'border-border bg-background text-muted-foreground group-hover:border-foreground/50'
-              )}
-            >
-              {step > item ? <Icon icon="solar:check-read-linear" className="size-4" /> : item}
-            </span>
-            <span
-              className={cn(
-                'text-sm',
-                step === item && 'font-bold',
-                step > item && 'hidden font-medium sm:inline',
-                step < item && 'hidden font-medium text-muted-foreground sm:inline'
-              )}
-            >
-              {stepTitles[item]}
-            </span>
-          </button>
-          {item < 3 && (
-            <span
-              aria-hidden="true"
-              className={cn(
-                'mx-2 h-px flex-1 sm:mx-4',
-                step > item ? 'bg-foreground' : 'bg-border'
-              )}
-            />
-          )}
-        </div>
-      ))}
-    </nav>
-  );
-}
-
 export function WeightPrecisionOptions({
   options,
   selected,
@@ -384,7 +325,16 @@ export default function SelectionWizard({
 
   return (
     <>
-      <StepIndicator step={step} onStep={onStep} busy={busy} />
+      <div data-tour="wizard">
+<WizardStepIndicator
+        label="Этапы расчёта"
+        panelIdPrefix="selection-step"
+        steps={selectionSteps}
+        step={step}
+        onStep={onStep}
+        busy={busy}
+      />
+</div>
       <Card className="overflow-visible rounded-2xl border border-border bg-background p-4 shadow-none ring-0 sm:p-7 [&_input]:h-10 [&_[data-slot=select-trigger]]:h-10">
         <section
           id="selection-step-1"
