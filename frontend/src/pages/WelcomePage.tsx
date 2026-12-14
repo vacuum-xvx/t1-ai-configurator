@@ -188,7 +188,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               Как работает
             </a>
             <a className="hover:text-slate-950" href="#product">
-              Свой сервер
+              Сервер и нейросеть
             </a>
           </nav>
           <Link
