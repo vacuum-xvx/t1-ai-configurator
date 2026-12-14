@@ -1087,6 +1087,16 @@ function NewTestsBanner({ comparison }: { comparison: CalculationComparison }) {
   );
 }
 
+/** Выполнить действие один раз после показа: КП по ссылке из профиля открывается само. */
+function RunOnce({ run }: { run: () => void }) {
+  useEffect(() => {
+    run();
+    // Действие нужно ровно один раз, при появлении
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
 function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
   const readOnly = token != null;
   const [state, setState] = useState<ComparisonData | { error: string; notFound?: boolean } | null>(
@@ -1101,6 +1111,9 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
   }, [copied]);
   const [exporting, setExporting] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
+  // ?offer=1 – пришли из профиля за КП: открыть его сразу, как загрузится сравнение
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [autoOffer, setAutoOffer] = useState(() => searchParams.get('offer') === '1');
   const [report, setReport] = useState<ComparisonOfferReport | { error: string } | null>(null);
   const reportRequest = useRef<AbortController | null>(null);
 
@@ -1338,6 +1351,15 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
         </section>
         <ComparisonCharts a={a} b={b} period={period} />
       </div>
+      {autoOffer && (
+        <RunOnce
+          run={() => {
+            setAutoOffer(false);
+            setSearchParams({}, { replace: true });
+            openOffer();
+          }}
+        />
+      )}
       {offerOpen && (
         <ComparisonOfferDialog
           variants={{ A: offerOption(a.candidate), B: offerOption(b.candidate) }}

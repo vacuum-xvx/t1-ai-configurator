@@ -6,6 +6,8 @@ import type { BenchmarkTest, CalculationCandidate, CalculationResponse } from '@
 import ConfiguratorBrand from '@/components/ui/ConfiguratorBrand';
 import { TestLatencies, TestPassport } from '@/components/tests/TestDetailsDialog';
 import { cn } from '@/lib/utils';
+import { Input } from '@/components/ui/input';
+import PaginationBar from '@/components/ui/pagination-bar';
 
 const num = (value?: number | null, digits = 1) =>
   value == null ? '–' : value.toLocaleString('ru-RU', { maximumFractionDigits: digits });
@@ -80,6 +82,136 @@ const loadCalculation = (token: string, signal: AbortSignal) =>
   api.getPublicCalculation(token, signal);
 const loadTest = (token: string, signal: AbortSignal) => api.getPublicTest(token, signal);
 
+const VARIANTS_PAGE = 10;
+const columns: {
+  title: string;
+  numeric?: boolean;
+  value: (row: CalculationCandidate) => ReactNode;
+}[] = [
+  { title: 'Карт', numeric: true, value: (row) => num(row.totalCards, 0) },
+  { title: 'Серверов', numeric: true, value: (row) => num(row.servers, 0) },
+  { title: 'TTFT, мс', numeric: true, value: (row) => num(row.ttftMs ?? row.ttftP99Ms, 0) },
+  { title: 'Запр/с', numeric: true, value: (row) => num(row.achievedRps) },
+  { title: 'CAPEX', numeric: true, value: (row) => rub(row.capexRub) },
+  { title: 'TCO', numeric: true, value: (row) => rub(row.totalTcoRub) },
+];
+
+/** Все подходящие варианты: поиск по GPU и серверу, по 10 на странице, рекомендованный отмечен. */
+function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: CalculationCandidate }) {
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = rows.filter((row) => {
+    const text = (row.gpuName + ' ' + (row.platformName ?? '')).toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const shown = found.slice((page - 1) * VARIANTS_PAGE, page * VARIANTS_PAGE);
+  // selected приходит отдельным объектом – сравниваем по сути, а не по ссылке
+  const isBest = (row: CalculationCandidate) =>
+    best != null &&
+    row.gpuId === best.gpuId &&
+    row.platformId === best.platformId &&
+    row.tp === best.tp &&
+    row.totalCards === best.totalCards;
+  return (
+    <section className="grid gap-3 rounded-2xl border bg-background p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold">
+          Все подходящие варианты{' '}
+          <span className="font-normal text-muted-foreground">· {rows.length}, дешевле – выше</span>
+        </h2>
+        <Input
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setPage(1);
+          }}
+          placeholder="GPU или сервер"
+          aria-label="Поиск по вариантам"
+          className="h-9 w-60"
+        />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full table-fixed text-sm">
+          <colgroup>
+            <col className="w-[18%]" />
+            <col className="w-[28%]" />
+            <col className="w-[7%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[7%]" />
+            <col className="w-[12%]" />
+            <col className="w-[12%]" />
+          </colgroup>
+          <thead className="border-b text-muted-foreground">
+            <tr>
+              <th scope="col" className="py-2 pr-3 text-left font-medium">
+                GPU
+              </th>
+              <th scope="col" className="py-2 pr-3 text-left font-medium">
+                Сервер
+              </th>
+              {columns.map(({ title }) => (
+                <th
+                  key={title}
+                  scope="col"
+                  className="py-2 pl-3 text-right font-medium whitespace-nowrap"
+                >
+                  {title}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {shown.map((row, index) => (
+              <tr
+                key={(page - 1) * VARIANTS_PAGE + index}
+                className={isBest(row) ? 'bg-emerald-50/60' : undefined}
+              >
+                <td className="py-2.5 pr-3 align-top font-medium">
+                  {row.gpuName}
+                  {isBest(row) && (
+                    <span className="mt-0.5 block text-xs font-normal text-emerald-700">
+                      рекомендован
+                    </span>
+                  )}
+                </td>
+                <td
+                  className="truncate py-2.5 pr-3 align-top"
+                  title={row.platformName ?? undefined}
+                >
+                  {row.platformName ?? '–'}
+                </td>
+                {columns.map(({ title, value }) => (
+                  <td
+                    key={title}
+                    className="py-2.5 pl-3 text-right align-top whitespace-nowrap tabular-nums"
+                  >
+                    {value(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {!shown.length && (
+              <tr>
+                <td colSpan={8} className="py-4 text-center text-muted-foreground">
+                  Ничего не нашлось
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <PaginationBar
+        page={page}
+        pageSize={VARIANTS_PAGE}
+        total={found.length}
+        onPageChange={setPage}
+      />
+    </section>
+  );
+}
+
 function ResultView({ result }: { result: CalculationResponse }) {
   const own = result.scenario === 'OWN_EQUIPMENT';
   const best: CalculationCandidate | undefined =
@@ -97,7 +229,7 @@ function ResultView({ result }: { result: CalculationResponse }) {
   const fits =
     memory?.totalGb != null && memory.availableGb != null && memory.totalGb <= memory.availableGb;
   const sufficient = own ? placement?.equipmentSufficient : best != null;
-  const rows = (result.candidates ?? []).slice(0, 10);
+  const rows = result.candidates ?? [];
   const model = best?.modelName ?? result.request?.model?.modelName ?? 'Модель';
 
   return (
@@ -142,6 +274,18 @@ function ResultView({ result }: { result: CalculationResponse }) {
       </section>
 
       {details && (
+        <h2 className="-mb-2 text-lg font-semibold">
+          {own ? 'Оборудование заказчика' : 'Рекомендованный вариант'}
+          {best && (
+            <span className="font-normal text-muted-foreground">
+              {' '}
+              · {best.gpuName} × {num(best.totalCards ?? placement?.totalCards, 0)}
+              {best.platformName ? ' · ' + best.platformName : ''}
+            </span>
+          )}
+        </h2>
+      )}
+      {details && (
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Metric
             label="Видеопамять: нужно / есть"
@@ -173,42 +317,7 @@ function ResultView({ result }: { result: CalculationResponse }) {
         </dl>
       )}
 
-      {rows.length > 1 && (
-        <section className="overflow-x-auto rounded-2xl border bg-background">
-          <table className="w-full text-sm">
-            <caption className="px-4 pt-4 text-left font-semibold">
-              Варианты, дешевле – выше
-            </caption>
-            <thead className="text-left text-muted-foreground">
-              <tr>
-                {['GPU', 'Сервер', 'Карт', 'Серверов', 'TTFT, мс', 'Запр/с', 'CAPEX', 'TCO'].map(
-                  (h) => (
-                    <th key={h} scope="col" className="px-4 py-2 font-medium whitespace-nowrap">
-                      {h}
-                    </th>
-                  )
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {rows.map((row, index) => (
-                <tr key={index}>
-                  <td className="px-4 py-2 font-medium">{row.gpuName}</td>
-                  <td className="px-4 py-2">{row.platformName ?? '–'}</td>
-                  <td className="px-4 py-2 tabular-nums">{num(row.totalCards, 0)}</td>
-                  <td className="px-4 py-2 tabular-nums">{num(row.servers, 0)}</td>
-                  <td className="px-4 py-2 tabular-nums">{num(row.ttftMs ?? row.ttftP99Ms, 0)}</td>
-                  <td className="px-4 py-2 tabular-nums">{num(row.achievedRps)}</td>
-                  <td className="px-4 py-2 whitespace-nowrap tabular-nums">{rub(row.capexRub)}</td>
-                  <td className="px-4 py-2 whitespace-nowrap tabular-nums">
-                    {rub(row.totalTcoRub)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+      {rows.length > 1 && <Variants rows={rows} best={best} />}
 
       {(warnings?.length ?? 0) > 0 && (
         <section className="rounded-2xl border bg-background p-5 text-sm">

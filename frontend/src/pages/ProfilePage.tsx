@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
-import type { Favorite, FavoriteKind, Profile } from '@/api-types';
+import type { CalculationComparison, Favorite, FavoriteKind, Profile } from '@/api-types';
+import PaginationBar from '@/components/ui/pagination-bar';
 import FavoriteStar from '@/components/FavoriteStar';
 import StandJobsList from '@/components/tests/StandJobsList';
 import { Button } from '@/components/ui/button';
@@ -22,10 +23,11 @@ import { useFavorites } from '@/lib/favorites';
 import { cn } from '@/lib/utils';
 import { roleLabels, useIsDemo } from '@/lib/role';
 
-type Tab = 'tests' | 'favorites' | 'access';
+type Tab = 'tests' | 'offers' | 'favorites' | 'access';
 
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: 'tests', label: 'Мои тесты', icon: 'solar:stopwatch-linear' },
+  { id: 'offers', label: 'КП и сравнения', icon: 'solar:document-text-linear' },
   { id: 'favorites', label: 'Избранное', icon: 'solar:star-linear' },
   { id: 'access', label: 'Доступы', icon: 'solar:key-linear' },
 ];
@@ -68,6 +70,99 @@ function Empty({ icon, title, children }: { icon: string; title: string; childre
       <p className="font-semibold">{title}</p>
       {children && <div className="max-w-md text-sm text-muted-foreground">{children}</div>}
     </div>
+  );
+}
+
+const OFFERS_PAGE = 8;
+
+/** Свои сравнения: открыть, сразу выгрузить КП, видно, открыта ли ссылка заказчику. */
+function Offers({ username }: { username: string }) {
+  const [state, setState] = useState<{ items?: CalculationComparison[]; error?: string } | null>(
+    null
+  );
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.getComparisonHistory(0, 100, controller.signal).then(
+      (history) =>
+        setState({
+          items: history.items.filter(
+            ({ author }) => author?.toLowerCase() === username.toLowerCase()
+          ),
+        }),
+      (cause) =>
+        !controller.signal.aborted &&
+        setState({ error: getApiError(cause).message || 'Не удалось загрузить сравнения' })
+    );
+    return () => controller.abort();
+  }, [username]);
+
+  if (!state) return <p className="text-sm text-muted-foreground">Загружаем…</p>;
+  if (state.error) return <p className="text-sm text-destructive-text">{state.error}</p>;
+  const words = query.trim().toLowerCase();
+  const found = (state.items ?? []).filter(
+    (item) =>
+      !words ||
+      [item.name, item.variantA.modelName, item.variantA.gpuName, item.variantB.gpuName]
+        .join(' ')
+        .toLowerCase()
+        .includes(words)
+  );
+  if (!state.items?.length)
+    return (
+      <Empty icon="solar:document-text-linear" title="Сравнений пока нет">
+        Отметьте два варианта в результате расчёта и нажмите «Сравнить» – отсюда КП выгружается в
+        один клик.
+      </Empty>
+    );
+  const shown = found.slice((page - 1) * OFFERS_PAGE, page * OFFERS_PAGE);
+  return (
+    <section className="grid gap-3 rounded-2xl border bg-background p-5">
+      <Input
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setPage(1);
+        }}
+        placeholder="Модель или видеокарта"
+        className="max-w-sm"
+        aria-label="Поиск по сравнениям"
+      />
+      <ul className="divide-y">
+        {shown.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">
+                {item.variantA.modelName ?? item.name}: {item.variantA.gpuName} или{' '}
+                {item.variantB.gpuName}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                №{item.id} · {dateTime(item.createdAt)}
+                {item.shareToken ? ' · ссылка открыта заказчику' : ''}
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link to={'/compare/' + item.id}>Открыть</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to={'/compare/' + item.id + '?offer=1'}>
+                <Icon icon="solar:printer-linear" className="size-4" aria-hidden />
+                КП в PDF
+              </Link>
+            </Button>
+          </li>
+        ))}
+        {!shown.length && <li className="py-3 text-sm text-muted-foreground">Ничего не нашлось</li>}
+      </ul>
+      <PaginationBar
+        page={page}
+        pageSize={OFFERS_PAGE}
+        total={found.length}
+        onPageChange={setPage}
+      />
+    </section>
   );
 }
 
@@ -427,7 +522,7 @@ export default function ProfilePage() {
 
       <div role="tablist" className="inline-flex w-fit gap-1 rounded-xl border bg-background p-1">
         {tabs
-          .filter(({ id }) => !demo || id === 'favorites')
+          .filter(({ id }) => !demo || id === 'favorites' || id === 'offers')
           .map(({ id, label, icon }) => (
             <button
               key={id}
@@ -454,8 +549,9 @@ export default function ProfilePage() {
             Отправьте вариант из результата расчёта на стенд – заявка и её результат появятся здесь.
           </Empty>
         ) : (
-          <StandJobsList load={loadMine} />
+          <StandJobsList load={loadMine} canRepeat />
         ))}
+      {tab === 'offers' && <Offers username={profile.username} />}
       {tab === 'favorites' && <Favorites />}
       {tab === 'access' && <Access profile={profile} onChange={setProfile} />}
     </div>

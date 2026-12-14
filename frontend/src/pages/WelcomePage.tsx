@@ -336,15 +336,21 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
 
         <section id="product" className="mx-auto max-w-[1240px] scroll-mt-20 px-5 py-24 sm:px-8">
           <p className="text-sm font-semibold tracking-wide text-[#1570ef] uppercase">
-            Сервер уже есть
+            Сервер и нейросеть
           </p>
-          <h2 className="mt-3 max-w-[760px] text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
-            Покажем, какие нейросети на нём пойдут
+          <h2 className="mt-3 max-w-[860px] text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
+            Есть сервер – покажем, что на нём пойдёт. Есть нейросеть – подберём видеокарты
           </h2>
-          <p className="mt-4 max-w-[620px] text-lg text-slate-600">
-            Задача «Что потянет сборка»: выберите видеокарты заказчика – сервис проверит каждую
-            нейросеть из каталога.
-          </p>
+          <div className="mt-6 grid max-w-[900px] gap-4 text-slate-600 sm:grid-cols-2">
+            <p>
+              <span className="font-semibold text-slate-900">Что потянет сборка.</span> Выберите
+              видеокарты заказчика – сервис проверит каждую нейросеть из каталога.
+            </p>
+            <p>
+              <span className="font-semibold text-slate-900">Новая нейросеть.</span> Нет в каталоге
+              – найдём на Hugging Face прямо в форме, видеокарты под неё сервис подберёт сам.
+            </p>
+          </div>
           <div className="mt-10">
             <Shot image={modelsShot.image} alt={modelsShot.alt} markers={modelsMarkers} />
           </div>
