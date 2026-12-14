@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { ArrowUpRight, Link2 } from 'lucide-react';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
+import FavoriteButton from '@/components/profile/FavoriteButton';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import type { BenchmarkTest, CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
@@ -1232,7 +1233,12 @@ export default function CatalogPage() {
                             {label}
                           </span>
                         )}
-                        {render(item)}
+                        {index === 0 ? (
+                          <div className="flex items-center gap-1 text-left">
+                            <FavoriteButton kind={item.type} id={item.id} label={item.name} />
+                            <div className="min-w-0">{render(item)}</div>
+                          </div>
+                        ) : render(item)}
                       </TableCell>
                     ))}
                     {canEditCatalog && (

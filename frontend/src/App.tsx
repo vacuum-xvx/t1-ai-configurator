@@ -17,6 +17,7 @@ import CatalogPage from './pages/CatalogPage';
 import ComparePage, { SharedComparePage } from './pages/ComparePage';
 import ComparisonHistoryPage from './pages/ComparisonHistoryPage';
 import HistoryPage from './pages/HistoryPage';
+import ProfilePage from './pages/ProfilePage';
 import TestsPage from './pages/TestsPage';
 import StandsPage from './pages/StandsPage';
 import ResultPage from './pages/ResultPage';
@@ -123,6 +124,7 @@ function App() {
             <Route path="calculations/:calculationId/compare" element={<ComparePage />} />
             <Route path="result" element={<ResultPage />} />
             <Route path="history" element={<HistoryPage />} />
+            <Route path="profile/:tab?" element={<ProfilePage />} />
             <Route path="catalog" element={<CatalogPage />} />
             <Route path="tests/:testId?" element={<TestsPage />} />
             <Route path="stands" element={<StandsPage />} />
