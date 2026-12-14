@@ -21,10 +21,12 @@ import type {
   GpuConfiguration,
   LoadProfile,
   ServerPlatform,
+  CatalogRow,
 } from '@/api-types';
 import type { CalculationForm, ManualModelField } from '@/calculation-form';
 import { cn } from '@/lib/utils';
 import { CalculationTasks, type Task } from '@/components/calculation/CalculationTasks';
+import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
 import { switchTask, type CalculationDrafts } from '@/components/calculation/switchTask';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { Switch } from '@/components/ui/switch';
@@ -378,6 +380,8 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   const addModel = (model: AiModel) =>
     setCatalog((prev) => prev && { ...prev, models: [...prev.models, model] });
   const addGpu = (gpu: Gpu) => setCatalog((prev) => prev && { ...prev, gpus: [...prev.gpus, gpu] });
+  // «Изменить конфигурацию»: копия сервера с другой начинкой – новой сборкой, исходная не меняется
+  const [variantOf, setVariantOf] = useState<ServerPlatform | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -1565,6 +1569,32 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   return (
     <div className="@container/own-page mx-auto w-full min-w-0 max-w-[1920px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="mb-5">{taskPicker}</div>
+      {variantOf && (
+        <CatalogEntryDialog
+          type="platform"
+          title="Вариант сборки"
+          submitLabel="Сохранить вариант и пересчитать"
+          item={
+            {
+              ...variantOf,
+              type: 'platform',
+              name: variantOf.name + ' · вариант',
+            } as CatalogRow
+          }
+          platforms={platforms}
+          gpus={gpus}
+          onClose={() => setVariantOf(null)}
+          onSave={async (_type, payload) => {
+            const created = (await api.createItem('platform', payload)) as ServerPlatform;
+            setCatalog((prev) => prev && { ...prev, platforms: [...prev.platforms, created] });
+            setValue('server_platform', String(created.id), { shouldDirty: true });
+            setVariantOf(null);
+            toast.success('Сборка «' + created.name + '» сохранена – пересчитываем');
+            // Пересчёт после того, как форма увидит новый сервер
+            window.setTimeout(() => void submit(), 0);
+          }}
+        />
+      )}
       <div className="grid min-w-0 items-start gap-4 @min-[1152px]/own-page:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @min-[1152px]/own-page:gap-6">
         <form
           onSubmit={(event) => {
@@ -1583,6 +1613,7 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
             modelField={modelField}
             weightPrecisionField={ownWeightPrecisionField}
             onGpuAdded={addGpu}
+            onEditPlatform={role === 'ADMIN' ? setVariantOf : undefined}
           />
           <div className="grid grid-cols-2 gap-3 @max-[256px]/own-form:grid-cols-1">
             {loadTargets}

@@ -210,7 +210,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     cpuModel: text('Модель CPU', { showOnCreate: true, maxLength: 255 }),
     cpuCount: number('Количество CPU', { required: true, max: 2 }),
     cpuTdpW: number('TDP одного CPU (Вт)', { required: true }),
-    otherPowerW: number('Прочее энергопотребление (Вт)', { required: true }),
+    otherPowerW: number('Прочее потребление, Вт', { required: true }),
     ramGb: number('ОЗУ, ГБ', {
       showOnCreate: true,
       min: 1,
@@ -713,6 +713,9 @@ type CatalogEntryDialogProps = {
   initialConfigurationKind?: ConfigurationKind;
   onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
   onClose: () => void;
+  /** Свои заголовок и подпись кнопки – например, для варианта сборки на основе существующей. */
+  title?: string;
+  submitLabel?: string;
 } & (
   | {
       type: CatalogType;
@@ -732,6 +735,8 @@ export default function CatalogEntryDialog({
   preset,
   onSave,
   onClose,
+  title,
+  submitLabel,
 }: CatalogEntryDialogProps) {
   const wizard = !item && !preset ? CATALOG_WIZARDS[type] : null;
   const panelIdPrefix = type + '-step';
@@ -1143,7 +1148,8 @@ export default function CatalogEntryDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {wizard?.title ??
+            {title ??
+              wizard?.title ??
               (preset ? 'Сохранить как пресет' : item ? 'Редактировать запись' : 'Добавить запись')}
           </DialogTitle>
         </DialogHeader>
@@ -1269,7 +1275,7 @@ export default function CatalogEntryDialog({
             </div>
           ) : (
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {item ? 'Сохранить изменения' : 'Создать'}
+              {submitLabel ?? (item ? 'Сохранить изменения' : 'Создать')}
             </Button>
           )}
         </form>

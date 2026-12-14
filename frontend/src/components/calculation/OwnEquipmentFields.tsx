@@ -26,6 +26,7 @@ export default function OwnEquipmentFields({
   modelField,
   weightPrecisionField,
   onGpuAdded,
+  onEditPlatform,
 }: {
   form: UseFormReturn<CalculationForm>;
   builds: GpuConfiguration[];
@@ -34,6 +35,8 @@ export default function OwnEquipmentFields({
   loading: boolean;
   modelField: ReactNode;
   weightPrecisionField: ReactNode;
+  /** Администратор: сделать вариант сборки с другой начинкой (дешевле) и пересчитать. */
+  onEditPlatform?: (platform: ServerPlatform) => void;
   /** GPU найден в gpu-specs и добавлен в каталог. */
   onGpuAdded?: (gpu: Gpu) => void;
 }) {
@@ -244,13 +247,24 @@ export default function OwnEquipmentFields({
               )}
             />
             <FieldError id="own-platform-error">{errors.server_platform?.message}</FieldError>
-            {platform === 'auto'
-              ? null
-              : platformSummary(platforms.find(({ id }) => String(id) === platform)) && (
-                  <FieldDescription>
-                    {platformSummary(platforms.find(({ id }) => String(id) === platform))}
-                  </FieldDescription>
-                )}
+            {platform !== 'auto' &&
+              platformSummary(platforms.find(({ id }) => String(id) === platform)) && (
+                <FieldDescription>
+                  {platformSummary(platforms.find(({ id }) => String(id) === platform))}
+                </FieldDescription>
+              )}
+            {onEditPlatform && platform && platform !== 'auto' && (
+              <button
+                type="button"
+                className="w-fit text-sm text-link hover:underline"
+                onClick={() => {
+                  const server = platforms.find(({ id }) => String(id) === platform);
+                  if (server) onEditPlatform(server);
+                }}
+              >
+                Изменить конфигурацию
+              </button>
+            )}
           </Field>
           <Field data-invalid={!!errors.gpu} className="col-span-full">
             <FieldLabel htmlFor="own-gpu">
