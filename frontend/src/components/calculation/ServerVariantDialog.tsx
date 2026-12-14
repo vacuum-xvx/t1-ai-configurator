@@ -33,6 +33,8 @@ import { cn } from '@/lib/utils';
 
 type Part = Exclude<ComponentKind, 'platform'>;
 const PARTS: Part[] = ['cpu', 'ram', 'disk', 'nic'];
+// Характеристики в скобках – в подсказке, в строке только модель: «AMD EPYC 7552 × 2»
+const brief = (title: string) => title.replace(/\s*\([^)]*\)/g, '').trim() || title;
 const rub = (value: number) => Math.round(value).toLocaleString('ru-RU') + ' ₽';
 
 /** Что стоит сейчас: из заметки о цене, иначе из полей сборки (без цены). */
@@ -69,6 +71,9 @@ function currentParts(server: ServerPlatform) {
   return { parts, platform: byKind('platform'), noteSum };
 }
 
+const differs = (sum: number | null, price: number) =>
+  sum != null && Math.abs(sum - price) > Math.max(1, price * 0.02);
+
 export default function ServerVariantDialog({
   server,
   onClose,
@@ -79,7 +84,11 @@ export default function ServerVariantDialog({
   onSaved: (created: ServerPlatform) => void;
 }) {
   const [{ parts, platform, noteSum }] = useState(() => currentParts(server));
-  const [fromParts, setFromParts] = useState(false);
+  // Цена в каталоге разошлась с составом (раньше прайсы записывали в сборку цену одного шасси) –
+  // сразу считаем от состава: так «было» равно сумме строк, которые видно в окне
+  const [fromParts, setFromParts] = useState(() =>
+    differs(noteSum, server.priceWithoutGpuRub ?? 0)
+  );
   const [picked, setPicked] = useState<Partial<Record<Part, PickedComponent>>>({});
   const [picking, setPicking] = useState<Part | null>(null);
   const [name, setName] = useState(server.name + ' · вариант');
@@ -87,8 +96,7 @@ export default function ServerVariantDialog({
   const [saving, setSaving] = useState(false);
 
   const savedPrice = server.priceWithoutGpuRub ?? 0;
-  const mismatch =
-    noteSum != null && Math.abs(noteSum - savedPrice) > Math.max(1, savedPrice * 0.02);
+  const mismatch = differs(noteSum, savedPrice);
   const oldPrice = fromParts && noteSum != null ? noteSum : savedPrice;
   const replaced = Object.entries(picked) as [Part, PickedComponent][];
   const unknownOld = replaced.some(([kind]) => parts[kind].totalRub == null);
@@ -148,7 +156,7 @@ export default function ServerVariantDialog({
   return (
     <>
       <Dialog open={!picking} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent size="md">
+        <DialogContent size="md" onOpenAutoFocus={(event) => event.preventDefault()}>
           <DialogHeader>
             <DialogTitle>Удешевить сервер</DialogTitle>
             <DialogDescription>
@@ -158,13 +166,29 @@ export default function ServerVariantDialog({
           </DialogHeader>
 
           <ul className="divide-y rounded-xl border">
+            <li className="grid grid-cols-[5.5rem_minmax(0,1fr)_7rem_9.5rem] items-center gap-3 px-4 py-3">
+              <span className="text-sm text-muted-foreground">Платформа</span>
+              <p className="min-w-0 truncate text-sm" title={platform?.title ?? server.name}>
+                {brief(platform?.title ?? server.name)}
+              </p>
+              <span className="text-right text-sm text-muted-foreground tabular-nums">
+                {platform?.totalRub != null ? rub(platform.totalRub) : ''}
+              </span>
+              <span className="flex items-center justify-end gap-1 text-sm text-muted-foreground">
+                основа
+                <InfoHint label="Почему платформу не меняем">
+                  Корпус с материнской платой задаёт слоты под GPU, их тип, высоту и питание. Другой
+                  корпус – это другая сборка: добавьте её в каталоге.
+                </InfoHint>
+              </span>
+            </li>
             {PARTS.map((kind) => {
               const now = parts[kind];
               const next = picked[kind];
               return (
                 <li
                   key={kind}
-                  className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3"
+                  className="grid grid-cols-[5.5rem_minmax(0,1fr)_7rem_9.5rem] items-center gap-3 px-4 py-3"
                 >
                   <span className="text-sm text-muted-foreground">{componentLabels[kind]}</span>
                   <div className="min-w-0 text-sm">
@@ -172,27 +196,23 @@ export default function ServerVariantDialog({
                       className={cn('truncate', next && 'text-muted-foreground line-through')}
                       title={now.title}
                     >
-                      {now.title || 'не указано'}
-                      {now.quantity > 1 &&
-                        kind !== 'cpu' &&
-                        !/×/.test(now.title) &&
-                        ' × ' + now.quantity}
-                      {now.totalRub != null && (
-                        <span className="text-muted-foreground"> · {rub(now.totalRub)}</span>
-                      )}
+                      {now.title ? brief(now.title) : 'не указано'}
+                      {now.quantity > 1 && !/×/.test(now.title) && ' × ' + now.quantity}
                     </p>
                     {next && (
                       <p className="truncate font-medium" title={next.offer.title}>
-                        {shortTitle(kind, next.offer.title)}
+                        {brief(shortTitle(kind, next.offer.title))}
                         {next.quantity > 1 && ' × ' + next.quantity}
-                        <span className="font-normal text-muted-foreground">
-                          {' '}
-                          · {rub(newTotal(next))}
-                        </span>
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="text-right text-sm tabular-nums">
+                    <p className={cn('text-muted-foreground', next && 'line-through')}>
+                      {now.totalRub != null ? rub(now.totalRub) : '–'}
+                    </p>
+                    {next && <p className="font-medium">{rub(newTotal(next))}</p>}
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
                     {next && (
                       <button
                         type="button"
@@ -221,30 +241,28 @@ export default function ServerVariantDialog({
             })}
           </ul>
 
-          {mismatch && noteSum != null && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <span>
-                Цена сервера ({rub(savedPrice)}) не совпадает с суммой деталей ({rub(noteSum)}) –
-                похоже, её перезаписали.
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setFromParts(!fromParts);
-                  setPriceEdit(null);
-                }}
-              >
-                {fromParts ? 'Считать от цены сервера' : 'Считать от суммы деталей'}
-              </Button>
-            </div>
-          )}
-
           <div className="grid gap-3 rounded-xl bg-muted/60 p-4 sm:grid-cols-2">
             <div>
-              <p className="text-sm text-muted-foreground">Сервер без GPU: было</p>
+              <p className="text-sm text-muted-foreground">
+                Сервер без GPU: было{fromParts && ' (сумма строк выше)'}
+              </p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{rub(oldPrice)}</p>
+              {mismatch && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  В каталоге записано {rub(savedPrice)}
+                  {fromParts && ' – это цена без части деталей'}.{' '}
+                  <button
+                    type="button"
+                    className="text-link hover:underline"
+                    onClick={() => {
+                      setFromParts(!fromParts);
+                      setPriceEdit(null);
+                    }}
+                  >
+                    {fromParts ? 'Считать от неё' : 'Считать по составу'}
+                  </button>
+                </p>
+              )}
             </div>
             <div>
               <label
