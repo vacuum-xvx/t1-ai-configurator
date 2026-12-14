@@ -141,7 +141,9 @@ public class SecurityConfig {
                                 "/calculations", "/calculations/**"
                         ).hasAnyRole("USER", "ADMIN", "DEMO")
                         // Сравнение по ссылке, которой поделился автор: только чтение, без входа
-                        .requestMatchers(HttpMethod.GET, "/public/comparisons/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/public/comparisons/*", "/public/calculations/*", "/public/tests/*").permitAll()
+                        // Поделиться результатом или бенчмарком – не правка справочника: можно и инженеру, и жюри
+                        .requestMatchers("/calculations/*/share", "/tests/*/share").hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.GET, "/comparisons", "/comparisons/**"
                         ).hasAnyRole("USER", "ADMIN", "DEMO")

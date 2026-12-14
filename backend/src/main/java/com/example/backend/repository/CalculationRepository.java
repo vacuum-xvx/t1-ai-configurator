@@ -7,6 +7,9 @@ import com.example.backend.entity.Calculation;
 
 public interface CalculationRepository extends JpaRepository<Calculation, Long>, JpaSpecificationExecutor<Calculation> {
 
+    java.util.Optional<Calculation> findByShareToken(String shareToken);
+
+
     long countByAuthorIgnoreCase(String author);
 
 }

@@ -1,4 +1,5 @@
 import TokenPair from '@/components/ui/TokenPair';
+import ShareLinkButton from '@/components/ui/ShareLinkButton';
 import { useIsDemo } from '@/lib/role';
 import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
@@ -35,6 +36,7 @@ import GpuModelsDialog, { type GpuModelsTarget } from '@/components/catalog/GpuM
 import { downloadResultCsv } from '@/components/result/calculation-archive';
 import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
+import SensitivityCharts from '@/components/result/SensitivityCharts';
 import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
 import { cn, displayText } from '@/lib/utils';
@@ -954,6 +956,7 @@ function ResultContent({ data }: { data: ResultState }) {
             >
               <Download aria-hidden="true" /> {exporting ? 'Скачиваем…' : 'Экспорт CSV'}
             </Button>
+            {calculationId != null && <ShareLinkButton kind="calculations" id={calculationId} />}
           </div>
         </div>
 
@@ -1304,6 +1307,9 @@ function ResultContent({ data }: { data: ResultState }) {
                             className="p-3"
                           >
                             <CandidateDetails row={row} />
+                            {effectiveInput && (
+                              <SensitivityCharts input={effectiveInput} row={row} />
+                            )}
                           </td>
                         </tr>
                       )}

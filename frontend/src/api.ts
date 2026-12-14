@@ -473,10 +473,28 @@ export const api = {
     }),
   unshareComparison: (id: Id) =>
     request<void>('/comparisons/' + encodeURIComponent(id) + '/share', { method: 'DELETE' }),
+  getShare: (kind: 'calculations' | 'tests', id: Id) =>
+    request<{ shareToken: string | null }>('/' + kind + '/' + encodeURIComponent(id) + '/share'),
+  share: (kind: 'calculations' | 'tests', id: Id) =>
+    request<{ shareToken: string | null }>('/' + kind + '/' + encodeURIComponent(id) + '/share', {
+      method: 'POST',
+    }),
+  unshare: (kind: 'calculations' | 'tests', id: Id) =>
+    request<void>('/' + kind + '/' + encodeURIComponent(id) + '/share', { method: 'DELETE' }),
+  getPublicCalculation: (token: string, signal?: AbortSignal) =>
+    request<CalculationResponse>('/public/calculations/' + encodeURIComponent(token), { signal }),
+  getPublicTest: (token: string, signal?: AbortSignal) =>
+    request<BenchmarkTest>('/public/tests/' + encodeURIComponent(token), { signal }),
   getPublicComparison: (token: string, signal?: AbortSignal) =>
     request<PublicComparison>('/public/comparisons/' + encodeURIComponent(token), { signal }),
   exportComparisonCsv: (id: Id) =>
     requestCsv('/comparisons/' + encodeURIComponent(id) + '/export/csv'),
+  previewCalculation: (payload: CalculationInput, signal?: AbortSignal) =>
+    request<CalculationResponse>('/calculations/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
+    }),
   calculate: (payload: CalculationInput) =>
     request<CalculationResponse>('/calculations', {
       method: 'POST',

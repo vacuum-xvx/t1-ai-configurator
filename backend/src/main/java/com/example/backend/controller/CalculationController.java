@@ -277,6 +277,18 @@ public class CalculationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PostMapping("/preview")
+    @Operation(summary = "Расчёт без сохранения",
+            description = """
+                    Те же формулы и текущая версия настроек, но результат не попадает в историю.
+                    Нужен для графиков чувствительности: как меняются память, скорость и стоимость
+                    при изменении одного параметра нагрузки.
+                    """,
+            security = @SecurityRequirement(name = "csrfToken"))
+    public ResponseEntity<CalculationResponseDto> preview(@Valid @RequestBody CalculationRequestDto request) {
+        return ResponseEntity.ok(calculationExecutionService.preview(request));
+    }
+
     @PostMapping("/{id}/rerun")
     @Operation(summary = "Повторный запуск расчёта",
             description = """

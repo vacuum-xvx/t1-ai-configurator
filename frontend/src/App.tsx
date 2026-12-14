@@ -15,6 +15,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import CalculatePage from './pages/CalculatePage';
 import CatalogPage from './pages/CatalogPage';
 import ComparePage, { SharedComparePage } from './pages/ComparePage';
+import { SharedResultPage, SharedTestPage } from './pages/SharedPages';
 import ComparisonHistoryPage from './pages/ComparisonHistoryPage';
 import HistoryPage from './pages/HistoryPage';
 import TestsPage from './pages/TestsPage';
@@ -142,6 +143,8 @@ function App() {
           <Route path="/login" element={<LoginRoute />} />
           {/* Без входа: сравнение, которым поделился автор */}
           <Route path="/shared/compare/:token" element={<SharedComparePage />} />
+          <Route path="/shared/result/:token" element={<SharedResultPage />} />
+          <Route path="/shared/test/:token" element={<SharedTestPage />} />
           <Route path="/" element={<AuthenticatedLayout />}>
             <Route index element={<CalculatePage />} />
             <Route path="welcome" element={<WelcomePage />} />

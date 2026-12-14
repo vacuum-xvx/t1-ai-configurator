@@ -108,6 +108,18 @@ public class CalculationExecutionService {
     }
 
     public CalculationResponseDto create(CalculationRequestDto request) {
+        return create(request, true);
+    }
+
+    /**
+     * Расчёт без записи в историю – для графиков чувствительности (ТЗ 4.2): те же формулы
+     * и текущая версия настроек, но точки графика не засоряют историю расчётов.
+     */
+    public CalculationResponseDto preview(CalculationRequestDto request) {
+        return create(request, false);
+    }
+
+    private CalculationResponseDto create(CalculationRequestDto request, boolean save) {
 
         CalculationRequestDto calculationRequest = request;
 
@@ -212,6 +224,12 @@ public class CalculationExecutionService {
         List<CalculationResponseDto.CandidateDto> candidates = calculationData.candidates();
         List<CalculationResponseDto.RejectedCandidateDto> rejected = calculationData.rejected();
         CalculationResponseDto.ResultDto result = calculationData.result();
+        if (!save) {
+            return new CalculationResponseDto(
+                    null, Instant.now(), request.author(), request.scenario().name(),
+                    settingsVersion.getId(), applicationVersion,
+                    selected, candidates, rejected, result, calculationRequest);
+        }
         Gpu selectedGpu = selected == null ? null : findGpu(catalogGpus, selected.gpuName());
         Calculation calculation = new Calculation();
 

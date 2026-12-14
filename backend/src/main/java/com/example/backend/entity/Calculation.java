@@ -32,6 +32,10 @@ public class Calculation {
     @Column(nullable = false)
     private String author;
 
+    /** Токен публичной ссылки; null – по ссылке не открывается. */
+    @Column(name = "share_token", length = 64, unique = true)
+    private String shareToken;
+
     @Column(nullable = false, length = 50)
     private String scenario;
 
