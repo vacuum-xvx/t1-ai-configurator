@@ -202,12 +202,9 @@ export default function CatalogApiImportDialog({
 }: CatalogApiImportDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        className="max-h-[92vh] gap-5 overflow-y-auto [--dialog-pad:2rem] sm:max-w-4xl"
-      >
+      <DialogContent onOpenAutoFocus={(event) => event.preventDefault()} size="lg">
         <DialogHeader>
-          <DialogTitle className="text-xl">Импорт по API</DialogTitle>
+          <DialogTitle>Импорт по API</DialogTitle>
           <p className="text-sm text-muted-foreground">
             Выберите, что пополнить. В каталог попадёт только отмеченное.
           </p>
@@ -470,7 +467,7 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
               }`}
             >
               <span className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
-                {/* Есть логотипы справа — значок слева лишний */}
+                {/* Есть логотипы справа – значок слева лишний */}
                 {item.logos.length === 0 && (
                   <Icon
                     icon={item.icon}
@@ -819,7 +816,10 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
                                 title="Открыть источник"
                                 className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
                               >
-                                <Icon icon="solar:square-arrow-right-up-linear" aria-hidden="true" />
+                                <Icon
+                                  icon="solar:square-arrow-right-up-linear"
+                                  aria-hidden="true"
+                                />
                               </a>
                             )
                           );

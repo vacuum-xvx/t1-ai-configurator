@@ -29,6 +29,10 @@ public class BenchmarkTest {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Токен публичной ссылки; null – по ссылке не открывается. */
+    @Column(name = "share_token", length = 64, unique = true)
+    private String shareToken;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "model_id", nullable = false)
     private AiModel model;

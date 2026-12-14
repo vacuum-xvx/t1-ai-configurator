@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useOutletContext, useParams, useSearchParams } from 'react-router';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
+import { Icon } from '@iconify/react';
+import FavoriteStar from '@/components/FavoriteStar';
 import { CheckCircle2, Copy, Download, Link2, Link2Off, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -599,7 +601,10 @@ function ComparisonHeader({
   variants,
   share,
   readOnly,
+  favorite,
 }: {
+  /** Сохранённое сравнение – звёздочка «в избранное» у заголовка. */
+  favorite?: { id: number; name: string };
   variants?: {
     a: CandidateRow;
     b: CandidateRow;
@@ -614,7 +619,10 @@ function ComparisonHeader({
 }) {
   return (
     <header className="grid min-w-0 items-center gap-x-4 gap-y-2 @min-[720px]:grid-cols-[minmax(0,1fr)_auto]">
-      <h1 className="flex min-h-8 items-center text-xl font-bold">Сравнение конфигураций</h1>
+      <h1 className="flex min-h-8 items-center gap-1.5 text-xl font-bold">
+        Сравнение конфигураций
+        {favorite && <FavoriteStar kind="comparison" id={favorite.id} name={favorite.name} />}
+      </h1>
       {variants && (
         <>
           <p className="text-sm font-semibold text-muted-foreground @min-[720px]:col-span-2">
@@ -798,7 +806,7 @@ function OfferDocument({
       : 'TTFT – ' + speedText(candidate.speed.ttft) + ', TPOT – ' + speedText(candidate.speed.tpot);
   const solution: [string, string][] = [
     ['Ускорители', gpuLine || 'нет данных'],
-    ['Серверная платформа', displayText(candidate.platformName) ?? 'нет данных'],
+    ['Сборка', displayText(candidate.platformName) ?? 'нет данных'],
     [
       'Размещение',
       [
@@ -1026,6 +1034,69 @@ function offerConfiguration(candidate: CandidateRow) {
   );
 }
 
+/** Появились замеры со стендов после расчёта – прогноз скорости в сравнении и КП можно уточнить. */
+function NewTestsBanner({ comparison }: { comparison: CalculationComparison }) {
+  const navigate = useNavigate();
+  const [count, setCount] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const ids = [...new Set([comparison.variantA.calculationId, comparison.variantB.calculationId])];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all(
+      ids.map((id) =>
+        api.getCalculationNewTests(id, controller.signal).then(
+          ({ count }) => count,
+          () => 0
+        )
+      )
+    ).then((counts) => {
+      if (!controller.signal.aborted) setCount(counts.reduce((sum, value) => sum + value, 0));
+    });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comparison.id]);
+
+  if (count === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm dark:border-sky-900 dark:bg-sky-950/40">
+      <Icon icon="solar:stopwatch-linear" className="size-5 text-link" aria-hidden />
+      <span className="min-w-0 flex-1">
+        После расчёта появились новые тесты на стендах: {count}. Скорость в сравнении и КП можно
+        уточнить.
+      </span>
+      <Button
+        size="sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            const fresh = await api.refreshComparison(comparison.id);
+            toast.success('Сравнение пересчитано с новыми тестами');
+            navigate('/compare/' + fresh.id);
+          } catch (cause) {
+            toast.error(getApiError(cause).message || 'Не удалось обновить сравнение');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? 'Считаем…' : 'Обновить сравнение'}
+      </Button>
+    </div>
+  );
+}
+
+/** Выполнить действие один раз после показа: КП по ссылке из профиля открывается само. */
+function RunOnce({ run }: { run: () => void }) {
+  useEffect(() => {
+    run();
+    // Действие нужно ровно один раз, при появлении
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
 function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
   const readOnly = token != null;
   const [state, setState] = useState<ComparisonData | { error: string; notFound?: boolean } | null>(
@@ -1040,6 +1111,9 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
   }, [copied]);
   const [exporting, setExporting] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
+  // ?offer=1 – пришли из профиля за КП: открыть его сразу, как загрузится сравнение
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [autoOffer, setAutoOffer] = useState(() => searchParams.get('offer') === '1');
   const [report, setReport] = useState<ComparisonOfferReport | { error: string } | null>(null);
   const reportRequest = useRef<AbortController | null>(null);
 
@@ -1235,6 +1309,9 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
     <>
       <ComparisonHeader
         readOnly={readOnly}
+        favorite={
+          comparison && !readOnly ? { id: Number(comparison.id), name: comparison.name } : undefined
+        }
         share={
           comparison && !readOnly
             ? {
@@ -1254,6 +1331,7 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
           openOffer,
         }}
       />
+      {!readOnly && comparison && <NewTestsBanner comparison={comparison} />}
       {readOnly && comparison && (
         <p className="-mt-2 text-sm text-muted-foreground">
           Только просмотр · сохранено {new Date(comparison.createdAt).toLocaleDateString('ru-RU')} ·{' '}
@@ -1273,6 +1351,15 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
         </section>
         <ComparisonCharts a={a} b={b} period={period} />
       </div>
+      {autoOffer && (
+        <RunOnce
+          run={() => {
+            setAutoOffer(false);
+            setSearchParams({}, { replace: true });
+            openOffer();
+          }}
+        />
+      )}
       {offerOpen && (
         <ComparisonOfferDialog
           variants={{ A: offerOption(a.candidate), B: offerOption(b.candidate) }}

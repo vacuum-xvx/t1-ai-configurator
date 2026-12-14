@@ -34,6 +34,17 @@ import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
 import GpuFormatsField from '@/components/catalog/GpuFormatsField';
 import WeightVariantsField from '@/components/catalog/WeightVariantsField';
+import ComponentPriceDialog, {
+  type PickedComponent,
+} from '@/components/catalog/ComponentPriceDialog';
+import {
+  buildPriceNote,
+  componentDefaultQuantity,
+  componentFields,
+  shortTitle,
+  withPriceNote,
+} from '@/lib/componentTitle';
+import type { ComponentKind } from '@/lib/priceFeed';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -186,7 +197,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
       required: true,
       options: { SXM: 'SXM', PCIe: 'PCIe', OAM: 'OAM' },
     }),
-    nvlink: text('Быстрая связь между картами', {
+    nvlink: text('Связь между картами', {
       required: true,
       options: { true: 'Да', false: 'Нет' },
       hint: 'Прямая связь карт внутри сервера в обход PCIe: NVLink у NVIDIA, MetaXLink у MetaX, HCCS у Huawei Ascend и т. п. Нужна, чтобы модель, разделённая на несколько карт, не упиралась в обмен данными.',
@@ -205,7 +216,7 @@ const fieldsByType: Record<CatalogType, Record<string, CatalogFieldDefinition>> 
     cpuModel: text('Модель CPU', { showOnCreate: true, maxLength: 255 }),
     cpuCount: number('Количество CPU', { required: true, max: 2 }),
     cpuTdpW: number('TDP одного CPU (Вт)', { required: true }),
-    otherPowerW: number('Прочее энергопотребление (Вт)', { required: true }),
+    otherPowerW: number('Прочее потребление, Вт', { required: true }),
     ramGb: number('ОЗУ, ГБ', {
       showOnCreate: true,
       min: 1,
@@ -306,7 +317,7 @@ function PrecisionSelect({
         aria-label={label}
         aria-invalid={!!error}
         aria-describedby={error ? id + '-error' : undefined}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input px-2.5 text-left text-sm focus-visible:outline-ring"
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input px-2.5 text-left text-sm focus-visible:outline-ring"
       >
         <span className="truncate">{selected.join(', ') || 'Выберите форматы'}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -365,7 +376,25 @@ function requiredMark(fields: Record<string, CatalogFieldDefinition>): RequiredM
   return optional <= required ? 'optional' : 'required';
 }
 
-type CatalogStep = 1 | 2 | 3;
+/** Разделы сборки, детали которых можно взять из прайсов поставщиков. */
+const SECTION_COMPONENTS: Record<string, ComponentKind[]> = {
+  Основное: ['platform'],
+  Процессоры: ['cpu'],
+  'Память и диски': ['ram', 'disk'],
+  'Сеть и связь карт': ['nic'],
+};
+
+const componentButton: Record<ComponentKind, string> = {
+  platform: 'Платформа',
+  cpu: 'CPU',
+  ram: 'ОЗУ',
+  disk: 'Диски',
+  nic: 'Сетевая карта',
+};
+
+const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+
+type CatalogStep = 1 | 2 | 3 | 4;
 type CatalogFieldGroup = { step: CatalogStep; title?: string; names: string[] };
 
 const CATALOG_WIZARDS: Record<
@@ -400,23 +429,25 @@ const CATALOG_WIZARDS: Record<
       { step: 3, names: ['precisions', 'source', 'sourceDate'] },
     ],
   },
+  // Сборка – сервер целиком; карты отдельным шагом: их может не быть, тогда подберёт расчёт
   platform: {
-    title: 'Добавить платформу',
-    navigationLabel: 'Этапы добавления платформы',
+    title: 'Новая сборка',
+    navigationLabel: 'Этапы добавления сборки',
     steps: [
-      { id: 1, title: 'Основное' },
-      { id: 2, title: 'Комплектация' },
-      { id: 3, title: 'Цена и источник' },
+      { id: 1, title: 'Сервер' },
+      { id: 2, title: 'Начинка' },
+      { id: 3, title: 'GPU' },
+      { id: 4, title: 'Цена' },
     ],
     groups: [
       { step: 1, title: 'Основное', names: ['name', 'manufacturer', 'customer'] },
       { step: 1, title: 'Шасси', names: ['gpuSlots', 'gpuFormFactor', 'heightU'] },
-      { step: 2, title: 'Карты в сервере', names: ['gpuId', 'gpuCount', 'serverCount'] },
       { step: 2, title: 'Процессоры', names: ['cpuModel', 'cpuCount', 'cpuTdpW'] },
       { step: 2, title: 'Память и диски', names: ['ramGb', 'storage', 'storageTb'] },
       { step: 2, title: 'Сеть и связь карт', names: ['network', 'nvlink', 'interconnect'] },
-      { step: 3, title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
-      { step: 3, title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
+      { step: 3, title: 'Карты в сборке', names: ['gpuId', 'gpuCount', 'serverCount'] },
+      { step: 4, title: 'Питание и цена', names: ['otherPowerW', 'priceWithoutGpuRub'] },
+      { step: 4, title: 'Источник', names: ['source', 'sourceDate', 'comment'] },
     ],
   },
   gpu: {
@@ -438,8 +469,8 @@ const CATALOG_WIZARDS: Record<
     ],
   },
   config: {
-    title: 'Добавить сборку',
-    navigationLabel: 'Этапы добавления сборки',
+    title: 'Новая конфигурация LLM',
+    navigationLabel: 'Этапы добавления конфигурации LLM',
     steps: [
       { id: 1, title: 'Оборудование' },
       { id: 2, title: 'Модель и нагрузка' },
@@ -452,7 +483,14 @@ const CATALOG_WIZARDS: Record<
       },
       {
         step: 2,
-        names: ['modelId', 'loadType', 'tp', 'weightsPrecision', 'kvPrecision', 'quantizationMethod'],
+        names: [
+          'modelId',
+          'loadType',
+          'tp',
+          'weightsPrecision',
+          'kvPrecision',
+          'quantizationMethod',
+        ],
       },
       { step: 3, names: ['source', 'sourceDate'] },
       { step: 3, names: ['testId'] },
@@ -510,7 +548,7 @@ function CatalogField({
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? 'catalog-' + name + '-error' : undefined,
   };
-  const controlClass = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5';
+  const controlClass = 'h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm';
   const markText =
     mark === 'optional' && !field.required
       ? 'необязательно'
@@ -518,7 +556,7 @@ function CatalogField({
         ? 'обязательно'
         : null;
   const label = (
-    <FieldLabel htmlFor={inputProps.id}>
+    <FieldLabel htmlFor={inputProps.id} className="min-h-5 whitespace-nowrap">
       {field.label}
       {markText && <span className="text-xs font-normal text-muted-foreground">{markText}</span>}
     </FieldLabel>
@@ -665,7 +703,11 @@ function CatalogField({
       ) : (
         label
       )}
-      {alignControls ? <div className="grid content-start gap-2">{fieldContent}</div> : fieldContent}
+      {alignControls ? (
+        <div className="grid content-start gap-2">{fieldContent}</div>
+      ) : (
+        fieldContent
+      )}
     </Field>
   );
 }
@@ -700,6 +742,10 @@ export default function CatalogEntryDialog({
   const wizard = !item && !preset ? CATALOG_WIZARDS[type] : null;
   const panelIdPrefix = type + '-step';
   const [step, setStep] = useState<CatalogStep>(1);
+  const lastStep = (wizard?.steps.length ?? 1) as CatalogStep;
+  // Детали из прайсов: по одной на вид, цена × количество складывается в цену сервера без GPU
+  const [components, setComponents] = useState<Partial<Record<ComponentKind, PickedComponent>>>({});
+  const [componentKind, setComponentKind] = useState<ComponentKind | null>(null);
   const previousStep = useRef(step);
   const activePanel = useRef<HTMLElement>(null);
 
@@ -711,11 +757,13 @@ export default function CatalogEntryDialog({
   const {
     control,
     getFieldState,
+    getValues,
     handleSubmit,
     register,
     resetField,
     setError,
     setFocus,
+    setValue,
     trigger,
     formState,
   } = useForm<FormValues>({
@@ -725,10 +773,7 @@ export default function CatalogEntryDialog({
           nvlink: item.nvlink == null ? '' : String(item.nvlink),
           // Две колонки модели (разрядности и методы) – в одно поле «Варианты весов»
           ...(item.type === 'model' && {
-            modality: item.modality?.replace(
-              /(^|\/)(\s*)text(?=\s*(?:\/|$))/gi,
-              '$1$2Текст'
-            ),
+            modality: item.modality?.replace(/(^|\/)(\s*)text(?=\s*(?:\/|$))/gi, '$1$2Текст'),
             precisions: encodeVariants(
               parseWeightVariants(item.precisions, item.quantizationMethod)
             ),
@@ -818,7 +863,7 @@ export default function CatalogEntryDialog({
         options: Object.fromEntries(
           gpus.filter(({ id }) => id != null).map(({ id, name }) => [String(id), name])
         ),
-        hint: 'Если сервер уже с картами. Тогда он появится и в «Сборках»: в «Своём оборудовании» видно, что можно сделать на нём. Пусто – карты подберёт расчёт.',
+        hint: 'Если в сервере уже стоят карты. Тогда сборка появится и в «Конфигурациях LLM», а в «Что потянет сборка» видно, какие модели пойдут на ней. Пусто – карты подберёт расчёт.',
       }),
       gpuCount: number('Карт в сервере', {
         showOnCreate: true,
@@ -834,7 +879,7 @@ export default function CatalogEntryDialog({
       serverCount: number('Таких серверов у заказчика', { showOnCreate: true, min: 1 }),
     }),
     ...(type === 'config' && {
-      platformId: number('Серверная платформа', {
+      platformId: number('Сборка', {
         required: true,
         options: Object.fromEntries(platforms.map(({ id, name }) => [String(id), name])),
       }),
@@ -870,9 +915,7 @@ export default function CatalogEntryDialog({
   const groups = groupDefinitions ? groupCatalogFields(fields, groupDefinitions) : [];
 
   function revealWizardError(fieldNames: string[]) {
-    const group = groups.find(({ entries }) =>
-      entries.some(([name]) => fieldNames.includes(name))
-    );
+    const group = groups.find(({ entries }) => entries.some(([name]) => fieldNames.includes(name)));
     if (!group) return;
     if (group.step !== step) {
       setStep(group.step);
@@ -880,6 +923,36 @@ export default function CatalogEntryDialog({
       const first = group.entries.find(([name]) => fieldNames.includes(name));
       if (first) setFocus(first[0]);
     }
+  }
+
+  const componentLines = Object.values(components);
+  const componentsTotal = componentLines.reduce(
+    (sum, { offer, quantity }) => sum + (offer.price_rub ?? 0) * quantity,
+    0
+  );
+
+  function pickComponent(picked: PickedComponent) {
+    const { kind, offer, quantity } = picked;
+    const set = (field: string, value: string | number | undefined | null) =>
+      value != null &&
+      value !== '' &&
+      setValue(field, String(value), { shouldDirty: true, shouldValidate: true });
+    for (const [field, value] of Object.entries(componentFields(kind, offer, quantity))) {
+      // Название платформы – только если ещё не задано
+      if (field === 'name' && String(getValues('name') ?? '').trim()) continue;
+      set(field, value);
+    }
+    if (!String(getValues('source') ?? '').trim()) set('source', offer.url);
+    const next = { ...components, [kind]: picked };
+    setComponents(next);
+    const total = Object.values(next).reduce(
+      (sum, line) => sum + (line.offer.price_rub ?? 0) * line.quantity,
+      0
+    );
+    // Новая сборка собирается из деталей с нуля – цену считаем сами. У существующей (вариант
+    // сервера заказчика) деталь – лишь часть цены: не затираем её, сумму подставят кнопкой
+    if (!item) set('priceWithoutGpuRub', Math.round(total * 100) / 100);
+    setComponentKind(null);
   }
 
   async function goToStep(next: CatalogStep) {
@@ -931,6 +1004,21 @@ export default function CatalogEntryDialog({
       }
     }
 
+    if (type === 'platform' && componentLines.length > 0) {
+      // Из чего собрана цена – в комментарий, чтобы через месяц было видно, откуда цифра
+      payload.comment = withPriceNote(
+        payload.comment as string | null,
+        buildPriceNote(
+          componentLines.map(({ kind, offer, quantity }) => ({
+            kind,
+            title: shortTitle(kind, offer.title),
+            quantity,
+            totalRub: offer.price_rub == null ? null : offer.price_rub * quantity,
+          }))
+        )
+      );
+    }
+
     try {
       await onSave(type, payload);
     } catch (cause) {
@@ -952,11 +1040,34 @@ export default function CatalogEntryDialog({
   function renderGroups(groups: ReturnType<typeof groupCatalogFields>) {
     return groups.map(({ title, entries }) => (
       <section key={entries[0][0]} className="grid gap-3">
-        {title && <h3 className="border-b border-border pb-1 text-sm font-semibold">{title}</h3>}
+        {title && (
+          <div className="flex items-center justify-between gap-3 border-b border-border pb-1.5">
+            <h3 className="text-sm font-semibold">{title}</h3>
+            {type === 'platform' && SECTION_COMPONENTS[title] && (
+              <div className="flex gap-1.5">
+                {SECTION_COMPONENTS[title].map((kind) => (
+                  <Button
+                    key={kind}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1.5 text-link"
+                    onClick={() => setComponentKind(kind)}
+                  >
+                    <Icon icon="solar:tag-price-linear" className="size-4" aria-hidden />
+                    {componentButton[kind]} из прайса
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <div
           className={cn(
             'grid grid-cols-1 gap-x-4 gap-y-3',
-            type === 'platform' ? 'sm:grid-cols-3' : entries.length > 1 && 'sm:grid-cols-2'
+            type === 'platform'
+              ? 'sm:grid-cols-2 md:grid-cols-3'
+              : entries.length > 1 && 'sm:grid-cols-2'
           )}
         >
           {entries.map(([name, field]) => (
@@ -974,6 +1085,47 @@ export default function CatalogEntryDialog({
             />
           ))}
         </div>
+        {title === 'Питание и цена' && componentLines.length > 0 && (
+          <div className="rounded-xl bg-muted/50 px-4 py-3 text-sm">
+            <p className="mb-2 font-medium">Цена сервера без GPU из прайсов</p>
+            <ul className="grid gap-1">
+              {componentLines.map(({ kind, offer, quantity }) => (
+                <li key={kind} className="flex justify-between gap-4">
+                  <span className="truncate text-muted-foreground">
+                    {shortTitle(kind, offer.title)}
+                    {quantity > 1 && ' × ' + quantity}
+                  </span>
+                  <span className="tabular-nums">
+                    {rubles.format((offer.price_rub ?? 0) * quantity)} ₽
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 flex justify-between border-t pt-2 font-semibold">
+              <span>Итого</span>
+              <span className="tabular-nums">{rubles.format(componentsTotal)} ₽</span>
+            </p>
+            {item && (
+              <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
+                Цена сервера выше не изменена: здесь только выбранные детали.
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setValue(
+                      'priceWithoutGpuRub',
+                      String(Math.round(componentsTotal * 100) / 100),
+                      { shouldDirty: true, shouldValidate: true }
+                    )
+                  }
+                >
+                  Подставить в цену
+                </Button>
+              </p>
+            )}
+          </div>
+        )}
       </section>
     ));
   }
@@ -981,9 +1133,7 @@ export default function CatalogEntryDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent
-        className={
-          'max-h-[95vh] overflow-y-auto ' + (type === 'platform' ? 'sm:max-w-5xl' : 'sm:max-w-2xl')
-        }
+        size={type === 'platform' ? 'lg' : 'md'}
         aria-describedby={undefined}
         showCloseButton={!isSubmitting}
       >
@@ -996,9 +1146,9 @@ export default function CatalogEntryDialog({
         <form
           noValidate={!!wizard}
           onSubmit={(event) => {
-            if (wizard && step < 3) {
+            if (wizard && step < lastStep) {
               event.preventDefault();
-              void goToStep(step === 1 ? 2 : 3);
+              void goToStep((step + 1) as CatalogStep);
             } else {
               void submit(event);
             }
@@ -1028,7 +1178,7 @@ export default function CatalogEntryDialog({
                   >
                     <fieldset disabled={isSubmitting} className="grid gap-5">
                       {renderGroups(groups.filter(({ step }) => step === id))}
-                      {id === 3 &&
+                      {id === lastStep &&
                         buildModelId != null &&
                         (modelTests?.error ? (
                           <div className="flex items-center gap-2">
@@ -1089,7 +1239,7 @@ export default function CatalogEntryDialog({
                   variant="ghost"
                   className="mr-auto h-11 rounded-xl px-4"
                   disabled={isSubmitting}
-                  onClick={() => void goToStep(step === 3 ? 2 : 1)}
+                  onClick={() => void goToStep((step - 1) as CatalogStep)}
                 >
                   <Icon icon="solar:alt-arrow-left-linear" aria-hidden="true" />
                   Назад
@@ -1098,13 +1248,19 @@ export default function CatalogEntryDialog({
               <Button
                 type="submit"
                 className={
-                  step < 3
+                  step < lastStep
                     ? 'h-11 rounded-xl bg-foreground px-7 font-semibold text-background hover:bg-foreground/90'
                     : 'h-11 rounded-xl px-8 font-bold'
                 }
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Создаём…' : step < 3 ? 'Далее' : 'Создать'}
+                {isSubmitting
+                  ? 'Создаём…'
+                  : step < lastStep
+                    ? 'Далее'
+                    : type === 'platform'
+                      ? 'Создать сборку'
+                      : 'Создать'}
               </Button>
             </div>
           ) : (
@@ -1113,6 +1269,17 @@ export default function CatalogEntryDialog({
             </Button>
           )}
         </form>
+        {componentKind && (
+          <ComponentPriceDialog
+            kind={componentKind}
+            defaultQuantity={
+              components[componentKind]?.quantity ?? componentDefaultQuantity[componentKind]
+            }
+            maxQuantity={componentKind === 'cpu' ? 2 : 64}
+            onPick={pickComponent}
+            onClose={() => setComponentKind(null)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

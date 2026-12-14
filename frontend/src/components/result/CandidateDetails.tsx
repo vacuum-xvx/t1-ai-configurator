@@ -251,7 +251,7 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
             entries={[
               ['Карт на копию', formatNumber(placement?.cardsPerCopy)],
               ['Карт всего', formatNumber(placement?.totalCards)],
-              ['Копий в сервере', formatNumber(placement?.copiesPerServer)],
+              ['Максимум копий на сервер', formatNumber(placement?.copiesPerServer)],
               ['Серверов всего', formatNumber(placement?.servers)],
               ['Мощность полного сервера', unit(placement?.serverPowerKw, 'кВт')],
               ['Высота сервера', rackHeight(placement)],

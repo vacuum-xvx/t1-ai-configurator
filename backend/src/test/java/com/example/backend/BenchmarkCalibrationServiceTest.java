@@ -255,7 +255,7 @@ class BenchmarkCalibrationServiceTest {
     }
 
     @Test
-    void moeModelOnDenseBenchmarkMustProduceCoarseCorrectionWarning() {
+    void denseBenchmarkCannotCalibrateMoeModel() {
         AiModel moeModel = createModel(10L, 70.0, 8.0);
         moeModel.setName("Qwen MoE");
 
@@ -309,12 +309,34 @@ class BenchmarkCalibrationServiceTest {
         );
 
         assertNotNull(result);
-        assertTrue(
-                result.status().contains("груб")
-                        || result.ttftStatus().contains("груб")
-                        || result.tpotStatus().contains("груб"),
-                "Для MoE на Dense-сборке должно появиться предупреждение о грубой поправке"
-        );
+        assertEquals("Оценка", result.ttftLevel());
+        assertTrue(result.ttftStatus().contains("архитектур"));
+    }
+
+    @Test
+    void onlyCompatibleBenchmarksContributeToTheSameMedian() {
+        AiModel peer = createModel(2L, 70.0, 70.0);
+        BenchmarkTest first = createTest(1L, peer, gpu, 1000, 500, 4, 4, 180.0, 27.0, TestSourceType.OUR_SERVICE);
+        BenchmarkTest second = createTest(2L, peer, gpu, 1000, 500, 4, 4, 200.0, 30.0, TestSourceType.OUR_SERVICE);
+        BenchmarkTest third = createTest(3L, peer, gpu, 1000, 500, 4, 4, 220.0, 33.0, TestSourceType.OUR_SERVICE);
+        BenchmarkTest differentTp = createTest(4L, peer, gpu, 1000, 500, 4, 2, 900.0, 99.0, TestSourceType.OUR_SERVICE);
+        BenchmarkTest differentRuntime = createTest(5L, peer, gpu, 1000, 500, 4, 4, 900.0, 99.0, TestSourceType.OUR_SERVICE);
+        differentRuntime.setRuntimeVersion("2.0");
+        BenchmarkTest differentRate = createTest(6L, peer, gpu, 1000, 500, 4, 4, 900.0, 99.0, TestSourceType.OUR_SERVICE);
+        differentRate.setRequestRate(20.0);
+        BenchmarkTest differentSize = createTest(7L, createModel(3L, 8.0, 8.0),
+                gpu, 1000, 500, 4, 4, 900.0, 99.0, TestSourceType.OUR_SERVICE);
+        List<BenchmarkTest> mixed = List.of(first, second, differentTp, differentRuntime, differentRate, differentSize);
+
+        var estimate = service.calibrate(model, gpu, request, 4, mixed, new BigDecimal("100"), new BigDecimal("20"));
+        assertEquals("Оценка", estimate.ttftLevel());
+        assertTrue(estimate.usedTests().isEmpty());
+
+        var tests = new java.util.ArrayList<>(mixed);
+        tests.add(third);
+        var corrected = service.calibrate(model, gpu, request, 4, tests, new BigDecimal("100"), new BigDecimal("20"));
+        assertEquals("С поправкой", corrected.ttftLevel());
+        assertEquals(List.of(1L, 2L, 3L), corrected.usedTests().stream().map(test -> test.id()).toList());
     }
 
     private AiModel createModel(

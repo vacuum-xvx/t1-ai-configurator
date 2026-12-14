@@ -31,7 +31,7 @@ async function waitForTask(task: StandTask): Promise<StandTask> {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     current = await api.getStandTask(task.id);
   }
-  throw new Error('Исполнитель тестов не ответил за 3 минуты – проверьте, что он запущен');
+  throw new Error('Сервис запуска тестов не ответил за 3 минуты – проверьте в «Сервисе», что он запущен');
 }
 
 export default function StandStorage({

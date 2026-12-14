@@ -44,11 +44,33 @@
 
 .result-candidates-table > thead [data-column='capexRub'],
 .result-candidates-table > thead [data-column='totalTcoRub'] {
-  width: 7%;
+  width: 6%;
 }
 
 .result-candidates-table > thead .candidate-speed {
   width: 10%;
+}
+
+.result-candidates-table > thead .candidate-actions {
+  width: clamp(7.5rem, 10%, 10rem);
+}
+
+/* Демо-вход: «Тестировать» нет, в столбце только «…». Освободившееся место отдаём
+   названиям и статусу – иначе браузер раздаёт его всем столбцам, и галочка уезжает от стрелки */
+.result-candidates-table.compact-actions > thead .candidate-actions {
+  width: 3rem;
+}
+
+.result-candidates-table.compact-actions > thead [data-column='gpuName'] {
+  width: 13%;
+}
+
+.result-candidates-table.compact-actions > thead [data-column='platformName'] {
+  width: 16%;
+}
+
+.result-candidates-table.compact-actions > thead .candidate-speed {
+  width: 12%;
 }
 
 .result-candidates-table .candidate-cell-label,
@@ -56,11 +78,32 @@
   display: none;
 }
 
-.result-candidates-table .candidate-actions button {
+.result-candidates-table .candidate-actions button:not(.candidate-actions-more) {
   min-height: 1.75rem;
   height: auto;
-  width: 100%;
+  flex: 1 1 auto;
+  gap: 0.25rem;
+  padding-inline: 0.375rem;
   white-space: normal;
+  overflow-wrap: normal;
+}
+
+.result-candidates-table .candidate-actions .candidate-actions-more {
+  height: 1.75rem;
+  width: 1.75rem;
+  min-width: 1.75rem;
+  padding-inline: 0;
+}
+
+@container candidates (width >= 70rem) {
+  .result-candidates-table .candidate-speed {
+    text-align: center;
+  }
+
+  .result-candidates-table .candidate-speed-value {
+    display: flex;
+    justify-content: center;
+  }
 }
 
 @container candidates (width < 60rem) {

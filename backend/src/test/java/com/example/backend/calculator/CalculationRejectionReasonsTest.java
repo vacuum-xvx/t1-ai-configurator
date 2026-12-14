@@ -125,17 +125,16 @@ class CalculationRejectionReasonsTest {
         MemoryCalculationService memoryService =
                 mock(MemoryCalculationService.class);
 
+        var comparison = new GpuComparisonResult("Test model", 1, 1, List.of(memoryResult));
         when(memoryService.calculateSnapshot(
+                any(MemoryCalculationRequest.class), any(AiModel.class), any(), any()
+        )).thenReturn(comparison);
+        when(memoryService.calculateSnapshotVariants(
                 any(MemoryCalculationRequest.class),
                 any(AiModel.class),
                 any(),
                 any()
-        )).thenReturn(new GpuComparisonResult(
-                "Test model",
-                1,
-                1,
-                List.of(memoryResult)
-        ));
+        )).thenReturn(comparison);
 
         CalculationExecutionService service =
                 new CalculationExecutionService(

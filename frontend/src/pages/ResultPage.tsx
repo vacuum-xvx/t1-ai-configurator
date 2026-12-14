@@ -1,3 +1,6 @@
+import TokenPair from '@/components/ui/TokenPair';
+import ShareLinkButton from '@/components/ui/ShareLinkButton';
+import { useIsDemo } from '@/lib/role';
 import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import {
@@ -8,6 +11,7 @@ import {
   Copy,
   Download,
   Info,
+  MoreHorizontal,
   RotateCw,
   Search,
 } from 'lucide-react';
@@ -16,6 +20,7 @@ import { api, getApiError } from '@/api';
 import type {
   CalculationDetails,
   CalculationInput,
+  Gpu,
   RejectedCandidate,
   StandJob,
 } from '@/api-types';
@@ -27,12 +32,14 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import GpuModelsDialog, { type GpuModelsTarget } from '@/components/catalog/GpuModelsDialog';
 import { downloadResultCsv } from '@/components/result/calculation-archive';
 import OwnEquipmentResult from '@/components/result/OwnEquipmentResult';
 import CandidateDetails from '@/components/result/CandidateDetails';
+import SensitivityCharts from '@/components/result/SensitivityCharts';
 import CandidatePresetDialog from '@/components/result/CandidatePresetDialog';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
-import { displayText } from '@/lib/utils';
+import { cn, displayText } from '@/lib/utils';
 import { testSourceMeta } from '@/components/tests/testFields';
 import StandTestButton from '@/components/result/StandTestButton';
 import { Input } from '@/components/ui/input';
@@ -145,10 +152,9 @@ function SpeedBadge({ row, onOpenTest }: { row: CandidateRow; onOpenTest: (id: s
         type="button"
         aria-label={'Тесты для поправки: ' + count}
         title={count + ' ' + testsWord(count) + ' – показать'}
-        className="flex items-center gap-0.5 rounded-md text-left focus-visible:outline-ring"
+        className="flex cursor-pointer flex-col items-start gap-1 rounded-md text-left hover:opacity-80 focus-visible:outline-ring"
       >
-        <span className="flex flex-col items-start gap-1">{badges}</span>
-        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        {badges}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-2">
         <p className="px-2 pb-1 text-xs text-muted-foreground">
@@ -202,6 +208,16 @@ const testsWord = (n: number) =>
       ? 'теста'
       : 'тестов';
 
+const sessionForms = { one: 'сессия', few: 'сессии', default: 'сессий' };
+function sessionsLabel(sessions: string | number) {
+  const count = new Intl.PluralRules('ru').select(Number(sessions));
+  return (
+    formatNumber(sessions) +
+    ' ' +
+    sessionForms[count === 'one' || count === 'few' ? count : 'default']
+  );
+}
+
 function workloadLabel(
   form?: Partial<CalculationForm>,
   input?: CalculationInput,
@@ -215,17 +231,25 @@ function workloadLabel(
   const ttft =
     load?.targetTtftSeconds == null ? (form?.ttft_ms ?? form?.ttft) : load.targetTtftSeconds * 1000;
   const tpot = load?.targetTpotMs ?? form?.tpot_ms;
-  return [
+  const values = [
     rps != null ? formatNumber(rps, 1) + ' RPS' : null,
-    sessions != null ? formatNumber(sessions) + ' сессий' : null,
-    inputTokens != null && outputTokens != null
-      ? formatNumber(inputTokens) + ' → ' + formatNumber(outputTokens) + ' токенов'
-      : null,
+    sessions != null ? sessionsLabel(sessions) : null,
+    inputTokens != null && outputTokens != null ? (
+      <>
+        <TokenPair input={formatNumber(inputTokens)} output={formatNumber(outputTokens)} /> токенов
+      </>
+    ) : null,
     ttft != null ? 'TTFT ≤ ' + formatNumber(ttft) + ' мс' : null,
     tpot != null ? 'TPOT ≤ ' + formatNumber(tpot) + ' мс' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
+  return values.length
+    ? values.map((value, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' · '}
+          {value}
+        </Fragment>
+      ))
+    : null;
 }
 
 function buildCopiedFormFromInput(
@@ -298,6 +322,16 @@ function buildCopiedFormFromInput(
   } else {
     form.gpu = input.gpuId != null ? String(input.gpuId) : 'auto';
     form.server_platform = input.platformId != null ? String(input.platformId) : 'auto';
+    if (
+      input.platformId != null &&
+      input.gpuId == null &&
+      input.equipment?.servers &&
+      input.equipment.cardsPerServer
+    ) {
+      form.equipment_mode = 'upgrade';
+      form.existing_servers = String(input.equipment.servers);
+      form.cards_per_server = String(input.equipment.cardsPerServer);
+    }
   }
 
   return form;
@@ -305,6 +339,24 @@ function buildCopiedFormFromInput(
 
 /** Кандидатов бывает за полсотни, отсеянных – за сотню: поиск и страницы по 10. */
 const RESULT_PAGE_SIZE = 10;
+const candidateSorts = [
+  ['totalTcoRub', 'Сначала ниже TCO'],
+  ['capexRub', 'Сначала ниже CAPEX'],
+  ['achievedRps', 'Сначала выше RPS'],
+  ['ttftMs', 'Сначала ниже TTFT'],
+  ['tpotMs', 'Сначала ниже TPOT'],
+  ['totalPowerKw', 'Сначала меньше кВт'],
+  ['servers', 'Сначала меньше серверов'],
+] as const;
+type SortKey = (typeof candidateSorts)[number][0];
+
+function compareCandidates(a: CandidateRow, b: CandidateRow, field: SortKey) {
+  const x = a[field];
+  const y = b[field];
+  if (x == null) return y == null ? 0 : 1;
+  if (y == null) return -1;
+  return field === 'achievedRps' ? Number(y) - Number(x) : Number(x) - Number(y);
+}
 
 const matchesQuery = (query: string, ...texts: (string | null | undefined)[]) => {
   const q = query.trim().toLowerCase();
@@ -329,7 +381,7 @@ function ResultSearch({
       <Input
         type="search"
         aria-label={label}
-        placeholder="GPU или платформа"
+        placeholder="GPU или сборка"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="pl-8"
@@ -426,14 +478,29 @@ function ResultContent({ data }: { data: ResultState }) {
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [presetCandidate, setPresetCandidate] = useState<CandidateRow | null>(null);
+  const [modelsTarget, setModelsTarget] = useState<{
+    gpu: GpuModelsTarget;
+    cardsPerServer: number;
+    platformName?: string;
+    row: CandidateRow;
+  } | null>(null);
+  const [gpusCache, setGpusCache] = useState<Gpu[] | null>(null);
+  const [loadingGpuId, setLoadingGpuId] = useState<number | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>('totalTcoRub');
   const [candidateQuery, setCandidateQuery] = useState('');
+  // Простые фильтры вместо порогов: бюджет на вложения и только то, что подтверждено замерами
+  const [budgetMln, setBudgetMln] = useState('');
+  const [onlyTested, setOnlyTested] = useState(false);
   const [candidatePage, setCandidatePage] = useState(1);
   const [openTestId, setOpenTestId] = useState<string | null>(null);
   // Заявки на тесты: кнопка «Тестировать» не даёт отправить одну конфигурацию дважды.
   // Пока есть незавершённые заявки, список обновляется – кнопка вернётся, когда тест закончится
   const [standJobs, setStandJobs] = useState<StandJob[]>([]);
   const hasActiveJobs = standJobs.some(isActiveStandJob);
+  const demo = useIsDemo();
   useEffect(() => {
+    // Демо-входу заявки на стенды не нужны и закрыты
+    if (demo) return;
     const controller = new AbortController();
     const load = () => api.getStandJobs(controller.signal).then(setStandJobs, () => {});
     load();
@@ -442,7 +509,7 @@ function ResultContent({ data }: { data: ResultState }) {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [hasActiveJobs]);
+  }, [hasActiveJobs, demo]);
   const [rerunning, setRerunning] = useState(false);
   // Тесты, появившиеся после расчёта: сохранённый результат их не учитывает
   const [newTests, setNewTests] = useState<{ id: string; testIds: number[] } | null>(null);
@@ -454,6 +521,7 @@ function ResultContent({ data }: { data: ResultState }) {
   const { formData, calculationInput } = data;
   const effectiveInput = calculationInput ?? response.request ?? undefined;
   const copiedForm = formData ?? buildCopiedFormFromInput(effectiveInput, response.scenario);
+  const upgrade = copiedForm?.equipment_mode === 'upgrade';
   const ownEquipment = (response.scenario ?? effectiveInput?.scenario) === 'OWN_EQUIPMENT';
 
   useLayoutEffect(() => {
@@ -465,12 +533,48 @@ function ResultContent({ data }: { data: ResultState }) {
     if (ownEquipment && formData) window.scrollTo(0, 0);
   }, [ownEquipment, formData]);
 
-  const warnings = (response.result?.warnings ?? []).filter((warning) => displayText(warning));
   const calculationId = response.calculationId ?? response.id;
+
+  async function openModelsForCandidate(row: CandidateRow) {
+    if (row.gpuId == null) return;
+    const cardsPerServer = Math.max(
+      1,
+      row.placement?.copiesPerServer && row.placement?.cardsPerCopy && row.totalCards
+        ? Math.min(row.totalCards, row.placement.copiesPerServer * row.placement.cardsPerCopy)
+        : (row.placement?.cardsPerCopy ?? row.totalCards ?? 1)
+    );
+    let list = gpusCache;
+    if (!list) {
+      setLoadingGpuId(row.gpuId);
+      try {
+        list = await api.getGpus();
+        setGpusCache(list);
+      } catch {
+        list = [];
+      } finally {
+        setLoadingGpuId(null);
+      }
+    }
+    const found = list.find((item) => item.id === row.gpuId);
+    setModelsTarget({
+      gpu: found ?? { id: row.gpuId, name: displayText(row.gpuName) ?? 'GPU' },
+      cardsPerServer,
+      platformName: displayText(row.platformName) ?? undefined,
+      row,
+    });
+  }
   const rows = resultRows(response);
-  const filteredRows = rows.filter((row) =>
-    matchesQuery(candidateQuery, row.gpuName, row.platformName)
+  const budgetRub = Number(budgetMln.replace(',', '.')) * 1_000_000;
+  const filteredRows = rows.filter(
+    (row) =>
+      matchesQuery(candidateQuery, row.gpuName, row.platformName) &&
+      (!budgetRub || (row.capexRub != null && row.capexRub <= budgetRub)) &&
+      (!onlyTested ||
+        [row.speed.ttft.text, row.speed.tpot.text].some(
+          (text) => text === 'подтверждено тестом' || text === 'с поправкой'
+        ))
   );
+  filteredRows.sort((a, b) => compareCandidates(a, b, sortKey));
   const candidatePageCount = Math.max(1, Math.ceil(filteredRows.length / RESULT_PAGE_SIZE));
   const currentCandidatePage = Math.min(candidatePage, candidatePageCount);
   const pageRows = filteredRows.slice(
@@ -508,7 +612,11 @@ function ResultContent({ data }: { data: ResultState }) {
     };
   }, [versionId, response.settingsVersionNumber]);
 
-  const best = rows.find((row) => row.isSelected) ?? rows[0];
+  const recommended = rows.find((row) => row.isSelected) ?? rows[0];
+  const best = pageRows.find((row) => row.key === expanded) ?? recommended;
+  const warnings = ((best === recommended ? response.result : best?.result)?.warnings ?? []).filter(
+    (warning) => displayText(warning)
+  );
   const rejected = response.rejectedCandidates ?? [];
   const onlyMemoryRejections =
     rejected.length > 0 && rejected.every(({ code }) => code === 'MEMORY_NOT_FIT');
@@ -589,6 +697,8 @@ function ResultContent({ data }: { data: ResultState }) {
       }));
       setMatchesSavedResult(repeated.identical);
       setChecked([]);
+      setCandidatePage(1);
+      setCandidateQuery('');
       setExpanded(null);
       toast.success(
         repeated.identical
@@ -642,7 +752,7 @@ function ResultContent({ data }: { data: ResultState }) {
             type="button"
             disabled={!copiedForm}
             onClick={() =>
-              navigate(ownEquipment ? '/own' : '/', {
+              navigate(upgrade ? '/?task=upgrade' : ownEquipment ? '/?task=check' : '/', {
                 state: { copiedForm },
               })
             }
@@ -673,7 +783,11 @@ function ResultContent({ data }: { data: ResultState }) {
             variant="outline"
             size="sm"
             disabled={!copiedForm}
-            onClick={() => navigate(ownEquipment ? '/own' : '/', { state: { copiedForm } })}
+            onClick={() =>
+              navigate(upgrade ? '/?task=upgrade' : ownEquipment ? '/?task=check' : '/', {
+                state: { copiedForm },
+              })
+            }
           >
             <Copy aria-hidden="true" /> Посчитать заново
           </Button>
@@ -703,10 +817,12 @@ function ResultContent({ data }: { data: ResultState }) {
             <p className="font-semibold">
               {best
                 ? [
-                    'Помещается',
+                    best === recommended ? 'Рекомендованный вариант' : 'Выбранный вариант',
+                    best.gpuName,
+                    best.platformName,
                     best.tp != null ? 'TP = ' + formatNumber(best.tp) : null,
                     best.placement?.copiesPerServer != null
-                      ? 'копий в сервере – ' + formatNumber(best.placement.copiesPerServer)
+                      ? 'максимум копий на сервер – ' + formatNumber(best.placement.copiesPerServer)
                       : null,
                   ]
                     .filter(Boolean)
@@ -717,6 +833,13 @@ function ResultContent({ data }: { data: ResultState }) {
             </p>
           </div>
 
+          {upgrade && (
+            <p className="text-sm text-muted-foreground">
+              Серверов в наличии – {copiedForm.existing_servers}. Слотов GPU на сервер –{' '}
+              {copiedForm.cards_per_server}. CAPEX включает все требуемые серверы и карты без вычета
+              имеющегося оборудования.
+            </p>
+          )}
           {best && (
             <div className="grid gap-3 sm:grid-cols-3 print:grid-cols-3">
               {[
@@ -765,7 +888,9 @@ function ResultContent({ data }: { data: ResultState }) {
             </h2>
             {!single && (
               <p className="text-xs text-muted-foreground">
-                {rows.length} по возрастанию TCO
+                {filteredRows.length === rows.length
+                  ? rows.length
+                  : filteredRows.length + ' из ' + rows.length}
                 {checkedRows.length > 0 && (
                   <span className="print:hidden">{' · выбрано ' + checkedRows.length}</span>
                 )}
@@ -778,16 +903,35 @@ function ResultContent({ data }: { data: ResultState }) {
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2 print:hidden">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            {rows.length > 1 && (
+              <select
+                aria-label="Сортировка кандидатов"
+                value={sortKey}
+                className="h-8 rounded-lg border bg-background px-2.5 text-xs"
+                onChange={(event) => {
+                  setSortKey(event.target.value as SortKey);
+                  setCandidatePage(1);
+                  setExpanded(null);
+                }}
+              >
+                {candidateSorts.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
             {rows.length > 1 && (
               <>
                 <Button
                   variant="outline"
                   type="button"
                   disabled={!canCompare || checkedRows.length !== 2}
+                  title="Отметьте две конфигурации для сравнения"
                   onClick={() => openComparison(checkedRows)}
                 >
-                  <Columns3 aria-hidden="true" /> Сравнить
+                  <Columns3 aria-hidden="true" /> Сравнить ({checkedRows.length}/2)
                 </Button>
                 <Button
                   variant="outline"
@@ -795,7 +939,7 @@ function ResultContent({ data }: { data: ResultState }) {
                   disabled={!canCompare}
                   onClick={() => openComparison(rows.slice(0, 2))}
                 >
-                  Сравнить два лучших
+                  Сравнить два по TCO
                 </Button>
               </>
             )}
@@ -812,18 +956,49 @@ function ResultContent({ data }: { data: ResultState }) {
             >
               <Download aria-hidden="true" /> {exporting ? 'Скачиваем…' : 'Экспорт CSV'}
             </Button>
+            {calculationId != null && <ShareLinkButton kind="calculations" id={calculationId} />}
           </div>
         </div>
 
-        {rows.length > RESULT_PAGE_SIZE && (
-          <ResultSearch
-            label="Поиск по кандидатам"
-            value={candidateQuery}
-            onChange={(value) => {
-              setCandidateQuery(value);
-              setCandidatePage(1);
-            }}
-          />
+        {rows.length > 1 && (
+          <div className="flex flex-wrap items-center gap-3">
+            {rows.length > RESULT_PAGE_SIZE && (
+              <ResultSearch
+                label="Поиск по кандидатам"
+                value={candidateQuery}
+                onChange={(value) => {
+                  setExpanded(null);
+                  setCandidateQuery(value);
+                  setCandidatePage(1);
+                }}
+              />
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Бюджет до</span>
+              <Input
+                inputMode="decimal"
+                value={budgetMln}
+                placeholder="любой"
+                aria-label="Бюджет на вложения, млн ₽"
+                onChange={(event) => {
+                  setBudgetMln(event.target.value);
+                  setCandidatePage(1);
+                }}
+                className="h-9 w-24"
+              />
+              <span className="text-muted-foreground">млн ₽</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={onlyTested}
+                onCheckedChange={(checked) => {
+                  setOnlyTested(checked === true);
+                  setCandidatePage(1);
+                }}
+              />
+              Только подтверждённые тестами
+            </label>
+          </div>
         )}
         {rows.length ? (
           <div
@@ -833,8 +1008,8 @@ function ResultContent({ data }: { data: ResultState }) {
           >
             <table
               role="table"
-              aria-label={single ? 'Конфигурация' : 'Кандидаты по возрастанию TCO'}
-              className="result-candidates-table w-full text-xs"
+              aria-label={single ? 'Конфигурация' : 'Кандидаты'}
+              className={cn('result-candidates-table w-full text-xs', demo && 'compact-actions')}
             >
               <thead
                 role="rowgroup"
@@ -843,22 +1018,19 @@ function ResultContent({ data }: { data: ResultState }) {
                 <tr role="row">
                   {!single && (
                     <th scope="col" role="columnheader" className="candidate-select p-2">
-                      <Checkbox
-                        aria-label="Выбрать всех кандидатов"
-                        checked={
-                          checkedRows.length === rows.length
-                            ? true
-                            : checkedRows.length > 0
-                              ? 'indeterminate'
-                              : false
-                        }
-                        onCheckedChange={(value) =>
-                          setChecked(value ? rows.map(({ key }) => key) : [])
-                        }
-                      />
-                      <span className="candidate-select-label" aria-hidden="true">
-                        Выбрать всех
-                      </span>
+                      {checkedRows.length > 0 ? (
+                        <button
+                          type="button"
+                          aria-label="Снять выбор"
+                          title="Снять выбор"
+                          className="grid size-5 place-items-center rounded hover:bg-background"
+                          onClick={() => setChecked([])}
+                        >
+                          ×
+                        </button>
+                      ) : (
+                        <span className="sr-only">Для сравнения</span>
+                      )}
                     </th>
                   )}
                   <th scope="col" role="columnheader" className="candidate-toggle px-1">
@@ -904,9 +1076,23 @@ function ResultContent({ data }: { data: ResultState }) {
                     <Fragment key={row.key}>
                       <tr
                         role="row"
+                        onClick={(event) => {
+                          const target = event.target as HTMLElement;
+                          if (
+                            !event.currentTarget.contains(target) ||
+                            target.closest(
+                              'button,a,input,select,[role=checkbox],.candidate-actions,.candidate-speed'
+                            ) ||
+                            window.getSelection()?.toString()
+                          )
+                            return;
+                          setExpanded(open ? null : row.key);
+                        }}
                         className={
-                          'candidate-row border-t border-border ' +
-                          (row.isSelected ? 'bg-green-50/80 dark:bg-green-900/20' : '')
+                          'candidate-row cursor-pointer border-t border-border ' +
+                          (row === best
+                            ? 'bg-green-50/80 dark:bg-green-900/20'
+                            : 'hover:bg-muted/40')
                         }
                       >
                         {!single && (
@@ -914,6 +1100,7 @@ function ResultContent({ data }: { data: ResultState }) {
                             <Checkbox
                               aria-label={'Выбрать ' + label}
                               checked={checked.includes(row.key)}
+                              disabled={!checked.includes(row.key) && checkedRows.length >= 2}
                               onCheckedChange={(value) =>
                                 setChecked((current) =>
                                   value
@@ -947,6 +1134,15 @@ function ResultContent({ data }: { data: ResultState }) {
                               className="px-1 py-3 text-left font-semibold"
                             >
                               {displayText(row.gpuName) ?? '–'}
+                              {upgrade && row.servers != null && (
+                                <span className="block text-xs font-normal text-muted-foreground">
+                                  {row.servers > Number(copiedForm.existing_servers)
+                                    ? '+' +
+                                      (row.servers - Number(copiedForm.existing_servers)) +
+                                      ' серв.'
+                                    : 'Серверов хватает'}
+                                </span>
+                              )}
                             </th>
                           ) : (
                             <td
@@ -969,11 +1165,13 @@ function ResultContent({ data }: { data: ResultState }) {
                           <span className="candidate-cell-label" aria-hidden="true">
                             Статус скорости
                           </span>
-                          <SpeedBadge row={row} onOpenTest={setOpenTestId} />
+                          <div className="candidate-speed-value">
+                            <SpeedBadge row={row} onOpenTest={setOpenTestId} />
+                          </div>
                         </td>
                         <td role="cell" className="candidate-actions px-1 py-3">
-                          <div className="flex flex-col items-start gap-1">
-                            {row.canSendToTest && (
+                          <div className="flex items-center justify-end gap-1">
+                            {row.canSendToTest ? (
                               <StandTestButton
                                 row={row}
                                 calculationId={calculationId}
@@ -982,16 +1180,117 @@ function ResultContent({ data }: { data: ResultState }) {
                                 jobs={standJobs}
                                 onCreated={(job) => setStandJobs((prev) => [job, ...prev])}
                               />
-                            )}
-                            {canSavePreset && (
+                            ) : row.gpuId != null ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={loadingGpuId === row.gpuId}
+                                onClick={() => void openModelsForCandidate(row)}
+                              >
+                                Подходящие LLM
+                              </Button>
+                            ) : canSavePreset ? (
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setPresetCandidate(row)}
                               >
-                                Сохранить как пресет
+                                В пресет
                               </Button>
+                            ) : null}
+
+                            {((row.canSendToTest && row.gpuId != null) ||
+                              (upgrade && row.gpuId != null) ||
+                              (canSavePreset && (row.canSendToTest || row.gpuId != null))) && (
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="outline"
+                                    className="candidate-actions-more shrink-0"
+                                    aria-label="Дополнительные действия со сборкой"
+                                  >
+                                    <MoreHorizontal className="size-4" aria-hidden="true" />
+                                  </Button>
+                                </PopoverTrigger>
+                                <PopoverContent align="end" className="w-48 p-1">
+                                  <div className="flex flex-col gap-0.5">
+                                    {row.canSendToTest && row.gpuId != null && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="w-full justify-start font-normal"
+                                        disabled={loadingGpuId === row.gpuId}
+                                        onClick={() => void openModelsForCandidate(row)}
+                                      >
+                                        Подходящие LLM
+                                      </Button>
+                                    )}
+                                    {row.gpuId != null && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="w-full justify-start font-normal"
+                                        title="Открыть эту сборку в «Своём оборудовании»: поменять карты, серверы или точность и пересчитать"
+                                        onClick={() =>
+                                          navigate('/?task=check', {
+                                            state: {
+                                              // Сразу посчитать эту сборку как есть, дальше правят поля слева
+                                              autoRun: true,
+                                              copiedForm: {
+                                                ...copiedForm,
+                                                equipment_mode: 'manual',
+                                                gpu: String(row.gpuId),
+                                                server_platform:
+                                                  row.platformId != null
+                                                    ? String(row.platformId)
+                                                    : 'auto',
+                                                weight_precision:
+                                                  row.weightsPrecision ??
+                                                  copiedForm?.weight_precision,
+                                                existing_servers:
+                                                  row.servers != null
+                                                    ? String(row.servers)
+                                                    : copiedForm?.existing_servers,
+                                                cards_per_server:
+                                                  row.placement?.copiesPerServer &&
+                                                  row.placement.cardsPerCopy &&
+                                                  row.totalCards
+                                                    ? String(
+                                                        Math.min(
+                                                          row.totalCards,
+                                                          row.placement.copiesPerServer *
+                                                            row.placement.cardsPerCopy
+                                                        )
+                                                      )
+                                                    : copiedForm?.cards_per_server,
+                                              },
+                                            },
+                                          })
+                                        }
+                                      >
+                                        Изменить вручную
+                                      </Button>
+                                    )}
+                                    {canSavePreset && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="w-full justify-start font-normal"
+                                        onClick={() => setPresetCandidate(row)}
+                                      >
+                                        Сохранить как пресет
+                                      </Button>
+                                    )}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
                             )}
                           </div>
                         </td>
@@ -1002,8 +1301,15 @@ function ResultContent({ data }: { data: ResultState }) {
                           role="row"
                           className="candidate-details-row border-t border-border bg-muted/50"
                         >
-                          <td role="cell" colSpan={columns.length + 4} className="p-3">
+                          <td
+                            role="cell"
+                            colSpan={columns.length + (single ? 3 : 4)}
+                            className="p-3"
+                          >
                             <CandidateDetails row={row} />
+                            {effectiveInput && (
+                              <SensitivityCharts input={effectiveInput} row={row} />
+                            )}
                           </td>
                         </tr>
                       )}
@@ -1025,11 +1331,14 @@ function ResultContent({ data }: { data: ResultState }) {
           page={currentCandidatePage}
           pageSize={RESULT_PAGE_SIZE}
           total={filteredRows.length}
-          onPageChange={setCandidatePage}
+          onPageChange={(page) => {
+            setCandidatePage(page);
+            setExpanded(null);
+          }}
         />
       </section>
 
-      <RejectedCandidates rows={rejected} />
+      {rejected.length > 0 && <RejectedCandidates rows={rejected} />}
       {openTestId && <TestDetailsDialog id={openTestId} onClose={() => setOpenTestId(null)} />}
       {canSavePreset && presetCandidate && (
         <CandidatePresetDialog
@@ -1042,6 +1351,43 @@ function ResultContent({ data }: { data: ResultState }) {
           fromRerun={!matchesSavedResult}
           equipmentCards={calculationInput?.equipment?.cardsPerServer}
           onClose={() => setPresetCandidate(null)}
+        />
+      )}
+      {modelsTarget && (
+        <GpuModelsDialog
+          gpu={modelsTarget.gpu}
+          cardsPerServer={modelsTarget.cardsPerServer}
+          platformName={modelsTarget.platformName}
+          initialWeightsPrecision={effectiveInput?.weightsPrecision ?? copiedForm?.weight_precision}
+          initialContext={
+            effectiveInput?.load?.contextTokens ??
+            (effectiveInput?.load?.inputTokens != null && effectiveInput?.load?.outputTokens != null
+              ? effectiveInput.load.inputTokens + effectiveInput.load.outputTokens
+              : undefined)
+          }
+          initialSessions={effectiveInput?.load?.totalSessions ?? undefined}
+          onSelectModel={(modelId, precision) =>
+            navigate('/?task=check', {
+              state: {
+                copiedForm: {
+                  ...copiedForm,
+                  equipment_mode: 'manual',
+                  model: String(modelId),
+                  weight_precision: precision,
+                  gpu: String(modelsTarget.row.gpuId),
+                  server_platform:
+                    modelsTarget.row.platformId != null
+                      ? String(modelsTarget.row.platformId)
+                      : (copiedForm?.server_platform ?? 'auto'),
+                  cards_per_server: String(modelsTarget.cardsPerServer),
+                  existing_servers: String(
+                    modelsTarget.row.servers ?? copiedForm?.existing_servers ?? 1
+                  ),
+                },
+              },
+            })
+          }
+          onClose={() => setModelsTarget(null)}
         />
       )}
     </div>

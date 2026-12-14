@@ -6,7 +6,6 @@ import { api, type AuthUser } from '@/api';
 import type { BenchmarkTest } from '@/api-types';
 import CatalogImportDialog from '@/components/catalog/CatalogImportDialog';
 import StandJobsList from '@/components/tests/StandJobsList';
-import FavoriteButton from '@/components/profile/FavoriteButton';
 import TestDetailsDialog from '@/components/tests/TestDetailsDialog';
 import TestEntryDialog from '@/components/tests/TestEntryDialog';
 import TestSourceBadge from '@/components/tests/TestSourceBadge';
@@ -57,15 +56,12 @@ const columns: [string, (test: BenchmarkTest, search: string) => ReactNode][] = 
   [
     'Модель',
     (test, search) => (
-      <div className="flex items-center gap-1">
-        <FavoriteButton kind="test" id={test.id} label={'тест № ' + test.id} />
-        <Link
-          to={{ pathname: '/tests/' + test.id, search }}
-          className="font-medium text-link hover:underline"
-        >
-          {displayText(test.modelName) ?? 'Модель не указана'}
-        </Link>
-      </div>
+      <Link
+        to={{ pathname: '/tests/' + test.id, search }}
+        className="font-medium text-link hover:underline"
+      >
+        {displayText(test.modelName) ?? 'Модель не указана'}
+      </Link>
     ),
   ],
   ['GPU × карт', (test) => formatTestGpu(test.gpuName, test.gpuCount)],

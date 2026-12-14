@@ -82,4 +82,8 @@ app:
     bootstrap-admin:
       username: ${BOOTSTRAP_ADMIN_USERNAME:}
       password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    # Демо-вход для жюри (роль DEMO). Пусто – не создаём
+    bootstrap-demo:
+      username: ${BOOTSTRAP_DEMO_USERNAME:}
+      password: ${BOOTSTRAP_DEMO_PASSWORD:}
     cookie-secure: ${SESSION_COOKIE_SECURE:true}

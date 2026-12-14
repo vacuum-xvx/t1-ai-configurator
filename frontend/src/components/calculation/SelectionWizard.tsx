@@ -325,7 +325,8 @@ export default function SelectionWizard({
 
   return (
     <>
-      <WizardStepIndicator
+      <div data-tour="wizard">
+<WizardStepIndicator
         label="Этапы расчёта"
         panelIdPrefix="selection-step"
         steps={selectionSteps}
@@ -333,6 +334,7 @@ export default function SelectionWizard({
         onStep={onStep}
         busy={busy}
       />
+</div>
       <Card className="overflow-visible rounded-2xl border border-border bg-background p-4 shadow-none ring-0 sm:p-7 [&_input]:h-10 [&_[data-slot=select-trigger]]:h-10">
         <section
           id="selection-step-1"

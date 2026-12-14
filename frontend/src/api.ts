@@ -32,6 +32,9 @@ import type {
   StandImageCheck,
   StandInput,
   StandJob,
+  Profile,
+  Favorite,
+  FavoriteKind,
   StandJobInput,
   StandJobRouting,
   StandRegistry,
@@ -40,7 +43,7 @@ import type {
   StandTokenResponse,
 } from './api-types';
 
-export type AuthRole = 'USER' | 'ADMIN';
+export type AuthRole = 'USER' | 'ADMIN' | 'DEMO';
 
 export interface AuthUser {
   username: string;
@@ -201,7 +204,39 @@ export const api = {
     sessionVersion += 1;
     return user;
   },
+  /** Вход для жюри без пароля: сессию открывает сервис, если демо-вход включён. */
+  demoLogin: async () => {
+    const user = await request<AuthUser>('/auth/demo', { method: 'POST' });
+    sessionVersion += 1;
+    return user;
+  },
+  isDemoAvailable: (signal?: AbortSignal) =>
+    request<{ available: boolean }>('/auth/demo', { signal }).then(
+      ({ available }) => available,
+      () => false
+    ),
   getCurrentUser: (signal?: AbortSignal) => request<AuthUser>('/auth/me', { signal }),
+  getProfile: (signal?: AbortSignal) => request<Profile>('/profile', { signal }),
+  setHfToken: (token: string) =>
+    request<Profile>('/profile/hf-token', { method: 'PUT', body: JSON.stringify({ token }) }),
+  clearHfToken: () => request<Profile>('/profile/hf-token', { method: 'DELETE' }),
+  addSshKey: (name: string, privateKey: string) =>
+    request<Profile>('/profile/ssh-keys', {
+      method: 'POST',
+      body: JSON.stringify({ name, privateKey }),
+    }),
+  deleteSshKey: (id: Id) =>
+    request<Profile>('/profile/ssh-keys/' + encodeURIComponent(id), { method: 'DELETE' }),
+  getFavorites: (signal?: AbortSignal) => request<Favorite[]>('/profile/favorites', { signal }),
+  addFavorite: (kind: FavoriteKind, itemId: Id) =>
+    request<void>('/profile/favorites/' + kind + '/' + encodeURIComponent(itemId), {
+      method: 'PUT',
+    }),
+  removeFavorite: (kind: FavoriteKind, itemId: Id) =>
+    request<void>('/profile/favorites/' + kind + '/' + encodeURIComponent(itemId), {
+      method: 'DELETE',
+    }),
+  getMyStandJobs: (signal?: AbortSignal) => request<StandJob[]>('/profile/tests', { signal }),
   getUsers: (signal?: AbortSignal) => request<UserAccount[]>('/users', { signal }),
   createUser: (input: CreateUserInput) =>
     request<UserAccount>('/users', { method: 'POST', body: JSON.stringify(input) }),
@@ -365,7 +400,7 @@ export const api = {
       signal,
     }),
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
-  getModels: () => request<AiModel[]>('/models'),
+  getModels: (signal?: AbortSignal) => request<AiModel[]>('/models', { signal }),
   getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
   /** Исполнители тестов на связи и задан ли у них токен Hugging Face (только признак). */
   getWorkerStatus: () => request<WorkerStatus>('/stand/workers'),
@@ -394,7 +429,8 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  getConfigurations: () => request<GpuConfiguration[]>('/configurations'),
+  getConfigurations: (signal?: AbortSignal) =>
+    request<GpuConfiguration[]>('/configurations', { signal }),
   getBuilds: (signal?: AbortSignal) =>
     request<GpuConfiguration[]>('/configurations?type=BUILD', { signal }),
   getPlatforms: (signal?: AbortSignal) => request<ServerPlatform[]>('/platforms', { signal }),
@@ -410,6 +446,11 @@ export const api = {
     ),
   exportCalculationCsv: (id: Id, signal?: AbortSignal) =>
     requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv', signal),
+  /** Пересчитать оба варианта с текущими тестами – новое сравнение, старое не меняется. */
+  refreshComparison: (id: Id) =>
+    request<CalculationComparison>('/comparisons/' + encodeURIComponent(id) + '/refresh', {
+      method: 'POST',
+    }),
   createComparison: (payload: CreateComparisonInput) =>
     request<CalculationComparison>('/comparisons', {
       method: 'POST',
@@ -432,10 +473,28 @@ export const api = {
     }),
   unshareComparison: (id: Id) =>
     request<void>('/comparisons/' + encodeURIComponent(id) + '/share', { method: 'DELETE' }),
+  getShare: (kind: 'calculations' | 'tests', id: Id) =>
+    request<{ shareToken: string | null }>('/' + kind + '/' + encodeURIComponent(id) + '/share'),
+  share: (kind: 'calculations' | 'tests', id: Id) =>
+    request<{ shareToken: string | null }>('/' + kind + '/' + encodeURIComponent(id) + '/share', {
+      method: 'POST',
+    }),
+  unshare: (kind: 'calculations' | 'tests', id: Id) =>
+    request<void>('/' + kind + '/' + encodeURIComponent(id) + '/share', { method: 'DELETE' }),
+  getPublicCalculation: (token: string, signal?: AbortSignal) =>
+    request<CalculationResponse>('/public/calculations/' + encodeURIComponent(token), { signal }),
+  getPublicTest: (token: string, signal?: AbortSignal) =>
+    request<BenchmarkTest>('/public/tests/' + encodeURIComponent(token), { signal }),
   getPublicComparison: (token: string, signal?: AbortSignal) =>
     request<PublicComparison>('/public/comparisons/' + encodeURIComponent(token), { signal }),
   exportComparisonCsv: (id: Id) =>
     requestCsv('/comparisons/' + encodeURIComponent(id) + '/export/csv'),
+  previewCalculation: (payload: CalculationInput, signal?: AbortSignal) =>
+    request<CalculationResponse>('/calculations/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
+    }),
   calculate: (payload: CalculationInput) =>
     request<CalculationResponse>('/calculations', {
       method: 'POST',

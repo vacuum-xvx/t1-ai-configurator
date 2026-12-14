@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { roleLabels } from '@/lib/role';
 import { Icon } from '@iconify/react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -138,7 +139,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
         </Button>
       </DialogTrigger>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl p-6 sm:max-w-[540px] [&>[data-slot=dialog-close]]:top-[1.15rem] [&>[data-slot=dialog-close]]:right-[1.15rem]"
+        size="sm"
         onOpenAutoFocus={(event) => event.preventDefault()}
         showCloseButton={!isSubmitting}
       >
@@ -283,9 +284,9 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
             <div
               role="group"
               aria-labelledby="create-user-role-label"
-              className="grid grid-cols-2 gap-2"
+              className="grid grid-cols-3 gap-2"
             >
-              {(['USER', 'ADMIN'] as const).map((option) => (
+              {(['USER', 'ADMIN', 'DEMO'] as const).map((option) => (
                 <button
                   key={option}
                   type="button"
@@ -299,7 +300,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
                       : 'border-border bg-background text-foreground hover:border-foreground/40')
                   }
                 >
-                  {option === 'USER' ? 'User' : 'Admin'}
+                  {roleLabels[option]}
                 </button>
               ))}
             </div>
@@ -328,8 +329,9 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
 
 const roleFilters = [
   { value: 'ALL', label: 'Все' },
-  { value: 'USER', label: 'User' },
-  { value: 'ADMIN', label: 'Admin' },
+  { value: 'USER', label: 'Инженер' },
+  { value: 'ADMIN', label: 'Администратор' },
+  { value: 'DEMO', label: 'Жюри' },
 ] as const;
 type RoleFilter = (typeof roleFilters)[number]['value'];
 
@@ -390,7 +392,7 @@ function PermissionsMatrix() {
                       </span>
                     ) : (
                       <span>
-                        <span aria-hidden="true">—</span>
+                        <span aria-hidden="true">–</span>
                         <span className="sr-only">Недоступно</span>
                       </span>
                     )}
@@ -407,6 +409,8 @@ function PermissionsMatrix() {
 
 export default function UsersPage() {
   const currentUser = useOutletContext<AuthUser>();
+  // Жюри видит список (логины и почты замаскированы на сервере), но ничего не меняет
+  const readOnly = currentUser.role === 'DEMO';
   const [list, setList] = useState<UsersList>(null);
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
@@ -497,7 +501,7 @@ export default function UsersPage() {
               </span>
             )}
           </h1>
-          {users && <CreateUserDialog onCreated={addUser} />}
+          {users && !readOnly && <CreateUserDialog onCreated={addUser} />}
         </div>
         {!list ? (
           <p role="status" className="text-sm text-muted-foreground">
@@ -618,14 +622,14 @@ export default function UsersPage() {
                             <div
                               role="group"
                               aria-label={'Роль ' + user.username}
-                              className="inline-grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5"
+                              className="inline-grid grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5"
                             >
-                              {(['USER', 'ADMIN'] as const).map((role) => (
+                              {(['USER', 'ADMIN', 'DEMO'] as const).map((role) => (
                                 <button
                                   key={role}
                                   type="button"
                                   aria-pressed={user.role === role}
-                                  disabled={self || busy || user.role === role}
+                                  disabled={readOnly || self || busy || user.role === role}
                                   onClick={() =>
                                     void updateUser(
                                       user,
@@ -640,7 +644,7 @@ export default function UsersPage() {
                                       : 'text-muted-foreground enabled:hover:text-foreground')
                                   }
                                 >
-                                  {role === 'USER' ? 'User' : 'Admin'}
+                                  {roleLabels[role]}
                                 </button>
                               ))}
                             </div>
@@ -662,24 +666,26 @@ export default function UsersPage() {
                             {formatLastLogin(user.lastLoginAt)}
                           </TableCell>
                           <TableCell className="px-3 py-2.5 text-right">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={self || busy}
-                              className="h-8 min-w-[118px] rounded-lg px-2.5 text-xs"
-                              onClick={() =>
-                                void updateUser(
-                                  user,
-                                  () => api.setUserEnabled(user.id, !user.enabled),
-                                  user.enabled
-                                    ? 'Пользователь заблокирован'
-                                    : 'Пользователь разблокирован'
-                                )
-                              }
-                            >
-                              {user.enabled ? 'Блокировать' : 'Разблокировать'}
-                            </Button>
+                            {!readOnly && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={self || busy}
+                                className="h-8 min-w-[118px] rounded-lg px-2.5 text-xs"
+                                onClick={() =>
+                                  void updateUser(
+                                    user,
+                                    () => api.setUserEnabled(user.id, !user.enabled),
+                                    user.enabled
+                                      ? 'Пользователь заблокирован'
+                                      : 'Пользователь разблокирован'
+                                  )
+                                }
+                              >
+                                {user.enabled ? 'Блокировать' : 'Разблокировать'}
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       );

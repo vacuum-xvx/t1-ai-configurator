@@ -6,7 +6,8 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY . .
-RUN npm run build
+# Права читать всем: файлы могли прийти с umask 077, а nginx в образе работает не от root
+RUN npm run build && chmod -R a+rX dist
 
 # Этап запуска
 FROM nginxinc/nginx-unprivileged:stable-alpine

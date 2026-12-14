@@ -3,10 +3,8 @@ export const ownEquipmentResultTitle = 'Результат проверки об
 export const pages: Record<string, { section: string; title: string; text?: string }> = {
   '/': {
     section: 'Расчёты',
-    title: 'Новый расчёт',
-    text: 'Здесь будет форма подбора конфигурации.',
+    title: 'Конфигуратор',
   },
-  '/own': { section: 'Расчёты', title: 'Своё оборудование' },
   '/result': {
     section: 'Расчёты',
     title: 'Результат подбора',
@@ -31,6 +29,8 @@ export const pages: Record<string, { section: string; title: string; text?: stri
     title: 'Стенды',
   },
   '/users': { section: 'Администрирование', title: 'Пользователи' },
+  '/profile': { section: 'Аккаунт', title: 'Профиль' },
+  '/service': { section: 'Администрирование', title: 'Сервис' },
   '/settings': {
     section: 'Администрирование',
     title: 'Настройки',

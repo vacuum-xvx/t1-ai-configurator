@@ -111,9 +111,19 @@ public class StandRoutingEngine {
         if (running.stream().anyMatch(id -> id.equalsIgnoreCase(hfId))) {
             return null;
         }
+        standService.recheckEngine(stand);
+        running = standService.parseDiscoveredModels(stand);
+        if (running.isEmpty() || running.stream().anyMatch(id -> id.equalsIgnoreCase(hfId))) {
+            return null;
+        }
         return "Стенд «" + stand.getName() + "» подключён только по адресу движка, а в движке запущена "
                 + String.join(", ", running)
                 + ". Другую модель сервис сюда не скачает: выберите запущенную или добавьте стенду SSH-доступ";
+    }
+
+    public boolean awaitingInventory(Stand stand, StandJob job, OffsetDateTime now) {
+        return !stand.isGpuBusy(now) && checkBaseCapability(stand, job).eligible()
+                && standService.needsInventory(stand, job, now);
     }
 
     public boolean hasLiveVerifiedGpuStandForJob(
@@ -126,9 +136,8 @@ public class StandRoutingEngine {
         return stands.stream()
                 .filter(other -> !other.isSimulator()
                         && other.getVerificationLevel() == StandVerificationLevel.VERIFIED_GPU)
-                .filter(other -> !standService.availableExecutors(other, effectiveNow).isEmpty())
                 .filter(other -> checkBaseCapability(other, job).eligible())
-                .anyMatch(other -> pickExecutorForStand(
+                .anyMatch(other -> awaitingInventory(other, job, effectiveNow) || pickExecutorForStand(
                         other, job, standService.availableExecutors(other, effectiveNow)) != null);
     }
 
@@ -150,6 +159,10 @@ public class StandRoutingEngine {
 
         if (stand.isGpuBusy(effectiveNow)) {
             return new RoutingDecision(false, "Карта занята другой задачей – проверим позже");
+        }
+
+        if (counts.getOrDefault(stand.getId(), 0L) == 0 && standService.needsInventory(stand, job, effectiveNow)) {
+            return new RoutingDecision(false, "Обновляем сведения о стенде перед тестом");
         }
 
         List<StandExecutorType> liveExecutors = standService.availableExecutors(stand, effectiveNow);
@@ -189,7 +202,17 @@ public class StandRoutingEngine {
         }
 
         int score = computePriorityScore(stand, executorSelection);
-        return new RoutingDecision(true, executorSelection.reason(), executorSelection.executor(), score);
+        String reason = executorSelection.reason();
+        if (executorSelection.executor() == StandExecutorType.SSH && !executorSelection.hotModel()
+                && stand.isSshAutoManage() && job.getModel() != null) {
+            var storage = standService.storage(stand);
+            if (storage != null && storage.models().stream().anyMatch(model ->
+                    model.complete() && model.hfId().equalsIgnoreCase(job.getModel().getHfId()))) {
+                score -= 10;
+                reason += " · веса уже на диске";
+            }
+        }
+        return new RoutingDecision(true, reason, executorSelection.executor(), score);
     }
 
     public Optional<AssignmentChoice> selectBestAssignment(
@@ -234,6 +257,9 @@ public class StandRoutingEngine {
                     .orElse("Целевой стенд недоступен");
         }
 
+        if (ranked.stream().anyMatch(c -> "Обновляем сведения о стенде перед тестом".equals(c.reason()))) {
+            return "Обновляем сведения о подходящих стендах";
+        }
         Optional<StandJobRoutingResponseDto.StandCandidateDto> busy = ranked.stream()
                 .filter(c -> c.reason() != null && c.reason().startsWith("Стенд занят"))
                 .findFirst();

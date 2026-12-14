@@ -23,6 +23,7 @@ PLATFORM_FIELDS = (
     "otherPowerW", "priceWithoutGpuRub", "source", "sourceDate", "comment",
 )
 # У платформы нет полей «источник/дата цены» – пишем служебную строку в комментарий
+COMPOSED_NOTE = "[Цена из прайсов"
 PRICE_NOTE = re.compile(r"\n?\[Цена: [^\]]*\]")
 SAME_PRICE_TOLERANCE = 0.005  # разница меньше 0,5% – цену не трогаем
 
@@ -45,11 +46,21 @@ class Proposal:
         return asdict(self)
 
 
+def is_composed(platform: dict) -> bool:
+    """Сборка с ценой из деталей («[Цена из прайсов …]») или сервер конкретного заказчика."""
+    return bool((platform.get("customer") or "").strip()) or COMPOSED_NOTE in (
+        platform.get("comment") or ""
+    )
+
+
 def match_offers(offers: list[Offer], gpus: list[dict], platforms: list[dict]) -> None:
     """Проставляет каждому предложению catalog_id/catalog_name (первое совпадение)."""
     gpu_keys = [
         (g, gpu_key(g["name"], memory_gb=g.get("vramGb"), ff=g.get("formFactor"))) for g in gpus
     ]
+    # Цена сборки из деталей или сервера заказчика – не цена голого шасси: такие не трогаем,
+    # иначе автообновление молча выкинет из цены процессоры, память и сеть
+    auto_priced = [p for p in platforms if not is_composed(p)]
     for offer in offers:
         offer.catalog_id = None
         offer.catalog_name = None
@@ -59,8 +70,9 @@ def match_offers(offers: list[Offer], gpus: list[dict], platforms: list[dict]) -
                 if gpu_matches(catalog_key, key):
                     offer.catalog_id, offer.catalog_name = gpu["id"], gpu["name"]
                     break
-        else:
-            for platform in platforms:
+        elif offer.kind == "platform":
+            # Комплектующие (cpu, ram, disk, nic) с каталогом не сопоставляем
+            for platform in auto_priced:
                 if platform_matches(platform["name"], offer.title):
                     offer.catalog_id, offer.catalog_name = platform["id"], platform["name"]
                     break

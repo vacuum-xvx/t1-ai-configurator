@@ -11,5 +11,8 @@ public interface BenchmarkTestRepository
         extends JpaRepository<BenchmarkTest, Long>,
                 JpaSpecificationExecutor<BenchmarkTest> {
 
+    java.util.Optional<BenchmarkTest> findByShareToken(String shareToken);
+
+
     List<BenchmarkTest> findAllByOrderByMeasuredAtDescIdDesc();
 }

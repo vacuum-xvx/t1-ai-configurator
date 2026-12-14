@@ -146,6 +146,59 @@ class StandJobRoutingTest {
     }
 
     @Test
+    void inventoryRefreshIsLimitedToCompatibleIdleHardwareAndBoundedInTime() {
+        var gpu = gpu(1L, "H100");
+        var model = model(2L, "Qwen", "Qwen/Qwen3-8B");
+        var stand = realStand(10L, "4 GPU", gpu, 4, true, Set.of());
+        var job = queuedJob(3L, model, gpu, 2, null);
+        var now = OffsetDateTime.now();
+        job.setCreatedAt(now);
+        stand.setSshEnabled(true);
+        stand.setSshKnownHostKey("trusted");
+        stand.setSshCheckedAt(now.minusSeconds(16));
+        assertTrue(routingEngine.awaitingInventory(stand, job, now));
+        assertFalse(routingEngine.evaluate(stand, job, List.of(stand), Map.of(), now).eligible());
+        assertFalse(routingEngine.awaitingInventory(stand, job, now.plusSeconds(31)));
+        stand.setSshCheckedAt(now.minusSeconds(14));
+        assertFalse(routingEngine.awaitingInventory(stand, job, now.plusSeconds(10)));
+        stand.setApiEnabled(true);
+        assertTrue(routingEngine.awaitingInventory(stand, job, now));
+        stand.setApiCheckedAt(now);
+        assertFalse(routingEngine.awaitingInventory(stand, job, now));
+        stand.setApiCheckedAt(null);
+        job.setGpuCount(8);
+        assertFalse(routingEngine.awaitingInventory(stand, job, now));
+        job.setGpuCount(1);
+        stand.setAcceptingJobs(false);
+        assertFalse(routingEngine.awaitingInventory(stand, job, now));
+        stand.setAcceptingJobs(true);
+        stand.setGpuBusyUntil(now.plusMinutes(1));
+        assertFalse(routingEngine.awaitingInventory(stand, job, now));
+    }
+
+    @Test
+    void prefersCompleteLocalWeightsOverDownloadingTheSameModel() {
+        var gpu = gpu(1L, "H100");
+        var model = model(2L, "Qwen", "Qwen/Qwen3-8B");
+        var first = realStand(1L, "A", gpu, 4, true, Set.of());
+        var second = realStand(2L, "B", gpu, 4, true, Set.of());
+        var stands = List.of(first, second);
+        for (var stand : stands) {
+            stand.setAgentEnabled(false);
+            stand.setSshEnabled(true);
+            stand.setSshAutoManage(true);
+            stand.setSshStatus(com.example.backend.entity.StandChannelStatus.READY);
+        }
+        var job = queuedJob(3L, model, gpu, 1, null);
+        second.setStorageJson("""
+                {"models":[{"hfId":"Qwen/Qwen3-8B","complete":true}]}
+                """);
+        assertEquals(second, routingEngine.selectBestAssignment(job, stands, Map.of(), OffsetDateTime.now()).orElseThrow().stand());
+        second.setStorageJson(second.getStorageJson().replace("true", "false"));
+        assertEquals(first, routingEngine.selectBestAssignment(job, stands, Map.of(), OffsetDateTime.now()).orElseThrow().stand());
+    }
+
+    @Test
     void realGpuStandMatchesGpuCountAndModel() {
         Gpu h100 = gpu(1L, "NVIDIA H100 SXM");
         AiModel llama = model(10L, "Llama 3.3 70B", "meta-llama/Llama-3.3-70B-Instruct");

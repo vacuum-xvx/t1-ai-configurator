@@ -231,8 +231,8 @@ export function reportedAdditionalRacks(warnings?: string[] | null) {
 const rejectionReasons: Record<string, string> = {
   UNSUPPORTED_PRECISION: 'GPU не поддерживает выбранную точность',
   MISSING_GPU_DATA: 'Для GPU не хватает данных',
-  MISSING_PLATFORM_DATA: 'Для платформы не хватает данных',
-  PLATFORM_NOT_FOUND: 'Подходящая платформа не найдена',
+  MISSING_PLATFORM_DATA: 'Для сборки не хватает данных',
+  PLATFORM_NOT_FOUND: 'Подходящая сборка не найдена',
   MEMORY_NOT_FIT: 'Модель не помещается в видеопамять',
   PERFORMANCE_NOT_FIT: 'Конфигурация не укладывается в требования по скорости',
   CALCULATION_ERROR: 'Не удалось рассчитать конфигурацию',
@@ -256,7 +256,8 @@ export function formatRejectionReason(reason?: string | null, code?: string | nu
       /(-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)\s+(мс|ГБ|кВт)(?![\p{L}\d])/gu,
       (_, value: string, unit: string) => {
         const numericValue = Number(value.replace(/\s/g, '').replace(',', '.'));
-        return formatNumber(numericValue, unit === 'мс' ? 0 : 1) + ' ' + unit;
+        const digits = unit === 'мс' ? (Number.isInteger(numericValue) ? 0 : 2) : 1;
+        return formatNumber(numericValue, digits) + ' ' + unit;
       }
     );
 }

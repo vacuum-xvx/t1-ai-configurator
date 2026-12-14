@@ -380,7 +380,7 @@ function StandEditBody({
         )}
         <Field className="sm:max-w-md">
           <span className="flex items-center gap-1.5">
-            <FieldLabel htmlFor="edit-platform">Серверная платформа</FieldLabel>
+            <FieldLabel htmlFor="edit-platform">Сборка</FieldLabel>
             <InfoHint>
               В какой сервер установлены GPU. Нужна, чтобы результат теста попал в расчёт TCO для
               этой конфигурации. Можно не указывать.
@@ -644,9 +644,9 @@ function safeHost(raw: string): string {
 export default function StandEditDialog({ stand, onClose, ...rest }: StandEditDialogProps) {
   return (
     <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-4xl">
+      <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle className="text-xl">{stand?.name}</DialogTitle>
+          <DialogTitle>{stand?.name}</DialogTitle>
         </DialogHeader>
         {stand && <StandEditBody key={stand.id} stand={stand} onClose={onClose} {...rest} />}
       </DialogContent>

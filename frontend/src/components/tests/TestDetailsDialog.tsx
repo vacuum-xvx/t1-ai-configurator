@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/table';
 import { displayText } from '@/lib/utils';
 import TestSourceBadge from './TestSourceBadge';
+import ShareLinkButton from '@/components/ui/ShareLinkButton';
 import {
   executionModeLabel,
   formatTestDate,
@@ -51,7 +52,7 @@ function SourceLink({ url }: { url?: string | null }) {
   );
 }
 
-function TestPassport({ test }: { test: BenchmarkTest }) {
+export function TestPassport({ test }: { test: BenchmarkTest }) {
   const execution = executionModeLabel(test.executionMode);
   const rows: [string, ReactNode][] = [
     ['Модель', test.modelName],
@@ -119,6 +120,39 @@ function TestPassport({ test }: { test: BenchmarkTest }) {
   );
 }
 
+export function TestLatencies({ test }: { test: BenchmarkTest }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold">Перцентили задержек, мс</h3>
+      <div className="overflow-hidden rounded-xl border border-border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {['Метрика', 'p50', 'p90', 'p99'].map((label) => (
+                <TableHead key={label} scope="col">
+                  {label}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {percentileRows.map(([label, fields]) => (
+              <TableRow key={label}>
+                <th scope="row" className="px-2.5 text-left font-medium">
+                  {label}
+                </th>
+                {fields.map((field) => (
+                  <TableCell key={field}>{number(test[field])}</TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
 export default function TestDetailsDialog({
   id,
   onClose,
@@ -167,10 +201,7 @@ export default function TestDetailsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-3xl"
-        aria-describedby={undefined}
-      >
+      <DialogContent size="lg" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             Тест №{id}
@@ -202,34 +233,7 @@ export default function TestDetailsDialog({
         {test && (
           <div className="space-y-5">
             <TestPassport test={test} />
-            <section className="space-y-2">
-              <h3 className="font-semibold">Перцентили задержек, мс</h3>
-              <div className="overflow-hidden rounded-xl border border-border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {['Метрика', 'p50', 'p90', 'p99'].map((label) => (
-                        <TableHead key={label} scope="col">
-                          {label}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {percentileRows.map(([label, fields]) => (
-                      <TableRow key={label}>
-                        <th scope="row" className="px-2.5 text-left font-medium">
-                          {label}
-                        </th>
-                        {fields.map((field) => (
-                          <TableCell key={field}>{number(test[field])}</TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </section>
+            <TestLatencies test={test} />
             <section className="space-y-2">
               <h3 className="font-semibold">Используется в сборках</h3>
               {!builds ? (
@@ -257,11 +261,14 @@ export default function TestDetailsDialog({
                 <p className="text-sm text-muted-foreground">Тест не привязан к сборкам.</p>
               )}
             </section>
-            {onEdit && (
-              <Button variant="outline" onClick={() => onEdit(test)}>
-                Редактировать
-              </Button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {onEdit && (
+                <Button variant="outline" onClick={() => onEdit(test)}>
+                  Редактировать
+                </Button>
+              )}
+              <ShareLinkButton kind="tests" id={id} />
+            </div>
           </div>
         )}
       </DialogContent>

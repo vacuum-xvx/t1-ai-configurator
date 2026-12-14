@@ -578,7 +578,7 @@ class ReferenceCasesA23Test {
         ServerPlatform platform = platform();
         Map<String, BigDecimal> settings = settings();
 
-        when(memoryService.calculateSnapshot(
+        when(memoryService.calculateSnapshotVariants(
                 any(MemoryCalculationRequest.class),
                 eq(model),
                 eq(List.of(gpu)),

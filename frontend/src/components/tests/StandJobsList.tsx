@@ -99,12 +99,20 @@ function JobOutcomeCell({
   job,
   cancelling,
   onCancel,
+  onRepeat,
 }: {
   job: StandJob;
   cancelling: boolean;
   /** Нет – отменять нельзя (заявки отменяет только администратор). */
   onCancel?: (id: number) => void;
+  /** Быстрый тест: та же заявка ещё раз – модель, карты, нагрузка и стенд те же. */
+  onRepeat?: (job: StandJob) => void;
 }) {
+  const repeat = onRepeat && (
+    <Button type="button" variant="outline" size="xs" onClick={() => onRepeat(job)}>
+      Повторить
+    </Button>
+  );
   const source = testSourceMeta(job.sourceType);
   const active = job.status === 'QUEUED' || job.status === 'ASSIGNED' || job.status === 'RUNNING';
 
@@ -118,12 +126,18 @@ function JobOutcomeCell({
           Тест №{job.testId}
         </Link>
         {source && <span className="text-muted-foreground">· {source.label}</span>}
+        {repeat}
       </div>
     );
   }
 
   if (job.status === 'FAILED' && job.error) {
-    return <ErrorText error={job.error} className="max-w-60 whitespace-normal" />;
+    return (
+      <div className="grid justify-items-start gap-1.5">
+        <ErrorText error={job.error} className="max-w-60 whitespace-normal" />
+        {repeat}
+      </div>
+    );
   }
 
   if (active) {
@@ -144,7 +158,7 @@ function JobOutcomeCell({
     );
   }
 
-  return <span className="text-xs text-muted-foreground">–</span>;
+  return repeat ?? <span className="text-xs text-muted-foreground">–</span>;
 }
 
 function loadLabel(load?: StandJob['load']) {
@@ -162,7 +176,15 @@ function loadLabel(load?: StandJob['load']) {
   );
 }
 
-export default function StandJobsList() {
+export default function StandJobsList({
+  load = api.getStandJobs,
+  canRepeat = false,
+}: {
+  /** Откуда брать заявки: по умолчанию все, в профиле – только свои. */
+  load?: (signal: AbortSignal) => Promise<StandJob[]>;
+  /** Показывать «Повторить» у завершённых заявок (в профиле – свои тесты в один клик). */
+  canRepeat?: boolean;
+} = {}) {
   const canCancel = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const [list, setList] = useState<{ jobs?: StandJob[]; error?: string } | null>(null);
   const [authors, setAuthors] = useState(new Map<number, string | null | undefined>());
@@ -201,7 +223,7 @@ export default function StandJobsList() {
       refreshing = true;
       const requestRevision = revision.current;
       try {
-        const jobs = await api.getStandJobs(signal);
+        const jobs = await load(signal);
         if (!signal.aborted && requestRevision === revision.current) {
           setList({ jobs });
           loadAuthors(jobs);
@@ -225,7 +247,25 @@ export default function StandJobsList() {
       clearInterval(timer);
       controller.abort();
     };
-  }, []);
+  }, [load]);
+
+  async function repeat(job: StandJob) {
+    try {
+      const created = await api.createStandJob({
+        calculationId: job.calculationId,
+        targetStandId: job.targetStand?.id ?? null,
+        benchTool: job.benchTool,
+        variant: job.variant,
+        load: job.load,
+      });
+      revision.current += 1;
+      setList((previous) => ({ ...previous, jobs: [created, ...(previous?.jobs ?? [])] }));
+      setPage(1);
+      toast.success('Заявка №' + created.id + ' в очереди');
+    } catch (cause) {
+      toast.error(getApiError(cause).message || 'Не удалось поставить заявку');
+    }
+  }
 
   async function cancel(id: number) {
     if (!canCancel || pendingCancellations.current.has(id)) return;
@@ -349,6 +389,7 @@ export default function StandJobsList() {
                         job={job}
                         cancelling={cancelling.includes(job.id)}
                         onCancel={canCancel ? cancel : undefined}
+                        onRepeat={canRepeat ? (target) => void repeat(target) : undefined}
                       />
                     </TableCell>
                     <TableCell className="px-3 py-3 tabular-nums">

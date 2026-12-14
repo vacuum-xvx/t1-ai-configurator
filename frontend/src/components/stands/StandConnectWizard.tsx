@@ -170,6 +170,10 @@ export default function StandConnectWizard({
   const [sshUser, setSshUser] = useState(r?.ssh?.user ?? 'root');
   const [sshAuthType, setSshAuthType] = useState<StandSshAuthType>(r?.ssh?.authType ?? 'KEY');
   const [sshSecret, setSshSecret] = useState('');
+  // Ключи из профиля: выбрали – текст ключа не нужен, сервис возьмёт его сам
+  const [savedKeys, setSavedKeys] = useState<{ id: number; name: string }[]>([]);
+  const [sshKeyId, setSshKeyId] = useState<number | null>(null);
+  const usingSavedKey = sshAuthType === 'KEY' && sshKeyId != null;
   const [sshAutoManage, setSshAutoManage] = useState(r?.ssh ? r.ssh.autoManage : true);
   const [sshWorkDir, setSshWorkDir] = useState(r?.ssh?.workDir ?? '');
   const [sshHfCacheDir, setSshHfCacheDir] = useState(r?.ssh?.hfCacheDir ?? '');
@@ -206,6 +210,15 @@ export default function StandConnectWizard({
   const pollingTask = Boolean(sshTask && sshTask.status !== 'DONE' && sshTask.status !== 'FAILED');
 
   const onStandOnlineRef = useRef(onStandOnline);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.getProfile(controller.signal).then(
+      (profile) => !controller.signal.aborted && setSavedKeys(profile.sshKeys),
+      () => {} // без профиля просто вставляют ключ вручную
+    );
+    return () => controller.abort();
+  }, []);
+
   useEffect(() => {
     onStandOnlineRef.current = onStandOnline;
   }, [onStandOnline]);
@@ -402,7 +415,8 @@ export default function StandConnectWizard({
       sshUser: sshEnabled ? sshUser.trim() : null,
       sshAuthType: sshEnabled ? sshAuthType : null,
       // Пусто – на сервере остаётся сохранённый секрет
-      sshSecret: sshEnabled && sshSecret.trim() ? sshSecret : null,
+      sshSecret: sshEnabled && !usingSavedKey && sshSecret.trim() ? sshSecret : null,
+      sshKeyId: sshEnabled && usingSavedKey ? sshKeyId : null,
       sshAutoManage: sshEnabled ? sshAutoManage : false,
       sshInstallAgent: false,
       sshWorkDir: sshWorkDir.trim() || null,
@@ -838,7 +852,28 @@ export default function StandConnectWizard({
                     {sshAuthType === 'KEY' ? 'Войти по паролю' : 'Войти по ключу'}
                   </button>
                 </div>
-                {sshAuthType === 'KEY' ? (
+                {sshAuthType === 'KEY' && savedKeys.length > 0 && (
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-muted-foreground">Из профиля:</span>
+                    {savedKeys.map((key) => (
+                      <button
+                        key={key.id}
+                        type="button"
+                        aria-pressed={sshKeyId === key.id}
+                        onClick={() => setSshKeyId(sshKeyId === key.id ? null : key.id)}
+                        className="rounded-full border px-2.5 py-1 transition-colors hover:border-primary/50 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-link"
+                      >
+                        {key.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {usingSavedKey ? (
+                  <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm">
+                    Ключ «{savedKeys.find(({ id }) => id === sshKeyId)?.name}» из профиля –
+                    вставлять не нужно.
+                  </p>
+                ) : sshAuthType === 'KEY' ? (
                   <textarea
                     id="wiz-ssh-secret"
                     rows={3}
@@ -1045,7 +1080,7 @@ export default function StandConnectWizard({
 
           <Field className="sm:max-w-md">
             <span className="flex items-center gap-1.5">
-              <FieldLabel htmlFor="wiz-platform">Серверная платформа</FieldLabel>
+              <FieldLabel htmlFor="wiz-platform">Сборка</FieldLabel>
               <InfoHint>
                 В какой сервер установлены GPU. Нужна, чтобы результат теста попал в расчёт TCO для
                 этой конфигурации. Можно не указывать.

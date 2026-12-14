@@ -51,8 +51,8 @@ def make_xlsx(rows: list[list[str]]) -> bytes:
     return buf.getvalue()
 
 
-def row(sku, title, with_vat="", without_vat="", url=""):
-    return ["", sku, title, "NVIDIA", "", with_vat, without_vat, "", "Под заказ", "3–5 недель", "",
+def row(sku, title, with_vat="", without_vat="", url="", specs=""):
+    return ["", sku, title, "NVIDIA", specs, with_vat, without_vat, "", "Под заказ", "3–5 недель", "",
             url or f"https://server-box.ru/product/{sku}"]
 
 
@@ -155,6 +155,47 @@ class ServerflowTest(unittest.TestCase):
         self.assertEqual(h100.price_rub, round(3339700 / 1.07, 2))
         self.assertTrue(gpu_matches(gpu_key("NVIDIA H100 PCIe 80GB", memory_gb=80, ff="PCIe"), gpu_key(h100.title)))
         self.assertTrue(platform_matches("ASUS ESC8000A-E13", by_kind["platform"][0].title))
+
+
+class ComponentsTest(unittest.TestCase):
+    def test_serverbox_components_with_params(self):
+        cpu = make_xlsx([
+            HEADER,
+            row("C-1", "\u200bПроцессор AMD EPYC 9354P (32c/64t, 3.25GHz-3.8GHz, 280W)", "", "250000",
+                specs="Сокет (Разъем процессора): SP5 · Количество ядер, Шт: 32 · TDP (тепловыделение), W: 280"),
+        ])
+        [offer] = serverbox.parse(cpu, "cpu")
+        self.assertEqual(offer.title, "Процессор AMD EPYC 9354P (32c/64t, 3.25GHz-3.8GHz, 280W)")
+        self.assertEqual((offer.extra["tdpW"], offer.extra["cores"], offer.extra["socket"]), (280, 32, "SP5"))
+
+        net = make_xlsx([
+            HEADER,
+            row("N-1", "Сетевая карта Mellanox ConnectX-6 (2x QSFP56 200GBE)", "", "90000",
+                specs="Количество портов: 2 · Скорость порта: 200G"),
+            row("N-2", "Коммутатор Arista DCS-7010TX-48 (48x RJ45 1 Гбит/с)", "", "600000"),
+            row("N-3", "DAC кабель 100G QSFP28 3м", "", "5000"),
+        ])
+        self.assertEqual([(o.sku, o.extra["ports"], o.extra["portSpeed"]) for o in serverbox.parse(net, "nic")],
+                         [("N-1", 2, "200G")])
+
+        disk = make_xlsx([HEADER, row("D-1", 'SSD-накопитель Kioxia CD8P 3.84TB 2.5" U.2', "", "70000")])
+        self.assertEqual(serverbox.parse(disk, "disk")[0].extra["capacityTb"], 3.84)
+        ram = make_xlsx([HEADER, row("R-1", "Оперативная память 64GB DDR5 ECC REG 4800Mhz", "", "40000")])
+        self.assertEqual(serverbox.parse(ram, "ram")[0].extra["moduleGb"], 64)
+
+    def test_serverflow_components_from_title(self):
+        rows = [
+            ["Процессор Intel Xeon Gold 6448Y (32c/64t, 2.1GHz, 225W) [Новый]", None, None, "3", "—", "321 000"],
+            ["Оперативная память 96GB DDR5 ECC REG 5600Mhz [Новый]", None, None, "8", "—", "53 500"],
+        ]
+        offers = {o.kind: o for o in serverflow.parse_rows(rows, 0.07, "https://x", None)}
+        self.assertEqual((offers["cpu"].extra["tdpW"], offers["cpu"].extra["cores"]), (225, 32))
+        self.assertEqual(offers["ram"].extra["moduleGb"], 96)
+
+    def test_components_are_not_matched_to_catalog(self):
+        offer = Offer(source="serverbox", sku="C-1", kind="cpu", title="Процессор ASUS ESC8000A-E13", price_rub=1)
+        match_offers([offer], [], [{"id": 1, "name": "ASUS ESC8000A-E13"}])
+        self.assertIsNone(offer.catalog_id)
 
 
 class NormalizeTest(unittest.TestCase):
@@ -459,6 +500,26 @@ class HttpApiTest(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+
+class ComposedPlatformsTest(unittest.TestCase):
+    def test_composed_and_customer_platforms_are_not_auto_priced(self):
+        from price_feed.pricing import is_composed
+
+        plain = {"id": 1, "name": "Supermicro AS-1024US-TRT"}
+        composed = {
+            "id": 2,
+            "name": "Supermicro AS-1024US-TRT · вариант",
+            "comment": "[Цена из прайсов, 14.12.2026: CPU: AMD EPYC 9124 × 2 – 148 972 ₽]",
+        }
+        customer = {"id": 3, "name": "Supermicro AS-1024US-TRT", "customer": "Заказчик"}
+        self.assertFalse(is_composed(plain))
+        self.assertTrue(is_composed(composed))
+        self.assertTrue(is_composed(customer))
+        offer = Offer(source="t", sku="1", kind="platform",
+                      title="Серверная платформа Supermicro AS-1024US-TRT", price_rub=100.0)
+        match_offers([offer], [], [composed, customer, plain])
+        self.assertEqual(offer.catalog_id, 1)
 
 
 if __name__ == "__main__":

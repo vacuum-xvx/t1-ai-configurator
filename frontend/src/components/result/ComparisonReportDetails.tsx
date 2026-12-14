@@ -32,7 +32,11 @@ export function OfferTask({ variant, heading }: { variant: ReportVariant; headin
   const tokens =
     inputTokens == null || outputTokens == null
       ? null
-      : formatNumber(inputTokens) + ' → ' + formatNumber(outputTokens) + ' токенов';
+      : 'запрос на ' +
+        formatNumber(inputTokens) +
+        ' ток., ответ на ' +
+        formatNumber(outputTokens) +
+        ' ток.';
 
   const details = [
     ['Модель', [model, weights && 'веса ' + weights, kv && 'KV-кэш ' + kv]],
@@ -41,7 +45,7 @@ export function OfferTask({ variant, heading }: { variant: ReportVariant; headin
       [
         measurement(targetRps, 'запросов/с', 1),
         measurement(totalSessions, 'одновременных сессий'),
-        tokens && 'запрос и ответ ' + tokens,
+        tokens,
       ],
     ],
     [

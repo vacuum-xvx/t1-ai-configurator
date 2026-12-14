@@ -45,7 +45,10 @@ function parseTab(raw: string | null): StandsTab {
 }
 
 export default function StandsPage() {
-  const isAdmin = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
+  const role = useOutletContext<AuthUser | undefined>()?.role;
+  const isAdmin = role === 'ADMIN';
+  // Жюри смотрит стенды, но не подключает и не запускает тесты
+  const readOnly = role === 'DEMO';
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseTab(searchParams.get('tab'));
 
@@ -61,7 +64,7 @@ export default function StandsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [standsPage, setStandsPage] = useState(1);
   const [expandedMap, setExpandedMap] = useState<Record<number, boolean>>({});
@@ -345,7 +348,8 @@ export default function StandsPage() {
     setTab('connect');
   }
 
-  const connecting = activeTab === 'connect';
+  // Жюри мастер подключения не открывает, даже по прямой ссылке
+  const connecting = activeTab === 'connect' && !readOnly;
 
   return (
     <div className="flex min-w-0 flex-col gap-5 p-4 md:p-6">
@@ -410,10 +414,12 @@ export default function StandsPage() {
                 aria-hidden="true"
               />
             </Button>
-            <Button type="button" onClick={openNewStandWizard}>
-              <Icon icon="solar:add-circle-linear" aria-hidden="true" />
-              Подключить стенд
-            </Button>
+            {!readOnly && (
+              <Button type="button" onClick={openNewStandWizard}>
+                <Icon icon="solar:add-circle-linear" aria-hidden="true" />
+                Подключить стенд
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -535,10 +541,12 @@ export default function StandsPage() {
                 <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
                   Нужен адрес движка (vLLM, SGLang) или SSH-доступ к серверу с GPU.
                 </p>
-                <Button type="button" className="mt-4" onClick={openNewStandWizard}>
-                  <Icon icon="solar:add-circle-linear" aria-hidden="true" />
-                  Подключить стенд
-                </Button>
+                {!readOnly && (
+                  <Button type="button" className="mt-4" onClick={openNewStandWizard}>
+                    <Icon icon="solar:add-circle-linear" aria-hidden="true" />
+                    Подключить стенд
+                  </Button>
+                )}
               </div>
             ) : filteredStands.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border bg-background px-6 py-10 text-center">
@@ -569,6 +577,7 @@ export default function StandsPage() {
                       jobs={jobs}
                       expanded={expanded}
                       canManage={isAdmin}
+                      readOnly={readOnly}
                       togglingAccepting={togglingIds.includes(stand.id)}
                       deleting={deletingIds.includes(stand.id)}
                       cancellingJobIds={cancellingJobIds}

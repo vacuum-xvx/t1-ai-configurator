@@ -286,7 +286,7 @@ export default function PriceFeedPanel({
               <Input
                 type="search"
                 aria-label="Поиск по ценам"
-                placeholder="GPU, платформа или поставщик"
+                placeholder="GPU, сборка или поставщик"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -349,7 +349,7 @@ export default function PriceFeedPanel({
                             {view.label}
                           </span>
                           {p.kind === 'platform' && (
-                            <span className="text-xs text-muted-foreground">платформа без GPU</span>
+                            <span className="text-xs text-muted-foreground">сборка без GPU</span>
                           )}
                         </span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm tabular-nums">

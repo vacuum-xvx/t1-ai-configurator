@@ -50,7 +50,7 @@ export default function GpuQuickAddDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-2xl">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Добавить карту вручную</DialogTitle>
           <DialogDescription>

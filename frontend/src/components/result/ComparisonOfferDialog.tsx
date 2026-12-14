@@ -110,12 +110,10 @@ export default function ComparisonOfferDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[min(1100px,calc(100%-2rem))]">
+      <DialogContent size="xl" className="gap-0 overflow-hidden p-0">
         <div className="grid max-h-[85dvh] min-h-0 overflow-y-auto md:grid-cols-[300px_minmax(0,1fr)] md:overflow-hidden">
           <div className="flex flex-col gap-4 border-border p-5 md:overflow-y-auto md:border-r">
-            <DialogTitle className="pr-8 text-base font-semibold">
-              Коммерческое предложение
-            </DialogTitle>
+            <DialogTitle className="pr-8">Коммерческое предложение</DialogTitle>
             <DialogDescription className="sr-only">
               Укажите параметры предложения, проверьте превью и скачайте PDF.
             </DialogDescription>

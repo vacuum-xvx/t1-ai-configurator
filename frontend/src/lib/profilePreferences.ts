@@ -1,8 +1,5 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import type { CatalogType } from '@/api-types';
-
-export type FavoriteKind = CatalogType | 'test';
 export const notificationSettings = [
   { key: 'testDone', title: 'Тест завершён', description: 'Отчёт по вашей заявке готов.' },
   {
@@ -30,13 +27,12 @@ export const notificationSettings = [
 
 type NotificationKey = (typeof notificationSettings)[number]['key'];
 export type NotificationPreferences = Record<NotificationKey, boolean>;
+// Избранное хранит бэкенд (lib/favorites); здесь – только какие всплывающие уведомления показывать
 type ProfilePreferences = {
-  favorites: Record<FavoriteKind, number[]>;
   notifications: NotificationPreferences;
 };
 
 const defaults: ProfilePreferences = {
-  favorites: { model: [], gpu: [], platform: [], config: [], test: [] },
   notifications: {
     testDone: true,
     testFailed: true,
@@ -52,7 +48,6 @@ function readPreferences(key: string): ProfilePreferences {
       localStorage.getItem(key) ?? 'null'
     ) as Partial<ProfilePreferences> | null;
     return {
-      favorites: { ...defaults.favorites, ...saved?.favorites },
       notifications: { ...defaults.notifications, ...saved?.notifications },
     };
   } catch {
@@ -77,12 +72,6 @@ export function useProfilePreferences(username: string) {
 
   return {
     ...preferences,
-    toggleFavorite(kind: FavoriteKind, id: number) {
-      const current = readPreferences(key);
-      const ids = current.favorites[kind];
-      const next = ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id];
-      save({ ...current, favorites: { ...current.favorites, [kind]: next } });
-    },
     setNotification(name: NotificationKey, enabled: boolean) {
       const current = readPreferences(key);
       save({ ...current, notifications: { ...current.notifications, [name]: enabled } });

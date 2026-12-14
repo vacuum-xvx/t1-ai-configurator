@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
-import { useOutletContext } from 'react-router';
-import { submitProfileJob } from '@/lib/profileData';
-import { api, getApiError, type AuthUser } from '@/api';
+import { api, getApiError } from '@/api';
 import type { AiModel, Gpu, Stand, StandBenchTool, StandJobInput } from '@/api-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -124,7 +122,6 @@ function StandRunJobForm({
   onModelAdded,
   onGpuAdded,
 }: Omit<StandRunJobDialogProps, 'stand'> & { stand: Stand }) {
-  const username = useOutletContext<AuthUser | undefined>()?.username;
   // Страница стендов грузит каталог один раз; если форматы карты или веса модели поправили
   // в каталоге, окно должно видеть новое – перечитываем при каждом открытии
   const [fresh, setFresh] = useState<{ models?: AiModel[]; gpus?: Gpu[] }>({});
@@ -291,6 +288,16 @@ function StandRunJobForm({
       setError('Количество GPU должно быть целым числом больше 0');
       return;
     }
+    if (targetOnly && !stand.isSimulator && parsedGpuCount > initialGpuCount) {
+      setError('На выбранном стенде доступно GPU: ' + initialGpuCount);
+      return;
+    }
+    if (targetOnly && !stand.isSimulator && stand.gpu && parsedGpuId !== stand.gpu.id) {
+      setError(
+        'На этом стенде установлена другая GPU. Отключите «Только на этом стенде» для поиска.'
+      );
+      return;
+    }
     if (!parsedTp || parsedTp > parsedGpuCount) {
       setError('TP должен быть целым числом от 1 до количества GPU');
       return;
@@ -328,7 +335,7 @@ function StandRunJobForm({
     setError('');
     setSubmitting(true);
     try {
-      const created = await submitProfileJob(username, payload);
+      const created = await api.createStandJob(payload);
       toast.success(`Заявка №${created.id} создана`, {
         description: targetOnly
           ? `Направлена на стенд «${stand.name}»`
@@ -555,12 +562,11 @@ function StandRunJobForm({
         </FieldError>
       )}
       {notRunning && runningModels && (
-        <FieldError>
-          Стенд подключён только по адресу движка, а в движке запущена{' '}
-          {runningModels.map((id) => id.split('/').pop() ?? id).join(', ')}. Другую модель сервис
-          сюда не скачает. Выберите запущенную, добавьте стенду SSH-доступ или выключите «Только на
-          этом стенде».
-        </FieldError>
+        <p className="text-sm text-muted-foreground">
+          При последней проверке движок показывал{' '}
+          {runningModels.map((id) => id.split('/').pop() ?? id).join(', ')}. При отправке сервис
+          уточнит устаревшие данные. Чтобы найти другой стенд, отключите «Только на этом стенде».
+        </p>
       )}
       {error && <FieldError>{error}</FieldError>}
 
@@ -568,7 +574,7 @@ function StandRunJobForm({
         <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
           Отмена
         </Button>
-        <Button type="submit" disabled={submitting || missingHfToken || notRunning}>
+        <Button type="submit" disabled={submitting || missingHfToken}>
           <Icon icon="solar:bolt-linear" aria-hidden="true" />
           {submitting ? 'Отправка…' : 'Запустить тест'}
         </Button>
@@ -588,9 +594,9 @@ export default function StandRunJobDialog({
 }: StandRunJobDialogProps) {
   return (
     <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-3xl">
+      <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle className="text-xl">Тест на стенде {stand?.name}</DialogTitle>
+          <DialogTitle>Тест на стенде {stand?.name}</DialogTitle>
           <DialogDescription>Результат появится в «Тестах скорости».</DialogDescription>
         </DialogHeader>
         {stand && (

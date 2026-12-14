@@ -798,6 +798,8 @@ export interface StandInput {
   sshUser?: string | null;
   sshAuthType?: StandSshAuthType | null;
   sshSecret?: string | null;
+  /** Ключ из профиля вместо sshSecret: сервис подставит его сам. */
+  sshKeyId?: number | null;
   sshKnownHostKey?: string | null;
   sshIsContainer?: boolean;
   sshAutoManage?: boolean;
@@ -938,16 +940,23 @@ export interface GpuModelsQuery {
   kvPrecision: string;
 }
 
-/** Ответ GET /gpus/{id}/models: проверка только по памяти. */
+/** Ответ GET /gpus/{id}/models: проверка совместимости по памяти и оценка скорости. */
 export interface GpuModelFit {
   modelId: number;
   modelName: string;
   compatible: boolean;
-  verdict: string;
+  verdict?: string | null;
   /** Минимум карт, на котором модель помещается (или максимум, который пробовали). */
   selectedGpuCount?: number | null;
   requiredMemoryGb?: number | null;
   availableMemoryGb?: number | null;
+  missingMemoryGb?: number | null;
+  weightsGb?: number | null;
+  kvCacheGb?: number | null;
+  ttftMs?: number | null;
+  tpotMs?: number | null;
+  performanceStatus?: string | null;
+  performanceNote?: string | null;
   reasonCode?: string | null;
   reason?: string | null;
 }
@@ -956,4 +965,26 @@ export interface GpuModelFit {
 export interface WorkerStatus {
   online: number;
   hfTokenConfigured: boolean | null;
+}
+
+/** Профиль вошедшего: секреты не приходят, только признаки. GET /api/profile */
+export interface Profile {
+  username: string;
+  role: string;
+  email: string | null;
+  department: string | null;
+  lastLoginAt: string | null;
+  hfTokenSet: boolean;
+  hfTokenUpdatedAt: string | null;
+  sshKeys: { id: number; name: string; keyType: string; createdAt: string }[];
+  stats: { calculations: number; comparisons: number; tests: number; favorites: number };
+}
+
+export type FavoriteKind = 'model' | 'gpu' | 'platform' | 'config' | 'calculation' | 'comparison';
+
+export interface Favorite {
+  kind: FavoriteKind;
+  itemId: number;
+  name: string;
+  createdAt: string;
 }

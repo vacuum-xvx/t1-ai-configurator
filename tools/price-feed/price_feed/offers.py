@@ -4,7 +4,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
-Kind = Literal["gpu", "platform"]
+# cpu/ram/disk/nic – комплектующие сборки: только для поиска в мастере, в каталог не пишутся
+Kind = Literal["gpu", "platform", "cpu", "ram", "disk", "nic"]
 
 # НДС для пересчёта, если в прайсе есть только цена с НДС (с 2026 года – 22%)
 VAT_RATE = 0.22

@@ -283,11 +283,7 @@ export default function TestEntryDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
-      <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-3xl"
-        aria-describedby={undefined}
-        showCloseButton={!isSubmitting}
-      >
+      <DialogContent size="md" aria-describedby={undefined} showCloseButton={!isSubmitting}>
         <DialogHeader>
           <DialogTitle>{test ? 'Редактировать тест №' + test.id : 'Добавить тест'}</DialogTitle>
         </DialogHeader>

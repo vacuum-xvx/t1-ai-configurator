@@ -2,6 +2,7 @@ package com.example.backend.service;
 
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -58,6 +59,7 @@ public class StandJobScheduler {
     private final StandRepository standRepository;
     private final StandTaskRepository taskRepository;
     private final StandRoutingEngine routingEngine;
+    private final StandHealthScheduler healthScheduler;
     private final TransactionTemplate requiresNewTx;
     private final MeterRegistry meterRegistry;
 
@@ -67,6 +69,7 @@ public class StandJobScheduler {
             StandRepository standRepository,
             StandTaskRepository taskRepository,
             StandRoutingEngine routingEngine,
+            StandHealthScheduler healthScheduler,
             PlatformTransactionManager transactionManager,
             MeterRegistry meterRegistry
     ) {
@@ -74,6 +77,7 @@ public class StandJobScheduler {
         this.standRepository = standRepository;
         this.taskRepository = taskRepository;
         this.routingEngine = routingEngine;
+        this.healthScheduler = healthScheduler;
         this.requiresNewTx = new TransactionTemplate(transactionManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.meterRegistry = meterRegistry;
@@ -215,8 +219,9 @@ public class StandJobScheduler {
             return 0;
         }
         int assigned = 0;
+        Set<Long> requested = new HashSet<>();
         for (StandJob candidate : queued) {
-            Boolean didAssign = requiresNewTx.execute(status -> tryAssignSingleJob(candidate.getId()));
+            Boolean didAssign = requiresNewTx.execute(status -> tryAssignSingleJob(candidate.getId(), requested));
             if (Boolean.TRUE.equals(didAssign)) {
                 assigned++;
             }
@@ -224,7 +229,7 @@ public class StandJobScheduler {
         return assigned;
     }
 
-    private boolean tryAssignSingleJob(Long jobId) {
+    private boolean tryAssignSingleJob(Long jobId, Set<Long> requested) {
         Optional<StandJob> lockedJobOpt = jobRepository.lockQueuedById(jobId);
         if (lockedJobOpt.isEmpty()) {
             return false;
@@ -234,6 +239,13 @@ public class StandJobScheduler {
 
         List<Stand> allStands = standRepository.findAllByOrderByCreatedAtDescIdDesc();
         Map<Long, Long> activeCounts = loadActiveCounts();
+
+        for (Stand stand : allStands) {
+            if (activeCounts.getOrDefault(stand.getId(), 0L) == 0
+                    && routingEngine.awaitingInventory(stand, job, now) && requested.add(stand.getId())) {
+                healthScheduler.requestInventory(stand.getId(), job.getCreatedAt());
+            }
+        }
 
         Optional<StandRoutingEngine.AssignmentChoice> choiceOpt =
                 routingEngine.selectBestAssignment(job, allStands, activeCounts, now);

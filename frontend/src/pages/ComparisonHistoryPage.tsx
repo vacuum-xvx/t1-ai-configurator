@@ -194,7 +194,7 @@ export default function ComparisonHistoryPage() {
               name="search"
               type="search"
               defaultValue={search}
-              placeholder="GPU, платформа, модель или автор"
+              placeholder="GPU, сборка, модель или автор"
             />
           </div>
           <div className="grid min-w-0 gap-2">

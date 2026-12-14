@@ -1,8 +1,10 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { getApiError, type LoginCredentials } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import JuryLoginButton from '@/components/ui/JuryLoginButton';
 
 interface LoginPageProps {
   onLogin: (credentials: LoginCredentials) => Promise<void>;
@@ -109,7 +111,11 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
             {pending ? 'Входим…' : 'Войти'}
           </Button>
         </form>
+        <JuryLoginButton className="mt-3 h-12 w-full rounded-xl bg-background text-foreground ring-border hover:bg-muted" />
       </section>
+      <Link to="/welcome" className="mt-5 text-sm text-link hover:underline">
+        О сервисе
+      </Link>
     </main>
   );
 }

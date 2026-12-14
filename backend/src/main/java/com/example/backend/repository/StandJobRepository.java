@@ -42,6 +42,12 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
     List<StandJob> findRecent(Pageable page);
 
     @EntityGraph(attributePaths = {"calculation", "stand", "targetStand", "model", "gpu", "platform"})
+    @Query("SELECT j FROM StandJob j WHERE j.author.id = :authorId ORDER BY j.createdAt DESC, j.id DESC")
+    List<StandJob> findRecentForAuthor(@Param("authorId") Long authorId, Pageable page);
+
+    long countByAuthorId(Long authorId);
+
+    @EntityGraph(attributePaths = {"calculation", "stand", "targetStand", "model", "gpu", "platform"})
     @Query("""
             SELECT j FROM StandJob j
             WHERE j.stand.id = :standId OR j.targetStand.id = :standId

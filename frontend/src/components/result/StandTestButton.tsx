@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
+import { useIsDemo } from '@/lib/role';
 import { FlaskConical } from 'lucide-react';
-import { useNavigate, useOutletContext } from 'react-router';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { getApiError, type AuthUser } from '@/api';
-import { submitProfileJob } from '@/lib/profileData';
+import { api, getApiError } from '@/api';
 import type { CalculationInput, StandJob } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
 import { isActiveStandJob, type CandidateRow } from './result-data';
@@ -57,8 +57,9 @@ export default function StandTestButton({
   label?: string;
   className?: string;
 }) {
+  // Демо-вход не ставит заявки на стенды
+  const demo = useIsDemo();
   const navigate = useNavigate();
-  const username = useOutletContext<AuthUser | undefined>()?.username;
   const pending = useRef(false);
   const [isSending, setIsSending] = useState(false);
 
@@ -114,7 +115,7 @@ export default function StandTestButton({
     pending.current = true;
     setIsSending(true);
     try {
-      const job = await submitProfileJob(username, payload);
+      const job = await api.createStandJob(payload);
       onCreated?.(job);
       toast.success('Заявка №' + job.id + ' создана', {
         action: {
@@ -134,6 +135,7 @@ export default function StandTestButton({
     }
   }
 
+  if (demo) return null;
   const queued = activeJobFor(row, calculationInput, jobs);
   if (queued) {
     return (

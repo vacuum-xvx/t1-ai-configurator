@@ -59,7 +59,7 @@ export default function CatalogImportDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !uploading && onClose()}>
-      <DialogContent className="sm:max-w-xl" showCloseButton={!uploading}>
+      <DialogContent size="sm" showCloseButton={!uploading}>
         <DialogHeader>
           <DialogTitle>Импорт CSV</DialogTitle>
           <DialogDescription>Выберите справочник и файл CSV.</DialogDescription>

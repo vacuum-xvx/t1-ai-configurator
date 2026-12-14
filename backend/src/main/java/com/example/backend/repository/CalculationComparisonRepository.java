@@ -6,5 +6,8 @@ import com.example.backend.entity.CalculationComparison;
 
 public interface CalculationComparisonRepository extends JpaRepository<CalculationComparison, Long> {
 
+    long countByAuthorIgnoreCase(String author);
+
+
     java.util.Optional<CalculationComparison> findByShareToken(String shareToken);
 }

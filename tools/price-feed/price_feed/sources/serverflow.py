@@ -16,6 +16,7 @@ import re
 from html import unescape
 
 from ..http import download
+from ..components import component_extra, component_kind
 from ..offers import Offer
 
 NAME = "serverflow"
@@ -66,11 +67,11 @@ def _kind(title: str) -> str | None:
         return "gpu"
     if lower.startswith("серверная платформа"):
         return "platform"
-    return None
+    return component_kind(title)
 
 
 def parse_rows(rows: list[list[str | None]], vat_rate: float, list_url: str, list_date: str | None) -> list[Offer]:
-    """Строки таблиц PDF → предложения. Только новые GPU и серверные платформы."""
+    """Строки таблиц PDF → предложения. Только новые GPU, серверные платформы и комплектующие."""
     offers: dict[str, Offer] = {}
     for raw in rows:
         cells = [(c or "").strip() for c in raw]
@@ -96,7 +97,11 @@ def parse_rows(rows: list[list[str | None]], vat_rate: float, list_url: str, lis
             vat_derived=True,
             url=list_url,
             availability="в наличии" if any(c not in ("", "—", "0") for c in cells[-3:-1]) else "",
-            extra={"vatRate": vat_rate, **({"priceListDate": list_date} if list_date else {})},
+            extra={
+                "vatRate": vat_rate,
+                **({"priceListDate": list_date} if list_date else {}),
+                **(component_extra(kind, title) if kind not in ("gpu", "platform") else {}),
+            },
         )
         # Одна и та же позиция бывает в двух разделах – оставляем дешёвую
         if sku not in offers or offer.price_rub < offers[sku].price_rub:

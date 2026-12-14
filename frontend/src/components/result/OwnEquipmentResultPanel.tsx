@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useIsDemo } from '@/lib/role';
 import { Icon } from '@iconify/react';
 import { Link } from 'react-router';
 import { api } from '@/api';
@@ -325,7 +326,7 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
   return (
     <Card className="gap-1 rounded-2xl border-0 bg-muted/75 p-4 shadow-none ring-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-bold tabular-nums">{value}</dd>
+      <dd className="text-lg font-bold whitespace-nowrap tabular-nums">{value}</dd>
       {detail && <dd className="text-xs text-muted-foreground">{detail}</dd>}
     </Card>
   );
@@ -374,11 +375,12 @@ export function OwnEquipmentStandCheck({
   candidate?: CandidateRow;
   disabled: boolean;
 }) {
+  const demo = useIsDemo();
   const [jobs, setJobs] = useState<StandJob[]>([]);
   const calculationId = check?.result.calculationId ?? check?.result.id;
   const ready = !!(calculationId && candidate?.gpuId && candidate?.tp && candidate.canSendToTest);
   useEffect(() => {
-    if (!ready || disabled) return;
+    if (!ready || disabled || demo) return;
     const controller = new AbortController();
     api.getStandJobs(controller.signal).then(
       (items) => {
@@ -387,22 +389,10 @@ export function OwnEquipmentStandCheck({
       () => {}
     );
     return () => controller.abort();
-  }, [calculationId, ready, disabled]);
+  }, [calculationId, ready, disabled, demo]);
 
-  if (disabled || !ready || !check || !candidate) {
-    return (
-      <Button
-        type="button"
-        variant="outline"
-        disabled
-        title="Доступно после расчёта конфигурации, которую можно протестировать"
-        className="w-full"
-      >
-        <Icon icon="solar:test-tube-linear" aria-hidden="true" />
-        Проверить на стенде
-      </Button>
-    );
-  }
+  // Кнопка появляется, когда есть что проверять; демо-вход заявки на стенды не ставит
+  if (demo || disabled || !ready || !check || !candidate) return null;
 
   return (
     <StandTestButton
@@ -426,6 +416,7 @@ export default function OwnEquipmentResultPanel({
   stale,
   formats,
   apply,
+  onShowCompatibleModels,
 }: {
   check: OwnEquipmentCheck | null;
   candidate?: CandidateRow;
@@ -433,6 +424,7 @@ export default function OwnEquipmentResultPanel({
   stale: boolean;
   formats: string[];
   apply: (changes: Partial<CalculationForm>) => void;
+  onShowCompatibleModels?: () => void;
 }) {
   if (!check) {
     return (
@@ -612,11 +604,18 @@ export default function OwnEquipmentResultPanel({
         </section>
       )}
 
-      <Button asChild variant="outline" className="self-start">
-        <Link to="/result" state={check}>
-          Открыть полный результат
-        </Link>
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline">
+          <Link to="/result" state={check}>
+            Открыть полный результат
+          </Link>
+        </Button>
+        {onShowCompatibleModels && (
+          <Button type="button" variant="outline" onClick={onShowCompatibleModels}>
+            Какие модели поместятся
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

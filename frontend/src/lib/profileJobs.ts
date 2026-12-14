@@ -3,7 +3,6 @@ import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type { StandJob } from '@/api-types';
 import type { NotificationPreferences } from '@/lib/profilePreferences';
-import { getOwnStandJobs } from '@/lib/profileData';
 
 type JobsState = { username: string; jobs?: StandJob[]; error?: string };
 export const activeJob = ({ status }: StandJob) =>
@@ -22,14 +21,14 @@ export function useProfileJobs(
     if (!open && !testDone && !testFailed && !standOffline) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const calculationOwnership = new Map<number, boolean>();
     let previousJobs: Map<number, StandJob['status']> | null = null;
     let previousStands = new Map<number, string>();
     let timer: ReturnType<typeof setTimeout>;
 
     async function load() {
       try {
-        const jobs = await getOwnStandJobs(username, calculationOwnership, signal);
+        // Свои заявки знает бэкенд (автор заявки) – тот же список, что во вкладке «Мои тесты»
+        const jobs = await api.getMyStandJobs(signal);
         if (signal.aborted) return;
         setState({ username, jobs });
         for (const job of jobs) {

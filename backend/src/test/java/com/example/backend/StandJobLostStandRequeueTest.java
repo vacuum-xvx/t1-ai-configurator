@@ -21,6 +21,7 @@ import com.example.backend.entity.StandJobStatus;
 import com.example.backend.repository.StandJobRepository;
 import com.example.backend.repository.StandRepository;
 import com.example.backend.repository.StandTaskRepository;
+import com.example.backend.service.StandHealthScheduler;
 import com.example.backend.service.StandJobScheduler;
 import com.example.backend.service.StandRoutingEngine;
 
@@ -50,7 +51,7 @@ class StandJobLostStandRequeueTest {
     private StandJobScheduler scheduler(StandJobRepository jobs) {
         StandJobScheduler scheduler = new StandJobScheduler(
                 jobs, mock(StandRepository.class), mock(StandTaskRepository.class),
-                mock(StandRoutingEngine.class), mock(PlatformTransactionManager.class),
+                mock(StandRoutingEngine.class), mock(StandHealthScheduler.class), mock(PlatformTransactionManager.class),
                 new SimpleMeterRegistry());
         ReflectionTestUtils.setField(scheduler, "runningMaxDurationMinutes", 45L);
         return scheduler;

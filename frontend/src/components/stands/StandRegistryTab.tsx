@@ -58,8 +58,6 @@ const IMAGE_KIND_VIEW: Record<StandEngineImageKind, { label: string; className: 
   AGENT: { label: 'Агент', className: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
 };
 
-const DIALOG_CLASS = 'max-h-[90vh] overflow-y-auto [--dialog-pad:2rem] sm:max-w-2xl';
-
 function errorText(cause: unknown, fallback: string): string {
   const apiError = getApiError(cause);
   const details = Object.values(apiError.fieldErrors ?? {}).join(' · ');
@@ -614,7 +612,7 @@ export function ImageFormDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className={DIALOG_CLASS}>
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{image ? 'Образ движка' : 'Добавить образ движка'}</DialogTitle>
           <DialogDescription>
@@ -999,7 +997,7 @@ export default function StandRegistryTab({
       </section>
 
       <Dialog open={regForm != null} onOpenChange={(open) => !open && setRegForm(null)}>
-        <DialogContent className={DIALOG_CLASS}>
+        <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>
               {regForm === 'new' ? 'Добавить Docker Registry' : 'Docker Registry'}

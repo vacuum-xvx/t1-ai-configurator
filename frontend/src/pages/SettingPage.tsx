@@ -20,6 +20,7 @@ import {
 
 import { formatTestDate, testSourceLabel } from '@/components/tests/testFields';
 import { displayText } from '@/lib/utils';
+import { useIsDemo } from '@/lib/role';
 
 const KEY_LABELS: Record<string, string> = {
   card_memory_share: 'Доля видеопамяти под модель',
@@ -94,6 +95,8 @@ function VersionDiffCell({
 }
 
 export default function SettingsPage() {
+  // Жюри видит коэффициенты и версии, но не сохраняет
+  const readOnly = useIsDemo();
   const [versions, setVersions] = useState<SettingsVersionSummary[]>([]);
   const [versionView, setVersionView] = useState<
     | (Pick<SettingsVersionSummary, 'id' | 'versionNumber'> & {
@@ -241,7 +244,7 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-6 p-6 max-w-[1440px] mx-auto pb-20 bg-background min-h-screen">
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-6 items-start">
-        <div className="flex flex-col gap-6">
+        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-6">
           {versionView && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/50 p-4">
               <div aria-live="polite">
@@ -423,7 +426,7 @@ export default function SettingsPage() {
           <div hidden={hideTables} className="p-6 rounded-xl border border-border bg-background">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold">Статьи затрат TCO</h2>
-              {!versionView && (
+              {!versionView && !readOnly && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -550,7 +553,7 @@ export default function SettingsPage() {
               </p>
             )}
           </div>
-        </div>
+        </fieldset>
 
         <div className="p-6 rounded-xl border border-border bg-background sticky top-6">
           <h2 className="text-xl font-bold mb-6">Версии</h2>
@@ -571,7 +574,7 @@ export default function SettingsPage() {
                   <div className="flex justify-between items-start gap-2">
                     <span className="font-bold leading-tight">
                       № {v.versionNumber} · {formatTestDate(v.createdAt)} ·{' '}
-                      {displayText(v.author) ?? 'нет данных'}
+                      {readOnly ? 'автор скрыт' : (displayText(v.author) ?? 'нет данных')}
                     </span>
                     {isCurrent && (
                       <Badge variant="success" className="mt-0.5 rounded-md text-[11px]">
@@ -587,7 +590,7 @@ export default function SettingsPage() {
             })}
           </div>
 
-          {!versionView && (
+          {!versionView && !readOnly && (
             <div className="flex flex-col gap-3 pt-4 border-t border-border">
               <label className="text-sm font-medium">Комментарий к изменению</label>
               <Input

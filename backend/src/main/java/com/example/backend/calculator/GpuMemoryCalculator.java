@@ -19,6 +19,14 @@ public class GpuMemoryCalculator {
     private static final List<Integer> GPU_COUNTS = List.of(1, 2, 4, 8);
 
     public PlacementCalculation calculatePlacement(MemoryCalculationInput input) {
+        return calculatePlacements(input, false).getFirst();
+    }
+
+    public List<PlacementCalculation> calculatePlacementVariants(MemoryCalculationInput input) {
+        return calculatePlacements(input, true);
+    }
+
+    private List<PlacementCalculation> calculatePlacements(MemoryCalculationInput input, boolean allFitting) {
 
         if (input == null) {
             throw new IllegalArgumentException( "Параметры расчёта не заданы");
@@ -27,6 +35,7 @@ public class GpuMemoryCalculator {
 
         List<MemoryCalculation> attempts = new ArrayList<>();
         List<Integer> allowed = new ArrayList<>();
+        List<PlacementCalculation> fitting = new ArrayList<>();
 
         MemoryCalculation largestDivisibleAttempt = null;
 
@@ -87,15 +96,22 @@ public class GpuMemoryCalculator {
                             + "Рекомендуется дополнительная проверка конфигурации.";
                 }
 
-                return new PlacementCalculation(
+                fitting.add(new PlacementCalculation(
                         true,
                         count,
                         result,
                         List.copyOf(attempts),
                         List.copyOf(allowed),
                         message
-                );
+                ));
+                if (!allFitting) {
+                    return fitting;
+                }
             }
+        }
+
+        if (!fitting.isEmpty()) {
+            return fitting;
         }
 
         if (largestDivisibleAttempt == null) {
@@ -104,14 +120,14 @@ public class GpuMemoryCalculator {
                     ? "В сервере нет допустимого количества GPU."
                     : attempts.get(attempts.size() - 1).divisionError();
 
-            return new PlacementCalculation(
+            return List.of(new PlacementCalculation(
                     false,
                     null,
                     null,
                     List.copyOf(attempts),
                     List.copyOf(allowed),
                     "Модель нельзя разместить: " + reason
-            );
+            ));
         }
 
         BigDecimal missingGb = largestDivisibleAttempt.freeBytes()
@@ -126,14 +142,14 @@ public class GpuMemoryCalculator {
                         + " GPU."
                         + tightFitNote(input, allowed);
 
-        return new PlacementCalculation(
+        return List.of(new PlacementCalculation(
                 false,
                 null,
                 largestDivisibleAttempt,
                 List.copyOf(attempts),
                 List.copyOf(allowed),
                 message
-        );
+        ));
     }
 
     public MemoryCalculation calculateForGpuCount(
