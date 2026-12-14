@@ -71,9 +71,6 @@ function currentParts(server: ServerPlatform) {
   return { parts, platform: byKind('platform'), noteSum };
 }
 
-const differs = (sum: number | null, price: number) =>
-  sum != null && Math.abs(sum - price) > Math.max(1, price * 0.02);
-
 export default function ServerVariantDialog({
   server,
   onClose,
@@ -84,11 +81,6 @@ export default function ServerVariantDialog({
   onSaved: (created: ServerPlatform) => void;
 }) {
   const [{ parts, platform, noteSum }] = useState(() => currentParts(server));
-  // Цена в каталоге разошлась с составом (раньше прайсы записывали в сборку цену одного шасси) –
-  // сразу считаем от состава: так «было» равно сумме строк, которые видно в окне
-  const [fromParts, setFromParts] = useState(() =>
-    differs(noteSum, server.priceWithoutGpuRub ?? 0)
-  );
   const [picked, setPicked] = useState<Partial<Record<Part, PickedComponent>>>({});
   const [picking, setPicking] = useState<Part | null>(null);
   const [name, setName] = useState(server.name + ' · вариант');
@@ -96,8 +88,8 @@ export default function ServerVariantDialog({
   const [saving, setSaving] = useState(false);
 
   const savedPrice = server.priceWithoutGpuRub ?? 0;
-  const mismatch = differs(noteSum, savedPrice);
-  const oldPrice = fromParts && noteSum != null ? noteSum : savedPrice;
+  // «Было» – сумма строк состава; цен деталей нет – цена сервера из каталога
+  const oldPrice = noteSum ?? savedPrice;
   const replaced = Object.entries(picked) as [Part, PickedComponent][];
   const unknownOld = replaced.some(([kind]) => parts[kind].totalRub == null);
   const newTotal = (p: PickedComponent) => (p.offer.price_rub ?? 0) * p.quantity;
@@ -243,26 +235,8 @@ export default function ServerVariantDialog({
 
           <div className="grid gap-3 rounded-xl bg-muted/60 p-4 sm:grid-cols-2">
             <div>
-              <p className="text-sm text-muted-foreground">
-                Сервер без GPU: было{fromParts && ' (сумма строк выше)'}
-              </p>
+              <p className="text-sm text-muted-foreground">Сервер без GPU: было</p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{rub(oldPrice)}</p>
-              {mismatch && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  В каталоге записано {rub(savedPrice)}
-                  {fromParts && ' – это цена без части деталей'}.{' '}
-                  <button
-                    type="button"
-                    className="text-link hover:underline"
-                    onClick={() => {
-                      setFromParts(!fromParts);
-                      setPriceEdit(null);
-                    }}
-                  >
-                    {fromParts ? 'Считать от неё' : 'Считать по составу'}
-                  </button>
-                </p>
-              )}
             </div>
             <div>
               <label
