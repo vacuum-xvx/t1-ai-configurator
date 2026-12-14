@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { FlaskConical } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useOutletContext } from 'react-router';
 import { toast } from 'sonner';
-import { api, getApiError } from '@/api';
+import { getApiError, type AuthUser } from '@/api';
+import { submitProfileJob } from '@/lib/profileData';
 import type { CalculationInput, StandJob } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
 import { isActiveStandJob, type CandidateRow } from './result-data';
@@ -57,6 +58,7 @@ export default function StandTestButton({
   className?: string;
 }) {
   const navigate = useNavigate();
+  const username = useOutletContext<AuthUser | undefined>()?.username;
   const pending = useRef(false);
   const [isSending, setIsSending] = useState(false);
 
@@ -112,7 +114,7 @@ export default function StandTestButton({
     pending.current = true;
     setIsSending(true);
     try {
-      const job = await api.createStandJob(payload);
+      const job = await submitProfileJob(username, payload);
       onCreated?.(job);
       toast.success('Заявка №' + job.id + ' создана', {
         action: {

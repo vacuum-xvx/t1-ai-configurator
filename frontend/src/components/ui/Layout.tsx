@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
@@ -7,9 +7,14 @@ import { Icon } from '@iconify/react';
 import { Users } from 'lucide-react';
 import { Button } from './button';
 import ConfiguratorBrand from './ConfiguratorBrand';
+import { useProfilePreferences } from '@/lib/profilePreferences';
+import { useProfileJobs } from '@/lib/profileJobs';
+import { useProfileCatalogNotifications } from '@/lib/profileCatalogNotifications';
 
 export type LayoutContext = AuthUser & {
   setOwnEquipmentResult: (ownEquipment: boolean) => void;
+  profilePreferences: ReturnType<typeof useProfilePreferences>;
+  profileJobs: ReturnType<typeof useProfileJobs>;
 };
 
 export function Layout({ user }: { user: AuthUser }) {
@@ -17,7 +22,11 @@ export function Layout({ user }: { user: AuthUser }) {
   const pendingLogout = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [ownEquipmentResult, setOwnEquipmentResult] = useState(false);
-  const outletContext = useMemo<LayoutContext>(() => ({ ...user, setOwnEquipmentResult }), [user]);
+  const profile = useMatch('/profile/:tab?');
+  const profilePreferences = useProfilePreferences(user.username);
+  useProfileCatalogNotifications(user.username, profilePreferences.notifications);
+  const profileJobs = useProfileJobs(user.username, Boolean(profile), profilePreferences.notifications);
+  const outletContext: LayoutContext = { ...user, setOwnEquipmentResult, profilePreferences, profileJobs };
   const name = user.username;
   const initials = name
     .split(/\s+/, 2)
@@ -34,7 +43,7 @@ export function Layout({ user }: { user: AuthUser }) {
   const page =
     legacyComparison || savedComparison
       ? { section: 'Расчёты', title: 'Сравнение конфигураций' }
-      : (adminPage ??
+      : ((profile ? { section: 'Аккаунт', title: 'Личный кабинет' } : adminPage) ??
         pages[pathname] ??
         (pathname.startsWith('/tests/') ? pages['/tests'] : pages['/']));
   const pageTitle =
@@ -173,20 +182,28 @@ export function Layout({ user }: { user: AuthUser }) {
           )}
         </div>
         <div className="mt-auto flex min-w-0 items-center gap-2.5 rounded-[10px] border border-border bg-background p-2.5 text-[13px] shadow-xs md:flex-col md:px-0 lg:flex-row lg:px-2.5">
-          <div
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-xs font-bold text-primary"
+          <NavLink
+            to="/profile"
+            aria-label="Личный кабинет"
+            title="Личный кабинет"
+            className={({ isActive }) =>
+              'flex min-w-0 flex-1 items-center gap-2.5 rounded-md hover:bg-card ' +
+              (isActive ? 'text-primary' : '')
+            }
           >
-            {initials}
-          </div>
-          <div className="min-w-0 flex-1 md:hidden lg:block">
-            <div className="truncate font-medium" title={name}>
-              {name}
-            </div>
-            <small className="block text-muted-foreground">
-              роль: {isAdmin ? 'админ' : 'пользователь'}
-            </small>
-          </div>
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-xs font-bold text-primary"
+            >
+              {initials}
+            </span>
+            <span className="min-w-0 md:hidden lg:block">
+              <span className="block truncate font-medium" title={name}>{name}</span>
+              <small className="block truncate text-muted-foreground">
+                {isAdmin ? 'Админ' : 'Пользователь'} · профиль
+              </small>
+            </span>
+          </NavLink>
           <Button
             type="button"
             variant="ghost"

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
-import { api, getApiError } from '@/api';
+import { useOutletContext } from 'react-router';
+import { submitProfileJob } from '@/lib/profileData';
+import { api, getApiError, type AuthUser } from '@/api';
 import type { AiModel, Gpu, Stand, StandBenchTool, StandJobInput } from '@/api-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -122,6 +124,7 @@ function StandRunJobForm({
   onModelAdded,
   onGpuAdded,
 }: Omit<StandRunJobDialogProps, 'stand'> & { stand: Stand }) {
+  const username = useOutletContext<AuthUser | undefined>()?.username;
   // Страница стендов грузит каталог один раз; если форматы карты или веса модели поправили
   // в каталоге, окно должно видеть новое – перечитываем при каждом открытии
   const [fresh, setFresh] = useState<{ models?: AiModel[]; gpus?: Gpu[] }>({});
@@ -325,7 +328,7 @@ function StandRunJobForm({
     setError('');
     setSubmitting(true);
     try {
-      const created = await api.createStandJob(payload);
+      const created = await submitProfileJob(username, payload);
       toast.success(`Заявка №${created.id} создана`, {
         description: targetOnly
           ? `Направлена на стенд «${stand.name}»`
