@@ -37,7 +37,13 @@ import WeightVariantsField from '@/components/catalog/WeightVariantsField';
 import ComponentPriceDialog, {
   type PickedComponent,
 } from '@/components/catalog/ComponentPriceDialog';
-import { componentDefaultQuantity, shortTitle } from '@/lib/componentTitle';
+import {
+  buildPriceNote,
+  componentDefaultQuantity,
+  componentFields,
+  shortTitle,
+  withPriceNote,
+} from '@/lib/componentTitle';
 import type { ComponentKind } from '@/lib/priceFeed';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -713,9 +719,6 @@ type CatalogEntryDialogProps = {
   initialConfigurationKind?: ConfigurationKind;
   onSave: (type: CatalogType, payload: CatalogPayload) => Promise<void>;
   onClose: () => void;
-  /** Свои заголовок и подпись кнопки – например, для варианта сборки на основе существующей. */
-  title?: string;
-  submitLabel?: string;
 } & (
   | {
       type: CatalogType;
@@ -735,8 +738,6 @@ export default function CatalogEntryDialog({
   preset,
   onSave,
   onClose,
-  title,
-  submitLabel,
 }: CatalogEntryDialogProps) {
   const wizard = !item && !preset ? CATALOG_WIZARDS[type] : null;
   const panelIdPrefix = type + '-step';
@@ -932,37 +933,14 @@ export default function CatalogEntryDialog({
 
   function pickComponent(picked: PickedComponent) {
     const { kind, offer, quantity } = picked;
-    const { extra } = offer;
-    const name = shortTitle(kind, offer.title);
     const set = (field: string, value: string | number | undefined | null) =>
       value != null &&
       value !== '' &&
       setValue(field, String(value), { shouldDirty: true, shouldValidate: true });
-    if (kind === 'platform') {
-      if (!String(getValues('name') ?? '').trim()) set('name', name);
-      set('manufacturer', offer.brand || name.split(' ')[0]);
-    } else if (kind === 'cpu') {
-      set('cpuModel', name);
-      set('cpuCount', quantity);
-      set('cpuTdpW', extra.tdpW);
-    } else if (kind === 'ram') {
-      set('ramGb', extra.moduleGb != null ? extra.moduleGb * quantity : null);
-    } else if (kind === 'disk') {
-      set('storage', quantity + ' × ' + name);
-      set(
-        'storageTb',
-        extra.capacityTb != null ? Math.round(extra.capacityTb * quantity * 100) / 100 : null
-      );
-    } else if (kind === 'nic') {
-      set(
-        'network',
-        quantity +
-          ' × ' +
-          (extra.ports != null && extra.portSpeed
-            ? extra.ports + ' × ' + extra.portSpeed + ' – '
-            : '') +
-          name
-      );
+    for (const [field, value] of Object.entries(componentFields(kind, offer, quantity))) {
+      // Название платформы – только если ещё не задано
+      if (field === 'name' && String(getValues('name') ?? '').trim()) continue;
+      set(field, value);
     }
     if (!String(getValues('source') ?? '').trim()) set('source', offer.url);
     const next = { ...components, [kind]: picked };
@@ -1028,25 +1006,17 @@ export default function CatalogEntryDialog({
 
     if (type === 'platform' && componentLines.length > 0) {
       // Из чего собрана цена – в комментарий, чтобы через месяц было видно, откуда цифра
-      const note =
-        '[Цена из прайсов, ' +
-        new Date().toLocaleDateString('ru-RU') +
-        ': ' +
-        componentLines
-          .map(
-            ({ kind, offer, quantity }) =>
-              shortTitle(kind, offer.title) +
-              (quantity > 1 ? ' × ' + quantity : '') +
-              ' – ' +
-              rubles.format((offer.price_rub ?? 0) * quantity) +
-              ' ₽'
-          )
-          .join('; ') +
-        ']';
-      const comment = String(payload.comment ?? '')
-        .replace(/\[Цена из прайсов[^\]]*\]/, '')
-        .trim();
-      payload.comment = comment ? comment + '\n' + note : note;
+      payload.comment = withPriceNote(
+        payload.comment as string | null,
+        buildPriceNote(
+          componentLines.map(({ kind, offer, quantity }) => ({
+            kind,
+            title: shortTitle(kind, offer.title),
+            quantity,
+            totalRub: offer.price_rub == null ? null : offer.price_rub * quantity,
+          }))
+        )
+      );
     }
 
     try {
@@ -1169,8 +1139,7 @@ export default function CatalogEntryDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {title ??
-              wizard?.title ??
+            {wizard?.title ??
               (preset ? 'Сохранить как пресет' : item ? 'Редактировать запись' : 'Добавить запись')}
           </DialogTitle>
         </DialogHeader>
@@ -1296,7 +1265,7 @@ export default function CatalogEntryDialog({
             </div>
           ) : (
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {submitLabel ?? (item ? 'Сохранить изменения' : 'Создать')}
+              {item ? 'Сохранить изменения' : 'Создать'}
             </Button>
           )}
         </form>

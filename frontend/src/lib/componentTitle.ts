@@ -1,4 +1,4 @@
-import type { ComponentKind } from '@/lib/priceFeed';
+import type { ComponentKind, PriceOffer } from '@/lib/priceFeed';
 
 export const componentTitles: Record<
   ComponentKind,
@@ -75,3 +75,122 @@ export const componentDefaultQuantity: Record<ComponentKind, number> = {
   disk: 2,
   nic: 1,
 };
+
+export const componentLabels: Record<ComponentKind, string> = {
+  platform: 'Платформа',
+  cpu: 'CPU',
+  ram: 'ОЗУ',
+  disk: 'Диски',
+  nic: 'Сеть',
+};
+
+/** Поля сборки, которые задаёт деталь из прайса (значения – как в форме каталога). */
+export function componentFields(
+  kind: ComponentKind,
+  offer: PriceOffer,
+  quantity: number
+): Record<string, string | number> {
+  const { extra } = offer;
+  const name = shortTitle(kind, offer.title);
+  const fields: Record<string, string | number | null | undefined> = {};
+  if (kind === 'platform') {
+    fields.name = name;
+    fields.manufacturer = offer.brand || name.split(' ')[0];
+  } else if (kind === 'cpu') {
+    fields.cpuModel = name;
+    fields.cpuCount = quantity;
+    fields.cpuTdpW = extra.tdpW;
+  } else if (kind === 'ram') {
+    fields.ramGb = extra.moduleGb != null ? extra.moduleGb * quantity : null;
+  } else if (kind === 'disk') {
+    fields.storage = quantity + ' × ' + name;
+    fields.storageTb =
+      extra.capacityTb != null ? Math.round(extra.capacityTb * quantity * 100) / 100 : null;
+  } else {
+    fields.network =
+      quantity +
+      ' × ' +
+      (extra.ports != null && extra.portSpeed
+        ? extra.ports + ' × ' + extra.portSpeed + ' – '
+        : '') +
+      name;
+  }
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value != null && value !== '')
+  ) as Record<string, string | number>;
+}
+
+export type PriceLine = {
+  kind: ComponentKind | null;
+  title: string;
+  quantity: number;
+  /** Сумма за все штуки; null – цена неизвестна. */
+  totalRub: number | null;
+};
+
+const money = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+// В названиях деталей бывают свои скобки ([E810CQDA2BLK]) – заметка кончается на «₽]» или «неизвестна]»
+const NOTE = /\n?\[Цена из прайсов[\s\S]*?(?:₽|неизвестна)\]/;
+
+/** «[Цена из прайсов, дата: CPU: AMD EPYC 9124 × 2 – 148 972 ₽; …]» – откуда цифра цены. */
+export function buildPriceNote(lines: PriceLine[]) {
+  return (
+    '[Цена из прайсов, ' +
+    new Date().toLocaleDateString('ru-RU') +
+    ': ' +
+    lines
+      .map(
+        ({ kind, title, quantity, totalRub }) =>
+          (kind ? componentLabels[kind] + ': ' : '') +
+          title +
+          (quantity > 1 ? ' × ' + quantity : '') +
+          ' – ' +
+          (totalRub == null ? 'цена неизвестна' : money.format(totalRub) + ' ₽')
+      )
+      .join('; ') +
+    ']'
+  );
+}
+
+/** Заменить заметку о цене в комментарии, остальной текст оставить. */
+export function withPriceNote(comment: string | null | undefined, note: string) {
+  const rest = String(comment ?? '')
+    .replace(NOTE, '')
+    .trim();
+  return rest ? rest + '\n' + note : note;
+}
+
+// В старых заметках вида детали нет – угадываем по названию
+function guessKind(title: string): ComponentKind {
+  if (/epyc|xeon|ryzen|processor|процессор/i.test(title)) return 'cpu';
+  if (/ddr\d|rdimm|lrdimm|\b\d+\s?gb\b.*(ecc|reg)/i.test(title)) return 'ram';
+  if (/connectx|e810|qsfp|sfp\+?|\bgbe\b|ethernet|infiniband|сетев/i.test(title)) return 'nic';
+  if (/ssd|hdd|nvme|\d+(\.\d+)?\s?tb\b|накопит|диск/i.test(title)) return 'disk';
+  return 'platform';
+}
+
+/** Состав цены из комментария сборки; пусто – заметки нет. */
+export function parsePriceNote(comment: string | null | undefined): PriceLine[] {
+  const body = String(comment ?? '')
+    .match(NOTE)?.[0]
+    .replace(/^\n?\[Цена из прайсов[^:]*:\s*/, '')
+    .slice(0, -1);
+  if (!body) return [];
+  const labels = Object.entries(componentLabels) as [ComponentKind, string][];
+  return body.split(/;\s*/).flatMap((part) => {
+    const match = part.match(/^(.*?)(?:\s×\s(\d+))?\s–\s(.+)$/);
+    if (!match) return [];
+    let title = match[1].trim();
+    const label = labels.find(([, text]) => title.startsWith(text + ': '));
+    if (label) title = title.slice(label[1].length + 2);
+    const price = Number(match[3].replace(/[^\d,]/g, '').replace(',', '.'));
+    return [
+      {
+        kind: label ? label[0] : guessKind(title),
+        title,
+        quantity: Number(match[2] ?? 1),
+        totalRub: /\d/.test(match[3]) && Number.isFinite(price) ? price : null,
+      },
+    ];
+  });
+}

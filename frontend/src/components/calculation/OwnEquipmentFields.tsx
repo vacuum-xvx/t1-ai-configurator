@@ -262,7 +262,7 @@ export default function OwnEquipmentFields({
                   if (server) onEditPlatform(server);
                 }}
               >
-                Изменить конфигурацию
+                Удешевить: заменить детали
               </button>
             )}
           </Field>

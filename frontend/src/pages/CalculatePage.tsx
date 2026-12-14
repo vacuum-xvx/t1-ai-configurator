@@ -21,12 +21,11 @@ import type {
   GpuConfiguration,
   LoadProfile,
   ServerPlatform,
-  CatalogRow,
 } from '@/api-types';
 import type { CalculationForm, ManualModelField } from '@/calculation-form';
 import { cn } from '@/lib/utils';
 import { CalculationTasks, type Task } from '@/components/calculation/CalculationTasks';
-import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
+import ServerVariantDialog from '@/components/calculation/ServerVariantDialog';
 import { switchTask, type CalculationDrafts } from '@/components/calculation/switchTask';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { Switch } from '@/components/ui/switch';
@@ -1570,22 +1569,10 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
     <div className="@container/own-page mx-auto w-full min-w-0 max-w-[1920px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="mb-5">{taskPicker}</div>
       {variantOf && (
-        <CatalogEntryDialog
-          type="platform"
-          title="Вариант сборки"
-          submitLabel="Сохранить вариант и пересчитать"
-          item={
-            {
-              ...variantOf,
-              type: 'platform',
-              name: variantOf.name + ' · вариант',
-            } as CatalogRow
-          }
-          platforms={platforms}
-          gpus={gpus}
+        <ServerVariantDialog
+          server={variantOf}
           onClose={() => setVariantOf(null)}
-          onSave={async (_type, payload) => {
-            const created = (await api.createItem('platform', payload)) as ServerPlatform;
+          onSaved={(created) => {
             setCatalog((prev) => prev && { ...prev, platforms: [...prev.platforms, created] });
             setValue('server_platform', String(created.id), { shouldDirty: true });
             setVariantOf(null);

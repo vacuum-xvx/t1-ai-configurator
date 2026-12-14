@@ -502,5 +502,25 @@ class HttpApiTest(unittest.TestCase):
                 server.server_close()
 
 
+class ComposedPlatformsTest(unittest.TestCase):
+    def test_composed_and_customer_platforms_are_not_auto_priced(self):
+        from price_feed.pricing import is_composed
+
+        plain = {"id": 1, "name": "Supermicro AS-1024US-TRT"}
+        composed = {
+            "id": 2,
+            "name": "Supermicro AS-1024US-TRT · вариант",
+            "comment": "[Цена из прайсов, 14.12.2026: CPU: AMD EPYC 9124 × 2 – 148 972 ₽]",
+        }
+        customer = {"id": 3, "name": "Supermicro AS-1024US-TRT", "customer": "Заказчик"}
+        self.assertFalse(is_composed(plain))
+        self.assertTrue(is_composed(composed))
+        self.assertTrue(is_composed(customer))
+        offer = Offer(source="t", sku="1", kind="platform",
+                      title="Серверная платформа Supermicro AS-1024US-TRT", price_rub=100.0)
+        match_offers([offer], [], [composed, customer, plain])
+        self.assertEqual(offer.catalog_id, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
