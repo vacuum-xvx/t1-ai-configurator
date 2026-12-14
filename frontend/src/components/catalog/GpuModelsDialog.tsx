@@ -1,5 +1,5 @@
 // «Какие модели потянет карта / сборка»: модели каталога, раскладка VRAM (веса + KV-кэш)
-// и оценка скорости. Проверка гарантирует достаточность видеопамяти; TTFT/TPOT — расчётная оценка.
+// и оценка скорости. Проверка гарантирует достаточность видеопамяти; TTFT/TPOT – расчётная оценка.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { api, getApiError } from '@/api';
@@ -133,7 +133,7 @@ function sortBuildRows(items: GpuModelFit[], sortBy: BuildSortKey): Row[] {
         (a.selectedGpuCount ?? 99) - (b.selectedGpuCount ?? 99)
       );
     }
-    // 'largest' — самые мощные из помещающихся первыми
+    // 'largest' – самые мощные из помещающихся первыми
     return (
       (b.weightsGb ?? b.requiredMemoryGb ?? 0) - (a.weightsGb ?? a.requiredMemoryGb ?? 0) ||
       (a.tpotMs ?? Number.POSITIVE_INFINITY) - (b.tpotMs ?? Number.POSITIVE_INFINITY)
@@ -322,7 +322,7 @@ export function GpuModelsPanel({
                 : `Какие модели потянет ${gpu.name}`}
               <InfoHint label="Как считаем">
                 Проверка гарантирует достаточность видеопамяти (веса + KV-кэш + запас). Оценка TTFT
-                и TPOT расчётная — целевые SLA проверяются полным расчётом или тестом на стенде.
+                и TPOT расчётная – целевые SLA проверяются полным расчётом или тестом на стенде.
               </InfoHint>
             </h2>
             {summaryText && <p className="mt-1 text-sm text-muted-foreground">{summaryText}</p>}
@@ -689,7 +689,7 @@ export default function GpuModelsDialog({
               : `Какие модели потянет ${gpu.name}`}
             <InfoHint label="Как считаем">
               Только по видеопамяти: веса, KV-кэш на выбранный контекст и число сессий, запас под
-              служебное. Оценка TTFT и TPOT расчётная — достижение целевых SLA требует полного
+              служебное. Оценка TTFT и TPOT расчётная – достижение целевых SLA требует полного
               расчёта или проверки на стенде.
               {!buildMode &&
                 ' Модель делится между картами (tensor parallel), поэтому карт 1, 2, 4 или 8.'}

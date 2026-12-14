@@ -467,7 +467,7 @@ function ImportBody({ onClose, onImported }: Omit<CatalogApiImportDialogProps, '
               }`}
             >
               <span className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
-                {/* Есть логотипы справа — значок слева лишний */}
+                {/* Есть логотипы справа – значок слева лишний */}
                 {item.logos.length === 0 && (
                   <Icon
                     icon={item.icon}

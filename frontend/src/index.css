@@ -141,3 +141,9 @@ select:not([multiple]):not([size]) {
   background-size: 1rem;
   padding-right: 2.25rem;
 }
+
+/* Жюри: цены закупки видны как размытое пятно – сумма есть, цифр не прочитать */
+html[data-role='DEMO'] .price-private {
+  filter: blur(5px);
+  user-select: none;
+}

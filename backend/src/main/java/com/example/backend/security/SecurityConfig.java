@@ -157,14 +157,15 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/stand/jobs"
                         ).hasAnyRole("USER", "ADMIN")
+                        // Жюри видит всё на чтение: стенды, очередь тестов, исполнители
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/stand/jobs", "/stand/jobs/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                                "/stand/jobs", "/stand/jobs/**", "/stand/workers"
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/stands", "/stands/**"
-                        ).hasAnyRole("USER", "ADMIN")
+                        ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 "/stands/registries/*",
                                 "/stands/images/*",
@@ -205,6 +206,8 @@ public class SecurityConfig {
                                 "/settings/cost-items"
                         ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/settings/**").hasRole("ADMIN")
+                        // Список пользователей жюри видит с замаскированными логинами и почтами (UserController)
+                        .requestMatchers(HttpMethod.GET, "/users").hasAnyRole("ADMIN", "DEMO")
                         .requestMatchers("/users", "/users/**")
                                 .hasRole("ADMIN")
 

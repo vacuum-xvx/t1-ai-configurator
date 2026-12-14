@@ -323,7 +323,7 @@ export default function ModelTiers({
               </div>
               {globalState.status === 'error' && source === 'catalog' && (
                 <span className="text-[11px] text-muted-foreground">
-                  Мировой рейтинг недоступен — показан каталог
+                  Мировой рейтинг недоступен – показан каталог
                 </span>
               )}
             </div>

@@ -7,10 +7,10 @@ export const roleLabels: Record<AuthRole, string> = {
   DEMO: 'Жюри (демо)',
 };
 
-/** Демо-вход для жюри: расчёты, каталог на чтение, сравнения и КП – без стендов и настроек. */
+/**
+ * Вход для жюри: видно всё, что видит администратор, но ничего не меняется – кнопки правки
+ * скрыты, бэкенд запись не пускает. Цены закупки размыты, логины и почты замаскированы.
+ */
 export function useIsDemo() {
   return useOutletContext<AuthUser | undefined>()?.role === 'DEMO';
 }
-
-/** Разделы, которых у демо-входа нет: прямая ссылка ведёт на главную. */
-export const demoHiddenPaths = ['/tests', '/stands', '/service', '/settings', '/users'];

@@ -75,6 +75,8 @@ export interface StandCardProps {
   jobs: StandJob[];
   expanded: boolean;
   canManage?: boolean;
+  /** Только просмотр (жюри): без «Запустить тест» и черновиков. */
+  readOnly?: boolean;
   togglingAccepting: boolean;
   deleting: boolean;
   cancellingJobIds: number[];
@@ -204,6 +206,7 @@ export default function StandCard({
   jobs,
   expanded,
   canManage = true,
+  readOnly = false,
   togglingAccepting,
   deleting,
   cancellingJobIds,
@@ -316,7 +319,7 @@ export default function StandCard({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={stand.draft ? () => (onResume ?? onEdit)(stand) : onToggleExpand}
+            onClick={stand.draft && !readOnly ? () => (onResume ?? onEdit)(stand) : onToggleExpand}
             aria-expanded={stand.draft ? undefined : expanded}
             className="group flex min-w-0 flex-1 items-center gap-3 text-left"
           >
@@ -363,7 +366,7 @@ export default function StandCard({
           </button>
 
           <div className="flex shrink-0 items-center gap-2">
-            {stand.draft ? (
+            {stand.draft && readOnly ? null : stand.draft ? (
               <>
                 <Button type="button" size="sm" onClick={() => (onResume ?? onEdit)(stand)}>
                   <Icon icon="solar:play-linear" aria-hidden="true" />
@@ -384,10 +387,12 @@ export default function StandCard({
               </>
             ) : (
               <>
-                <Button type="button" size="sm" onClick={() => onRunJob(stand)}>
-                  <Icon icon="solar:bolt-linear" aria-hidden="true" />
-                  Запустить тест
-                </Button>
+                {!readOnly && (
+                  <Button type="button" size="sm" onClick={() => onRunJob(stand)}>
+                    <Icon icon="solar:bolt-linear" aria-hidden="true" />
+                    Запустить тест
+                  </Button>
+                )}
                 {canManage && (
                   <Button type="button" variant="outline" size="sm" onClick={() => onEdit(stand)}>
                     <Icon icon="solar:settings-linear" aria-hidden="true" />

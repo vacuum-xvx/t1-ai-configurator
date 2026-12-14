@@ -327,7 +327,7 @@ const gpuPriceColumn: CatalogColumn = [
     return (
       <div className="flex flex-col items-center gap-0.5">
         <div className="flex items-center gap-1.5">
-          <span title={formatNumber(priceRub) + ' ₽'}>
+          <span title={formatNumber(priceRub) + ' ₽'} className="price-private">
             {priceMillionsFormat.format(priceRub / 1_000_000)}
           </span>
           {displayText(priceSource) && (
@@ -513,10 +513,10 @@ const columnsByType: Record<CatalogType, CatalogColumn[]> = {
             : null;
         if (item.priceWithoutGpuRub == null) return '–';
         return cards == null ? (
-          formatNumber(item.priceWithoutGpuRub)
+          <span className="price-private">{formatNumber(item.priceWithoutGpuRub)}</span>
         ) : (
           <div className="flex flex-col items-center">
-            <span>{formatNumber(item.priceWithoutGpuRub + cards)}</span>
+            <span className="price-private">{formatNumber(item.priceWithoutGpuRub + cards)}</span>
             <span className="text-xs text-muted-foreground">с картами</span>
           </div>
         );

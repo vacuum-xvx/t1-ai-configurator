@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
-import { demoHiddenPaths, roleLabels } from '@/lib/role';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
+import { roleLabels } from '@/lib/role';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import { ownEquipmentResultTitle, pages } from '@/pages';
@@ -31,6 +31,12 @@ export function Layout({ user }: { user: AuthUser }) {
   const { pathname } = useLocation();
   const isAdmin = user.role === 'ADMIN';
   const isDemo = user.role === 'DEMO';
+  useEffect(() => {
+    document.documentElement.dataset.role = user.role;
+    return () => {
+      delete document.documentElement.dataset.role;
+    };
+  }, [user.role]);
   const settings = useMatch('/settings');
   const users = useMatch('/users');
   const adminPage = users ? pages['/users'] : settings ? pages['/settings'] : null;
@@ -122,30 +128,26 @@ export function Layout({ user }: { user: AuthUser }) {
             <Icon icon="solar:database-linear" className="text-[18px] shrink-0" />
             <span className="hidden lg:block">Каталог</span>
           </NavLink>
-          {!isDemo && (
-            <NavLink
-              to="/tests"
-              className={({ isActive }) =>
-                `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-              }
-            >
-              <Icon icon="solar:stopwatch-linear" className="text-[18px] shrink-0" />{' '}
-              <span className="hidden lg:block">Тесты скорости</span>
-            </NavLink>
-          )}
-          {!isDemo && (
-            <NavLink
-              to="/stands"
-              data-tour="nav-stands"
-              className={({ isActive }) =>
-                `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-              }
-            >
-              <Icon icon="solar:server-minimalistic-linear" className="text-[18px] shrink-0" />{' '}
-              <span className="hidden lg:block">Стенды</span>
-            </NavLink>
-          )}
-          {isAdmin && (
+          <NavLink
+            to="/tests"
+            className={({ isActive }) =>
+              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
+            }
+          >
+            <Icon icon="solar:stopwatch-linear" className="text-[18px] shrink-0" />{' '}
+            <span className="hidden lg:block">Тесты скорости</span>
+          </NavLink>
+          <NavLink
+            to="/stands"
+            data-tour="nav-stands"
+            className={({ isActive }) =>
+              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
+            }
+          >
+            <Icon icon="solar:server-minimalistic-linear" className="text-[18px] shrink-0" />{' '}
+            <span className="hidden lg:block">Стенды</span>
+          </NavLink>
+          {(isAdmin || isDemo) && (
             <>
               <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">
                 АДМИНИСТРИРОВАНИЕ
@@ -234,14 +236,14 @@ export function Layout({ user }: { user: AuthUser }) {
             <b className="text-foreground">{pageTitle}</b>
           </div>
           <div className="flex items-center gap-2">
-            <Tour demo={isDemo} />
-            {!isDemo && <ServiceBell />}
+            <Tour />
+            <ServiceBell />
             <QuickSearch admin={isAdmin} username={name} />
           </div>
         </header>
 
         <main className="flex-1 flex flex-col">
-          {adminPage && !isAdmin ? (
+          {adminPage && !isAdmin && !isDemo ? (
             <section className="space-y-3 p-6" aria-labelledby="admin-access-title">
               <h1 id="admin-access-title" className="text-xl font-bold">
                 Нет доступа
@@ -253,10 +255,17 @@ export function Layout({ user }: { user: AuthUser }) {
                 <Link to="/">К расчётам</Link>
               </Button>
             </section>
-          ) : isDemo && demoHiddenPaths.some((path) => pathname.startsWith(path)) ? (
-            <Navigate to="/" replace />
           ) : (
-            <Outlet context={outletContext} />
+            <>
+              {isDemo && (
+                <p className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
+                  <Icon icon="solar:eye-linear" className="shrink-0 text-base" aria-hidden />
+                  Режим жюри: всё можно смотреть и считать, изменения выключены. Цены закупки и
+                  данные пользователей скрыты.
+                </p>
+              )}
+              <Outlet context={outletContext} />
+            </>
           )}
         </main>
       </div>

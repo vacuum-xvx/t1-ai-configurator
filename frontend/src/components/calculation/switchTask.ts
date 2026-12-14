@@ -4,7 +4,7 @@ import type { Task } from './CalculationTasks';
 
 export type CalculationDrafts = Partial<Record<Task, CalculationForm>>;
 
-// Профиль нагрузки общий, ограничения новой поставки и оборудование заказчика — отдельные.
+// Профиль нагрузки общий, ограничения новой поставки и оборудование заказчика – отдельные.
 // В частности, выбранная на проверке GPU не должна ограничить перебор для новой поставки.
 export function switchTask(
   task: Task,

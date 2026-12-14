@@ -37,8 +37,29 @@ public class UserController {
 
     @Operation(summary = "Получение списка пользователей", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken") })
     @GetMapping
-    public ResponseEntity<List<UserResponseDto>> getAll() {
-        return ResponseEntity.ok(userService.getAll());
+    public ResponseEntity<List<UserResponseDto>> getAll(Authentication authentication) {
+        List<UserResponseDto> users = userService.getAll();
+        boolean demo = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_DEMO".equals(authority.getAuthority()));
+        return ResponseEntity.ok(demo ? users.stream().map(UserController::masked).toList() : users);
+    }
+
+    /** Для жюри: логин и почта не раскрываются – «n•••», «a•••@•••». Роль и статус видны. */
+    static UserResponseDto masked(UserResponseDto user) {
+        return new UserResponseDto(
+                user.id(),
+                mask(user.username()),
+                user.email() == null || user.email().isBlank() ? user.email() : mask(user.email().split("@")[0]) + "@•••",
+                user.department(),
+                user.role(),
+                user.enabled(),
+                user.createdAt(),
+                user.lastLoginAt()
+        );
+    }
+
+    private static String mask(String value) {
+        return value == null || value.isEmpty() ? value : value.substring(0, 1) + "•••";
     }
 
     @Operation(summary = "Создание пользователя", description = "Создание новой учётной записи с ролью USER", security = { @SecurityRequirement(name = "sessionCookie"), @SecurityRequirement(name = "csrfToken")})

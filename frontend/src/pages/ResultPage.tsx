@@ -822,7 +822,7 @@ function ResultContent({ data }: { data: ResultState }) {
                     best.platformName,
                     best.tp != null ? 'TP = ' + formatNumber(best.tp) : null,
                     best.placement?.copiesPerServer != null
-                      ? 'максимум копий на сервер — ' + formatNumber(best.placement.copiesPerServer)
+                      ? 'максимум копий на сервер – ' + formatNumber(best.placement.copiesPerServer)
                       : null,
                   ]
                     .filter(Boolean)
@@ -835,7 +835,7 @@ function ResultContent({ data }: { data: ResultState }) {
 
           {upgrade && (
             <p className="text-sm text-muted-foreground">
-              Серверов в наличии — {copiedForm.existing_servers}. Слотов GPU на сервер —{' '}
+              Серверов в наличии – {copiedForm.existing_servers}. Слотов GPU на сервер –{' '}
               {copiedForm.cards_per_server}. CAPEX включает все требуемые серверы и карты без вычета
               имеющегося оборудования.
             </p>

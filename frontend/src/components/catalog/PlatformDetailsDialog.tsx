@@ -135,18 +135,24 @@ export default function PlatformDetailsDialog({
         ['Мощность без GPU', ownPower == null ? missing : formatNumber(ownPower) + ' Вт'],
         [
           'Цена сервера без карт',
-          platform.priceWithoutGpuRub == null ? missing : formatMoney(platform.priceWithoutGpuRub),
+          platform.priceWithoutGpuRub == null ? (
+            missing
+          ) : (
+            <span className="price-private">{formatMoney(platform.priceWithoutGpuRub)}</span>
+          ),
         ],
         ...(platform.gpuName && platform.gpuPriceRub != null && platform.priceWithoutGpuRub != null
           ? ([
               [
                 'С картами',
-                formatMoney(
-                  platform.priceWithoutGpuRub +
-                    (platform.gpuCount ?? platform.gpuSlots ?? 0) * platform.gpuPriceRub
-                ),
+                <span className="price-private">
+                  {formatMoney(
+                    platform.priceWithoutGpuRub +
+                      (platform.gpuCount ?? platform.gpuSlots ?? 0) * platform.gpuPriceRub
+                  )}
+                </span>,
               ],
-            ] as [string, string][])
+            ] as [string, ReactNode][])
           : []),
         ['Источник', <Sources source={platform.source} />],
       ],
@@ -194,7 +200,9 @@ export default function PlatformDetailsDialog({
           ))}
         </div>
         {displayText(platform.comment) && (
-          <p className="text-sm whitespace-pre-line text-muted-foreground">{platform.comment}</p>
+          <p className="price-private text-sm whitespace-pre-line text-muted-foreground">
+            {platform.comment}
+          </p>
         )}
         <DialogFooter className="flex-wrap">
           {platform.gpuId != null && (

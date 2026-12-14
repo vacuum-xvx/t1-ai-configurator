@@ -392,7 +392,7 @@ function PermissionsMatrix() {
                       </span>
                     ) : (
                       <span>
-                        <span aria-hidden="true">—</span>
+                        <span aria-hidden="true">–</span>
                         <span className="sr-only">Недоступно</span>
                       </span>
                     )}
@@ -409,6 +409,8 @@ function PermissionsMatrix() {
 
 export default function UsersPage() {
   const currentUser = useOutletContext<AuthUser>();
+  // Жюри видит список (логины и почты замаскированы на сервере), но ничего не меняет
+  const readOnly = currentUser.role === 'DEMO';
   const [list, setList] = useState<UsersList>(null);
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
@@ -499,7 +501,7 @@ export default function UsersPage() {
               </span>
             )}
           </h1>
-          {users && <CreateUserDialog onCreated={addUser} />}
+          {users && !readOnly && <CreateUserDialog onCreated={addUser} />}
         </div>
         {!list ? (
           <p role="status" className="text-sm text-muted-foreground">
@@ -627,7 +629,7 @@ export default function UsersPage() {
                                   key={role}
                                   type="button"
                                   aria-pressed={user.role === role}
-                                  disabled={self || busy || user.role === role}
+                                  disabled={readOnly || self || busy || user.role === role}
                                   onClick={() =>
                                     void updateUser(
                                       user,
@@ -664,24 +666,26 @@ export default function UsersPage() {
                             {formatLastLogin(user.lastLoginAt)}
                           </TableCell>
                           <TableCell className="px-3 py-2.5 text-right">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={self || busy}
-                              className="h-8 min-w-[118px] rounded-lg px-2.5 text-xs"
-                              onClick={() =>
-                                void updateUser(
-                                  user,
-                                  () => api.setUserEnabled(user.id, !user.enabled),
-                                  user.enabled
-                                    ? 'Пользователь заблокирован'
-                                    : 'Пользователь разблокирован'
-                                )
-                              }
-                            >
-                              {user.enabled ? 'Блокировать' : 'Разблокировать'}
-                            </Button>
+                            {!readOnly && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={self || busy}
+                                className="h-8 min-w-[118px] rounded-lg px-2.5 text-xs"
+                                onClick={() =>
+                                  void updateUser(
+                                    user,
+                                    () => api.setUserEnabled(user.id, !user.enabled),
+                                    user.enabled
+                                      ? 'Пользователь заблокирован'
+                                      : 'Пользователь разблокирован'
+                                  )
+                                }
+                              >
+                                {user.enabled ? 'Блокировать' : 'Разблокировать'}
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       );

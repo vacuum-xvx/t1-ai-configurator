@@ -1,18 +1,15 @@
-import { useState } from 'react';
 import { Link } from 'react-router';
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
   FlaskConical,
-  Gauge,
   Layers,
   Link2,
-  ListChecks,
-  Server,
   Sparkles,
   Tag,
   TrendingUp,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import ModelLogo from '@/components/ModelLogo';
@@ -55,47 +52,46 @@ const journey = [
 ];
 
 const speedups = [
-  ['Понять требования', 'пересчитывать вручную', 'сразу в форме'],
-  ['Подобрать сервер', 'таблица на каждый вариант', 'один расчёт сравнивает все'],
-  ['Проверить прогноз', 'искать сервер, переносить цифры', 'сервер находится сам'],
-  ['Сделать предложение', 'отдельный файл', 'из сравнения в один клик'],
+  ['Перенести требования', 'переписать ТЗ в свою таблицу', 'три шага формы – как в ТЗ'],
+  ['Подобрать сервер', 'считать каждую видеокарту отдельно', 'все карты и серверы в одном расчёте'],
+  ['Проверить скорость', 'искать свободный сервер и гонять тест', 'тест на стенде одной кнопкой'],
+  ['Отдать заказчику', 'собирать предложение в отдельном файле', 'КП и ссылка прямо из сравнения'],
 ];
 
-const shots = [
-  {
-    key: 'models',
-    label: 'Что потянет сборка',
-    image: '/product-models.webp',
-    alt: 'Какие модели потянет 8 × NVIDIA H100 SXM: 32 из 37 моделей каталога, память и скорость по каждой',
-  },
-  {
-    key: 'wizard',
-    label: 'Новый расчёт',
-    image: '/product-wizard.webp',
-    alt: 'Первый шаг расчёта: выбор модели и точности весов',
-  },
-];
-
-// Где на снимке «Что потянет сборка» стоят детали (доли кадра 2400 × 1520)
+// Снимки – настоящий интерфейс на демоданных, 2400 × 1520 (кадр 1200 × 760 при 2×).
+// Метки – границы настоящих элементов страницы, измеренные при съёмке (доли кадра).
+const heroShot = {
+  image: '/product-result.webp',
+  alt: 'Результат подбора под Llama 3.3 70B: рекомендованный вариант, серверы, скорость и стоимость, все подходящие конфигурации',
+};
 const heroMarkers: Marker[] = [
-  // Координаты – границы настоящих элементов страницы, измеренные при съёмке
+  { n: 1, x1: 0.02, y1: 0.1579, x2: 0.98, y2: 0.2526, tag: 'tl' },
+  { n: 2, x1: 0.02, y1: 0.2789, x2: 0.98, y2: 0.4105, tag: 'tl' },
+  { n: 3, x1: 0.0208, y1: 0.6546, x2: 0.9792, y2: 0.7507, tag: 'tl' },
+  { n: 4, x1: 0.6308, y1: 0.4447, x2: 0.7733, y2: 0.4868, tag: 'tr' },
+];
+const heroNotes = [
+  'Готовый ответ: какая видеокарта и какой сервер',
+  'Сколько серверов, какую нагрузку выдержит и сколько стоит',
+  'Все подходящие варианты – дешёвые наверху',
+  'Два варианта – в сравнение и коммерческое предложение',
+];
+
+const modelsShot = {
+  image: '/product-models.webp',
+  alt: 'Какие модели потянет 8 × NVIDIA H100 SXM: 32 из 37 моделей каталога, память и скорость по каждой',
+};
+const modelsMarkers: Marker[] = [
   { n: 1, x1: 0.2592, y1: 0.5451, x2: 0.4858, y2: 0.6109, tag: 'tl' },
   { n: 2, x1: 0.071, y1: 0.782, x2: 0.179, y2: 0.816, tag: 'tr' },
   { n: 3, x1: 0.4305, y1: 0.7595, x2: 0.6654, y2: 0.8095, tag: 'tr' },
   { n: 4, x1: 0.7608, y1: 0.7545, x2: 0.8592, y2: 0.8146, tag: 'tl' },
 ];
-
-const heroNotes = [
+const modelsNotes = [
   'Тип нагрузки: чат, поиск по документам или пакетная обработка',
   'Поместится ли нейросеть и сколько видеокарт нужно',
   'Сколько памяти видеокарт она займёт',
   'Как быстро ответит: первое слово и скорость текста',
-];
-
-const highlights: [LucideIcon, string, string][] = [
-  [Gauge, 'Скорость каждой нейросети', 'первое слово и скорость текста'],
-  [Server, 'Память по частям', 'сама нейросеть, история диалога и запас'],
-  [ListChecks, 'Почему вариант не подошёл', 'причина у каждого отказа'],
 ];
 
 /** Снимок интерфейса в рамке браузера. Без увеличения: при зуме снимок теряет чёткость. */
@@ -161,10 +157,23 @@ function Shot({
   );
 }
 
+function Notes({ notes }: { notes: string[] }) {
+  return (
+    <ol className="mt-8 grid gap-x-8 gap-y-3 text-left text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4">
+      {notes.map((note, index) => (
+        <li key={note} className="flex gap-3">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#1570ef] text-xs font-bold text-white">
+            {index + 1}
+          </span>
+          {note}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }) {
-  const [shot, setShot] = useState(1);
   const entry = (to: string) => (signedIn ? { to } : { to: '/login', state: { from: to } });
-  const shown = shots[shot];
 
   return (
     <div className="min-h-dvh bg-white text-slate-950 antialiased">
@@ -179,7 +188,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               Как работает
             </a>
             <a className="hover:text-slate-950" href="#product">
-              Интерфейс
+              Свой сервер
             </a>
           </nav>
           <Link
@@ -225,17 +234,8 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           </div>
 
           <div className="relative mx-auto max-w-[1120px] px-5 pb-20 sm:px-8">
-            <Shot image={shots[0].image} alt={shots[0].alt} priority markers={heroMarkers} />
-            <ol className="mt-8 grid gap-x-8 gap-y-3 text-left text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4">
-              {heroNotes.map((note, index) => (
-                <li key={note} className="flex gap-3">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#1570ef] text-xs font-bold text-white">
-                    {index + 1}
-                  </span>
-                  {note}
-                </li>
-              ))}
-            </ol>
+            <Shot image={heroShot.image} alt={heroShot.alt} priority markers={heroMarkers} />
+            <Notes notes={heroNotes} />
           </div>
         </section>
 
@@ -335,64 +335,43 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
         </section>
 
         <section id="product" className="mx-auto max-w-[1240px] scroll-mt-20 px-5 py-24 sm:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <p className="text-sm font-semibold tracking-wide text-[#1570ef] uppercase">
-                Интерфейс
-              </p>
-              <h2 className="mt-3 text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
-                Всё видно сразу
-              </h2>
-            </div>
-            <div role="tablist" className="inline-flex rounded-full bg-slate-100 p-1">
-              {shots.map(({ key, label }, index) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={shot === index}
-                  onClick={() => setShot(index)}
-                  className={cn(
-                    'rounded-full px-5 py-2 text-sm font-semibold transition',
-                    shot === index
-                      ? 'bg-white text-slate-950 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="text-sm font-semibold tracking-wide text-[#1570ef] uppercase">
+            Сервер уже есть
+          </p>
+          <h2 className="mt-3 max-w-[760px] text-4xl leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
+            Покажем, какие нейросети на нём пойдут
+          </h2>
+          <p className="mt-4 max-w-[620px] text-lg text-slate-600">
+            Задача «Что потянет сборка»: выберите видеокарты заказчика – сервис проверит каждую
+            нейросеть из каталога.
+          </p>
           <div className="mt-10">
-            <Shot key={shown.key} image={shown.image} alt={shown.alt} />
+            <Shot image={modelsShot.image} alt={modelsShot.alt} markers={modelsMarkers} />
           </div>
-          <div className="mt-8 grid gap-4 text-sm text-slate-600 sm:grid-cols-3">
-            {highlights.map(([ItemIcon, title, text]) => (
-              <div key={title} className="flex gap-3">
-                <ItemIcon className="mt-0.5 size-5 shrink-0 text-[#1570ef]" aria-hidden />
-                <p>
-                  <span className="font-semibold text-slate-900">{title}</span> – {text}
-                </p>
-              </div>
-            ))}
-          </div>
+          <Notes notes={modelsNotes} />
         </section>
 
         <section className="mx-auto max-w-[1240px] px-5 pb-24 sm:px-8">
-          <div className="overflow-hidden rounded-3xl ring-1 ring-slate-200">
-            <div className="grid grid-cols-[1.3fr_1fr_1fr] bg-slate-50 px-6 py-4 text-sm font-semibold text-slate-500 sm:px-8">
-              <span>Работа инженера</span>
-              <span>Раньше</span>
-              <span className="text-[#1570ef]">Теперь</span>
+          <h2 className="text-3xl leading-tight font-extrabold tracking-[-0.03em] sm:text-4xl">
+            Вручную – до двух дней.
+            <br />В сервисе – минуты.
+          </h2>
+          <div className="mt-8 overflow-hidden rounded-3xl ring-1 ring-slate-200">
+            <div className="hidden grid-cols-[1fr_1.2fr_1.2fr] gap-6 bg-slate-50 px-8 py-4 text-sm font-semibold sm:grid">
+              <span className="text-slate-500">Шаг</span>
+              <span className="text-slate-500">Вручную</span>
+              <span className="text-[#1570ef]">В сервисе</span>
             </div>
             {speedups.map(([title, before, after]) => (
               <div
                 key={title}
-                className="grid grid-cols-[1.3fr_1fr_1fr] items-center gap-3 border-t border-slate-100 px-6 py-5 sm:px-8"
+                className="grid gap-2 border-t border-slate-100 px-6 py-5 first:border-t-0 sm:grid-cols-[1fr_1.2fr_1.2fr] sm:items-center sm:gap-6 sm:px-8 sm:first:border-t"
               >
                 <span className="font-semibold">{title}</span>
-                <span className="text-slate-500 line-through decoration-slate-300">{before}</span>
+                <span className="flex items-center gap-2 text-slate-500">
+                  <X className="size-4 shrink-0 text-slate-400" aria-hidden />
+                  {before}
+                </span>
                 <span className="flex items-center gap-2 font-medium">
                   <Check className="size-4 shrink-0 text-emerald-500" aria-hidden />
                   {after}

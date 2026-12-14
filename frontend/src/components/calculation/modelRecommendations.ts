@@ -153,7 +153,7 @@ function scoreModelForTask(
       factors.push(`Оптимальный класс ${params}B для корпоративного ассистента`);
     } else if (params >= 7 && params < 25) {
       score += 24;
-      factors.push(`Компактная модель ${params}B — невысокая стоимость кластера`);
+      factors.push(`Компактная модель ${params}B – невысокая стоимость кластера`);
     } else if (params > 90) {
       score += 26;
       factors.push(`Флагманский масштаб ${params}B для сложных рассуждений`);
@@ -178,7 +178,7 @@ function scoreModelForTask(
     }
 
     const summary = f.isMoE
-      ? `Быстрый MoE (${active}B акт. из ${params}B) — сильный баланс качества и стоимости`
+      ? `Быстрый MoE (${active}B акт. из ${params}B) – сильный баланс качества и стоимости`
       : params >= 25
         ? 'Сбалансированный класс для инструкций, RAG и вызова инструментов'
         : 'Компактный вариант с минимальными требованиями к VRAM';
@@ -195,15 +195,15 @@ function scoreModelForTask(
       score += 42;
       factors.push(
         f.isMoE
-          ? `Всего ${active}B активных параметров (MoE) — высокая скорость отклика`
-          : `Компактные ${active}B параметров — низкие TTFT и TPOT`
+          ? `Всего ${active}B активных параметров (MoE) – высокая скорость отклика`
+          : `Компактные ${active}B параметров – низкие TTFT и TPOT`
       );
     } else if (active <= 24) {
       score += 30;
-      factors.push(`${active}B активных параметров — хороший баланс скорости и качества`);
+      factors.push(`${active}B активных параметров – хороший баланс скорости и качества`);
     } else if (active <= 40) {
       score += 20;
-      factors.push(`${active}B активных параметров — выше задержка, но богаче ответы`);
+      factors.push(`${active}B активных параметров – выше задержка, но богаче ответы`);
     } else {
       score += 8;
       factors.push(`Тяжёлая модель (${active}B акт.) избыточна для короткого чата`);
@@ -212,10 +212,10 @@ function scoreModelForTask(
     if (f.estimatedMinVramGb != null) {
       if (f.estimatedMinVramGb <= 24) {
         score += 18;
-        factors.push(`От ~${f.estimatedMinVramGb} ГБ VRAM — помещается на 1 GPU`);
+        factors.push(`От ~${f.estimatedMinVramGb} ГБ VRAM – помещается на 1 GPU`);
       } else if (f.estimatedMinVramGb <= 60) {
         score += 11;
-        factors.push(`От ~${f.estimatedMinVramGb} ГБ VRAM — компактное размещение`);
+        factors.push(`От ~${f.estimatedMinVramGb} ГБ VRAM – компактное размещение`);
       } else {
         factors.push(`Требует от ~${f.estimatedMinVramGb} ГБ VRAM под веса`);
       }
@@ -232,7 +232,7 @@ function scoreModelForTask(
         ? 'Минимальная задержка и низкая цена за токен для живых диалогов'
         : active <= 35
           ? 'Уверенные диалоги и сложные уточнения без кратного роста кластера'
-          : 'Тяжёлый флагман — оправдан только для сложных экспертных консультаций';
+          : 'Тяжёлый флагман – оправдан только для сложных экспертных консультаций';
     return {
       score: clampScore(contextFits ? score : Math.min(score - 45, 35)),
       summary,
@@ -251,12 +251,12 @@ function scoreModelForTask(
     const kvPts = kvEfficiencyScore(f.kvPer1kTokensMb, 24);
     score += kvPts;
     if (f.kvPer1kTokensMb != null) {
-      factors.push(`GQA KV-кэш ${f.kvPer1kTokensMb} МБ / 1K ток. — экономит память на контексте`);
+      factors.push(`GQA KV-кэш ${f.kvPer1kTokensMb} МБ / 1K ток. – экономит память на контексте`);
     }
 
     if (f.isMultimodal) {
       score += 12;
-      factors.push('Поддержка изображений — распознаёт сканы, схемы и таблицы');
+      factors.push('Поддержка изображений – распознаёт сканы, схемы и таблицы');
     }
 
     if (params >= 25) {
@@ -285,13 +285,13 @@ function scoreModelForTask(
       factors.push('Специализированная модель для генерации и рефакторинга кода');
     } else if (f.isMoE && params >= 100) {
       score += 38;
-      factors.push(`Крупный MoE ${params}B (${active}B акт.) — высокий уровень логики и кода`);
+      factors.push(`Крупный MoE ${params}B (${active}B акт.) – высокий уровень логики и кода`);
     } else if (params >= 65) {
       score += 34;
       factors.push(`Крупная модель ${params}B для сложных архитектурных задач`);
     } else if (params >= 27) {
       score += 30;
-      factors.push(`Класс ${params}B — уверенная генерация кода и анализ ошибок`);
+      factors.push(`Класс ${params}B – уверенная генерация кода и анализ ошибок`);
     } else if (params >= 7) {
       score += 18;
       factors.push(`Компактная модель ${params}B для простых подсказок и сниппетов`);
@@ -327,13 +327,13 @@ function scoreModelForTask(
   // batch: максимальный throughput и минимальная цена при 128 одновременных сессиях.
   if (active > 0 && active <= 9) {
     score += 34;
-    factors.push(`${active}B активных параметров — максимальная пропускная способность`);
+    factors.push(`${active}B активных параметров – максимальная пропускная способность`);
   } else if (active <= 25) {
     score += 24;
-    factors.push(`${active}B активных параметров — умеренный бюджет вычислений`);
+    factors.push(`${active}B активных параметров – умеренный бюджет вычислений`);
   } else {
     score += 10;
-    factors.push(`${active}B активных параметров — ниже throughput на 128 сессиях`);
+    factors.push(`${active}B активных параметров – ниже throughput на 128 сессиях`);
   }
 
   const kvPts = kvEfficiencyScore(f.kvPer1kTokensMb, 24);
@@ -344,7 +344,7 @@ function scoreModelForTask(
 
   if (f.estimatedMinVramGb != null && f.estimatedMinVramGb <= 45) {
     score += 12;
-    factors.push(`Компактные веса (~${f.estimatedMinVramGb} ГБ) — больше реплик на сервер`);
+    factors.push(`Компактные веса (~${f.estimatedMinVramGb} ГБ) – больше реплик на сервер`);
   }
   if (f.hasCompactQuant) {
     score += 10;
