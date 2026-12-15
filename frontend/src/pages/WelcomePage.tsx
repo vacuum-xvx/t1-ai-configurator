@@ -3,14 +3,12 @@ import { Link } from 'react-router';
 import {
   ArrowRight,
   ArrowUpRight,
-  Check,
   FlaskConical,
   Layers,
   Link2,
   Sparkles,
   Tag,
   TrendingUp,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 import ModelLogo from '@/components/ModelLogo';
@@ -64,25 +62,6 @@ const journey = [
   ['Расчёт', 'Сколько видеокарт нужно, как быстро они работают и сколько стоят'],
   ['Проверка', 'Тест на настоящем сервере уточняет прогноз'],
   ['Предложение', 'Сравнение двух вариантов — ссылкой или документом'],
-];
-
-const speedups = [
-  ['Перенести требования', 'Переписать ТЗ в таблицу', 'Заполнить форму за три шага'],
-  [
-    'Подобрать сервер',
-    'Считать каждую видеокарту отдельно',
-    'Сравнить карты и серверы в одном расчёте',
-  ],
-  [
-    'Проверить скорость',
-    'Найти свободный сервер и запустить тест',
-    'Запустить тест на стенде одной кнопкой',
-  ],
-  [
-    'Отдать заказчику',
-    'Собрать предложение в отдельном файле',
-    'Поделиться предложением прямо из сравнения',
-  ],
 ];
 
 // Скриншоты приложения на демоданных. Координаты рамок указаны в долях кадра 2400 × 1520.
@@ -451,63 +430,6 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           </div>
           <div className="mt-8">
             <ProductPreview preview={modelsPreview} />
-          </div>
-        </section>
-
-        <section aria-labelledby="comparison-title" className={cn(container, 'pb-14 md:pb-20')}>
-          <h2
-            id="comparison-title"
-            className="text-2xl leading-tight font-extrabold tracking-[-0.03em] sm:text-[32px]"
-          >
-            Вручную — до двух дней.
-            <br />В сервисе — минуты.
-          </h2>
-          <div className="mt-7 overflow-hidden rounded-3xl border border-border/70">
-            <table
-              aria-labelledby="comparison-title"
-              className="w-full table-fixed text-left text-xs sm:text-sm"
-            >
-              <thead className="bg-sidebar text-muted-foreground">
-                <tr>
-                  <th scope="col" className="w-[28%] px-2 py-3 font-semibold sm:px-6">
-                    Шаг
-                  </th>
-                  <th scope="col" className="w-[35%] px-2 py-3 font-semibold sm:px-6">
-                    Вручную
-                  </th>
-                  <th scope="col" className="px-2 py-3 font-semibold text-link sm:px-6">
-                    В сервисе
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {speedups.map(([step, before, after]) => (
-                  <tr key={step} className="border-t border-border/45 [&>*]:align-top">
-                    <th scope="row" className="px-2 py-3 font-semibold sm:px-6 sm:py-4">
-                      {step}
-                    </th>
-                    <td className="px-2 py-3 text-muted-foreground sm:px-6 sm:py-4">
-                      <span className="flex items-start gap-2">
-                        <X
-                          className="mt-0.5 hidden size-3.5 shrink-0 text-slate-400 sm:block"
-                          aria-hidden
-                        />
-                        {before}
-                      </span>
-                    </td>
-                    <td className="px-2 py-3 font-medium sm:px-6 sm:py-4">
-                      <span className="flex items-start gap-2">
-                        <Check
-                          className="mt-0.5 hidden size-3.5 shrink-0 text-emerald-700 sm:block"
-                          aria-hidden
-                        />
-                        {after}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </section>
 
