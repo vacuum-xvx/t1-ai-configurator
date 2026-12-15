@@ -99,6 +99,10 @@ export interface StandRunJobDialogProps {
     gpuCount?: number;
     tp?: number;
     cpuOffloadGb?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    concurrency?: number;
+    weightsPrecision?: string;
   };
 }
 
@@ -179,11 +183,13 @@ function StandRunJobForm({
   const [offloadGb, setOffloadGb] = useState(
     initial?.cpuOffloadGb ? String(initial.cpuOffloadGb) : ''
   );
-  const [weightsChoice, setWeightsPrecision] = useState<string>('BF16');
+  const [weightsChoice, setWeightsPrecision] = useState<string>(
+    initial?.weightsPrecision ?? 'BF16'
+  );
   const [kvChoice, setKvPrecision] = useState<string>('BF16');
-  const [inputTokens, setInputTokens] = useState('1024');
-  const [outputTokens, setOutputTokens] = useState('256');
-  const [concurrency, setConcurrency] = useState('8');
+  const [inputTokens, setInputTokens] = useState(String(initial?.inputTokens ?? 1024));
+  const [outputTokens, setOutputTokens] = useState(String(initial?.outputTokens ?? 256));
+  const [concurrency, setConcurrency] = useState(String(initial?.concurrency ?? 8));
   const [requestRate, setRequestRate] = useState('');
   const [benchTool, setBenchTool] = useState<StandBenchTool>('VLLM_BENCH');
   const [targetOnly, setTargetOnly] = useState(true);

@@ -355,6 +355,10 @@ export interface RejectedCandidate {
   tp?: number | null;
   code?: string | null;
   reason?: string | null;
+  /** Не хватает видеопамяти, ГБ (только MEMORY_NOT_FIT; в старых расчётах нет). */
+  missingMemoryGb?: number | null;
+  /** Вес модели при этой точности, ГБ. */
+  weightsGb?: number | null;
 }
 
 export interface CalculationDetails {

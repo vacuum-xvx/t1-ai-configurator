@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
 import { useIsDemo } from '@/lib/role';
+import { offloadEstimate, useOffloadStands } from '@/lib/offload';
 import PaginationBar from '@/components/ui/pagination-bar';
 import {
   Select,
@@ -236,30 +237,6 @@ function VramBar({ row, fallbackAvailableGb }: { row: Row; fallbackAvailableGb?:
   );
 }
 
-/** Подключённые SSH-стенды с автоуправлением и этой картой: на них сервис сам задаст выгрузку. */
-function useOffloadStands(gpuId: number, enabled: boolean) {
-  const [stands, setStands] = useState<Stand[] | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    api.getStands(controller.signal).then(
-      (items) =>
-        setStands(
-          items.filter(
-            (stand) =>
-              stand.status === 'ONLINE' &&
-              stand.ssh?.enabled &&
-              stand.ssh.autoManage &&
-              stand.gpu?.id === gpuId
-          )
-        ),
-      () => setStands([])
-    );
-    return () => controller.abort();
-  }, [gpuId, enabled]);
-  return stands;
-}
-
 function OffloadDemo({
   rows,
   ramGb,
@@ -272,7 +249,8 @@ function OffloadDemo({
   const [enabled, setEnabled] = useState(false);
   const demo = useIsDemo();
   // Проверка на стенде – по просьбе заказчика выгрузку предлагаем только при ручном запуске
-  const stands = useOffloadStands(gpuId, enabled && !demo);
+  const allStands = useOffloadStands(enabled && !demo);
+  const stands = allStands && allStands.filter((stand) => stand.gpu?.id === gpuId);
   const [launch, setLaunch] = useState<{
     stand: Stand;
     modelId: number;
@@ -297,9 +275,12 @@ function OffloadDemo({
     .map((row) => {
       // API rounds the total deficit to tenths of a decimal GB. Round the per-GPU budget upwards.
       const tp = row.selectedGpuCount!;
-      const needed = Math.ceil(((row.missingMemoryGb! + 0.05) / tp) * 10) / 10;
-      const total = Math.round(needed * tp * 10) / 10;
-      return { row, tp, total, needed, possible: total < row.weightsGb! };
+      const {
+        perCard: needed,
+        total,
+        possible,
+      } = offloadEstimate(row.missingMemoryGb!, tp, row.weightsGb!);
+      return { row, tp, total, needed, possible };
     })
     .sort((a, b) => a.total - b.total);
   const helps = estimates.filter(({ possible }) => possible);

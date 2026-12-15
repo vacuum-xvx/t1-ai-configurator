@@ -78,7 +78,11 @@ public record CalculationResponseDto(
             String platformName,
             Integer tp,
             String code,
-            String reason
+            String reason,
+            /** Сколько видеопамяти не хватает (ГБ) – для оценки выгрузки весов в ОЗУ; null – не про память. */
+            java.math.BigDecimal missingMemoryGb,
+            /** Вес модели при этой точности (ГБ) – выгрузка не поможет, если не хватает больше. */
+            java.math.BigDecimal weightsGb
     ) {}
 
     public record ResultDto(

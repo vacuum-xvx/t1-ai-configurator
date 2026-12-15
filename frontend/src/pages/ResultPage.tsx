@@ -1,6 +1,8 @@
 import TokenPair from '@/components/ui/TokenPair';
 import ShareLinkButton from '@/components/ui/ShareLinkButton';
 import { useIsDemo } from '@/lib/role';
+import { offloadEstimate, offloadStandFor, useOffloadStands } from '@/lib/offload';
+import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
 import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import {
@@ -22,6 +24,7 @@ import type {
   CalculationInput,
   Gpu,
   RejectedCandidate,
+  Stand,
   StandJob,
 } from '@/api-types';
 import type { CalculationForm, ResultState } from '@/calculation-form';
@@ -58,13 +61,20 @@ import {
 } from '@/components/result/result-data';
 import '@/components/result/result-candidates.css';
 
-const shortCandidateHeadings: Partial<Record<CandidateColumn['field'], string>> = {
-  servers: 'Серв.',
-  totalPowerKw: 'кВт',
-  ttftMs: 'TTFT, мс',
-  tpotMs: 'TPOT, мс',
-  achievedRps: 'RPS',
-  totalTcoRub: 'TCO, млн ₽',
+// Шапка в две строки у всех столбцов: сверху короткое название, снизу единица –
+// так строки шапки совпадают, а длинные «CAPEX, млн ₽» не рвутся как попало
+const shortCandidateHeadings: Partial<Record<CandidateColumn['field'], [string, string]>> = {
+  tp: ['TP', ''],
+  sessionsPerCopy: ['Батч', ''],
+  totalCards: ['Карт', ''],
+  servers: ['Серв.', ''],
+  racks: ['Стоек', ''],
+  totalPowerKw: ['Мощн.', 'кВт'],
+  ttftMs: ['TTFT', 'мс'],
+  tpotMs: ['TPOT', 'мс'],
+  achievedRps: ['RPS', 'запр/с'],
+  capexRub: ['CAPEX', 'млн ₽'],
+  totalTcoRub: ['TCO', 'млн ₽'],
 };
 
 function candidateHeading(column: CandidateColumn) {
@@ -390,12 +400,68 @@ function ResultSearch({
   );
 }
 
-function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
+/** Сколько вынести в ОЗУ, чтобы вариант запустился, и тест с выгрузкой на подходящем стенде. */
+function OffloadCell({
+  row,
+  stand,
+  canTest,
+  onTest,
+}: {
+  row: RejectedCandidate;
+  stand: Stand | null;
+  canTest: boolean;
+  onTest: (stand: Stand, perCard: number) => void;
+}) {
+  if (row.code !== 'MEMORY_NOT_FIT' || !row.missingMemoryGb || !row.weightsGb || !row.tp) {
+    return <span className="text-muted-foreground">–</span>;
+  }
+  const { perCard, total, possible } = offloadEstimate(row.missingMemoryGb, row.tp, row.weightsGb);
+  if (!possible) return <span className="text-muted-foreground">не поможет</span>;
+  return (
+    <div className="grid justify-items-start gap-1">
+      <span className="whitespace-nowrap tabular-nums">
+        {formatNumber(total, 1)} ГБ
+        {row.tp > 1 && (
+          <span className="text-muted-foreground">
+            {' '}
+            · по {formatNumber(perCard, 1)} с каждой из {row.tp} карт
+          </span>
+        )}
+      </span>
+      {stand && canTest && (
+        <Button type="button" variant="outline" size="xs" onClick={() => onTest(stand, perCard)}>
+          Тест с выгрузкой
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function RejectedCandidates({
+  rows,
+  input,
+}: {
+  rows: RejectedCandidate[];
+  input?: CalculationInput;
+}) {
+  const demo = useIsDemo();
+  // Выгрузка в ОЗУ – только там, где не хватило памяти, и только ручной тест (так решили с заказчиком)
+  const offloadRows = rows.filter(
+    (row) => row.code === 'MEMORY_NOT_FIT' && row.missingMemoryGb && row.weightsGb && row.tp
+  );
+  const stands = useOffloadStands(offloadRows.length > 0 && !demo);
+  const modelId = input?.model?.modelId;
+  const [launch, setLaunch] = useState<{
+    stand: Stand;
+    row: RejectedCandidate;
+    perCard: number;
+  } | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const filtered = rows.filter((row) =>
-    matchesQuery(query, row.gpuName, row.platformName, row.reason, row.code)
-  );
+  // Нехватка памяти – наверх: только там поможет выгрузка в ОЗУ
+  const filtered = rows
+    .filter((row) => matchesQuery(query, row.gpuName, row.platformName, row.reason, row.code))
+    .sort((a, b) => Number(b.code === 'MEMORY_NOT_FIT') - Number(a.code === 'MEMORY_NOT_FIT'));
   const pageCount = Math.max(1, Math.ceil(filtered.length / RESULT_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageRows = filtered.slice(
@@ -428,7 +494,12 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
           <table className="w-full min-w-96 text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
-                {['GPU', 'Платформа', 'Причина'].map((label) => (
+                {[
+                  'GPU',
+                  'Платформа',
+                  'Причина',
+                  ...(offloadRows.length ? ['Выгрузка в ОЗУ'] : []),
+                ].map((label) => (
                   <th key={label} scope="col" className="px-4 py-2 font-medium">
                     {label}
                   </th>
@@ -443,6 +514,16 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
                   </th>
                   <td className="px-4 py-2">{displayText(row.platformName) ?? '–'}</td>
                   <td className="px-4 py-2">{formatRejectionReason(row.reason, row.code)}</td>
+                  {offloadRows.length > 0 && (
+                    <td className="px-4 py-2">
+                      <OffloadCell
+                        row={row}
+                        stand={offloadStandFor(stands, row.gpuId, row.tp ?? 1)}
+                        canTest={modelId != null}
+                        onTest={(stand, perCard) => setLaunch({ stand, row, perCard })}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -465,6 +546,26 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
         <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
           Отсеянных вариантов нет.
         </p>
+      )}
+      {launch && modelId != null && (
+        <StandRunJobDialog
+          stand={launch.stand}
+          models={[]}
+          gpus={[]}
+          initial={{
+            modelId,
+            gpuId: launch.row.gpuId ?? undefined,
+            gpuCount: launch.row.tp ?? 1,
+            tp: launch.row.tp ?? 1,
+            cpuOffloadGb: launch.perCard,
+            inputTokens: input?.load?.inputTokens,
+            outputTokens: input?.load?.outputTokens,
+            concurrency: input?.load?.sessionsPerCopy,
+            weightsPrecision: input?.weightsPrecision ?? undefined,
+          }}
+          onClose={() => setLaunch(null)}
+          onCreated={() => setLaunch(null)}
+        />
       )}
     </details>
   );
@@ -1048,20 +1149,28 @@ function ResultContent({ data }: { data: ResultState }) {
                         aria-label={shortHeading ? heading : undefined}
                         title={shortHeading ? heading : undefined}
                         className={
-                          'px-1 py-3 font-medium ' +
+                          // Все заголовки по нижнему краю – шапка ровная, даже если «CAPEX, млн ₽» в две строки;
+                          // числа – по правому краю, как сами значения
+                          'px-1 py-3 align-bottom font-medium ' +
                           (column.digits != null || column.money ? 'text-right' : 'text-left')
                         }
                       >
-                        {shortHeading ?? heading}
+                        <span className="block whitespace-nowrap">
+                          {shortHeading?.[0] ?? heading}
+                        </span>
+                        <span className="block text-[11px] font-normal whitespace-nowrap text-muted-foreground">
+                          {shortHeading?.[1] || '\u00a0'}
+                        </span>
                       </th>
                     );
                   })}
                   <th
                     scope="col"
                     role="columnheader"
-                    className="candidate-speed px-1 py-3 text-left font-medium"
+                    className="candidate-speed px-1 py-3 text-left align-bottom font-medium"
                   >
-                    Статус скорости
+                    <span className="block whitespace-nowrap">Статус скорости</span>
+                    <span className="block text-[11px]">{'\u00a0'}</span>
                   </th>
                   <th scope="col" role="columnheader" className="candidate-actions px-2">
                     <span className="sr-only">Действия</span>
@@ -1338,7 +1447,7 @@ function ResultContent({ data }: { data: ResultState }) {
         />
       </section>
 
-      {rejected.length > 0 && <RejectedCandidates rows={rejected} />}
+      {rejected.length > 0 && <RejectedCandidates rows={rejected} input={effectiveInput} />}
       {openTestId && <TestDetailsDialog id={openTestId} onClose={() => setOpenTestId(null)} />}
       {canSavePreset && presetCandidate && (
         <CandidatePresetDialog
