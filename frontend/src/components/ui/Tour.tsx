@@ -16,8 +16,8 @@ const allSteps: { target?: string; path?: string; title: string; text: string }[
   {
     target: 'tasks',
     path: '/',
-    title: 'Начните с задачи',
-    text: '«Новая сборка» – подобрать сервер с нуля. «Своё оборудование» – проверить сервер заказчика и понять, что докупить. «Что потянет сборка» – какие нейросети пойдут на этом сервере.',
+    title: 'Что нужно сделать?',
+    text: '«Новая сборка» – подобрать сервер под модель.\n«Своё оборудование» – проверить, хватит ли сервера заказчика.\n«Что потянет сборка» – подобрать модели для сервера.',
   },
   {
     target: 'wizard',
@@ -202,6 +202,9 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
   cardTop = Math.min(Math.max(GAP, cardTop), Math.max(GAP, viewH - cardHeight - GAP));
   cardLeft = Math.min(Math.max(GAP, cardLeft), viewW - cardWidth - GAP);
 
+  const snap = (value: number) =>
+    Math.round(value * window.devicePixelRatio) / window.devicePixelRatio;
+
   // Двигаем через transform – его анимирует видеокарта; top/left с огромной тенью-затемнением
   // перерисовывали весь экран на каждом кадре и подёргивались
   const move = animate
@@ -240,12 +243,14 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
         aria-labelledby="tour-title"
         className="fixed z-[61] overflow-hidden rounded-2xl bg-background shadow-2xl animate-in duration-500 fade-in motion-reduce:transition-none"
         style={{
-          top: 0,
-          left: 0,
+          top: snap(cardTop),
+          left: snap(cardLeft),
           width: cardWidth,
-          transform: `translate3d(${cardLeft}px, ${cardTop}px, 0)`,
-          willChange: 'transform',
-          transition: move,
+          maxHeight: viewH - 2 * GAP,
+          overflowY: 'auto',
+          transition: animate
+            ? ['top', 'left'].map((prop) => prop + ' ' + MOVE_MS + 'ms ' + EASE).join(', ')
+            : 'none',
         }}
       >
         <div className="h-1.5 bg-muted">
@@ -272,14 +277,13 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
             </button>
           </div>
           {/* key – чтобы текст нового шага мягко проявлялся, а не подменялся */}
-          <div
-            key={step}
-            className="animate-in duration-500 fade-in slide-in-from-bottom-2 motion-reduce:animate-none"
-          >
+          <div key={step} className="animate-in duration-200 fade-in motion-reduce:animate-none">
             <h2 id="tour-title" className="mt-4 text-2xl leading-tight font-bold">
               {current.title}
             </h2>
-            <p className="mt-3 text-[17px] leading-7 text-muted-foreground">{current.text}</p>
+            <p className="mt-3 text-base leading-7 whitespace-pre-line text-foreground/90">
+              {current.text}
+            </p>
           </div>
           <div className="mt-6 flex items-center gap-2">
             <button

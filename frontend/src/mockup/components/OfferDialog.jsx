@@ -27,7 +27,7 @@ function dateStr(d) {
 
 function OfferDocument({ form, variant, alternatives, calcParams, user }) {
   const k = 1 + form.vat / 100;
-  const money = (v) => (v == null ? '—' : `${num(v * k, 1)} млн ₽`);
+  const money = (v) => (v == null ? '–' : `${num(v * k, 1)} млн ₽`);
   const today = new Date();
   const until = new Date(today.getTime() + form.days * 86400000);
   const number = `КП-${today.toISOString().slice(2, 10).replace(/-/g, '')}-${variant.id.slice(0, 4).toUpperCase()}`;
@@ -168,7 +168,7 @@ function OfferDocument({ form, variant, alternatives, calcParams, user }) {
                   <td>
                     {a.tco != null && variant.tco != null
                       ? `${a.tco >= variant.tco ? '+' : '−'}${num(Math.abs(a.tco - variant.tco) * k, 1)} млн ₽`
-                      : '—'}
+                      : '–'}
                   </td>
                 </tr>
               ))}

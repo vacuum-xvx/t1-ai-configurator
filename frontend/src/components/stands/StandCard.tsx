@@ -272,7 +272,12 @@ export default function StandCard({
   const standJobs = useMemo(
     () =>
       ownJobs ??
-      jobs.filter((job) => job.stand?.id === stand.id || job.targetStand?.id === stand.id),
+      jobs.filter(
+        (job) =>
+          job.stand?.id === stand.id ||
+          job.targetStand?.id === stand.id ||
+          job.clusterPlan?.nodes.some((n) => n.standId === stand.id)
+      ),
     [ownJobs, jobs, stand.id]
   );
   const failedCount = standJobs.filter((job) => job.status === 'FAILED').length;

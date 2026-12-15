@@ -36,6 +36,8 @@ import type {
   Favorite,
   FavoriteKind,
   StandJobInput,
+  PipelineEstimate,
+  ClusterPlan,
   StandJobRouting,
   StandRegistry,
   StandRegistryInput,
@@ -389,6 +391,13 @@ export const api = {
     request<StandJobRouting>('/stand/jobs/' + encodeURIComponent(id) + '/routing', { signal }),
   cancelStandJob: (id: Id) =>
     request<void>('/stand/jobs/' + encodeURIComponent(id), { method: 'DELETE' }),
+  getClusters: (signal: AbortSignal) => request<ClusterPlan[]>('/stand/jobs/clusters', { signal }),
+  previewCluster: (payload: StandJobInput, signal: AbortSignal) =>
+    request<PipelineEstimate>('/stand/jobs/cluster-preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
+    }),
   createStandJob: (payload: StandJobInput) =>
     request<StandJob>('/stand/jobs', {
       method: 'POST',

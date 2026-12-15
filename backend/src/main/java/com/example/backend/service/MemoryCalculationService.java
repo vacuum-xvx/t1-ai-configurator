@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.calculator.GpuMemoryCalculator;
+import com.example.backend.calculator.GpuMemoryCalculator.PlacementMode;
 import com.example.backend.calculator.GpuMemoryCalculator.PlacementCalculation;
 import com.example.backend.calculator.GpuPerformanceCalculator;
 import com.example.backend.calculator.MemoryCalculation;
@@ -58,11 +59,11 @@ public class MemoryCalculationService {
     private final GpuPerformanceCalculator performanceCalculator = new GpuPerformanceCalculator();
 
     private MemoryCalculationResult calculateForGpu(MemoryCalculationRequest request, ModelParameters model, Gpu gpu, Map<String, BigDecimal> settings) {
-        return calculateForGpu(request, model, gpu, settings, false).getFirst();
+        return calculateForGpu(request, model, gpu, settings, PlacementMode.FIRST).getFirst();
     }
 
     private List<MemoryCalculationResult> calculateForGpu(MemoryCalculationRequest request, ModelParameters model,
-            Gpu gpu, Map<String, BigDecimal> settings, boolean includeGpuVariants) {
+            Gpu gpu, Map<String, BigDecimal> settings, PlacementMode mode) {
 
         if (model.layersCount() <= 0 || model.attentionHeads() <= 0 || model.kvHeads() <= 0 || model.headSize() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Архитектурные параметры модели должны быть больше нуля");
@@ -109,9 +110,7 @@ public class MemoryCalculationService {
         List<PlacementCalculation> placements;
 
         try {
-            placements = includeGpuVariants
-                    ? calculator.calculatePlacementVariants(input)
-                    : List.of(calculator.calculatePlacement(input));
+            placements = calculator.calculatePlacements(input, mode);
         } catch (IllegalArgumentException ex) {
             if (isGpuPrecisionError(ex)) {
                     return List.of(createRejectedGpuResult(
@@ -663,7 +662,7 @@ public class MemoryCalculationService {
                         parameters,
                         gpu,
                         settings == null ? Map.of() : settings,
-                        includeGpuVariants
+                        includeGpuVariants ? PlacementMode.ALL : PlacementMode.FIRST
                 ).stream())
                 .toList();
 
@@ -808,7 +807,7 @@ public class MemoryCalculationService {
                 model.getHeadSize(),
                 model.getMaxContextTokens()
         );
-        return calculateForGpu(calculationRequest, parameters, gpu, null);
+        return calculateForGpu(calculationRequest, parameters, gpu, null, PlacementMode.CATALOG).getFirst();
     }
 
     private String resolveModelPrecision(AiModel model, String requested) {

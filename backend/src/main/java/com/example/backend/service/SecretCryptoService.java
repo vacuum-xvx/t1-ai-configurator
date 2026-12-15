@@ -38,7 +38,7 @@ public class SecretCryptoService {
     private SecretKey deriveKey(String configuredKey) {
         byte[] material;
         if (configuredKey == null || configuredKey.isBlank()) {
-            log.warn("STAND_SECRETS_KEY не задан — используется локальный dev-ключ для шифрования секретов стендов");
+            log.warn("STAND_SECRETS_KEY не задан – используется локальный dev-ключ для шифрования секретов стендов");
             material = "ai-configurator-local-dev-fallback-key".getBytes(StandardCharsets.UTF_8);
         } else {
             material = configuredKey.trim().getBytes(StandardCharsets.UTF_8);
@@ -98,7 +98,7 @@ public class SecretCryptoService {
             byte[] plaintext = cipher.doFinal(ciphertext);
             return new String(plaintext, StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new IllegalStateException("Не удалось расшифровать секрет стенда — проверьте STAND_SECRETS_KEY", e);
+            throw new IllegalStateException("Не удалось расшифровать секрет стенда – проверьте STAND_SECRETS_KEY", e);
         }
     }
 }

@@ -15,4 +15,5 @@ public class WorkerJobClaimRequestDto {
 
     /** Задан ли у исполнителя токен Hugging Face. Только признак, сам токен не передаётся. */
     private Boolean hfToken;
+    private boolean clusterCapable;
 }

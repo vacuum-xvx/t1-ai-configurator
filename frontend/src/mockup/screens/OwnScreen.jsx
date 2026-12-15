@@ -481,7 +481,7 @@ export default function OwnScreen() {
         </Button>
       </form>
 
-      {/* Правая часть — лаконичный вердикт, 3 карточки и чистая таблица решений */}
+      {/* Правая часть – лаконичный вердикт, 3 карточки и чистая таблица решений */}
       <div className="flex flex-col gap-5 min-w-0">
         <div
           className={`rounded-2xl border px-5 py-4 flex gap-3.5 items-start ${
@@ -529,7 +529,7 @@ export default function OwnScreen() {
           />
           <MetricCard
             label="TTFT / TPOT, p99"
-            value={singleCopyEval.ttft ? `${singleCopyEval.ttft} / ${singleCopyEval.tpot} мс` : '—'}
+            value={singleCopyEval.ttft ? `${singleCopyEval.ttft} / ${singleCopyEval.tpot} мс` : '–'}
             hint={`Норма: ≤ ${ttft} / ${tpot} мс`}
           />
           <MetricCard
@@ -537,7 +537,7 @@ export default function OwnScreen() {
             value={
               singleCopyEval.serverKw
                 ? `${num(singleCopyEval.serverKw * activeServers, 1)} кВт`
-                : '—'
+                : '–'
             }
             hint={`${activeServers} серв.`}
           />

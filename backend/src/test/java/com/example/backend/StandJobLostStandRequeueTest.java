@@ -74,6 +74,21 @@ class StandJobLostStandRequeueTest {
     }
 
     @Test
+    void lostStandDuringCancellationDoesNotRetry() {
+        StandJobRepository jobs = mock(StandJobRepository.class);
+        StandJob job = lostJob(0);
+        job.setStatus(StandJobStatus.CANCELLING);
+        when(jobs.findByStatusIn(any())).thenReturn(List.of(job));
+
+        scheduler(jobs).recoverStaleAndTimedOutJobs();
+
+        assertEquals(StandJobStatus.CANCELLED, job.getStatus());
+        assertEquals("Отменена", job.getProgressStage());
+        assertEquals(0, job.getAttempts());
+        assertTrue(job.getStand().isCleanupRequired());
+    }
+
+    @Test
     void afterRetriesJobFails() {
         StandJobRepository jobs = mock(StandJobRepository.class);
         StandJob job = lostJob(2);

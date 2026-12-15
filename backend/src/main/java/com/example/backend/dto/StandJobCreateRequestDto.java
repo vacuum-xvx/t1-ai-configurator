@@ -20,6 +20,9 @@ public class StandJobCreateRequestDto {
     @Positive
     private Long targetStandId;
 
+    @Valid
+    private ClusterPlan clusterPlan;
+
     @NotNull
     @Valid
     private VariantDto variant;

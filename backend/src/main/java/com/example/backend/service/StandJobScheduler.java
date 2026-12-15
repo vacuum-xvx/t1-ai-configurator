@@ -116,7 +116,7 @@ public class StandJobScheduler {
                 if (job.getStatus() == StandJobStatus.ASSIGNED) {
                     OffsetDateTime assignedAt = job.getAssignedAt() != null ? job.getAssignedAt() : job.getCreatedAt();
                     if (assignedAt != null && assignedAt.isBefore(now.minusSeconds(ASSIGNED_CLAIM_TIMEOUT_SECONDS))) {
-                        log.info("Заявка {} не была забрана исполнителем {} за {}с — возвращаем в QUEUED",
+                        log.info("Заявка {} не была забрана исполнителем {} за {}с – возвращаем в QUEUED",
                                 job.getId(), job.getAssignedExecutor(), ASSIGNED_CLAIM_TIMEOUT_SECONDS);
                         job.setStatus(StandJobStatus.QUEUED);
                         job.setStand(null);
@@ -124,7 +124,7 @@ public class StandJobScheduler {
                         job.setAssignedAt(null);
                         job.setProgressStage("Ожидает назначения");
                         job.setProgressPct(0);
-                        job.setRoutingReason("Исполнитель не успел забрать заявку — переназначение");
+                        job.setRoutingReason("Исполнитель не успел забрать заявку – переназначение");
                         jobRepository.save(job);
                     }
                     continue;
@@ -167,7 +167,8 @@ public class StandJobScheduler {
                             + "потеряна во время теста – заявка вернулась в очередь (повтор "
                             + job.getAttempts() + " из " + MAX_REQUEUES + ")");
                     jobRepository.save(job);
-                    markForCleanup(lostStand, lostExecutor, now);
+                    if (job.getClusterPlan() != null) cleanupCluster(job, now);
+                    else markForCleanup(lostStand, lostExecutor, now);
                     log.info("Заявка {} потеряла стенд и вернулась в очередь, повтор {}", job.getId(), job.getAttempts());
                     continue;
                 }
@@ -182,15 +183,23 @@ public class StandJobScheduler {
                     job.setError(reason);
                 }
                 job.setFinishedAt(now);
-                job.setProgressStage("Завершена с ошибкой");
+                job.setProgressStage(job.getStatus() == StandJobStatus.CANCELLED ? "Отменена" : "Завершена с ошибкой");
                 jobRepository.save(job);
 
-                markForCleanup(job.getStand(), job.getAssignedExecutor(), now);
+                if (job.getClusterPlan() != null) cleanupCluster(job, now);
+                else markForCleanup(job.getStand(), job.getAssignedExecutor(), now);
             }
         });
     }
 
     /** Процесс теста на стенде мог остаться: не отдаём стенд новым заявкам, пока его не очистят. */
+    void cleanupCluster(StandJob job, OffsetDateTime now) {
+        if (job.getClusterPlan() == null) return;
+        for (var member : standRepository.findAllById(job.getClusterPlan().ids())) {
+            markForCleanup(member, StandExecutorType.SSH, now);
+        }
+    }
+
     private void markForCleanup(Stand stand, StandExecutorType executor, OffsetDateTime now) {
         if (stand != null && executor != StandExecutorType.HTTP_API) {
             // Не освобождаем стенд сразу, пока потенциально не остановлен процесс на нём!
@@ -259,6 +268,14 @@ public class StandJobScheduler {
         }
 
         StandRoutingEngine.AssignmentChoice choice = choiceOpt.get();
+        if (job.getClusterPlan() != null) {
+            for (Long id : job.getClusterPlan().ids().stream().sorted().toList()) {
+                if (standRepository.lockById(id).isEmpty()
+                        || jobRepository.countByStandIdAndStatusIn(id, StandService.ACTIVE_JOB_STATUSES) > 0) {
+                    return false;
+                }
+            }
+        }
         Optional<Stand> lockedStandOpt = standRepository.lockById(choice.stand().getId());
         if (lockedStandOpt.isEmpty()) {
             return false;

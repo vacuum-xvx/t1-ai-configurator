@@ -48,7 +48,7 @@ export function ModelApiLookup({ query, selected, onPick }) {
       setCatalogData((prev) => ({ ...prev, models: [...prev.models, row] }));
       logAction('Каталог', 'Добавил модель с Hugging Face', row.name, item.summary);
     }
-    toast.success(`${row.name} — в каталоге и на стенде`, {
+    toast.success(`${row.name} – в каталоге и на стенде`, {
       description: item.missing?.length ? `Нет данных: ${item.missing.join(', ')}` : undefined,
     });
     onPick(row.name);
@@ -110,7 +110,7 @@ export function ModelApiLookup({ query, selected, onPick }) {
         <div className="px-3 py-3 text-center text-xs text-slate-500 leading-relaxed">
           {state.offline
             ? `Hugging Face недоступен (нет сети), в локальной копии «${query}» нет.`
-            : `На Hugging Face «${query}» нет — проверьте название.`}
+            : `На Hugging Face «${query}» нет – проверьте название.`}
           <br />
           Можно добавить как есть кнопкой «Добавить».
         </div>
@@ -120,7 +120,7 @@ export function ModelApiLookup({ query, selected, onPick }) {
         <>
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-slate-500">
             {state.offline
-              ? 'Сети нет — из локальной копии Hugging Face'
+              ? 'Сети нет – из локальной копии Hugging Face'
               : 'Найдено на Hugging Face'}
           </div>
           {state.items.map((item) => (

@@ -78,7 +78,7 @@ def prepare_ssh_material(cfg: SshConfig) -> Iterator[tuple[list[str], dict[str, 
     """Готовит временные файлы (0700/0600) с known_hosts и ключом/SSH_ASKPASS и удаляет их по выходу."""
     validate_ssh_config(cfg)
     if not cfg.known_host_key or not cfg.known_host_key.strip():
-        raise ValueError("Отсутствует закреплённый SSH host key (known_hosts) — подтвердите отпечаток сервера")
+        raise ValueError("Отсутствует закреплённый SSH host key (known_hosts) – подтвердите отпечаток сервера")
 
     with tempfile.TemporaryDirectory(prefix="stand_ssh_") as tmpdir:
         os.chmod(tmpdir, 0o700)

@@ -65,14 +65,14 @@ function HfSearch({ query, onPick }) {
       <div className="px-2.5 py-2 text-xs text-slate-500">
         {state.offline
           ? 'Hugging Face недоступен (нет сети), в локальной копии нет.'
-          : 'На Hugging Face не нашлось — проверьте название.'}
+          : 'На Hugging Face не нашлось – проверьте название.'}
       </div>
     );
   }
   return (
     <>
       <div className="px-2.5 pt-1 text-[11px] text-slate-400">
-        {state.offline ? 'Сети нет — из локальной копии' : 'Hugging Face'}
+        {state.offline ? 'Сети нет – из локальной копии' : 'Hugging Face'}
       </div>
       {state.items.map((item) => {
         const n = Number(String(item.payload.n ?? '').replace(',', '.'));
@@ -251,7 +251,7 @@ export function ModelCombobox({ value, onChange, onSelectItem, totalVramGb = 32 
             <div className="max-h-60 overflow-y-auto flex flex-col gap-0.5">
               {sorted.length === 0 ? (
                 <div className="px-2.5 py-2 text-xs text-slate-500">
-                  В каталоге нет — найдите модель на Hugging Face
+                  В каталоге нет – найдите модель на Hugging Face
                 </div>
               ) : (
                 sorted.map((item, idx) => {

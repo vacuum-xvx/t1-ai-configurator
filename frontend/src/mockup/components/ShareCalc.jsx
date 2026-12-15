@@ -32,7 +32,7 @@ export function ShareCalc({ calc, className = '' }) {
       await navigator.clipboard.writeText(link);
       toast.success('Ссылка скопирована');
     } catch {
-      toast.error('Не удалось скопировать — выделите ссылку вручную');
+      toast.error('Не удалось скопировать – выделите ссылку вручную');
     }
   }
 
@@ -85,7 +85,7 @@ export function ShareCalc({ calc, className = '' }) {
           ) : (
             <>
               <p className="text-[13px] text-slate-500">
-                Коллега или заказчик увидит модель, нагрузку, лучший вариант и TCO — без входа и без
+                Коллега или заказчик увидит модель, нагрузку, лучший вариант и TCO – без входа и без
                 права менять.
               </p>
               <Button size="sm" className="rounded-lg self-start" onClick={create}>

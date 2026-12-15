@@ -42,6 +42,16 @@ import lombok.RequiredArgsConstructor;
 @Tag(name = "Заявки на тестирование стенда")
 public class StandJobController {
 
+    @GetMapping("/clusters")
+    public List<com.example.backend.dto.ClusterPlan> clusters() {
+        return jobService.clusters();
+    }
+
+    @PostMapping("/cluster-preview")
+    public StandJobService.PipelineEstimate preview(@Valid @RequestBody StandJobCreateRequestDto dto) {
+        return jobService.previewCluster(dto);
+    }
+
     private final StandJobService jobService;
     private final StandJobScheduler scheduler;
 

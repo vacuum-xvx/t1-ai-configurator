@@ -167,7 +167,7 @@ export default function LoginScreen() {
         )}
       </div>
 
-      {/* Быстрый вход — два аккуратных крупных блока User и Admin */}
+      {/* Быстрый вход – два аккуратных крупных блока User и Admin */}
       <div className="mockup-fade-up w-full max-w-[460px] mt-3.5 grid grid-cols-2 gap-3">
         <button
           type="button"

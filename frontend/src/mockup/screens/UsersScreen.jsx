@@ -351,7 +351,7 @@ export default function UsersScreen() {
                             className="inline text-emerald-600 text-base"
                           />
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-muted-foreground">–</span>
                         )}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-center">
@@ -361,7 +361,7 @@ export default function UsersScreen() {
                             className="inline text-emerald-600 text-base"
                           />
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-muted-foreground">–</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -373,7 +373,7 @@ export default function UsersScreen() {
         </div>
       </details>
 
-      {/* Диалог добавления нового сотрудника — роль выбирается буквально двумя кнопками */}
+      {/* Диалог добавления нового сотрудника – роль выбирается буквально двумя кнопками */}
       {adding && (
         <Dialog open onOpenChange={(o) => !o && setAdding(false)}>
           <DialogContent

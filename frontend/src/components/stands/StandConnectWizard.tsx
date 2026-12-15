@@ -1,4 +1,11 @@
 import {
+  engineCheckHint,
+  enginePortHint,
+  managementHint,
+  platformHint,
+  validEnginePort,
+} from './standHints';
+import {
   useEffect,
   useRef,
   useState,
@@ -350,6 +357,8 @@ export default function StandConnectWizard({
 
   /** Ошибка первого шага или пустая строка. */
   function step1Problem(): string {
+    if (scenario === 'SSH' && !validEnginePort(enginePort))
+      return 'Порт движка должен быть целым числом от 1 до 65535';
     if (scenario === 'API' && !apiUrl.trim()) {
       return 'Вставьте адрес движка, например http://10.0.0.5:8000';
     }
@@ -918,10 +927,7 @@ export default function StandConnectWizard({
               </summary>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field>
-                  <LabelWithHint
-                    htmlFor="wiz-engine-port"
-                    hint="На каком порту стенда поднимать движок. Если порт занят чужим процессом, тест сразу об этом скажет."
-                  >
+                  <LabelWithHint htmlFor="wiz-engine-port" hint={enginePortHint}>
                     Порт движка
                   </LabelWithHint>
                   <Input
@@ -960,14 +966,13 @@ export default function StandConnectWizard({
                     onCheckedChange={(v) => setSshAutoManage(v === true)}
                   />
                   Сервис сам готовит стенд
-                  <InfoHint>
-                    Сервис сам ставит то, что нужно для GPU в Docker (для NVIDIA – Container
-                    Toolkit), скачивает образ, запускает движок и перезапускает его при смене модели
-                    или образа. Нужен root или sudo без пароля. Выключите, если ставить пакеты
-                    нельзя или движком управляете вы сами – тогда тесты пойдут на уже запущенном
-                    движке.
-                  </InfoHint>
+                  <InfoHint>{managementHint}</InfoHint>
                 </label>
+                {!sshAutoManage && (
+                  <p className="text-xs leading-5 text-muted-foreground break-words">
+                    {engineCheckHint(enginePort)}
+                  </p>
+                )}
               </div>
             </details>
           )}
@@ -1081,10 +1086,7 @@ export default function StandConnectWizard({
           <Field className="sm:max-w-md">
             <span className="flex items-center gap-1.5">
               <FieldLabel htmlFor="wiz-platform">Сборка</FieldLabel>
-              <InfoHint>
-                В какой сервер установлены GPU. Нужна, чтобы результат теста попал в расчёт TCO для
-                этой конфигурации. Можно не указывать.
-              </InfoHint>
+              <InfoHint>{platformHint}</InfoHint>
             </span>
             <Select value={platformId} onValueChange={setPlatformId}>
               <SelectTrigger id="wiz-platform">
@@ -1247,8 +1249,9 @@ export default function StandConnectWizard({
                   <div className="flex items-center gap-1.5 font-semibold">
                     Подтвердите отпечаток ключа сервера
                     <InfoHint>
-                      Сверьте отпечаток с тем, что показывает провайдер или <code>ssh-keyscan</code>
-                      . После подтверждения он закрепится, и подмену сервера мы заметим.
+                      Сверьте отпечаток с данными в панели провайдера или уточните его у
+                      администратора. Если он совпадает, нажмите «Доверять и продолжить». Сервис
+                      запомнит ключ сервера для следующих подключений.
                     </InfoHint>
                   </div>
                   <div className="font-mono break-all">

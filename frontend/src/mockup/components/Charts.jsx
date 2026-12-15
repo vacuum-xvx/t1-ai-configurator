@@ -16,7 +16,7 @@ function niceScale(lo, hi, ticks = 4, padBottom = false) {
   const max = Math.ceil(hi / step) * step;
   const values = [];
   for (let v = min; v <= max + step / 2; v += step) values.push(v);
-  return { min, max, values };
+  return { min, max, values, digits: Math.max(0, -Math.floor(Math.log10(step))) };
 }
 
 function Legend({ items }) {
@@ -48,11 +48,13 @@ export function LineChart({
   const pad = { l: 52, r: 34, t: 24, b: 42 };
   const all = series.flatMap((s) => s.values);
   const scale = niceScale(yMin ?? Math.min(...all), Math.max(...all), 4, showValues);
+  const precision = Math.min(6, Math.max(digits, scale.digits));
   const inset = showValues ? 32 : 0;
   const x = (i) => pad.l + inset + (i * (W - pad.l - pad.r - 2 * inset)) / (labels.length - 1);
   const y = (v) =>
     height - pad.b - ((v - scale.min) * (height - pad.t - pad.b)) / (scale.max - scale.min);
-  const isLowest = (s, i) => series.every((o) => o === s || o.values[i] > s.values[i]);
+  const isLowest = (s, i) =>
+    series.every((o) => o === s || o.values[i] == null || o.values[i] > s.values[i]);
 
   return (
     <figure className="min-w-0">
@@ -67,7 +69,7 @@ export function LineChart({
               dominantBaseline="middle"
               className="fill-muted-foreground text-[11px] tabular"
             >
-              {num(v, 0)}
+              {num(v, Math.min(6, scale.digits))}
             </text>
           </g>
         ))}
@@ -96,6 +98,15 @@ export function LineChart({
             />
             {showValues &&
               s.values.map((v, i) => {
+                if (
+                  series.some(
+                    (other) =>
+                      other !== s &&
+                      other.values[i] === v &&
+                      series.indexOf(other) < series.indexOf(s)
+                  )
+                )
+                  return null;
                 const below =
                   isLowest(s, i) && series.length > 1 && y(v) + 16 < height - pad.b + 12;
                 return (
@@ -107,7 +118,7 @@ export function LineChart({
                       textAnchor="middle"
                       className="fill-foreground text-[11px] font-semibold tabular"
                     >
-                      {num(v, digits)}
+                      {num(v, precision)}
                     </text>
                   </g>
                 );
@@ -125,7 +136,7 @@ export function StackedBarChart({ title, rows, parts, digits = 1, unit = '', lab
   const rowH = 46;
   const height = rows.length * rowH + 8;
   const max = Math.max(...rows.map((r) => r.values.reduce((a, b) => a + b, 0)));
-  const w = (v) => (v * (W - pad.l - pad.r)) / max;
+  const w = (v) => (max > 0 ? (v * (W - pad.l - pad.r)) / max : 0);
 
   return (
     <figure className="min-w-0">
@@ -133,6 +144,9 @@ export function StackedBarChart({ title, rows, parts, digits = 1, unit = '', lab
         {rows.map((row, ri) => {
           const top = ri * rowH + 8;
           const total = row.values.reduce((a, b) => a + b, 0);
+          const factor = 10 ** digits;
+          const roundedSum = row.values.reduce((sum, v) => sum + Math.round(v * factor), 0);
+          const sign = roundedSum === Math.round(total * factor) ? '=' : '≈';
           let left = pad.l;
           return (
             <g key={row.name}>
@@ -152,8 +166,11 @@ export function StackedBarChart({ title, rows, parts, digits = 1, unit = '', lab
                 left += segW;
                 return (
                   <g key={parts[i].name}>
+                    <title>
+                      {parts[i].name} · {num(v, 6)} {unit}
+                    </title>
                     <rect x={x0} y={top} width={segW} height="30" rx="2" fill={parts[i].color} />
-                    {segW >= 36 && (
+                    {segW >= 10 + 8 * num(v, digits).length && (
                       <text
                         x={x0 + segW / 2}
                         y={top + 15}
@@ -175,7 +192,7 @@ export function StackedBarChart({ title, rows, parts, digits = 1, unit = '', lab
                 dominantBaseline="middle"
                 className="fill-muted-foreground text-[12px] tabular"
               >
-                {`= ${num(total, digits)} ${unit}`}
+                {`${sign} ${num(total, digits)} ${unit}`}
               </text>
             </g>
           );

@@ -1,3 +1,4 @@
+import { previewCatalogNotifications } from '@/lib/profileCatalogNotifications';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { Icon } from '@iconify/react';
@@ -162,9 +163,15 @@ function Notifications() {
           />
         </label>
       ))}
-      <p className="px-5 py-4 text-sm text-muted-foreground">
-        Уведомления появляются, пока приложение открыто. Текущие проблемы – в колокольчике вверху.
-      </p>
+      <div className="flex flex-wrap gap-3 items-center px-5 py-4">
+        <p className="flex-1 min-w-48 text-sm text-muted-foreground">
+          Уведомления всплывают в открытом приложении. Если срок проверки прошёл, пока вы были вне
+          сервиса, она пройдёт при следующем открытии. На почту сообщения не отправляются.
+        </p>
+        <Button variant="outline" size="sm" onClick={previewCatalogNotifications}>
+          Показать тестовые уведомления
+        </Button>
+      </div>
     </section>
   );
 }

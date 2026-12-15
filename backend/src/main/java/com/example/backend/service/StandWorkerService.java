@@ -53,9 +53,9 @@ public class StandWorkerService {
     private final SecretCryptoService cryptoService;
     private final ObjectMapper objectMapper;
 
-    public WorkerJobAssignmentDto claimNextJob(String workerId) {
+    public WorkerJobAssignmentDto claimNextJob(String workerId, boolean clusterCapable) {
         scheduler.schedulePendingJobs();
-        var lockedOpt = jobRepository.lockNextAssignedForWorker();
+        var lockedOpt = jobRepository.lockNextAssignedForWorker(clusterCapable);
         if (lockedOpt.isEmpty()) {
             return null;
         }
@@ -82,7 +82,11 @@ public class StandWorkerService {
                 standJobService.toVariantDto(job),
                 standJobService.toLoadDto(job),
                 toTargetDto(stand),
-                authorHfToken(job)
+                authorHfToken(job),
+                job.getClusterPlan(),
+                job.getClusterPlan() == null ? java.util.List.of() : job.getClusterPlan().ids().stream()
+                        .map(id -> standRepository.findWithDetailsById(id).orElseThrow())
+                        .map(this::toTargetDto).toList()
         );
     }
 
@@ -165,11 +169,12 @@ public class StandWorkerService {
                 job.setRoutingReason(dto.getError() + " – заявка подождёт");
             } else {
                 job.setProgressStage("В очереди: исполнитель перезапускался");
-                job.setRoutingReason("Воркер остановлен во время теста — заявка будет выполнена заново");
+                job.setRoutingReason("Воркер остановлен во время теста – заявка будет выполнена заново");
             }
             jobRepository.save(job);
             if (dto.isCleanupRequired()) {
-                standService.requireCleanup(previousStand);
+                if (job.getClusterPlan() != null) scheduler.cleanupCluster(job, now);
+                else standService.requireCleanup(previousStand);
             }
             return;
         }
@@ -188,7 +193,8 @@ public class StandWorkerService {
         jobRepository.save(job);
 
         if (dto.isCleanupRequired()) {
-            standService.requireCleanup(job.getStand());
+            if (job.getClusterPlan() != null) scheduler.cleanupCluster(job, now);
+            else standService.requireCleanup(job.getStand());
         }
     }
 

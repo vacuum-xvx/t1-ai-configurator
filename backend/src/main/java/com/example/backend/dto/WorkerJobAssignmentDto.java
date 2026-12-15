@@ -16,7 +16,9 @@ public record WorkerJobAssignmentDto(
         StandJobResponseDto.LoadDto load,
         StandTargetDto stand,
         /** Личный токен Hugging Face автора заявки; null – исполнитель берёт общий HF_TOKEN. */
-        String hfToken
+        String hfToken,
+        ClusterPlan clusterPlan,
+        List<StandTargetDto> clusterNodes
 ) {
     public record StandTargetDto(
             Long id,

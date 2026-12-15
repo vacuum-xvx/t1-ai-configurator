@@ -504,7 +504,7 @@ export function StandBenchDialog({
 
                 {diskRisk && (
                   <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900">
-                    Не хватает места (~{estDiskGb} ГБ нужно, свободно {cacheState.freeGb} ГБ) —
+                    Не хватает места (~{estDiskGb} ГБ нужно, свободно {cacheState.freeGb} ГБ) –
                     удалите лишние веса ниже.
                   </div>
                 )}

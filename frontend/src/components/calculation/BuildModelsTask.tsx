@@ -147,14 +147,16 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
             key={`${gpu.id}-${cardCount}`}
             gpu={{ ...gpu, id: gpu.id }}
             cardsPerServer={cardCount}
+            ramGb={source === 'build' ? build?.ramGb : undefined}
             platformName={source === 'build' ? build?.name : undefined}
             showHeader
-            onSelectModel={(modelId, precision) =>
+            onSelectModel={(modelId, precision, load) =>
               navigate('/?task=check', {
                 state: {
                   autoRun: true,
                   copiedForm: {
                     model: String(modelId),
+                    ...load,
                     weight_precision: precision,
                     equipment_mode: 'manual',
                     server_platform: source === 'build' && build ? String(build.id) : 'auto',

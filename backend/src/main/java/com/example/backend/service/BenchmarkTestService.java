@@ -184,6 +184,7 @@ public class BenchmarkTestService {
 
         test.setGpuCount(dto.getGpuCount());
         test.setTp(dto.getTp());
+        if (dto.getPipelineStages() != null) test.setPipelineStages(dto.getPipelineStages());
 
         test.setRuntime(dto.getRuntime().trim());
         test.setRuntimeVersion(dto.getRuntimeVersion().trim());

@@ -29,6 +29,55 @@ from stand_common.tunnel_manager import TunnelManager
 import worker
 
 
+class PipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.job = {
+            "id": 42,
+            "clusterPlan": {"nodes": [
+                {"standId": 1, "address": "10.1.1.1"},
+                {"standId": 2, "address": "10.1.1.2"},
+            ]},
+            "clusterNodes": [{"id": n, "name": str(n), "sshHost": f"node{n}", "sshUser": "qa",
+                              "sshAutoManage": True} for n in (1, 2)],
+            "variant": {"tp": 2, "model": {"hfId": "Qwen/Qwen3-8B"}},
+            "load": {"inputTokens": 512, "outputTokens": 128, "concurrency": 4},
+        }
+        self.job["stand"] = self.job["clusterNodes"][0]
+
+    def test_pipeline_arguments(self):
+        from ssh_executor import _pipeline_args
+        for rank in [0, 1]:
+            args = _pipeline_args(self.job, rank, "rev")
+            for key, value in [("--tensor-parallel-size", "2"), ("--pipeline-parallel-size", "2"),
+                               ("--nnodes", "2"), ("--master-addr", "10.1.1.1"), ("--node-rank", str(rank))]:
+                self.assertEqual(args[args.index(key) + 1], value)
+            self.assertEqual("--headless" in args, rank == 1)
+
+    def test_partial_start_releases_every_node(self):
+        from ssh_executor import execute_ssh_job
+        def ssh(cfg, command, **kwargs):
+            if command.startswith("nvidia-smi"):
+                return 0, f"{cfg.host}-gpu0\n{cfg.host}-gpu1", ""
+            if command.startswith("ip -o"):
+                return 0, "eth1", ""
+            if command.startswith("ip route"):
+                return 0, "dev eth1", ""
+            if command == "sh -s" and cfg.host == "node2":
+                return 1, "", "start failed"
+            return 0, "sha256:digest", ""
+
+        with patch("ssh_executor._hf_get", return_value=(200, {"sha": "a" * 40})), \
+                patch("ssh_executor.inspect_remote_environment", return_value={
+                    "hasDocker": True, "gpus": [{"vendor": "NVIDIA"}] * 2}), \
+                patch("ssh_executor.gpu_occupancy", return_value={"busy": False}), \
+                patch("ssh_executor._read_engine_state", return_value=None), \
+                patch("ssh_executor.run_ssh_command", side_effect=ssh), \
+                patch("ssh_executor._cleanup_pipeline") as cleanup:
+            with self.assertRaisesRegex(RuntimeError, "start failed"):
+                execute_ssh_job(self.job, MagicMock(), lambda *_: False)
+            self.assertEqual([call.args[0].host for call in cleanup.call_args_list], ["node2", "node1"])
+
+
 class BenchCoreTests(unittest.TestCase):
     def test_redact_secrets_masks_tokens(self):
         out = redact_secrets("Bearer supersecret123 failed", ["supersecret123", None, "ab"])
@@ -256,6 +305,7 @@ class EngineFailureSummaryTest(unittest.TestCase):
 
 class ModelCacheProbeTest(unittest.TestCase):
     def test_probe_finds_existing_model_dir(self):
+        from pathlib import Path
         import subprocess, tempfile
         from ssh_executor import model_cache_probe_command, remote_path_arg
 
@@ -268,11 +318,13 @@ class ModelCacheProbeTest(unittest.TestCase):
             # Обрывок без весов в другом каталоге не должен выигрывать
             partial = os.path.join(root, "partial")
             os.makedirs(os.path.join(partial, "models--Qwen--Qwen3.5-9B"))
-            cmd = model_cache_probe_command("Qwen/Qwen3.5-9B", preferred=partial).replace(
-                "/workspace/models", root
+            root_shell = Path(root).as_posix()
+            cmd = model_cache_probe_command("Qwen/Qwen3.5-9B", preferred=Path(partial).as_posix()).replace(
+                "/workspace/models", remote_path_arg(root_shell)
             )
             out = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, env={"HOME": "/nonexistent"})
-            self.assertEqual(out.stdout.strip(), root)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(out.stdout.strip(), root_shell)
             miss = subprocess.run(
                 ["sh", "-c", model_cache_probe_command("org/absent")], capture_output=True, text=True,
                 env={"HOME": "/nonexistent"},

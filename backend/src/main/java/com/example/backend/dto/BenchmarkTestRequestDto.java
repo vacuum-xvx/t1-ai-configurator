@@ -38,6 +38,9 @@ public class BenchmarkTestRequestDto {
     @Positive(message = "Tensor Parallel должен быть больше 0")
     private Integer tp;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private Integer pipelineStages;
+
     @NotBlank(message = "Runtime обязателен")
     @Size(max = 100, message = "Runtime не должен превышать 100 символов")
     private String runtime;

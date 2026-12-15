@@ -17,26 +17,6 @@ function positiveNumber(value: unknown) {
 const same = (a?: string | null, b?: string | null) =>
   (a ?? '').trim().toUpperCase() === (b ?? '').trim().toUpperCase();
 
-/** Незавершённая заявка на ту же конфигурацию: модель, GPU, TP и точности. Бэкенд вторую такую не примет. */
-function activeJobFor(
-  row: CandidateRow,
-  calculationInput: CalculationInput | undefined,
-  jobs: StandJob[]
-) {
-  const modelId = positiveNumber(row.modelId ?? calculationInput?.model?.modelId);
-  const weights = row.weightsPrecision ?? calculationInput?.weightsPrecision;
-  const kv = row.kvPrecision ?? calculationInput?.kvPrecision;
-  return jobs.find(
-    (job) =>
-      isActiveStandJob(job) &&
-      job.variant.model.id === modelId &&
-      job.variant.gpu.id === positiveNumber(row.gpuId) &&
-      job.variant.tp === positiveNumber(row.tp) &&
-      same(job.variant.weightsPrecision, weights) &&
-      same(job.variant.kvPrecision, kv)
-  );
-}
-
 export default function StandTestButton({
   row,
   calculationId,
@@ -63,41 +43,40 @@ export default function StandTestButton({
   const pending = useRef(false);
   const [isSending, setIsSending] = useState(false);
 
+  const load = calculationInput?.load;
+  const modelId = positiveNumber(
+    row.modelId ?? calculationInput?.model?.modelId ?? formData?.model
+  );
+  const gpuId = positiveNumber(row.gpuId);
+  const platformId = positiveNumber(row.platformId);
+  const gpuCount = positiveNumber(row.placement?.cardsPerCopy ?? row.gpuCount ?? row.tp);
+  const tp = positiveNumber(row.tp);
+  const weightsPrecision = row.weightsPrecision ?? calculationInput?.weightsPrecision;
+  const kvPrecision = row.kvPrecision ?? calculationInput?.kvPrecision;
+  const concurrency = formData?.batch_mode === 'manual' ? formData.batch_size : formData?.sessions;
+
+  const payload = {
+    calculationId: positiveNumber(calculationId),
+    variant: {
+      model: { id: modelId },
+      gpu: { id: gpuId },
+      platform: platformId == null ? null : { id: platformId },
+      gpuCount,
+      tp,
+      weightsPrecision,
+      kvPrecision,
+    },
+    load: {
+      inputTokens: positiveNumber(load?.inputTokens ?? formData?.request),
+      outputTokens: positiveNumber(load?.outputTokens ?? formData?.response),
+      // Батч кандидата: при «Авто» у каждого свой
+      concurrency: positiveNumber(row.sessionsPerCopy ?? load?.sessionsPerCopy ?? concurrency),
+      requestRate: positiveNumber(load?.targetRps ?? formData?.rps),
+    },
+  };
+
   async function submit() {
     if (pending.current) return;
-
-    const load = calculationInput?.load;
-    const modelId = positiveNumber(
-      row.modelId ?? calculationInput?.model?.modelId ?? formData?.model
-    );
-    const gpuId = positiveNumber(row.gpuId);
-    const platformId = positiveNumber(row.platformId);
-    const gpuCount = positiveNumber(row.placement?.cardsPerCopy ?? row.gpuCount ?? row.tp);
-    const tp = positiveNumber(row.tp);
-    const weightsPrecision = row.weightsPrecision ?? calculationInput?.weightsPrecision;
-    const kvPrecision = row.kvPrecision ?? calculationInput?.kvPrecision;
-    const concurrency =
-      formData?.batch_mode === 'manual' ? formData.batch_size : formData?.sessions;
-
-    const payload = {
-      calculationId: positiveNumber(calculationId),
-      variant: {
-        model: { id: modelId },
-        gpu: { id: gpuId },
-        platform: platformId == null ? null : { id: platformId },
-        gpuCount,
-        tp,
-        weightsPrecision,
-        kvPrecision,
-      },
-      load: {
-        inputTokens: positiveNumber(load?.inputTokens ?? formData?.request),
-        outputTokens: positiveNumber(load?.outputTokens ?? formData?.response),
-        // Батч кандидата: при «Авто» у каждого свой
-        concurrency: positiveNumber(row.sessionsPerCopy ?? load?.sessionsPerCopy ?? concurrency),
-        requestRate: positiveNumber(load?.targetRps ?? formData?.rps),
-      },
-    };
 
     if (
       !payload.calculationId ||
@@ -136,7 +115,25 @@ export default function StandTestButton({
   }
 
   if (demo) return null;
-  const queued = activeJobFor(row, calculationInput, jobs);
+  const queued = jobs.find(
+    (job) =>
+      isActiveStandJob(job) &&
+      job.status !== 'CANCELLING' &&
+      !job.targetStand &&
+      !job.targetStandId &&
+      (job.benchTool ?? 'VLLM_BENCH') === 'VLLM_BENCH' &&
+      job.variant.model.id === modelId &&
+      job.variant.gpu.id === gpuId &&
+      (job.variant.platform?.id ?? null) === platformId &&
+      job.variant.gpuCount === gpuCount &&
+      job.variant.tp === tp &&
+      same(job.variant.weightsPrecision, weightsPrecision) &&
+      same(job.variant.kvPrecision, kvPrecision) &&
+      job.load.inputTokens === payload.load.inputTokens &&
+      job.load.outputTokens === payload.load.outputTokens &&
+      job.load.concurrency === payload.load.concurrency &&
+      (job.load.requestRate ?? null) === payload.load.requestRate
+  );
   if (queued) {
     return (
       <Button

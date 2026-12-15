@@ -25,6 +25,10 @@ import lombok.Setter;
 @Table(name = "benchmark_tests")
 public class BenchmarkTest {
 
+    @Column(name = "pipeline_stages")
+    private int pipelineStages = 1;
+
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

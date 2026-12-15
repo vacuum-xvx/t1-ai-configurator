@@ -850,7 +850,25 @@ interface StandEquipment {
 
 export type StandBenchTool = 'VLLM_BENCH' | 'GUIDELLM';
 
+export interface ClusterPlan {
+  name: string;
+  nodes: { standId: number; address: string }[];
+  bandwidthGbps: number;
+  latencyUs: number;
+}
+
+export interface PipelineEstimate {
+  suggestedTp: number | null;
+  weightsGb: number;
+  kvGb: number;
+  availableGb: number;
+  prefillNetworkMs: number;
+  decodeNetworkMs: number;
+  fits: boolean;
+}
+
 export interface StandJobInput {
+  clusterPlan?: ClusterPlan | null;
   calculationId: number | null;
   targetStandId?: number | null;
   /** Чем мерить; без поля – vllm bench serve. */
@@ -942,6 +960,7 @@ export interface GpuModelsQuery {
 
 /** Ответ GET /gpus/{id}/models: проверка совместимости по памяти и оценка скорости. */
 export interface GpuModelFit {
+  attempts?: { gpuCount: number; fits: boolean; message?: string | null }[];
   modelId: number;
   modelName: string;
   compatible: boolean;

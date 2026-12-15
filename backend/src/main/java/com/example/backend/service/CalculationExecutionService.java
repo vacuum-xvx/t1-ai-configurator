@@ -1093,9 +1093,9 @@ public class CalculationExecutionService {
                 code = "PLATFORM_NOT_FOUND";
 
                 message = "Не найдена совместимая серверная платформа: "
-                        + "форм-фактор GPU — "
+                        + "форм-фактор GPU – "
                         + (gpu == null ? "неизвестен" : gpu.getFormFactor())
-                        + ", требуется GPU-слотов — "
+                        + ", требуется GPU-слотов – "
                         + candidate.selectedGpuCount();
 
             } else {

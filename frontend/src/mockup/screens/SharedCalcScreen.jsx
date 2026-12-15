@@ -61,7 +61,7 @@ export default function SharedCalcScreen({ param }) {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-xl bg-slate-200 overflow-hidden">
                 {[
                   ['Поток', `${calc.params.rps} RPS`],
-                  ['Сессий', calc.params.sessions ?? '—'],
+                  ['Сессий', calc.params.sessions ?? '–'],
                   [
                     'Запрос / ответ',
                     `${num(calc.params.tokensIn)} / ${num(calc.params.tokensOut)} ток.`,
@@ -104,7 +104,7 @@ export default function SharedCalcScreen({ param }) {
             </section>
 
             <p className="text-[13px] text-slate-500">
-              Цены и характеристики — на дату расчёта. Чтобы пересчитать по свежему каталогу или
+              Цены и характеристики – на дату расчёта. Чтобы пересчитать по свежему каталогу или
               сравнить варианты, войдите в конфигуратор.
             </p>
             <Button

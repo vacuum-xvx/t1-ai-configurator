@@ -46,7 +46,7 @@ function buildDockerSteps(cfg) {
     steps.push({
       id: 'login',
       title: 'Войдите в Registry',
-      desc: 'Docker спросит пароль — вставьте deploy-токен.',
+      desc: 'Docker спросит пароль – вставьте deploy-токен.',
       code: privateRegistries.map((r) => `docker login ${r.domain} -u ${r.user}`).join('\n'),
     });
   }
@@ -79,7 +79,7 @@ function buildDockerSteps(cfg) {
       id: 'agent',
       title: 'Запустите агент',
       desc: `Он будет забирать заявки на тесты: ${selectedModels.join(', ')}.`,
-      hint: 'Токен в команде показан один раз. Потеряли — подключите стенд заново.',
+      hint: 'Токен в команде показан один раз. Потеряли – подключите стенд заново.',
       code: [
         'mkdir -p ~/stand-agent',
         `cat > ~/stand-agent/simulators.json <<'EOF'\n${simulatorsJsonPretty}\nEOF`,
@@ -101,7 +101,7 @@ function buildDockerSteps(cfg) {
   steps.push({
     id: 'check',
     title: 'Проверьте',
-    desc: 'Все контейнеры в статусе Up — можно возвращаться и нажимать «Проверить связь».',
+    desc: 'Все контейнеры в статусе Up – можно возвращаться и нажимать «Проверить связь».',
     code: `docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"${includeAgent ? '\ndocker logs --tail 20 stand-agent' : ''}`,
   });
 
@@ -112,7 +112,7 @@ function buildInstallScript(steps, cfg) {
   const header = [
     '#!/usr/bin/env bash',
     `# Стенд ${cfg.wizardStandId} · ${cfg.resolvedHardwareLabel}`,
-    '# Запуск: bash install.sh — можно повторять, контейнеры пересоздаются',
+    '# Запуск: bash install.sh – можно повторять, контейнеры пересоздаются',
     'set -euo pipefail',
   ].join('\n');
   const body = steps.map((s, i) => `# ${i + 1}. ${s.title}\n${s.code}`).join('\n\n');
@@ -134,13 +134,13 @@ function buildK3sSteps(cfg) {
     {
       id: 'token',
       title: 'На стенде: секрет с токеном агента',
-      desc: 'Выполните в кластере стенда — там, где будет работать агент.',
+      desc: 'Выполните в кластере стенда – там, где будет работать агент.',
       code: `kubectl -n stand create secret generic stand-agent-token \\\n  --from-literal=token="${generatedToken}"`,
     },
     {
       id: 'token-backend',
       title: 'На сервере конфигуратора: тот же токен',
-      desc: `Выполните в кластере сервиса (namespace ${backendNs}). Токен должен совпадать, иначе агент получит 401. Стенд и сервис в одном кластере — обе команды там же.`,
+      desc: `Выполните в кластере сервиса (namespace ${backendNs}). Токен должен совпадать, иначе агент получит 401. Стенд и сервис в одном кластере – обе команды там же.`,
       code: `kubectl -n ${backendNs} create secret generic stand-agent-token \\\n  --from-literal=token="${generatedToken}"`,
     },
     {
@@ -148,14 +148,14 @@ function buildK3sSteps(cfg) {
       title: 'Дайте кластеру доступ к Registry',
       desc: privateRegistries.length
         ? 'Секрет для скачивания закрытых образов.'
-        : 'Registry публичный — шаг можно пропустить.',
+        : 'Registry публичный – шаг можно пропустить.',
       code:
         privateRegistries
           .map(
             (r, idx) =>
               `kubectl -n stand create secret docker-registry registry${privateRegistries.length > 1 ? `-${idx + 1}` : ''} \\\n  --docker-server="${r.domain}" \\\n  --docker-username="${r.user}" \\\n  --docker-password="<ПАРОЛЬ_REGISTRY>"`
           )
-          .join('\n\n') || '# Публичный Registry — секрет не нужен',
+          .join('\n\n') || '# Публичный Registry – секрет не нужен',
     },
     {
       id: 'bind',

@@ -359,7 +359,7 @@ class WorkerRuntime:
     def claim_body(self) -> dict:
         # Только признак «токен Hugging Face задан» – окно теста предупредит о закрытой модели заранее.
         # Читаем при каждом опросе: значение берётся из окружения, после смены секрета нужен перезапуск
-        return {"workerId": self.config.worker_id, "hfToken": hf_token() is not None}
+        return {"workerId": self.config.worker_id, "hfToken": hf_token() is not None, "clusterCapable": True}
 
     def poll_once(self) -> bool:
         if self.shutdown_event.is_set():

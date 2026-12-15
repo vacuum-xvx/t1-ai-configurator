@@ -73,6 +73,7 @@ public class BenchmarkCalibrationService {
                         .filter(test -> test.getSourceType() != null
                                 && test.getSourceType() != TestSourceType.SIMULATOR
                                 && test.getSourceType() != TestSourceType.UNVERIFIED_API)
+                        .filter(test -> test.getPipelineStages() <= 1)
                         .filter(test -> test.getModel() != null)
                         .filter(test -> test.getGpu() != null)
                         .toList();
@@ -436,7 +437,7 @@ public class BenchmarkCalibrationService {
     ) {
         String gpuName = gpu.getName() != null && !gpu.getName().isBlank() ? gpu.getName() : "этой GPU";
         if (gpuTests.isEmpty()) {
-            return "Для " + gpuName + " нет эталонных тестов в каталоге — используется формула";
+            return "Для " + gpuName + " нет эталонных тестов в каталоге – используется формула";
         }
         if (metricTests.size() >= 3) {
             return "Найдены похожие тесты (" + metricTests.size() + "), но для расчёта формулы " + metricName + " не хватает характеристик GPU";

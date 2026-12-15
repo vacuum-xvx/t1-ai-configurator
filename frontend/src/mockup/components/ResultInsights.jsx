@@ -80,7 +80,7 @@ export function GrowthCard({ variant, targetRps }) {
         <h2 className="font-bold text-slate-900 flex items-center gap-1.5">
           Рост нагрузки
           <Hint>
-            Поток растёт на выбранный процент каждый год. Не хватает мощности — докупаем такие же
+            Поток растёт на выбранный процент каждый год. Не хватает мощности – докупаем такие же
             серверы в начале года по той же цене.
           </Hint>
         </h2>
@@ -119,7 +119,7 @@ export function GrowthCard({ variant, targetRps }) {
         />
       </div>
 
-      {/* Столбики: высота — нужный поток, жёлтым — годы с докупкой */}
+      {/* Столбики: высота – нужный поток, жёлтым – годы с докупкой */}
       <div className="mt-auto grid grid-cols-5 gap-2 items-end">
         {rows.map((r) => (
           <div key={r.y} className="flex flex-col items-center gap-1.5">
@@ -228,7 +228,7 @@ export function AltCostCard({ variant, params }) {
         <h2 className="font-bold text-slate-900 flex items-center gap-1.5">
           Своё, облако или API · {YEARS} лет
           <Hint>
-            Тарифы — примеры, впишите свои. Облако: те же карты арендованы круглосуточно. API:
+            Тарифы – примеры, впишите свои. Облако: те же карты арендованы круглосуточно. API:
             платим только за реально отправленные токены, поэтому важна средняя загрузка.
           </Hint>
         </h2>

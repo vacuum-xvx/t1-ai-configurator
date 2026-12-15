@@ -346,7 +346,7 @@ export function StandImagesDialog({
             >
               {!hasChanges ? (
                 <span className="text-slate-500">
-                  Изменений нет — на стенде уже стоят выбранные образы.
+                  Изменений нет – на стенде уже стоят выбранные образы.
                 </span>
               ) : (
                 <>

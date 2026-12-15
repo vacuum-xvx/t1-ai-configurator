@@ -51,8 +51,42 @@ public class StandRoutingEngine {
     ) {
     }
 
+    static boolean pipelineCapable(Stand stand, Long gpuId, int tp) {
+        return !stand.isSimulator() && !stand.isDraft() && stand.isSshEnabled() && stand.isSshAutoManage()
+                && !stand.isSshIsContainer() && stand.getSshKnownHostKey() != null
+                && stand.getGpu() != null && Objects.equals(stand.getGpu().getId(), gpuId)
+                && stand.getGpuCount() != null && stand.getGpuCount() >= tp;
+    }
+
+    private RoutingDecision evaluateCluster(Stand head, StandJob job, List<Stand> stands,
+            Map<Long, Long> counts, OffsetDateTime now) {
+        var plan = job.getClusterPlan();
+        if (!head.getId().equals(plan.ids().get(0))) {
+            return new RoutingDecision(false, "Запуск через головной узел кластера " + plan.name());
+        }
+        for (Long id : plan.ids()) {
+            var member = stands.stream().filter(s -> id.equals(s.getId())).findFirst().orElse(null);
+            if (member == null || !pipelineCapable(member, job.getGpu().getId(), job.getTp())) {
+                return new RoutingDecision(false, "Проверьте параметры узла №" + id);
+            }
+            var base = checkBaseCapability(member, job);
+            if (!base.eligible()) return new RoutingDecision(false, member.getName() + " – " + base.reason());
+            if (counts.getOrDefault(id, 0L) > 0 || member.isGpuBusy(now)) {
+                return new RoutingDecision(false, member.getName() + " занят");
+            }
+            if (standService.needsInventory(member, job, now)
+                    || !standService.availableExecutors(member, now).contains(StandExecutorType.SSH)) {
+                return new RoutingDecision(false, "Ждём проверку SSH на " + member.getName());
+            }
+        }
+        return new RoutingDecision(true, "Кластер " + plan.name(), StandExecutorType.SSH, 0);
+    }
+
     public RoutingDecision checkBaseCapability(Stand stand, StandJob job) {
-        if (job.getTargetStand() != null
+        if (job.getClusterPlan() != null && !job.getClusterPlan().ids().contains(stand.getId())) {
+            return new RoutingDecision(false, "Вне кластера");
+        }
+        if (job.getClusterPlan() == null && job.getTargetStand() != null
                 && !Objects.equals(job.getTargetStand().getId(), stand.getId())) {
             return new RoutingDecision(
                     false,
@@ -81,7 +115,7 @@ public class StandRoutingEngine {
             }
 
             int standGpuCount = stand.getGpuCount() != null ? stand.getGpuCount() : 0;
-            int requiredGpuCount = job.getGpuCount() != null ? job.getGpuCount() : 1;
+            int requiredGpuCount = job.getClusterPlan() != null ? job.getTp() : (job.getGpuCount() != null ? job.getGpuCount() : 1);
             if (standGpuCount < requiredGpuCount) {
                 return new RoutingDecision(
                         false,
@@ -152,6 +186,9 @@ public class StandRoutingEngine {
         List<Stand> stands = allStands != null ? allStands : List.of();
         Map<Long, Long> counts = runningCounts != null ? runningCounts : Map.of();
 
+        if (job.getClusterPlan() != null) {
+            return evaluateCluster(stand, job, stands, counts, effectiveNow);
+        }
         RoutingDecision base = checkBaseCapability(stand, job);
         if (!base.eligible()) {
             return base;

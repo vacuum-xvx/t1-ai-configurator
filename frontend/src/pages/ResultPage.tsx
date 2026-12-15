@@ -1359,20 +1359,17 @@ function ResultContent({ data }: { data: ResultState }) {
           cardsPerServer={modelsTarget.cardsPerServer}
           platformName={modelsTarget.platformName}
           initialWeightsPrecision={effectiveInput?.weightsPrecision ?? copiedForm?.weight_precision}
-          initialContext={
-            effectiveInput?.load?.contextTokens ??
-            (effectiveInput?.load?.inputTokens != null && effectiveInput?.load?.outputTokens != null
-              ? effectiveInput.load.inputTokens + effectiveInput.load.outputTokens
-              : undefined)
-          }
+          initialRequest={effectiveInput?.load?.inputTokens}
+          initialResponse={effectiveInput?.load?.outputTokens}
           initialSessions={effectiveInput?.load?.totalSessions ?? undefined}
-          onSelectModel={(modelId, precision) =>
+          onSelectModel={(modelId, precision, load) =>
             navigate('/?task=check', {
               state: {
                 copiedForm: {
                   ...copiedForm,
                   equipment_mode: 'manual',
                   model: String(modelId),
+                  ...load,
                   weight_precision: precision,
                   gpu: String(modelsTarget.row.gpuId),
                   server_platform:
