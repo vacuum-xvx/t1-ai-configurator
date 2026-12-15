@@ -413,7 +413,7 @@ export default function StandConnectWizard({
         : Number.isInteger(parsedGpuCount) && parsedGpuCount > 0
           ? parsedGpuCount
           : 1,
-      platformId: hardwareTouched && platformId !== 'none' ? Number(platformId) : null,
+      platformId: hardwareTouched && !isSimulator && platformId !== 'none' ? Number(platformId) : null,
       hardwareDescription: created?.hardwareDescription ?? null,
       engineImageId,
       engineImageRef,
@@ -1083,25 +1083,28 @@ export default function StandConnectWizard({
             </p>
           )}
 
-          <Field className="sm:max-w-md">
-            <span className="flex items-center gap-1.5">
-              <FieldLabel htmlFor="wiz-platform">Сборка</FieldLabel>
-              <InfoHint>{platformHint}</InfoHint>
-            </span>
-            <Select value={platformId} onValueChange={setPlatformId}>
-              <SelectTrigger id="wiz-platform">
-                <SelectValue placeholder="Не выбрана" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Не выбрана</SelectItem>
-                {platforms.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          {/* У симулятора нет сервера – привязывать нечего */}
+          {!isSimulator && (
+            <Field className="sm:max-w-md">
+              <span className="flex items-center gap-1.5">
+                <FieldLabel htmlFor="wiz-platform">Сервер из каталога</FieldLabel>
+                <InfoHint>{platformHint}</InfoHint>
+              </span>
+              <Select value={platformId} onValueChange={setPlatformId}>
+                <SelectTrigger id="wiz-platform">
+                  <SelectValue placeholder="Не выбрана" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Не выбрана</SelectItem>
+                  {platforms.map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
 
           {step2Error && <FieldError>{step2Error}</FieldError>}
 

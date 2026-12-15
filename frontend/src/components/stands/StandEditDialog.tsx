@@ -235,7 +235,7 @@ function StandEditBody({
       modelIds: showModelScope && scope === 'models' ? selectedModelIds : [],
       gpuId: stand.isSimulator ? null : gpuId,
       gpuCount: stand.isSimulator ? 0 : parsedGpuCount,
-      platformId: platformId !== 'none' ? Number(platformId) : null,
+      platformId: !stand.isSimulator && platformId !== 'none' ? Number(platformId) : null,
       hardwareDescription: stand.hardwareDescription ?? null,
       engineImageId,
       engineImageRef,
@@ -390,25 +390,28 @@ function StandEditBody({
             </Field>
           </div>
         )}
-        <Field className="sm:max-w-md">
-          <span className="flex items-center gap-1.5">
-            <FieldLabel htmlFor="edit-platform">Сборка</FieldLabel>
-            <InfoHint>{platformHint}</InfoHint>
-          </span>
-          <Select value={platformId} onValueChange={setPlatformId}>
-            <SelectTrigger id="edit-platform">
-              <SelectValue placeholder="Не выбрана" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Не выбрана</SelectItem>
-              {platforms.map((p) => (
-                <SelectItem key={p.id} value={String(p.id)}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        {/* У симулятора нет сервера – привязывать нечего */}
+        {!stand.isSimulator && (
+          <Field className="sm:max-w-md">
+            <span className="flex items-center gap-1.5">
+              <FieldLabel htmlFor="edit-platform">Сервер из каталога</FieldLabel>
+              <InfoHint>{platformHint}</InfoHint>
+            </span>
+            <Select value={platformId} onValueChange={setPlatformId}>
+              <SelectTrigger id="edit-platform">
+                <SelectValue placeholder="Не выбрана" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Не выбрана</SelectItem>
+                {platforms.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
       </Section>
 
       {/* Подключение */}
