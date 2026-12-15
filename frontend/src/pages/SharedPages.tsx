@@ -14,18 +14,23 @@ const num = (value?: number | null, digits = 1) =>
 const rub = (value?: number | null) =>
   value == null ? '–' : Math.round(value).toLocaleString('ru-RU') + ' ₽';
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  const width = wide ? 'max-w-[1680px]' : 'max-w-[1200px]';
   return (
     <div className="min-h-screen bg-muted/40">
       <header className="border-b border-border bg-background">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 md:px-6">
+        <div
+          className={cn('mx-auto flex items-center justify-between gap-3 px-4 py-3 md:px-6', width)}
+        >
           <ConfiguratorBrand />
           <a href="/login" className="text-sm font-medium text-link hover:underline">
             Войти
           </a>
         </div>
       </header>
-      <main className="mx-auto grid w-full max-w-[1200px] gap-5 p-4 md:p-6">{children}</main>
+      <main className={cn('mx-auto grid w-full grid-cols-1 gap-5 p-4 md:p-6', width)}>
+        {children}
+      </main>
     </div>
   );
 }
@@ -131,8 +136,8 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
           className="h-9 w-60"
         />
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full table-fixed text-sm">
+      <div className="min-w-0 overflow-x-auto">
+        <table className="w-full min-w-[960px] table-fixed text-sm [&_tr>*:first-child]:pl-5 [&_tr>*:last-child]:pr-5">
           <colgroup>
             <col className="w-[18%]" />
             <col className="w-[28%]" />
@@ -168,7 +173,7 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
                 key={(page - 1) * VARIANTS_PAGE + index}
                 className={isBest(row) ? 'bg-emerald-50/60' : undefined}
               >
-                <td className="py-2.5 pr-3 align-top font-medium">
+                <td className="py-2.5 pr-3 align-top font-medium wrap-anywhere">
                   {row.gpuName}
                   {isBest(row) && (
                     <span className="mt-0.5 block text-xs font-normal text-emerald-700">
@@ -177,7 +182,7 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
                   )}
                 </td>
                 <td
-                  className="truncate py-2.5 pr-3 align-top"
+                  className="py-2.5 pr-3 align-top wrap-anywhere"
                   title={row.platformName ?? undefined}
                 >
                   {row.platformName ?? '–'}
@@ -340,7 +345,9 @@ export function SharedResultPage() {
   const { token } = useParams();
   const state = usePublic(token, loadCalculation);
   return (
-    <Shell>{state?.data ? <ResultView result={state.data} /> : <Status state={state} />}</Shell>
+    <Shell wide>
+      {state?.data ? <ResultView result={state.data} /> : <Status state={state} />}
+    </Shell>
   );
 }
 

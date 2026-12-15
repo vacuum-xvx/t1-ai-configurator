@@ -78,7 +78,9 @@ function AuthenticatedLayout() {
 
   if (
     pathname === '/welcome' ||
-    (pathname === '/' && !new URLSearchParams(search).has('task') && session.status === 'guest')
+    (pathname === '/' &&
+      !new URLSearchParams(search).has('task') &&
+      (session.status === 'guest' || session.status === 'error'))
   ) {
     return <WelcomePage signedIn={session.status === 'authenticated'} />;
   }
@@ -164,7 +166,7 @@ function App() {
           </Route>
         </Routes>
       </BrowserRouter>
-      <Toaster position="bottom-right" richColors />
+      <Toaster position="bottom-right" richColors closeButton />
     </TooltipProvider>
   );
 }
