@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type { Stand, StandJobInput, AiModel, ClusterPlan, PipelineEstimate } from '@/api-types';
 import { Button } from '@/components/ui/button';
+import ModelPicker from '@/components/catalog/ModelPicker';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import {
@@ -348,23 +349,16 @@ export default function ClusterDialog({ stands, models, onCreated, onConnect }: 
                 onChange={(e) => setPlan({ ...plan, name: e.target.value })}
               />
             </label>
-            <label className="grid gap-1">
-              Модель
-              <select
-                className={selectClass}
-                value={modelId}
-                onChange={(e) => setModelId(Number(e.target.value))}
-              >
-                <option value={0}>Выберите модель</option>
-                {models
-                  .filter((m) => m.hfId)
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <div className="grid gap-1">
+              <span>Модель</span>
+              {/* Поиск по каталогу, как в обычном тесте: в длинном списке модель не найти */}
+              <ModelPicker
+                id="cluster-model"
+                models={models.filter((m) => m.hfId)}
+                value={modelId || null}
+                onChange={(id) => setModelId(id ?? 0)}
+              />
+            </div>
           </div>
           <section className="grid gap-2">
             <div className="flex items-center justify-between gap-2">

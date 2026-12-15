@@ -306,9 +306,9 @@ function OffloadDemo({
         <span className="font-medium">Часть весов в ОЗУ</span>
         <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">Демо</span>
         <InfoHint label="Как оцениваем выгрузку">
-          Делим дефицит видеопамяти на число GPU и округляем вверх с учётом точности расчёта. Веса
-          включают запас. KV-кэш остаётся на GPU. Реальный объём переносимых весов зависит от
-          движка. Передача весов может замедлить генерацию.
+          «Вынести в ОЗУ» – сколько видеопамяти не хватает. vLLM задаёт выгрузку на каждую карту,
+          поэтому делим на число карт и округляем вверх. KV-кэш остаётся на видеокартах. Сколько на
+          самом деле перенесёт движок, видно только в тесте.
         </InfoHint>
         <Switch
           className="ml-auto"
@@ -319,82 +319,103 @@ function OffloadDemo({
       </label>
       {enabled && (
         <div className="mt-3 space-y-3 border-t pt-3">
-          <p className="text-xs text-muted-foreground">
-            Оценка для моделей, которым не хватает VRAM. Запуск и расчёт SLA не меняются.
+          <p className="text-muted-foreground">
+            Моделям ниже не хватает видеопамяти. Часть весов можно держать в оперативной памяти
+            сервера – модель запустится, но будет отвечать медленнее. Подбор и расчёт это не меняет:
+            только оценка и ручной тест на стенде.
           </p>
           {estimates.length === 0 ? (
-            <p>Нет моделей с рассчитанным дефицитом видеопамяти.</p>
+            <p>Всем моделям хватает видеопамяти – выгружать нечего.</p>
           ) : (
             <>
-              <label className="flex items-center flex-wrap gap-2">
-                Свободно под веса, ГБ
+              <label className="flex flex-wrap items-center gap-2">
+                Свободная ОЗУ сервера, ГБ
                 <Input
                   type="number"
                   min="0.1"
                   step="0.1"
                   max={ramGb ?? undefined}
-                  className="w-28 h-9"
-                  placeholder="Напр. 16"
+                  className="h-9 w-28"
+                  placeholder="Напр. 256"
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
                 />
                 {ramGb != null && (
-                  <span className="text-muted-foreground text-xs">из {ramGb} ГБ на сервере</span>
+                  <span className="text-xs text-muted-foreground">всего на сервере {ramGb} ГБ</span>
                 )}
               </label>
               {budget && invalid && (
-                <p role="alert" className="text-destructive-text text-xs">
+                <p role="alert" className="text-xs text-destructive-text">
                   Укажите положительный объём в пределах ОЗУ сервера.
                 </p>
               )}
-              <ul className="max-h-48 overflow-y-auto divide-y">
-                {estimates.map(({ row, tp, total, needed, possible }) => (
-                  <li
-                    key={row.modelId}
-                    className="flex flex-wrap gap-2 items-center justify-between py-2"
-                  >
-                    <span>{row.modelName}</span>
-                    {!possible ? (
-                      <span className="text-xs text-muted-foreground">
-                        Одной выгрузки весов недостаточно
-                      </span>
-                    ) : (
-                      <div className="text-right text-xs">
-                        <span className="font-medium">≈ {gbFormat.format(total)} ГБ ОЗУ</span>
-                        {tp > 1 && (
-                          <span>
-                            {' '}
-                            · {tp} × {gbFormat.format(needed)} ГБ
-                          </span>
+              <div className="max-h-56 overflow-y-auto">
+                <table className="w-full table-fixed">
+                  <thead className="text-left text-xs text-muted-foreground">
+                    <tr>
+                      <th className="py-1.5 font-medium">Модель</th>
+                      <th className="w-28 py-1.5 text-right font-medium">Вынести в ОЗУ</th>
+                      <th className="w-32 py-1.5 text-right font-medium">С каждой карты</th>
+                      <th className="w-44 py-1.5 pl-3 font-medium">ОЗУ сервера</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {estimates.map(({ row, tp, total, needed, possible }) => (
+                      <tr key={row.modelId}>
+                        <td className="truncate py-2" title={row.modelName}>
+                          {row.modelName}
+                        </td>
+                        {!possible ? (
+                          <td colSpan={3} className="py-2 text-right text-xs text-muted-foreground">
+                            не поможет – весов меньше, чем не хватает памяти
+                          </td>
+                        ) : (
+                          <>
+                            <td className="py-2 text-right tabular-nums">
+                              {gbFormat.format(total)} ГБ
+                            </td>
+                            <td className="py-2 text-right tabular-nums">
+                              {gbFormat.format(needed)} ГБ{tp > 1 ? ' × ' + tp : ''}
+                            </td>
+                            <td className="py-2 pl-3">
+                              <span className="flex flex-wrap items-center gap-2">
+                                {budget && !invalid ? (
+                                  limit >= total ? (
+                                    <span className="text-emerald-700">хватит</span>
+                                  ) : (
+                                    <span className="text-amber-700">
+                                      не хватит {gbFormat.format(total - limit)} ГБ
+                                    </span>
+                                  )
+                                ) : (
+                                  <span className="text-muted-foreground">укажите выше</span>
+                                )}
+                                {stands?.some((stand) => stand.gpuCount >= tp) && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    onClick={() =>
+                                      setLaunch({
+                                        stand: stands.find((stand) => stand.gpuCount >= tp)!,
+                                        modelId: row.modelId,
+                                        tp,
+                                        needed,
+                                      })
+                                    }
+                                  >
+                                    Проверить на стенде
+                                  </Button>
+                                )}
+                              </span>
+                            </td>
+                          </>
                         )}
-                        {!invalid && (
-                          <span className={limit >= total ? 'text-emerald-700' : 'text-amber-700'}>
-                            {limit >= total ? ' · В пределах лимита' : ' · Мало ОЗУ'}
-                          </span>
-                        )}
-                        {stands?.some((stand) => stand.gpuCount >= tp) && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            className="ml-2"
-                            onClick={() =>
-                              setLaunch({
-                                stand: stands.find((stand) => stand.gpuCount >= tp)!,
-                                modelId: row.modelId,
-                                tp,
-                                needed,
-                              })
-                            }
-                          >
-                            Проверить на стенде
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
           {!demo && stands && stands.length === 0 && estimates.some(({ possible }) => possible) && (
