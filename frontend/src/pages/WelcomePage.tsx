@@ -30,7 +30,7 @@ const cta =
 const sections = [
   { id: 'tasks', label: 'Возможности' },
   { id: 'how', label: 'Как работает' },
-  { id: 'product', label: 'Сервер и нейросеть' },
+  { id: 'product', label: 'Сценарии' },
 ];
 
 const models = ['Qwen', 'Llama', 'DeepSeek', 'GLM', 'Gemma', 'Mistral', 'Kimi', 'gpt-oss'];
