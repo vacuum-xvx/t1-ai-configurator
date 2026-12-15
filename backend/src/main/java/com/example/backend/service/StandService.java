@@ -1334,7 +1334,9 @@ public class StandService {
                 stand.getSshEnginePort(),
                 stand.getSshStatus(),
                 stand.getSshCheckedAt(),
-                stand.getSshLastError()
+                stand.getSshLastError(),
+                stand.getSshRamTotalGb(),
+                stand.getSshRamAvailableGb()
         );
 
         StandResponseDto.ApiConfigDto apiDto = new StandResponseDto.ApiConfigDto(

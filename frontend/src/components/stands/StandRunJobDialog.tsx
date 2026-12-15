@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch';
 import { InfoHint } from '@/components/ui/info-hint';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
+import { standRamFits, standRamLabel } from '@/lib/offload';
 import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
 import { isHfGated } from '@/lib/catalogLookup';
 import { engineOnlyModels } from './standUtils';
@@ -557,6 +558,12 @@ function StandRunJobForm({
                 value={offloadGb}
                 onChange={(event) => setOffloadGb(event.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                {standRamLabel(stand) ?? 'ОЗУ стенда ещё не проверяли'}
+                {Number(offloadGb) > 0 &&
+                  !standRamFits(stand, Number(offloadGb) * (parsePositiveInt(tp) ?? 1)) &&
+                  ' – для такой выгрузки не хватит, тест остановится до запуска'}
+              </p>
             </Field>
           )}
 

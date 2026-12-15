@@ -672,6 +672,12 @@ class CpuOffloadTest(unittest.TestCase):
                                cpu_offload_gb=cpu_offload_gb(self._job(0)))
         self.assertNotIn("--cpu-offload-gb", plain)
 
+    def test_ram_shortage(self):
+        from ssh_executor import ram_shortage
+        self.assertIsNone(ram_shortage(200, 100))
+        self.assertIn("свободно 50 ГБ", ram_shortage(50, 100))
+        self.assertIsNone(ram_shortage(None, 100))
+
     def test_engine_with_other_offload_is_restarted(self):
         from ssh_executor import desired_engine_state, engine_state_compatible
         running = desired_engine_state(self._job(None), False, "img")

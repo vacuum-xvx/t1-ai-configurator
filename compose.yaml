@@ -141,6 +141,20 @@ services:
     networks:
       - configurator-net
 
+  # Демо-стенд по SSH без видеокарты (tools/ssh-mock-stand): подключение, проверка ОЗУ и диска,
+  # кнопки SSH-стенда. Ключ – публичная часть в SSH_MOCK_AUTHORIZED_KEY.
+  # GPU (nvidia-smi) и ОЗУ (/proc/meminfo) – подставные, тест на нём упадёт: vLLM запускать не на чем.
+  ssh-mock-stand:
+    profiles: ["sim"]
+    build: ./tools/ssh-mock-stand
+    environment:
+      AUTHORIZED_KEY: "${SSH_MOCK_AUTHORIZED_KEY:-}"
+    # ОЗУ демо-сервера – 256 ГБ (как у типичного сервера под RTX 5090), а не память этой машины
+    volumes:
+      - ./tools/ssh-mock-stand/meminfo:/proc/meminfo:ro
+    networks:
+      - configurator-net
+
 volumes:
   db-data:
   price-feed-data:

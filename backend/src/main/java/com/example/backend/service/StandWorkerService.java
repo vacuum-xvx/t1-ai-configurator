@@ -343,6 +343,12 @@ public class StandWorkerService {
             if (result.hasNonNull("hasDocker")) {
                 stand.setSshHasDocker(result.get("hasDocker").asBoolean());
             }
+            if (result.hasNonNull("ramTotalGb")) {
+                stand.setSshRamTotalGb(result.get("ramTotalGb").asDouble());
+            }
+            if (result.hasNonNull("ramAvailableGb")) {
+                stand.setSshRamAvailableGb(result.get("ramAvailableGb").asDouble());
+            }
             if (result.hasNonNull("hardwareDescription") && !result.get("hardwareDescription").asText().isBlank()) {
                 stand.setHardwareDescription(result.get("hardwareDescription").asText());
             }

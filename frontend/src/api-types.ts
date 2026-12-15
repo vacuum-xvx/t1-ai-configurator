@@ -613,6 +613,9 @@ export interface StandSshConfig {
   status: StandChannelStatus;
   checkedAt?: string | null;
   lastError?: string | null;
+  /** ОЗУ стенда по SSH-проверке, ГБ; null – ещё не проверяли. */
+  ramTotalGb?: number | null;
+  ramAvailableGb?: number | null;
 }
 
 export interface StandApiConfig {

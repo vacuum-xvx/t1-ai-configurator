@@ -112,6 +112,18 @@ function JobRow({
   );
 }
 
+// В сводке – по 5 строк, остальное в полном списке (там поиск и страницы)
+const PREVIEW = 5;
+
+function More({ count, to }: { count: number; to: string }) {
+  if (count <= 0) return null;
+  return (
+    <Link to={to} className="mt-2 block text-sm text-link hover:underline">
+      Ещё {count}
+    </Link>
+  );
+}
+
 function Card({
   title,
   icon,
@@ -218,11 +230,14 @@ export default function ServicePage() {
               {jobs ? 'Активных заявок нет.' : 'Заявки недоступны.'}
             </p>
           ) : (
-            <ul className="divide-y max-h-52 overflow-y-auto overscroll-contain pr-1">
-              {queue.map((job) => (
-                <JobRow workerCount={workers?.online} key={job.id} job={job} stands={stands} />
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y">
+                {queue.slice(0, PREVIEW).map((job) => (
+                  <JobRow workerCount={workers?.online} key={job.id} job={job} stands={stands} />
+                ))}
+              </ul>
+              <More count={queue.length - PREVIEW} to="/tests?tab=jobs" />
+            </>
           )}
         </Card>
 
@@ -240,28 +255,33 @@ export default function ServicePage() {
               {stands ? 'Стенды не подключены.' : 'Сведения о стендах недоступны.'}
             </p>
           ) : (
-            <ul className="divide-y max-h-52 overflow-y-auto overscroll-contain pr-1">
-              {stands.map((stand) => (
-                <li key={stand.id} className="flex items-center gap-3 py-2.5 text-sm">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'size-2 rounded-full shrink-0',
-                      status(stand, workers?.online).dotClassName
-                    )}
-                  />
-                  <span className="min-w-0 flex-1 truncate font-medium">{stand.name}</span>
-                  <span
-                    className="text-muted-foreground text-xs"
-                    title={
-                      stand.lastSeenAt ? 'Последний сигнал – ' + time(stand.lastSeenAt) : undefined
-                    }
-                  >
-                    {status(stand, workers?.online).label}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y">
+                {stands.slice(0, PREVIEW).map((stand) => (
+                  <li key={stand.id} className="flex items-center gap-3 py-2.5 text-sm">
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'size-2 rounded-full shrink-0',
+                        status(stand, workers?.online).dotClassName
+                      )}
+                    />
+                    <span className="min-w-0 flex-1 truncate font-medium">{stand.name}</span>
+                    <span
+                      className="text-muted-foreground text-xs"
+                      title={
+                        stand.lastSeenAt
+                          ? 'Последний сигнал – ' + time(stand.lastSeenAt)
+                          : undefined
+                      }
+                    >
+                      {status(stand, workers?.online).label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <More count={stands.length - PREVIEW} to="/stands" />
+            </>
           )}
         </Card>
       </div>

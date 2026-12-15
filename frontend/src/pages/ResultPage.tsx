@@ -1,7 +1,13 @@
 import TokenPair from '@/components/ui/TokenPair';
 import ShareLinkButton from '@/components/ui/ShareLinkButton';
 import { useIsDemo } from '@/lib/role';
-import { offloadEstimate, offloadStandFor, useOffloadStands } from '@/lib/offload';
+import {
+  offloadEstimate,
+  offloadStandFor,
+  standRamFits,
+  standRamLabel,
+  useOffloadStands,
+} from '@/lib/offload';
 import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
 import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
@@ -428,11 +434,23 @@ function OffloadCell({
           </span>
         )}
       </span>
-      {stand && canTest && (
-        <Button type="button" variant="outline" size="xs" onClick={() => onTest(stand, perCard)}>
-          Тест с выгрузкой
-        </Button>
-      )}
+      {stand &&
+        canTest &&
+        (standRamFits(stand, total) ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            title={`${stand.name}: ${standRamLabel(stand) ?? 'ОЗУ не проверяли'}`}
+            onClick={() => onTest(stand, perCard)}
+          >
+            Тест с выгрузкой
+          </Button>
+        ) : (
+          <span className="text-xs text-amber-700">
+            на стенде «{stand.name}» мало ОЗУ: {standRamLabel(stand)}
+          </span>
+        ))}
     </div>
   );
 }

@@ -44,6 +44,19 @@ export function useOffloadStands(enabled: boolean) {
   return stands;
 }
 
+/** Хватит ли свободной ОЗУ стенда: вынесенные веса и запас системе – как проверяет исполнитель. */
+export function standRamFits(stand: Stand, totalGb: number) {
+  const available = stand.ssh?.ramAvailableGb;
+  return available == null || available >= totalGb * 1.1 + 4;
+}
+
+/** «свободно 120 из 256 ГБ ОЗУ» – для подписи у стенда. */
+export function standRamLabel(stand: Stand) {
+  const { ramAvailableGb: free, ramTotalGb: total } = stand.ssh ?? {};
+  if (free == null) return null;
+  return `свободно ${Math.round(free)}${total != null ? ' из ' + Math.round(total) : ''} ГБ ОЗУ`;
+}
+
 /** Стенд с этой картой и достаточным числом карт. */
 export function offloadStandFor(
   stands: Stand[] | null,

@@ -748,6 +748,29 @@ def cpu_offload_gb(job: dict) -> Optional[float]:
     return value if value > 0 else None
 
 
+def ram_shortage(available_gb: Optional[float], offload_gb_total: float) -> Optional[str]:
+    """Выгрузке нужна свободная ОЗУ: вынесенные веса плюс запас системе. Не хватает – не запускаем,
+    иначе движок или сам сервер упадут по нехватке памяти посреди загрузки модели."""
+    if available_gb is None:
+        return None
+    need = offload_gb_total * 1.1 + 4
+    if available_gb >= need:
+        return None
+    return (
+        f"Для выгрузки весов в ОЗУ нужно около {need:.0f} ГБ свободной памяти "
+        f"({offload_gb_total:g} ГБ весов и запас системе), а на стенде свободно {available_gb:.0f} ГБ. "
+        "Уменьшите выгрузку, возьмите больше карт или стенд с большей ОЗУ."
+    )
+
+
+def _ram_available_gb(ssh_cfg: SshConfig) -> Optional[float]:
+    rc, out, _ = run_ssh_command(ssh_cfg, "awk '/^MemAvailable:/ {print $2}' /proc/meminfo", timeout=20)
+    try:
+        return int(out.strip()) / 1024 ** 2 if rc == 0 and out.strip() else None
+    except ValueError:
+        return None
+
+
 def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str], engine: str = "vllm") -> dict:
     """С какими параметрами нужен движок для этой заявки — чтобы понять, можно ли взять уже запущенный."""
     sizing = engine_sizing_args(job)
@@ -867,6 +890,12 @@ def _ensure_engine_running_over_ssh(
     _write_engine_state(ssh_cfg, None)
 
     tp = max(1, int(job["variant"].get("tp") or 1))
+    offload = cpu_offload_gb(job)
+    if offload:
+        # Свободная ОЗУ – прямо сейчас, а не по прошлой проверке стенда
+        shortage = ram_shortage(_ram_available_gb(ssh_cfg), offload * tp)
+        if shortage:
+            return False, shortage
     weights_prec = (job["variant"].get("weightsPrecision") or "BF16").upper()
     kv_prec = (job["variant"].get("kvPrecision") or "").upper()
     # 16-битная часть: у FP16-весов и у INT8-весов на карте без BF16 (заявка тогда с KV в FP16)

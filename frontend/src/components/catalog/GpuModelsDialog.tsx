@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
 import { useIsDemo } from '@/lib/role';
-import { offloadEstimate, useOffloadStands } from '@/lib/offload';
+import { offloadEstimate, standRamFits, standRamLabel, useOffloadStands } from '@/lib/offload';
 import PaginationBar from '@/components/ui/pagination-bar';
 import {
   Select,
@@ -237,6 +237,8 @@ function VramBar({ row, fallbackAvailableGb }: { row: Row; fallbackAvailableGb?:
   );
 }
 
+const OFFLOAD_PAGE = 5;
+
 function OffloadDemo({
   rows,
   ramGb,
@@ -284,7 +286,12 @@ function OffloadDemo({
     })
     .sort((a, b) => a.total - b.total);
   const helps = estimates.filter(({ possible }) => possible);
-  const useless = estimates.filter(({ possible }) => !possible);
+  // Моделей может быть много – страницами, а не прокруткой внутри блока
+  const [offloadPage, setOffloadPage] = useState(1);
+  const [offloadQuery, setOffloadQuery] = useState('');
+  const shownHelps = helps.filter(({ row }) =>
+    row.modelName.toLowerCase().includes(offloadQuery.trim().toLowerCase())
+  );
   return (
     <section className="rounded-xl border px-4 py-3 text-sm">
       <label className="flex items-center gap-2 cursor-pointer">
@@ -312,21 +319,46 @@ function OffloadDemo({
             <p>Выгрузка не нужна или не поможет ни одной модели.</p>
           ) : (
             <>
-              <label className="flex flex-wrap items-center gap-2">
-                Свободная ОЗУ сервера, ГБ
-                <Input
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  className="h-9 w-28"
-                  placeholder="Напр. 256"
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                />
-                {ramGb != null && (
-                  <span className="text-xs text-muted-foreground">всего на сервере {ramGb} ГБ</span>
-                )}
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex flex-wrap items-center gap-2">
+                  Свободная ОЗУ сервера, ГБ
+                  <Input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    className="h-9 w-28"
+                    placeholder="Напр. 256"
+                    value={budget}
+                    onChange={(e) => setBudget(e.target.value)}
+                  />
+                  {ramGb != null && (
+                    <span className="text-xs text-muted-foreground">
+                      всего на сервере {ramGb} ГБ
+                    </span>
+                  )}
+                </label>
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <Input
+                    value={offloadQuery}
+                    onChange={(e) => {
+                      setOffloadQuery(e.target.value);
+                      setOffloadPage(1);
+                    }}
+                    placeholder="Поиск модели"
+                    aria-label="Поиск модели для выгрузки"
+                    className="h-9 w-56 pl-8"
+                  />
+                </div>
+              </div>
+              {stands?.map((stand) => (
+                <p key={stand.id} className="text-xs text-muted-foreground">
+                  Стенд «{stand.name}»: {standRamLabel(stand) ?? 'ОЗУ ещё не проверяли'}
+                </p>
+              ))}
               {budget && invalid && (
                 <p role="alert" className="text-xs text-destructive-text">
                   Укажите объём больше нуля.
@@ -337,7 +369,7 @@ function OffloadDemo({
                   Больше, чем ОЗУ сервера в каталоге ({ramGb} ГБ) – проверьте состав сборки.
                 </p>
               )}
-              <div className="max-h-56 overflow-y-auto">
+              <div>
                 <table className="w-full table-fixed">
                   <thead className="text-left text-xs text-muted-foreground">
                     <tr>
@@ -347,68 +379,70 @@ function OffloadDemo({
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {helps.map(({ row, tp, total, needed }) => (
-                      <tr key={row.modelId}>
-                        <td className="truncate py-2" title={row.modelName}>
-                          {row.modelName}
-                        </td>
-                        <td className="py-2 text-right tabular-nums">
-                          {gbFormat.format(total)} ГБ
-                          {tp > 1 && (
-                            <span className="block text-xs whitespace-nowrap text-muted-foreground">
-                              по {gbFormat.format(needed)} ГБ с каждой из {tp} карт
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 pl-4">
-                          <span className="flex flex-wrap items-center gap-2">
-                            {budget && !invalid ? (
-                              limit >= total ? (
-                                <span className="text-emerald-700">да</span>
+                    {shownHelps
+                      .slice((offloadPage - 1) * OFFLOAD_PAGE, offloadPage * OFFLOAD_PAGE)
+                      .map(({ row, tp, total, needed }) => (
+                        <tr key={row.modelId}>
+                          <td className="truncate py-2" title={row.modelName}>
+                            {row.modelName}
+                          </td>
+                          <td className="py-2 text-right tabular-nums">
+                            {gbFormat.format(total)} ГБ
+                            {tp > 1 && (
+                              <span className="block text-xs whitespace-nowrap text-muted-foreground">
+                                по {gbFormat.format(needed)} ГБ с каждой из {tp} карт
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 pl-4">
+                            <span className="flex flex-wrap items-center gap-2">
+                              {budget && !invalid ? (
+                                limit >= total ? (
+                                  <span className="text-emerald-700">да</span>
+                                ) : (
+                                  <span className="text-amber-700">
+                                    нет, нужно ещё {gbFormat.format(total - limit)} ГБ
+                                  </span>
+                                )
                               ) : (
-                                <span className="text-amber-700">
-                                  нет, нужно ещё {gbFormat.format(total - limit)} ГБ
-                                </span>
-                              )
-                            ) : (
-                              <span className="text-muted-foreground">укажите ОЗУ</span>
-                            )}
-                            {stands?.some((stand) => stand.gpuCount >= tp) && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                onClick={() =>
-                                  setLaunch({
-                                    stand: stands.find((stand) => stand.gpuCount >= tp)!,
-                                    modelId: row.modelId,
-                                    tp,
-                                    needed,
-                                  })
-                                }
-                              >
-                                Тест на стенде
-                              </Button>
-                            )}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                                <span className="text-muted-foreground">укажите ОЗУ</span>
+                              )}
+                              {stands?.some(
+                                (stand) => stand.gpuCount >= tp && standRamFits(stand, total)
+                              ) && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() =>
+                                    setLaunch({
+                                      stand: stands.find(
+                                        (stand) =>
+                                          stand.gpuCount >= tp && standRamFits(stand, total)
+                                      )!,
+                                      modelId: row.modelId,
+                                      tp,
+                                      needed,
+                                    })
+                                  }
+                                >
+                                  Тест на стенде
+                                </Button>
+                              )}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                page={offloadPage}
+                pageSize={OFFLOAD_PAGE}
+                total={shownHelps.length}
+                onPageChange={setOffloadPage}
+              />
             </>
-          )}
-          {useless.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Не поможет: {useless.map(({ row }) => row.modelName).join(', ')} – им не хватает
-              больше, чем весят все веса.
-            </p>
-          )}
-          {!demo && stands && stands.length === 0 && helps.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Тест с выгрузкой – на SSH-стенде с этой картой. Сейчас такого нет на связи.
-            </p>
           )}
         </div>
       )}
