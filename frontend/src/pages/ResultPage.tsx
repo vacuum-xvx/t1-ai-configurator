@@ -1149,28 +1149,29 @@ function ResultContent({ data }: { data: ResultState }) {
                         aria-label={shortHeading ? heading : undefined}
                         title={shortHeading ? heading : undefined}
                         className={
-                          // Все заголовки по нижнему краю – шапка ровная, даже если «CAPEX, млн ₽» в две строки;
+                          // Однострочные заголовки – по центру двухэтажных (название + единица);
                           // числа – по правому краю, как сами значения
-                          'px-1 py-3 align-bottom font-medium ' +
+                          'px-1 py-3 align-middle font-medium ' +
                           (column.digits != null || column.money ? 'text-right' : 'text-left')
                         }
                       >
                         <span className="block whitespace-nowrap">
                           {shortHeading?.[0] ?? heading}
                         </span>
-                        <span className="block text-[11px] font-normal whitespace-nowrap text-muted-foreground">
-                          {shortHeading?.[1] || '\u00a0'}
-                        </span>
+                        {shortHeading?.[1] && (
+                          <span className="block text-[11px] font-normal whitespace-nowrap text-muted-foreground">
+                            {shortHeading[1]}
+                          </span>
+                        )}
                       </th>
                     );
                   })}
                   <th
                     scope="col"
                     role="columnheader"
-                    className="candidate-speed px-1 py-3 text-left align-bottom font-medium"
+                    className="candidate-speed px-1 py-3 text-left align-middle font-medium"
                   >
                     <span className="block whitespace-nowrap">Статус скорости</span>
-                    <span className="block text-[11px]">{'\u00a0'}</span>
                   </th>
                   <th scope="col" role="columnheader" className="candidate-actions px-2">
                     <span className="sr-only">Действия</span>
