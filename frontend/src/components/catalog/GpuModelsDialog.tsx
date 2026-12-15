@@ -279,9 +279,11 @@ function OffloadDemo({
     tp: number;
     needed: number;
   } | null>(null);
-  const [budget, setBudget] = useState('');
+  // ОЗУ сервера из каталога – сразу ответ «хватит ли»; своё значение можно ввести поверх
+  const [budget, setBudget] = useState(ramGb ? String(ramGb) : '');
   const limit = Number(budget);
-  const invalid = !Number.isFinite(limit) || limit <= 0 || (ramGb != null && limit > ramGb);
+  const invalid = !Number.isFinite(limit) || limit <= 0;
+  const overCatalog = !invalid && ramGb != null && limit > ramGb;
   const rejected = rows.filter(
     (r) =>
       !r.compatible &&
@@ -335,7 +337,6 @@ function OffloadDemo({
                   type="number"
                   min="0.1"
                   step="0.1"
-                  max={ramGb ?? undefined}
                   className="h-9 w-28"
                   placeholder="Напр. 256"
                   value={budget}
@@ -347,7 +348,12 @@ function OffloadDemo({
               </label>
               {budget && invalid && (
                 <p role="alert" className="text-xs text-destructive-text">
-                  Укажите положительный объём в пределах ОЗУ сервера.
+                  Укажите объём больше нуля.
+                </p>
+              )}
+              {overCatalog && (
+                <p className="text-xs text-amber-700">
+                  Больше, чем ОЗУ сервера в каталоге ({ramGb} ГБ) – проверьте состав сборки.
                 </p>
               )}
               <div className="max-h-56 overflow-y-auto">
@@ -355,7 +361,7 @@ function OffloadDemo({
                   <thead className="text-left text-xs text-muted-foreground">
                     <tr>
                       <th className="py-1.5 font-medium">Модель</th>
-                      <th className="w-36 py-1.5 text-right font-medium">Вынести в ОЗУ</th>
+                      <th className="w-60 py-1.5 text-right font-medium">Вынести в ОЗУ</th>
                       <th className="w-52 py-1.5 pl-4 font-medium">Хватит ОЗУ</th>
                     </tr>
                   </thead>
@@ -368,7 +374,7 @@ function OffloadDemo({
                         <td className="py-2 text-right tabular-nums">
                           {gbFormat.format(total)} ГБ
                           {tp > 1 && (
-                            <span className="block text-xs text-muted-foreground">
+                            <span className="block text-xs whitespace-nowrap text-muted-foreground">
                               по {gbFormat.format(needed)} ГБ с каждой из {tp} карт
                             </span>
                           )}
