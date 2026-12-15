@@ -252,7 +252,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
       <main>
         <section
           aria-labelledby="welcome-title"
-          className={cn(container, 'pt-12 pb-14 md:pt-20 md:pb-18')}
+          className={cn(container, 'pt-12 pb-14 md:pt-17 md:pb-18')}
         >
           <div className="text-center">
             <h1
