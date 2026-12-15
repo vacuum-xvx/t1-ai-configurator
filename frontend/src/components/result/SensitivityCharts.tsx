@@ -91,11 +91,14 @@ function LineChart({
   const L = 44;
   const R = 23;
   const T = 12;
-  const B = 36;
+  const B = 26;
   const ys = points.flatMap((p) => [value(p), refValue?.(p)]).filter((v): v is number => v != null);
   const max = (Math.max(0, ...ys) || 1) * 1.1;
-  const span = points[points.length - 1].x - points[0].x;
-  const x = (i: number) => L + (W - L - R) * (span ? (points[i].x - points[0].x) / span : 0.5);
+  // Точки идут в 0,25…4 раза от значения – на логарифмической шкале они встают через равный шаг
+  const pos = (v: number) => Math.log(Math.max(v, Number.EPSILON));
+  const span = pos(points[points.length - 1].x) - pos(points[0].x);
+  const x = (i: number) =>
+    L + (W - L - R) * (span ? (pos(points[i].x) - pos(points[0].x)) / span : 0.5);
   const boundary = (i: number) => (i <= 0 ? 0 : i >= points.length ? W : (x(i - 1) + x(i)) / 2);
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
   const path = (get: (p: Point) => number | null | undefined) =>
@@ -135,7 +138,7 @@ function LineChart({
             <text
               key={i}
               x={x(i)}
-              y={H - 19 + (i % 2 ? 13 : 0)}
+              y={H - 8}
               textAnchor="middle"
               fontSize={10}
               fill="var(--muted-foreground)"
