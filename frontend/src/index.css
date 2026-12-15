@@ -147,3 +147,9 @@ html[data-role='DEMO'] .price-private {
   filter: blur(5px);
   user-select: none;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.welcome-page) {
+    scroll-behavior: smooth;
+  }
+}
