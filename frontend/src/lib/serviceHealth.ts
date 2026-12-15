@@ -85,7 +85,11 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
       key: 'failed',
       level: 'warn',
       title: `Тестов упало за сутки: ${failed.length}`,
-      detail: failed[0].error?.slice(0, 600) ?? undefined,
+      // Под общим числом – только последняя: подписываем, чья это ошибка, чтобы не казалась общей
+      detail: failed[0].error
+        ? `Последняя – №${failed[0].id}${failed[0].variant?.model?.name ? ', ' + failed[0].variant.model.name : ''}: ` +
+          failed[0].error.slice(0, 600)
+        : undefined,
       to: '/tests',
     });
   }

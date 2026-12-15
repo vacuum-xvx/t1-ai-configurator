@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { priceFeed } from '@/lib/priceFeed';
 import { activeJobs, refreshService, useService } from '@/lib/serviceHealth';
 import { cn } from '@/lib/utils';
+import ProblemDetail from '@/components/ui/ProblemDetail';
+import { markProblemRead, problemSignature, useReadNotifications } from '@/lib/notificationsRead';
 import { ChevronRight } from 'lucide-react';
 
 const jobStatus: Record<string, string> = {
@@ -151,6 +153,7 @@ function Card({
 export default function ServicePage() {
   const admin = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const service = useService();
+  const read = useReadNotifications();
   const [refreshing, setRefreshing] = useState(false);
 
   if (!service) return <p className="p-6">Проверяем сервис…</p>;
@@ -181,36 +184,63 @@ export default function ServicePage() {
           </p>
         ) : (
           <ul className="divide-y max-h-52 overflow-y-auto overscroll-contain pr-1">
-            {problems.map((problem) => (
-              <li key={problem.key} className="flex items-start flex-wrap gap-3 py-1.5 text-sm">
-                <span
+            {problems.map((problem) => {
+              // «Прочитано» общее с колокольчиком: открыли причину здесь – там тоже прочитано
+              const isRead = read.has(problemSignature(problem));
+              return (
+                <li
+                  key={problem.key}
                   className={cn(
-                    'mt-1.5 size-2.5 shrink-0 rounded-full',
-                    problem.level === 'error' ? 'bg-rose-500' : 'bg-amber-500'
+                    'flex items-start flex-wrap gap-3 py-1.5 text-sm',
+                    isRead && 'opacity-60'
                   )}
-                  aria-hidden
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{problem.title}</p>
-                  {problem.key !== 'workers' && problem.detail && (
-                    <p className="break-words text-sm text-muted-foreground">{problem.detail}</p>
+                >
+                  <span
+                    className={cn(
+                      'mt-1.5 size-2.5 shrink-0 rounded-full',
+                      isRead
+                        ? 'bg-slate-300'
+                        : problem.level === 'error'
+                          ? 'bg-rose-500'
+                          : 'bg-amber-500'
+                    )}
+                    aria-hidden
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{problem.title}</p>
+                    {problem.key !== 'workers' && problem.detail && (
+                      <ProblemDetail
+                        text={problem.detail}
+                        className="text-sm"
+                        onExpand={() => markProblemRead(problem, problems)}
+                      />
+                    )}
+                  </div>
+                  {problem.key === 'workers' && admin && (
+                    <details className="text-xs">
+                      <summary
+                        className="text-link cursor-pointer"
+                        onClick={() => markProblemRead(problem, problems)}
+                      >
+                        Как запустить
+                      </summary>
+                      <code className="mt-2 block rounded-md bg-muted p-2 break-all">
+                        docker compose up -d benchmark-worker
+                      </code>
+                    </details>
                   )}
-                </div>
-                {problem.key === 'workers' && admin && (
-                  <details className="text-xs">
-                    <summary className="text-link cursor-pointer">Как запустить</summary>
-                    <code className="mt-2 block rounded-md bg-muted p-2 break-all">
-                      docker compose up -d benchmark-worker
-                    </code>
-                  </details>
-                )}
-                {problem.to !== '/service' && (
-                  <Link to={problem.to} className="text-sm text-link hover:underline">
-                    Открыть
-                  </Link>
-                )}
-              </li>
-            ))}
+                  {problem.to !== '/service' && (
+                    <Link
+                      to={problem.to}
+                      onClick={() => markProblemRead(problem, problems)}
+                      className="text-sm text-link hover:underline"
+                    >
+                      Открыть
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>
