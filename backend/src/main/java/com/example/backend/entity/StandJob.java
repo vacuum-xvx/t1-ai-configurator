@@ -92,6 +92,10 @@ public class StandJob {
     @Column(name = "request_rate")
     private Double requestRate;
 
+    /** Сколько весов на каждой карте вынести в ОЗУ (ГБ); null – вся модель в видеопамяти. */
+    @Column(name = "cpu_offload_gb")
+    private Double cpuOffloadGb;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StandJobStatus status = StandJobStatus.QUEUED;

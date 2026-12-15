@@ -197,7 +197,10 @@ public class CalculationExecutionService {
                         || platform.getId().equals(explicitPlatformId))
                 .toList();
         List<BenchmarkTest> benchmarkTests = mergeBenchmarkTests(
-                benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc(),
+                // Подбор считает модель целиком в видеопамяти: замеры с выгрузкой в ОЗУ не опора
+                benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc().stream()
+                        .filter(test -> test == null || !test.isOffloaded())
+                        .toList(),
                 ownConfiguration
         );
 

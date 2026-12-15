@@ -62,7 +62,9 @@ public record StandJobResponseDto(
             PlatformDto platform,
             Integer tp,
             String weightsPrecision,
-            String kvPrecision
+            String kvPrecision,
+            /** Выгрузка весов в ОЗУ, ГБ на карту; null – без выгрузки. */
+            Double cpuOffloadGb
     ) {}
 
     public record ModelDto(

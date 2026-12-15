@@ -841,7 +841,8 @@ class StandJobRoutingTest {
                         null,
                         4,
                         "FP16",
-                        "FP16"
+                        "FP16",
+                        null
                 ),
                 new StandJobResponseDto.LoadDto(1024, 256, 8, null, null, null, null, null, null, null, null, null)
         );

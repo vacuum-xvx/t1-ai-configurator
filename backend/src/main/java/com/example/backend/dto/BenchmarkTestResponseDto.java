@@ -58,6 +58,8 @@ public record BenchmarkTestResponseDto(
         Double gpuUtilizationPct,
         Double gpuPowerWatts,
         String executionMode,
+        /** Часть весов была в ОЗУ, ГБ на карту; null – модель целиком в видеопамяти. */
+        Double cpuOffloadGb,
 
         TestSourceType sourceType,
         String sourceUrl,

@@ -652,6 +652,33 @@ class HfTokenTest(unittest.TestCase):
             self.assertEqual(ssh_executor.hf_token(), "hf_shared")
 
 
+class CpuOffloadTest(unittest.TestCase):
+    """Выгрузка весов в ОЗУ: флаг движку и перезапуск, если выгрузка другая."""
+
+    def _job(self, offload):
+        return {
+            "variant": {"model": {"hfId": "m"}, "tp": 2, "weightsPrecision": "BF16",
+                        "kvPrecision": "BF16", "cpuOffloadGb": offload},
+            "load": {"inputTokens": 1024, "outputTokens": 256, "concurrency": 8},
+        }
+
+    def test_flag_only_when_offload_set(self):
+        from ssh_executor import cpu_offload_gb, engine_command
+        sizing = ["--max-model-len", "4096", "--max-num-seqs", "8"]
+        with_offload = engine_command("vllm", "m", "h", 8000, "bfloat16", 2, None, sizing, None,
+                                      cpu_offload_gb=cpu_offload_gb(self._job(12.5)))
+        self.assertEqual(with_offload[with_offload.index("--cpu-offload-gb") + 1], "12.5")
+        plain = engine_command("vllm", "m", "h", 8000, "bfloat16", 2, None, sizing, None,
+                               cpu_offload_gb=cpu_offload_gb(self._job(0)))
+        self.assertNotIn("--cpu-offload-gb", plain)
+
+    def test_engine_with_other_offload_is_restarted(self):
+        from ssh_executor import desired_engine_state, engine_state_compatible
+        running = desired_engine_state(self._job(None), False, "img")
+        self.assertTrue(engine_state_compatible(running, desired_engine_state(self._job(None), False, "img")))
+        self.assertFalse(engine_state_compatible(running, desired_engine_state(self._job(8), False, "img")))
+
+
 if __name__ == "__main__":
     unittest.main()
 

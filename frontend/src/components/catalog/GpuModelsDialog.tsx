@@ -1,10 +1,9 @@
-import { Switch } from '@/components/ui/switch';
 // «Какие модели потянет карта / сборка»: модели каталога, раскладка VRAM (веса + KV-кэш)
 // и оценка скорости. Оцениваем расход видеопамяти; TTFT/TPOT – расчётная оценка.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { api, getApiError } from '@/api';
-import type { GpuModelFit, LoadProfile } from '@/api-types';
+import type { GpuModelFit, LoadProfile, Stand } from '@/api-types';
 import LoadProfileSelect from '@/components/calculation/LoadProfileSelect';
 import type { CalculationForm } from '@/calculation-form';
 import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
@@ -15,6 +14,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
+import { useIsDemo } from '@/lib/role';
 import PaginationBar from '@/components/ui/pagination-bar';
 import {
   Select,
@@ -234,8 +236,49 @@ function VramBar({ row, fallbackAvailableGb }: { row: Row; fallbackAvailableGb?:
   );
 }
 
-function OffloadDemo({ rows, ramGb }: { rows: Row[]; ramGb?: number | null }) {
+/** Подключённые SSH-стенды с автоуправлением и этой картой: на них сервис сам задаст выгрузку. */
+function useOffloadStands(gpuId: number, enabled: boolean) {
+  const [stands, setStands] = useState<Stand[] | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    api.getStands(controller.signal).then(
+      (items) =>
+        setStands(
+          items.filter(
+            (stand) =>
+              stand.status === 'ONLINE' &&
+              stand.ssh?.enabled &&
+              stand.ssh.autoManage &&
+              stand.gpu?.id === gpuId
+          )
+        ),
+      () => setStands([])
+    );
+    return () => controller.abort();
+  }, [gpuId, enabled]);
+  return stands;
+}
+
+function OffloadDemo({
+  rows,
+  ramGb,
+  gpuId,
+}: {
+  rows: Row[];
+  ramGb?: number | null;
+  gpuId: number;
+}) {
   const [enabled, setEnabled] = useState(false);
+  const demo = useIsDemo();
+  // Проверка на стенде – по просьбе заказчика выгрузку предлагаем только при ручном запуске
+  const stands = useOffloadStands(gpuId, enabled && !demo);
+  const [launch, setLaunch] = useState<{
+    stand: Stand;
+    modelId: number;
+    tp: number;
+    needed: number;
+  } | null>(null);
   const [budget, setBudget] = useState('');
   const limit = Number(budget);
   const invalid = !Number.isFinite(limit) || limit <= 0 || (ramGb != null && limit > ramGb);
@@ -329,6 +372,24 @@ function OffloadDemo({ rows, ramGb }: { rows: Row[]; ramGb?: number | null }) {
                             {limit >= total ? ' · В пределах лимита' : ' · Мало ОЗУ'}
                           </span>
                         )}
+                        {stands?.some((stand) => stand.gpuCount >= tp) && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            className="ml-2"
+                            onClick={() =>
+                              setLaunch({
+                                stand: stands.find((stand) => stand.gpuCount >= tp)!,
+                                modelId: row.modelId,
+                                tp,
+                                needed,
+                              })
+                            }
+                          >
+                            Проверить на стенде
+                          </Button>
+                        )}
                       </div>
                     )}
                   </li>
@@ -336,7 +397,29 @@ function OffloadDemo({ rows, ramGb }: { rows: Row[]; ramGb?: number | null }) {
               </ul>
             </>
           )}
+          {!demo && stands && stands.length === 0 && estimates.some(({ possible }) => possible) && (
+            <p className="text-xs text-muted-foreground">
+              Проверить на железе можно на SSH-стенде с этой картой и автоуправлением – сейчас
+              такого нет на связи.
+            </p>
+          )}
         </div>
+      )}
+      {launch && (
+        <StandRunJobDialog
+          stand={launch.stand}
+          models={[]}
+          gpus={[]}
+          initial={{
+            modelId: launch.modelId,
+            gpuId,
+            gpuCount: launch.tp,
+            tp: launch.tp,
+            cpuOffloadGb: launch.needed,
+          }}
+          onClose={() => setLaunch(null)}
+          onCreated={() => setLaunch(null)}
+        />
       )}
     </section>
   );
@@ -540,6 +623,7 @@ export function GpuModelsPanel({
           key={gpu.id + '-' + cardsPerServer + '-' + platformName}
           rows={matching}
           ramGb={ramGb}
+          gpuId={gpu.id}
         />
       )}
       {/* Как показать: поиск слева, отбор и порядок справа */}

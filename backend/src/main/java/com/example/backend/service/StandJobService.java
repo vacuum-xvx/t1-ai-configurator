@@ -188,6 +188,8 @@ public class StandJobService {
         if (dto.getVariant().getTp() > dto.getVariant().getGpuCount()) {
             throw badRequest("TP не может быть больше количества GPU");
         }
+        Double offload = dto.getVariant().getCpuOffloadGb();
+        boolean offloaded = offload != null && offload > 0;
 
         Calculation calculation = null;
         if (dto.getCalculationId() != null) {
@@ -205,6 +207,12 @@ public class StandJobService {
                 .orElseThrow(() -> badRequest("Модель с ID " + dto.getVariant().getModel().getId() + " не найдена"));
         if (model.getHfId() != null && !model.getHfId().isBlank()) {
             AiModelService.normalizeAndValidateHfId(model.getHfId());
+        }
+
+        // Выгрузку в ОЗУ задаёт движку сам сервис – значит, только конкретный SSH-стенд с автоуправлением
+        if (offloaded && (dto.getClusterPlan() != null || targetStand == null
+                || !targetStand.isSshEnabled() || !targetStand.isSshAutoManage())) {
+            throw badRequest("Выгрузка в ОЗУ – только для теста на выбранном SSH-стенде с автоуправлением, без кластера");
         }
 
         // Иначе заявка на стенд только с адресом движка ждала бы в очереди вечно
@@ -240,6 +248,7 @@ public class StandJobService {
         job.setTp(dto.getVariant().getTp());
         job.setWeightsPrecision(dto.getVariant().getWeightsPrecision().trim());
         job.setKvPrecision(dto.getVariant().getKvPrecision().trim());
+        job.setCpuOffloadGb(offloaded ? offload : null);
 
         job.setInputTokens(dto.getLoad().getInputTokens());
         job.setOutputTokens(dto.getLoad().getOutputTokens());
@@ -264,6 +273,7 @@ public class StandJobService {
                 .filter(active -> Objects.equals(active.getClusterPlan() == null ? null : active.getClusterPlan().ids(),
                                 job.getClusterPlan() == null ? null : job.getClusterPlan().ids())
                         && Objects.equals(active.getGpuCount(), job.getGpuCount())
+                        && Objects.equals(active.getCpuOffloadGb(), job.getCpuOffloadGb())
                         && Objects.equals(active.getInputTokens(), job.getInputTokens())
                         && Objects.equals(active.getOutputTokens(), job.getOutputTokens())
                         && Objects.equals(active.getConcurrency(), job.getConcurrency())
@@ -646,6 +656,7 @@ public class StandJobService {
 
         test.setWeightsPrecision(job.getWeightsPrecision());
         test.setKvPrecision(job.getKvPrecision());
+        test.setCpuOffloadGb(job.getCpuOffloadGb());
 
         test.setRuntime(firstNotBlank(run.getRuntime(), run.getTool(), "vLLM"));
         test.setRuntimeVersion(firstNotBlank(
@@ -818,6 +829,7 @@ public class StandJobService {
         if (job.getClusterPlan() != null) snapshot.put("pp", job.getClusterPlan().nodes().size());
         snapshot.put("weightsPrecision", job.getWeightsPrecision());
         snapshot.put("kvPrecision", job.getKvPrecision());
+        if (job.getCpuOffloadGb() != null) snapshot.put("cpuOffloadGb", job.getCpuOffloadGb());
         snapshot.put("inputTokens", job.getInputTokens());
         snapshot.put("outputTokens", job.getOutputTokens());
         snapshot.put("concurrency", job.getConcurrency());
@@ -901,7 +913,8 @@ public class StandJobService {
                         ),
                 job.getTp(),
                 job.getWeightsPrecision(),
-                job.getKvPrecision()
+                job.getKvPrecision(),
+                job.getCpuOffloadGb()
         );
     }
 

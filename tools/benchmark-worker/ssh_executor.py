@@ -427,11 +427,14 @@ def engine_command(
     sizing: list[str],
     download_dir: Optional[str],
     kv_cache_dtype: Optional[str] = None,
+    cpu_offload_gb: Optional[float] = None,
 ) -> list[str]:
     """Команда запуска OpenAI-совместимого сервера. Одна и та же для Docker (--entrypoint python3) и процесса.
 
     kv_cache_dtype – «fp8», если KV-кэш в FP8; None – KV в точности модели (BF16/FP16).
+    cpu_offload_gb – сколько весов на каждой карте держать в ОЗУ (ГБ); None – вся модель в VRAM.
     """
+    offload = ["--cpu-offload-gb", f"{cpu_offload_gb:g}"] if cpu_offload_gb else []
     max_len, max_seqs = sizing[1], sizing[3]
     if kind == "sglang":
         return [
@@ -447,6 +450,7 @@ def engine_command(
             # У SGLang FP8 для KV называется по формату: e4m3 – тот же, что у vLLM по умолчанию
             *(["--kv-cache-dtype", "fp8_e4m3"] if kv_cache_dtype == "fp8" else []),
             *(["--download-dir", download_dir] if download_dir else []),
+            *offload,
         ]
     return [
         "python3", "-m", "vllm.entrypoints.openai.api_server",
@@ -459,6 +463,7 @@ def engine_command(
         *(["--kv-cache-dtype", kv_cache_dtype] if kv_cache_dtype else []),
         *sizing,
         *(["--download-dir", download_dir] if download_dir else []),
+        *offload,
     ]
 
 
@@ -734,6 +739,15 @@ def engine_sizing_args(job: dict) -> list[str]:
 _ENGINE_STATE_PATH = '"${TMPDIR:-/tmp}/ai-configurator-engine.json"'
 
 
+def cpu_offload_gb(job: dict) -> Optional[float]:
+    """Выгрузка весов в ОЗУ из заявки, ГБ на карту; None – без выгрузки."""
+    try:
+        value = float(job["variant"].get("cpuOffloadGb") or 0)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
 def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str], engine: str = "vllm") -> dict:
     """С какими параметрами нужен движок для этой заявки — чтобы понять, можно ли взять уже запущенный."""
     sizing = engine_sizing_args(job)
@@ -748,6 +762,8 @@ def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str]
         "mode": "process" if process_mode else "docker",
         "image": None if process_mode else image_ref,
         "engine": engine,
+        # Движок с другой выгрузкой в ОЗУ не подходит: скорость будет другой
+        "cpuOffloadGb": cpu_offload_gb(job),
     }
 
 
@@ -757,7 +773,7 @@ def engine_state_compatible(current: Optional[dict], desired: dict) -> bool:
     упрутся в чужие лимиты (так было с --max-num-seqs 8 у шаблона) — перезапускаем."""
     if not isinstance(current, dict):
         return False
-    for key in ("model", "tp", "precision", "kvPrecision", "mode", "image", "engine"):
+    for key in ("model", "tp", "precision", "kvPrecision", "mode", "image", "engine", "cpuOffloadGb"):
         if current.get(key) != desired.get(key):
             return False
     try:
@@ -870,7 +886,12 @@ def _ensure_engine_running_over_ssh(
             return False, access_error
         weights_gb = hf_weights_gb(hf_id, hf_token())
         # …не качаем то, что не влезет даже во все карты стенда: десятки гигабайт впустую
-        too_big = vram_error(stand_vram_gb(env_info, stand), weights_gb)
+        # Выгруженная в ОЗУ часть весов видеопамять не занимает
+        vram = stand_vram_gb(env_info, stand)
+        offload = cpu_offload_gb(job)
+        if vram is not None and offload:
+            vram += offload * tp
+        too_big = vram_error(vram, weights_gb)
         if too_big:
             return False, too_big
         # …и не начинаем качать, если веса не влезут на диск: иначе падение посреди загрузки
@@ -903,7 +924,7 @@ def _ensure_engine_running_over_ssh(
         # Веса уже на диске — используем их, а не качаем заново
         launch_args = engine_command(
             kind, hf_id, "127.0.0.1", engine_port, dtype, tp, quantization, sizing, cache_dir,
-            kv_cache_dtype=kv_cache_dtype,
+            kv_cache_dtype=kv_cache_dtype, cpu_offload_gb=cpu_offload_gb(job),
         )
         # Безопасный запуск в отдельной сессии с записью PID-файла для последующей очистки
         start_script = (
@@ -978,7 +999,7 @@ def _ensure_engine_running_over_ssh(
         engine_args = engine_command(
             kind, hf_id, "0.0.0.0", 8000, dtype, tp, quantization, sizing,
             "/models-cache" if cache_dir else None,
-            kv_cache_dtype=kv_cache_dtype,
+            kv_cache_dtype=kv_cache_dtype, cpu_offload_gb=cpu_offload_gb(job),
         )
         # Сначала удаляем прежний контейнер движка (docker rm -f синхронный), потом ждём порт
         run_ssh_command(

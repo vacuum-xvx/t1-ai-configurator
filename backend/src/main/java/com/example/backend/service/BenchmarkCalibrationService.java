@@ -74,6 +74,8 @@ public class BenchmarkCalibrationService {
                                 && test.getSourceType() != TestSourceType.SIMULATOR
                                 && test.getSourceType() != TestSourceType.UNVERIFIED_API)
                         .filter(test -> test.getPipelineStages() <= 1)
+                        // С выгрузкой в ОЗУ скорость ниже, чем у модели целиком в видеопамяти
+                        .filter(test -> !test.isOffloaded())
                         .filter(test -> test.getModel() != null)
                         .filter(test -> test.getGpu() != null)
                         .toList();

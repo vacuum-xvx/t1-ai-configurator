@@ -92,6 +92,14 @@ export interface StandRunJobDialogProps {
   onCreated: () => void;
   onModelAdded?: (model: AiModel) => void;
   onGpuAdded?: (gpu: Gpu) => void;
+  /** Что подставить сразу – например, из демо выгрузки в ОЗУ. */
+  initial?: {
+    modelId?: number;
+    gpuId?: number;
+    gpuCount?: number;
+    tp?: number;
+    cpuOffloadGb?: number;
+  };
 }
 
 function parsePositiveInt(raw: string): number | null {
@@ -121,6 +129,7 @@ function StandRunJobForm({
   onCreated,
   onModelAdded,
   onGpuAdded,
+  initial,
 }: Omit<StandRunJobDialogProps, 'stand'> & { stand: Stand }) {
   // Страница стендов грузит каталог один раз; если форматы карты или веса модели поправили
   // в каталоге, окно должно видеть новое – перечитываем при каждом открытии
@@ -143,7 +152,9 @@ function StandRunJobForm({
   const gpus = mergeById(fresh.gpus, pageGpus);
   const defaultGpuId =
     stand.gpu?.id != null ? String(stand.gpu.id) : gpus[0]?.id != null ? String(gpus[0].id) : '';
-  const initialGpuCount = stand.gpuCount > 0 ? stand.gpuCount : 1;
+  const initialGpuCount = initial?.gpuCount ?? (stand.gpuCount > 0 ? stand.gpuCount : 1);
+  // Выгрузку в ОЗУ задаёт движку сам сервис – только на SSH-стенде с автоуправлением
+  const offloadAllowed = Boolean(stand.ssh?.enabled && stand.ssh.autoManage);
 
   const suggestions = useMemo(() => {
     const names = [
@@ -157,10 +168,17 @@ function StandRunJobForm({
     ? (models.find((m) => m.id === stand.models[0].id) ?? null)
     : (models.find((m) => stand.api?.discoveredModels.includes(m.hfId ?? '')) ?? null);
 
-  const [modelId, setModelId] = useState<number | null>(defaultModel?.id ?? null);
-  const [gpuId, setGpuId] = useState<number | null>(defaultGpuId ? Number(defaultGpuId) : null);
+  const [modelId, setModelId] = useState<number | null>(
+    initial?.modelId ?? defaultModel?.id ?? null
+  );
+  const [gpuId, setGpuId] = useState<number | null>(
+    initial?.gpuId ?? (defaultGpuId ? Number(defaultGpuId) : null)
+  );
   const [gpuCount, setGpuCount] = useState(String(initialGpuCount));
-  const [tp, setTp] = useState(String(initialGpuCount));
+  const [tp, setTp] = useState(String(initial?.tp ?? initialGpuCount));
+  const [offloadGb, setOffloadGb] = useState(
+    initial?.cpuOffloadGb ? String(initial.cpuOffloadGb) : ''
+  );
   const [weightsChoice, setWeightsPrecision] = useState<string>('BF16');
   const [kvChoice, setKvPrecision] = useState<string>('BF16');
   const [inputTokens, setInputTokens] = useState('1024');
@@ -311,9 +329,17 @@ function StandRunJobForm({
       return;
     }
 
+    const parsedOffload = offloadGb.trim() ? Number(offloadGb.trim().replace(',', '.')) : 0;
+    if (!Number.isFinite(parsedOffload) || parsedOffload < 0 || parsedOffload > 512) {
+      setError('Выгрузка в ОЗУ – число от 0 до 512 ГБ на карту');
+      return;
+    }
+    const offloaded = offloadAllowed && parsedOffload > 0;
+
     const payload: StandJobInput = {
       calculationId: null,
-      targetStandId: targetOnly ? stand.id : null,
+      // С выгрузкой – только этот стенд: её задаёт сервис при запуске движка
+      targetStandId: targetOnly || offloaded ? stand.id : null,
       benchTool,
       variant: {
         model: { id: parsedModelId },
@@ -323,6 +349,7 @@ function StandRunJobForm({
         tp: parsedTp,
         weightsPrecision,
         kvPrecision,
+        cpuOffloadGb: offloaded ? parsedOffload : null,
       },
       load: {
         inputTokens: parsedInput,
@@ -505,6 +532,28 @@ function StandRunJobForm({
             </Field>
           </div>
 
+          {offloadAllowed && (
+            <Field>
+              <FieldLabel htmlFor="job-offload" className="flex items-center gap-1.5">
+                Выгрузка весов в ОЗУ, ГБ на карту
+                <InfoHint>
+                  Часть весов модели держится в оперативной памяти сервера, а не на видеокарте: так
+                  запускается модель, которой не хватает видеопамяти. Генерация медленнее. Такой
+                  замер не попадает в расчёт – подбор считает модель целиком на видеокартах.
+                </InfoHint>
+              </FieldLabel>
+              <Input
+                id="job-offload"
+                type="number"
+                min={0}
+                step="0.5"
+                placeholder="Без выгрузки"
+                value={offloadGb}
+                onChange={(event) => setOffloadGb(event.target.value)}
+              />
+            </Field>
+          )}
+
           <Field>
             <FieldLabel htmlFor="job-bench-tool" className="flex items-center gap-1.5">
               Инструмент замера
@@ -591,6 +640,7 @@ export default function StandRunJobDialog({
   onCreated,
   onModelAdded,
   onGpuAdded,
+  initial,
 }: StandRunJobDialogProps) {
   return (
     <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
@@ -609,6 +659,7 @@ export default function StandRunJobDialog({
             onCreated={onCreated}
             onModelAdded={onModelAdded}
             onGpuAdded={onGpuAdded}
+            initial={initial}
           />
         )}
       </DialogContent>

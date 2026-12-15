@@ -62,6 +62,10 @@ public class StandJobCreateRequestDto {
 
         @NotBlank
         private String kvPrecision;
+        /** Выгрузка весов в ОЗУ, ГБ на карту (vLLM --cpu-offload-gb). Только ручной тест на SSH-стенде. */
+        @jakarta.validation.constraints.PositiveOrZero
+        @jakarta.validation.constraints.Max(512)
+        private Double cpuOffloadGb;
     }
 
     @Getter

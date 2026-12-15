@@ -185,6 +185,7 @@ public class BenchmarkTestService {
         test.setGpuCount(dto.getGpuCount());
         test.setTp(dto.getTp());
         if (dto.getPipelineStages() != null) test.setPipelineStages(dto.getPipelineStages());
+        test.setCpuOffloadGb(dto.getCpuOffloadGb() != null && dto.getCpuOffloadGb() > 0 ? dto.getCpuOffloadGb() : null);
 
         test.setRuntime(dto.getRuntime().trim());
         test.setRuntimeVersion(dto.getRuntimeVersion().trim());
@@ -317,6 +318,7 @@ public class BenchmarkTestService {
                 test.getGpuUtilizationPct(),
                 test.getGpuPowerWatts(),
                 test.getExecutionMode(),
+                test.getCpuOffloadGb(),
 
                 test.getSourceType(),
                 test.getSourceUrl(),

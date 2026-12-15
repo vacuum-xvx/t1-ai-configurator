@@ -136,6 +136,8 @@ export interface BenchmarkTest {
   gpuUtilizationPct?: number | null;
   gpuPowerWatts?: number | null;
   executionMode?: string | null;
+  /** Часть весов была в ОЗУ, ГБ на карту; такие замеры не калибруют расчёт. */
+  cpuOffloadGb?: number | null;
   sourceType?: string | null;
   sourceUrl?: string | null;
   measuredAt?: string | null;
@@ -881,6 +883,8 @@ export interface StandJobInput {
     tp: number | null;
     weightsPrecision?: string | null;
     kvPrecision?: string | null;
+    /** Выгрузка весов в ОЗУ, ГБ на карту (vLLM --cpu-offload-gb); только SSH-стенд. */
+    cpuOffloadGb?: number | null;
   };
   load: {
     inputTokens: number | null;
