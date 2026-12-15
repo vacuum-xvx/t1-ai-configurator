@@ -267,14 +267,9 @@ function OffloadDemo({
   } | null>(null);
   // ОЗУ сервера из каталога – сразу ответ «хватит ли»; своё значение можно ввести поверх
   const [budget, setBudget] = useState(ramGb ? String(ramGb) : '');
-  const [budgetTouched, setBudgetTouched] = useState(Boolean(ramGb));
-  // ОЗУ сборки в каталоге нет – берём свободную память стенда с этой картой, пока не ввели своё
-  const standFreeRam = Math.max(
-    0,
-    ...(stands ?? []).map((stand) => stand.ssh?.ramAvailableGb ?? 0)
-  );
-  const shownBudget = budgetTouched || !standFreeRam ? budget : String(Math.floor(standFreeRam));
-  const limit = Number(shownBudget);
+  // ОЗУ – сервера заказчика (сборка из каталога), а не нашего стенда: у заказчика она может быть другой.
+  // Память стенда видна отдельной строкой и проверяется у кнопки теста
+  const limit = Number(budget);
   const invalid = !Number.isFinite(limit) || limit <= 0;
   const overCatalog = !invalid && ramGb != null && limit > ramGb;
   const rejected = rows.filter(
@@ -334,18 +329,15 @@ function OffloadDemo({
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="flex flex-wrap items-center gap-2">
-                  Свободная ОЗУ сервера, ГБ
+                  Свободная ОЗУ сервера заказчика, ГБ
                   <Input
                     type="number"
                     min="0.1"
                     step="0.1"
                     className="h-9 w-28"
                     placeholder="Напр. 256"
-                    value={shownBudget}
-                    onChange={(e) => {
-                      setBudget(e.target.value);
-                      setBudgetTouched(true);
-                    }}
+                    value={budget}
+                    onChange={(e) => setBudget(e.target.value)}
                   />
                   {ramGb != null && (
                     <span className="text-xs text-muted-foreground">
@@ -375,7 +367,7 @@ function OffloadDemo({
                   Стенд «{stand.name}»: {standRamLabel(stand) ?? 'ОЗУ ещё не проверяли'}
                 </p>
               ))}
-              {shownBudget && invalid && (
+              {budget && invalid && (
                 <p role="alert" className="text-xs text-destructive-text">
                   Укажите объём больше нуля.
                 </p>
@@ -412,7 +404,7 @@ function OffloadDemo({
                           </td>
                           <td className="py-2 pl-4">
                             <span className="flex flex-wrap items-center gap-2">
-                              {shownBudget && !invalid ? (
+                              {budget && !invalid ? (
                                 limit >= total ? (
                                   <span className="text-emerald-700">да</span>
                                 ) : (

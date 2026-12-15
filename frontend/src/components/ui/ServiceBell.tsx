@@ -34,6 +34,14 @@ export default function ServiceBell() {
   const current = Math.min(page, pages - 1);
   const shown = problems.slice(current * PAGE, current * PAGE + PAGE);
 
+  // Открыли уведомление – значит, прочитали
+  function markRead(problem: Problem) {
+    const next = new Set([...read].filter((item) => problems.some((p) => signature(p) === item)));
+    next.add(signature(problem));
+    localStorage.setItem(READ_KEY, JSON.stringify([...next]));
+    setRead(next);
+  }
+
   function markAllRead() {
     // Храним только подписи текущих проблем: решённые сами уходят из списка
     const next = new Set(problems.map(signature));
@@ -89,14 +97,17 @@ export default function ServiceBell() {
             Всё работает
           </p>
         ) : (
-          <ul className="divide-y">
+          <ul className="max-h-[60vh] divide-y overflow-y-auto">
             {shown.map((problem) => {
               const isRead = read.has(signature(problem));
               return (
                 <li key={problem.key}>
                   <Link
                     to={problem.to}
-                    onClick={() => setOpen(false)}
+                    onClick={() => {
+                      markRead(problem);
+                      setOpen(false);
+                    }}
                     className={cn('flex gap-3 px-4 py-3 hover:bg-muted/60', isRead && 'opacity-60')}
                   >
                     <span
@@ -113,7 +124,8 @@ export default function ServiceBell() {
                     <span className="min-w-0">
                       <span className="block text-sm font-medium">{problem.title}</span>
                       {problem.detail && (
-                        <span className="block truncate text-xs text-muted-foreground">
+                        // Текст целиком: в одну строку обрезалась суть ошибки
+                        <span className="block text-xs break-words whitespace-pre-line text-muted-foreground">
                           {problem.detail}
                         </span>
                       )}

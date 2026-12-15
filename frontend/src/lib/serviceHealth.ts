@@ -85,7 +85,7 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
       key: 'failed',
       level: 'warn',
       title: `Тестов упало за сутки: ${failed.length}`,
-      detail: failed[0].error?.slice(0, 120) ?? undefined,
+      detail: failed[0].error?.slice(0, 600) ?? undefined,
       to: '/tests',
     });
   }
@@ -111,7 +111,7 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
         key: 'price-' + source.name,
         level: 'warn',
         title: 'Прайс не загрузился: ' + (source.title ?? source.name),
-        detail: source.error.slice(0, 120),
+        detail: source.error.slice(0, 600),
         to: '/service',
       });
     } else if (source.fetchedAt && now - Date.parse(source.fetchedAt) > 2 * DAY_MS) {
