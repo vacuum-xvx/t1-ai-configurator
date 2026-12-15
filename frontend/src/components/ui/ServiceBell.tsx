@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 
 const READ_KEY = 'aic-read-notifications';
 const PAGE = 5;
+/** Длиннее – прячем под «Подробнее» (две строки в окне ~ 90 знаков). */
+const LONG_DETAIL = 90;
 
 // Уведомление – это текущая проблема, а не письмо: «прочитано» действует, пока проблема та же.
 // Изменилась (другое число заявок, другая ошибка) – снова непрочитанное.
@@ -27,6 +29,7 @@ export default function ServiceBell() {
   const [open, setOpen] = useState(false);
   const [read, setRead] = useState(loadRead);
   const [page, setPage] = useState(0);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const problems = service?.problems ?? [];
   const unread = problems.filter((problem) => !read.has(signature(problem)));
   const unreadErrors = unread.some(({ level }) => level === 'error');
@@ -101,36 +104,57 @@ export default function ServiceBell() {
             {shown.map((problem) => {
               const isRead = read.has(signature(problem));
               return (
-                <li key={problem.key}>
-                  <Link
-                    to={problem.to}
-                    onClick={() => {
-                      markRead(problem);
-                      setOpen(false);
-                    }}
-                    className={cn('flex gap-3 px-4 py-3 hover:bg-muted/60', isRead && 'opacity-60')}
-                  >
-                    <span
-                      className={cn(
-                        'mt-1.5 size-2 shrink-0 rounded-full',
-                        isRead
-                          ? 'bg-slate-300'
-                          : problem.level === 'error'
-                            ? 'bg-rose-500'
-                            : 'bg-amber-500'
-                      )}
-                      aria-hidden
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{problem.title}</span>
-                      {problem.detail && (
-                        // Текст целиком: в одну строку обрезалась суть ошибки
-                        <span className="block text-xs break-words whitespace-pre-line text-muted-foreground">
-                          {problem.detail}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
+                <li
+                  key={problem.key}
+                  className={cn('flex gap-3 px-4 py-3', isRead && 'opacity-60')}
+                >
+                  <span
+                    className={cn(
+                      'mt-1.5 size-2 shrink-0 rounded-full',
+                      isRead
+                        ? 'bg-slate-300'
+                        : problem.level === 'error'
+                          ? 'bg-rose-500'
+                          : 'bg-amber-500'
+                    )}
+                    aria-hidden
+                  />
+                  <div className="min-w-0 flex-1">
+                    {/* Заголовок ведёт в раздел, где это чинится */}
+                    <Link
+                      to={problem.to}
+                      onClick={() => {
+                        markRead(problem);
+                        setOpen(false);
+                      }}
+                      className="block text-sm font-medium hover:underline"
+                    >
+                      {problem.title}
+                    </Link>
+                    {problem.detail && (
+                      // Длинное – две строки и «Подробнее»: раскрывается здесь же, без перехода
+                      <p
+                        className={cn(
+                          'text-xs break-words whitespace-pre-line text-muted-foreground',
+                          expanded !== problem.key && 'line-clamp-2'
+                        )}
+                      >
+                        {problem.detail}
+                      </p>
+                    )}
+                    {problem.detail && problem.detail.length > LONG_DETAIL && (
+                      <button
+                        type="button"
+                        className="mt-0.5 text-xs text-link hover:underline"
+                        onClick={() => {
+                          markRead(problem);
+                          setExpanded(expanded === problem.key ? null : problem.key);
+                        }}
+                      >
+                        {expanded === problem.key ? 'Свернуть' : 'Подробнее'}
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}
