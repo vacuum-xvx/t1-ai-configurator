@@ -257,7 +257,7 @@ function OffloadDemo({
     stand: Stand;
     modelId: number;
     tp: number;
-    needed: number;
+    total: number;
   } | null>(null);
   // ОЗУ сервера из каталога – сразу ответ «хватит ли»; своё значение можно ввести поверх
   const [budget, setBudget] = useState(ramGb ? String(ramGb) : '');
@@ -422,7 +422,7 @@ function OffloadDemo({
                                       )!,
                                       modelId: row.modelId,
                                       tp,
-                                      needed,
+                                      total,
                                     })
                                   }
                                 >
@@ -456,7 +456,7 @@ function OffloadDemo({
             gpuId,
             gpuCount: launch.tp,
             tp: launch.tp,
-            cpuOffloadGb: launch.needed,
+            offloadTotalGb: launch.total,
           }}
           onClose={() => setLaunch(null)}
           onCreated={() => setLaunch(null)}

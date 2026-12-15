@@ -416,7 +416,7 @@ function OffloadCell({
   row: RejectedCandidate;
   stand: Stand | null;
   canTest: boolean;
-  onTest: (stand: Stand, perCard: number) => void;
+  onTest: (stand: Stand, totalGb: number) => void;
 }) {
   if (row.code !== 'MEMORY_NOT_FIT' || !row.missingMemoryGb || !row.weightsGb || !row.tp) {
     return <span className="text-muted-foreground">–</span>;
@@ -442,7 +442,7 @@ function OffloadCell({
             variant="outline"
             size="xs"
             title={`${stand.name}: ${standRamLabel(stand) ?? 'ОЗУ не проверяли'}`}
-            onClick={() => onTest(stand, perCard)}
+            onClick={() => onTest(stand, total)}
           >
             Тест с выгрузкой
           </Button>
@@ -472,7 +472,7 @@ function RejectedCandidates({
   const [launch, setLaunch] = useState<{
     stand: Stand;
     row: RejectedCandidate;
-    perCard: number;
+    total: number;
   } | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -538,7 +538,7 @@ function RejectedCandidates({
                         row={row}
                         stand={offloadStandFor(stands, row.gpuId, row.tp ?? 1)}
                         canTest={modelId != null}
-                        onTest={(stand, perCard) => setLaunch({ stand, row, perCard })}
+                        onTest={(stand, total) => setLaunch({ stand, row, total })}
                       />
                     </td>
                   )}
@@ -575,7 +575,7 @@ function RejectedCandidates({
             gpuId: launch.row.gpuId ?? undefined,
             gpuCount: launch.row.tp ?? 1,
             tp: launch.row.tp ?? 1,
-            cpuOffloadGb: launch.perCard,
+            offloadTotalGb: launch.total,
             inputTokens: input?.load?.inputTokens,
             outputTokens: input?.load?.outputTokens,
             concurrency: input?.load?.sessionsPerCopy,

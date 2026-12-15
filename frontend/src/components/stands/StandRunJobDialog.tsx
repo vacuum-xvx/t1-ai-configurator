@@ -99,7 +99,8 @@ export interface StandRunJobDialogProps {
     gpuId?: number;
     gpuCount?: number;
     tp?: number;
-    cpuOffloadGb?: number;
+    /** Сколько всего вынести в ОЗУ, ГБ; на карту для vLLM поделит само окно. */
+    offloadTotalGb?: number;
     inputTokens?: number;
     outputTokens?: number;
     concurrency?: number;
@@ -181,9 +182,13 @@ function StandRunJobForm({
   );
   const [gpuCount, setGpuCount] = useState(String(initialGpuCount));
   const [tp, setTp] = useState(String(initial?.tp ?? initialGpuCount));
+  // Человек думает суммой – «вынести 140 ГБ»; vLLM задаёт выгрузку на каждую карту (--cpu-offload-gb)
   const [offloadGb, setOffloadGb] = useState(
-    initial?.cpuOffloadGb ? String(initial.cpuOffloadGb) : ''
+    initial?.offloadTotalGb ? String(initial.offloadTotalGb) : ''
   );
+  const offloadTotal = Number(offloadGb.trim().replace(',', '.')) || 0;
+  const offloadCards = parsePositiveInt(tp) ?? 1;
+  const offloadPerCard = offloadTotal > 0 ? Math.ceil((offloadTotal / offloadCards) * 10) / 10 : 0;
   const [weightsChoice, setWeightsPrecision] = useState<string>(
     initial?.weightsPrecision ?? 'BF16'
   );
@@ -336,9 +341,9 @@ function StandRunJobForm({
       return;
     }
 
-    const parsedOffload = offloadGb.trim() ? Number(offloadGb.trim().replace(',', '.')) : 0;
-    if (!Number.isFinite(parsedOffload) || parsedOffload < 0 || parsedOffload > 512) {
-      setError('Выгрузка в ОЗУ – число от 0 до 512 ГБ на карту');
+    const parsedOffload = offloadPerCard;
+    if (!Number.isFinite(offloadTotal) || offloadTotal < 0 || parsedOffload > 512) {
+      setError('Выгрузка в ОЗУ – число больше 0 и не больше 512 ГБ на каждую карту');
       return;
     }
     const offloaded = offloadAllowed && parsedOffload > 0;
@@ -542,11 +547,13 @@ function StandRunJobForm({
           {offloadAllowed && (
             <Field>
               <FieldLabel htmlFor="job-offload" className="flex items-center gap-1.5">
-                Выгрузка весов в ОЗУ, ГБ на карту
+                Выгрузка весов в ОЗУ, ГБ
                 <InfoHint>
                   Часть весов модели держится в оперативной памяти сервера, а не на видеокарте: так
                   запускается модель, которой не хватает видеопамяти. Генерация медленнее. Такой
                   замер не попадает в расчёт – подбор считает модель целиком на видеокартах.
+                  Укажите, сколько вынести всего: vLLM задаёт выгрузку на каждую карту, поделим
+                  сами.
                 </InfoHint>
               </FieldLabel>
               <Input
@@ -559,9 +566,12 @@ function StandRunJobForm({
                 onChange={(event) => setOffloadGb(event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
+                {offloadTotal > 0 &&
+                  offloadCards > 1 &&
+                  `по ${offloadPerCard.toLocaleString('ru-RU')} ГБ с каждой из ${offloadCards} карт · `}
                 {standRamLabel(stand) ?? 'ОЗУ стенда ещё не проверяли'}
-                {Number(offloadGb) > 0 &&
-                  !standRamFits(stand, Number(offloadGb) * (parsePositiveInt(tp) ?? 1)) &&
+                {offloadTotal > 0 &&
+                  !standRamFits(stand, offloadPerCard * offloadCards) &&
                   ' – для такой выгрузки не хватит, тест остановится до запуска'}
               </p>
             </Field>
