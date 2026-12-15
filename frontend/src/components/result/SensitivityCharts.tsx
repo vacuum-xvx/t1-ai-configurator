@@ -75,6 +75,7 @@ function LineChart({
   value,
   refValue,
   refLabel,
+  valueLabel,
   xUnit,
 }: {
   title: string;
@@ -83,6 +84,8 @@ function LineChart({
   value: (p: Point) => number | null | undefined;
   refValue?: (p: Point) => number | null | undefined;
   refLabel?: string;
+  /** Подпись основной линии в легенде, когда на графике есть и линия-ориентир. */
+  valueLabel?: string;
   xUnit: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -118,6 +121,22 @@ function LineChart({
         {title}
         <span className="text-xs font-normal text-muted-foreground">{unit}</span>
       </figcaption>
+      {refValue && refLabel && valueLabel && (
+        // Две линии – подпись у каждой, чтобы не гадать, где «нужно», а где «есть»
+        <p className="mt-1 flex gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-4 rounded bg-[var(--chart-1)]" aria-hidden />
+            {valueLabel}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span
+              className="w-4 border-t-[1.5px] border-dashed border-muted-foreground"
+              aria-hidden
+            />
+            {refLabel}
+          </span>
+        </p>
+      )}
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 w-full" role="img" aria-label={title}>
           {ticks.map((t) => (
@@ -155,17 +174,6 @@ function LineChart({
               strokeWidth={1.5}
               strokeDasharray="4 4"
             />
-          )}
-          {refValue && refLabel && refValue(points[points.length - 1]) != null && (
-            <text
-              x={W - R}
-              y={y(refValue(points[points.length - 1]) as number) - 5}
-              textAnchor="end"
-              fontSize={10}
-              fill="var(--muted-foreground)"
-            >
-              {refLabel}
-            </text>
           )}
           <path d={path(value)} fill="none" stroke="var(--chart-1)" strokeWidth={2} />
           {hover != null && (
@@ -219,7 +227,7 @@ function LineChart({
             </p>
             <p className="whitespace-nowrap tabular-nums">
               {fmt(value(shown), 3)} {unit}
-              {refValue && refLabel && ` · ${refLabel} ${fmt(refValue(shown))}`}
+              {refValue && refLabel && ` · ${refLabel} ${fmt(refValue(shown))} ${unit}`}
             </p>
             {!shown.fits && (
               <p className="text-rose-600">{shown.failed ? 'Ошибка расчёта' : 'Не укладывается'}</p>
@@ -348,13 +356,14 @@ export default function SensitivityCharts({
           )}
           <div className="grid gap-3 md:grid-cols-3">
             <LineChart
-              title="Видеопамять: нужно и есть"
+              title="Видеопамять"
               unit="ГБ"
               xUnit={meta.unit}
               points={points}
               value={(p) => p.needGb}
               refValue={(p) => p.haveGb}
-              refLabel="есть"
+              refLabel="есть на картах"
+              valueLabel="нужно модели"
             />
             <LineChart
               title="Первый токен (TTFT)"

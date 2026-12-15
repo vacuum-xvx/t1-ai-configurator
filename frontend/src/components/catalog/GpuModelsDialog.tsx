@@ -300,6 +300,8 @@ function OffloadDemo({
       return { row, tp, total, needed, possible: total < row.weightsGb! };
     })
     .sort((a, b) => a.total - b.total);
+  const helps = estimates.filter(({ possible }) => possible);
+  const useless = estimates.filter(({ possible }) => !possible);
   return (
     <section className="rounded-xl border px-4 py-3 text-sm">
       <label className="flex items-center gap-2 cursor-pointer">
@@ -320,12 +322,11 @@ function OffloadDemo({
       {enabled && (
         <div className="mt-3 space-y-3 border-t pt-3">
           <p className="text-muted-foreground">
-            Моделям ниже не хватает видеопамяти. Часть весов можно держать в оперативной памяти
-            сервера – модель запустится, но будет отвечать медленнее. Подбор и расчёт это не меняет:
-            только оценка и ручной тест на стенде.
+            Не хватает видеопамяти – часть весов держим в ОЗУ сервера. Модель запустится, но
+            медленнее.
           </p>
-          {estimates.length === 0 ? (
-            <p>Всем моделям хватает видеопамяти – выгружать нечего.</p>
+          {helps.length === 0 ? (
+            <p>Выгрузка не нужна или не поможет ни одной модели.</p>
           ) : (
             <>
               <label className="flex flex-wrap items-center gap-2">
@@ -354,63 +355,56 @@ function OffloadDemo({
                   <thead className="text-left text-xs text-muted-foreground">
                     <tr>
                       <th className="py-1.5 font-medium">Модель</th>
-                      <th className="w-28 py-1.5 text-right font-medium">Вынести в ОЗУ</th>
-                      <th className="w-32 py-1.5 text-right font-medium">С каждой карты</th>
-                      <th className="w-44 py-1.5 pl-3 font-medium">ОЗУ сервера</th>
+                      <th className="w-36 py-1.5 text-right font-medium">Вынести в ОЗУ</th>
+                      <th className="w-52 py-1.5 pl-4 font-medium">Хватит ОЗУ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {estimates.map(({ row, tp, total, needed, possible }) => (
+                    {helps.map(({ row, tp, total, needed }) => (
                       <tr key={row.modelId}>
                         <td className="truncate py-2" title={row.modelName}>
                           {row.modelName}
                         </td>
-                        {!possible ? (
-                          <td colSpan={3} className="py-2 text-right text-xs text-muted-foreground">
-                            не поможет – весов меньше, чем не хватает памяти
-                          </td>
-                        ) : (
-                          <>
-                            <td className="py-2 text-right tabular-nums">
-                              {gbFormat.format(total)} ГБ
-                            </td>
-                            <td className="py-2 text-right tabular-nums">
-                              {gbFormat.format(needed)} ГБ{tp > 1 ? ' × ' + tp : ''}
-                            </td>
-                            <td className="py-2 pl-3">
-                              <span className="flex flex-wrap items-center gap-2">
-                                {budget && !invalid ? (
-                                  limit >= total ? (
-                                    <span className="text-emerald-700">хватит</span>
-                                  ) : (
-                                    <span className="text-amber-700">
-                                      не хватит {gbFormat.format(total - limit)} ГБ
-                                    </span>
-                                  )
-                                ) : (
-                                  <span className="text-muted-foreground">укажите выше</span>
-                                )}
-                                {stands?.some((stand) => stand.gpuCount >= tp) && (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="xs"
-                                    onClick={() =>
-                                      setLaunch({
-                                        stand: stands.find((stand) => stand.gpuCount >= tp)!,
-                                        modelId: row.modelId,
-                                        tp,
-                                        needed,
-                                      })
-                                    }
-                                  >
-                                    Проверить на стенде
-                                  </Button>
-                                )}
-                              </span>
-                            </td>
-                          </>
-                        )}
+                        <td className="py-2 text-right tabular-nums">
+                          {gbFormat.format(total)} ГБ
+                          {tp > 1 && (
+                            <span className="block text-xs text-muted-foreground">
+                              по {gbFormat.format(needed)} ГБ с каждой из {tp} карт
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 pl-4">
+                          <span className="flex flex-wrap items-center gap-2">
+                            {budget && !invalid ? (
+                              limit >= total ? (
+                                <span className="text-emerald-700">да</span>
+                              ) : (
+                                <span className="text-amber-700">
+                                  нет, нужно ещё {gbFormat.format(total - limit)} ГБ
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-muted-foreground">укажите ОЗУ</span>
+                            )}
+                            {stands?.some((stand) => stand.gpuCount >= tp) && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() =>
+                                  setLaunch({
+                                    stand: stands.find((stand) => stand.gpuCount >= tp)!,
+                                    modelId: row.modelId,
+                                    tp,
+                                    needed,
+                                  })
+                                }
+                              >
+                                Тест на стенде
+                              </Button>
+                            )}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -418,10 +412,15 @@ function OffloadDemo({
               </div>
             </>
           )}
-          {!demo && stands && stands.length === 0 && estimates.some(({ possible }) => possible) && (
+          {useless.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              Проверить на железе можно на SSH-стенде с этой картой и автоуправлением – сейчас
-              такого нет на связи.
+              Не поможет: {useless.map(({ row }) => row.modelName).join(', ')} – им не хватает
+              больше, чем весят все веса.
+            </p>
+          )}
+          {!demo && stands && stands.length === 0 && helps.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Тест с выгрузкой – на SSH-стенде с этой картой. Сейчас такого нет на связи.
             </p>
           )}
         </div>
