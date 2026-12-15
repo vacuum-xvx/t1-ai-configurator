@@ -2,6 +2,7 @@ import TokenPair from '@/components/ui/TokenPair';
 import ShareLinkButton from '@/components/ui/ShareLinkButton';
 import { useIsDemo } from '@/lib/role';
 import {
+  offloadBlockReason,
   offloadEstimate,
   offloadStandFor,
   standRamFits,
@@ -412,11 +413,14 @@ function OffloadCell({
   stand,
   canTest,
   onTest,
+  blockReason,
 }: {
   row: RejectedCandidate;
   stand: Stand | null;
   canTest: boolean;
   onTest: (stand: Stand, totalGb: number) => void;
+  /** Стенды с этой картой есть, но тест не запустить – почему. */
+  blockReason?: (totalGb: number) => string | null;
 }) {
   if (row.code !== 'MEMORY_NOT_FIT' || !row.missingMemoryGb || !row.weightsGb || !row.tp) {
     return <span className="text-muted-foreground">–</span>;
@@ -434,6 +438,9 @@ function OffloadCell({
           </span>
         )}
       </span>
+      {!stand && canTest && blockReason?.(total) && (
+        <span className="text-xs text-muted-foreground">тест: {blockReason(total)}</span>
+      )}
       {stand &&
         canTest &&
         (standRamFits(stand, total) ? (
@@ -539,6 +546,9 @@ function RejectedCandidates({
                         stand={offloadStandFor(stands, row.gpuId, row.tp ?? 1)}
                         canTest={modelId != null}
                         onTest={(stand, total) => setLaunch({ stand, row, total })}
+                        blockReason={(total) =>
+                          offloadBlockReason(stands, row.gpuId, row.tp ?? 1, total)
+                        }
                       />
                     </td>
                   )}

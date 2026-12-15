@@ -17,7 +17,13 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
 import { useIsDemo } from '@/lib/role';
-import { offloadEstimate, standRamFits, standRamLabel, useOffloadStands } from '@/lib/offload';
+import {
+  offloadBlockReason,
+  offloadEstimate,
+  standRamFits,
+  standRamLabel,
+  useOffloadStands,
+} from '@/lib/offload';
 import PaginationBar from '@/components/ui/pagination-bar';
 import {
   Select,
@@ -428,6 +434,11 @@ function OffloadDemo({
                                 >
                                   Тест на стенде
                                 </Button>
+                              )}
+                              {offloadBlockReason(stands, gpuId, tp, total) && (
+                                <span className="text-xs text-muted-foreground">
+                                  тест: {offloadBlockReason(stands, gpuId, tp, total)}
+                                </span>
                               )}
                             </span>
                           </td>

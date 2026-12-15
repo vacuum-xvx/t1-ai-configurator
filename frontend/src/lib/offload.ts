@@ -57,6 +57,27 @@ export function standRamLabel(stand: Stand) {
   return `свободно ${Math.round(free)}${total != null ? ' из ' + Math.round(total) : ''} ГБ ОЗУ`;
 }
 
+/**
+ * Почему тест с выгрузкой на стендах с этой картой не запустить – для подписи вместо кнопки.
+ * null – есть подходящий стенд или стендов с этой картой нет вовсе (тогда молчим).
+ */
+export function offloadBlockReason(
+  stands: Stand[] | null,
+  gpuId: number | null | undefined,
+  cards: number,
+  totalGb: number
+) {
+  const sameGpu = (stands ?? []).filter((stand) => stand.gpu?.id === gpuId);
+  if (!sameGpu.length) return null;
+  if (sameGpu.some((stand) => stand.gpuCount >= cards && standRamFits(stand, totalGb))) return null;
+  const enoughCards = sameGpu.filter((stand) => stand.gpuCount >= cards);
+  if (!enoughCards.length) {
+    const most = Math.max(...sameGpu.map((stand) => stand.gpuCount));
+    return `на стенде ${most} карт${most === 1 ? 'а' : most < 5 ? 'ы' : ''}, нужно ${cards}`;
+  }
+  return 'на стенде мало ОЗУ';
+}
+
 /** Стенд с этой картой и достаточным числом карт. */
 export function offloadStandFor(
   stands: Stand[] | null,

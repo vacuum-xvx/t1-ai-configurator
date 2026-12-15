@@ -451,9 +451,13 @@ function StandRunJobForm({
         </InfoHint>
       </label>
 
-      <details className="rounded-xl border border-border px-3.5 py-2.5">
+      {/* Пришли из демо выгрузки – раздел с выгрузкой открыт сразу */}
+      <details
+        open={Boolean(initial?.offloadTotalGb)}
+        className="rounded-xl border border-border px-3.5 py-2.5"
+      >
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-          Дополнительно: GPU, точность, RPS, инструмент
+          Дополнительно: GPU, точность, выгрузка в ОЗУ, RPS
         </summary>
         <div className="mt-3 space-y-3">
           <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -667,7 +671,8 @@ export default function StandRunJobDialog({
 }: StandRunJobDialogProps) {
   return (
     <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="md">
+      {/* Без автофокуса: иначе сразу раскрывается список моделей */}
+      <DialogContent size="md" onOpenAutoFocus={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Тест на стенде {stand?.name}</DialogTitle>
           <DialogDescription>Результат появится в «Тестах скорости».</DialogDescription>
