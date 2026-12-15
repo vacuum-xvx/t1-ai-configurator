@@ -430,11 +430,11 @@ function OffloadCell({
   return (
     <div className="grid justify-items-start gap-1">
       <span className="whitespace-nowrap tabular-nums">
-        {formatNumber(total, 1)} ГБ
+        {formatNumber(total)} ГБ
         {row.tp > 1 && (
           <span className="text-muted-foreground">
             {' '}
-            · по {formatNumber(perCard, 1)} с каждой из {row.tp} карт
+            · по {formatNumber(perCard)} с каждой из {row.tp} карт
           </span>
         )}
       </span>

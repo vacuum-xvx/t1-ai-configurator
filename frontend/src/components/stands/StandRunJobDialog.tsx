@@ -188,7 +188,7 @@ function StandRunJobForm({
   );
   const offloadTotal = Number(offloadGb.trim().replace(',', '.')) || 0;
   const offloadCards = parsePositiveInt(tp) ?? 1;
-  const offloadPerCard = offloadTotal > 0 ? Math.ceil((offloadTotal / offloadCards) * 10) / 10 : 0;
+  const offloadPerCard = offloadTotal > 0 ? Math.ceil(offloadTotal / offloadCards) : 0;
   const [weightsChoice, setWeightsPrecision] = useState<string>(
     initial?.weightsPrecision ?? 'BF16'
   );
@@ -564,7 +564,7 @@ function StandRunJobForm({
                 id="job-offload"
                 type="number"
                 min={0}
-                step="0.5"
+                step="1"
                 placeholder="Без выгрузки"
                 value={offloadGb}
                 onChange={(event) => setOffloadGb(event.target.value)}

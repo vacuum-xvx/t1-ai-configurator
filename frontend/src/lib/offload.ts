@@ -13,14 +13,15 @@ export type OffloadEstimate = {
   possible: boolean;
 };
 
-/** Выносим ровно дефицит видеопамяти, на карту – с округлением вверх (API отдаёт дефицит до десятых). */
+/** Выносим дефицит видеопамяти, на карту – целыми ГБ с округлением вверх. */
 export function offloadEstimate(
   missingGb: number,
   cards: number,
   weightsGb: number
 ): OffloadEstimate {
-  const perCard = Math.ceil(((missingGb + 0.05) / cards) * 10) / 10;
-  const total = Math.round(perCard * cards * 10) / 10;
+  // Целыми гигабайтами с карты, вверх: чуть больше выгрузки ничему не мешает, а число понятное
+  const perCard = Math.ceil((missingGb + 0.05) / cards);
+  const total = perCard * cards;
   return { perCard, total, possible: total < weightsGb };
 }
 
