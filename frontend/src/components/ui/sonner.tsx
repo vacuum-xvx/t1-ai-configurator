@@ -29,9 +29,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',
           '--border-radius': 'var(--radius)',
+          '--toast-close-button-start': 'auto',
+          '--toast-close-button-end': '0',
+          '--toast-close-button-transform': 'translate(35%, -35%)',
         } as CSSProperties
       }
       toastOptions={{
+        closeButtonAriaLabel: 'Закрыть уведомление',
         classNames: {
           toast: 'cn-toast',
         },
