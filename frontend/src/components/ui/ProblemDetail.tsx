@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Длиннее – прячем под «Подробнее» (две строки ~ 90 знаков). */
-const LONG_DETAIL = 90;
-
-/** Подробности уведомления: две строки, длинное – «Подробнее» раскрывает здесь же. */
+/**
+ * Подробности уведомления: две строки; «Подробнее» – только если текст правда обрезан
+ * (по высоте, а не по числу знаков: в широком окне длинный текст влезает целиком).
+ */
 export default function ProblemDetail({
   text,
   onExpand,
@@ -15,9 +15,23 @@ export default function ProblemDetail({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [clamped, setClamped] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || open) return;
+    const check = () => setClamped(element.scrollHeight > element.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text, open]);
+
   return (
     <>
       <p
+        ref={ref}
         className={cn(
           'break-words whitespace-pre-line text-muted-foreground',
           !open && 'line-clamp-2',
@@ -26,7 +40,7 @@ export default function ProblemDetail({
       >
         {text}
       </p>
-      {text.length > LONG_DETAIL && (
+      {(clamped || open) && (
         <button
           type="button"
           className="mt-0.5 text-xs text-link hover:underline"

@@ -193,10 +193,19 @@ public class StandController {
     @Operation(summary = "Поставить задачу инспекции SSH-окружения стенда через Benchmark Worker")
     public ResponseEntity<StandTaskResponseDto> inspectSsh(
             @PathVariable Long id,
-            @RequestParam(defaultValue = "false") boolean trustHostKey
+            @RequestParam(defaultValue = "false") boolean trustHostKey,
+            @Parameter(description = "Отпечаток, который человек сверил; обязателен вместе с trustHostKey=true")
+            @RequestParam(required = false) String fingerprint
     ) {
+        if (trustHostKey && (fingerprint == null || fingerprint.isBlank())) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Чтобы доверять ключу сервера, передайте отпечаток, который вы сверили");
+        }
+        Map<String, Object> payload = trustHostKey
+                ? Map.of("trustHostKey", true, "expectedFingerprint", fingerprint.trim())
+                : Map.of("trustHostKey", false);
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(standService.enqueueStandTask(id, StandTaskType.INSPECT_SSH, Map.of("trustHostKey", trustHostKey)));
+                .body(standService.enqueueStandTask(id, StandTaskType.INSPECT_SSH, payload));
     }
 
     @PostMapping("/{id}/provision-ssh")

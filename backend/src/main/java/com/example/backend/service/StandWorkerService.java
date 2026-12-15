@@ -331,7 +331,11 @@ public class StandWorkerService {
         }
 
         if (task.getTaskType() == StandTaskType.INSPECT_SSH || task.getTaskType() == StandTaskType.PROVISION_SSH) {
-            if (result.hasNonNull("knownHostKey")) {
+            boolean hostKeyPending = result.has("hostKeyTrustRequired")
+                    && result.get("hostKeyTrustRequired").asBoolean(false);
+            // Ключ сервера закрепляем только после подтверждения отпечатка: иначе повторная
+            // проверка молча доверилась бы ключу, который человек не сверял
+            if (!hostKeyPending && result.hasNonNull("knownHostKey")) {
                 stand.setSshKnownHostKey(result.get("knownHostKey").asText());
             }
             if (result.hasNonNull("hostFingerprint")) {
@@ -356,8 +360,6 @@ public class StandWorkerService {
                 stand.setVerificationLevel(StandVerificationLevel.VERIFIED_GPU);
             }
 
-            boolean hostKeyPending = result.has("hostKeyTrustRequired")
-                    && result.get("hostKeyTrustRequired").asBoolean(false);
             if (!hostKeyPending) {
                 stand.setSshStatus(StandChannelStatus.READY);
                 stand.setSshLastError(null);

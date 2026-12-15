@@ -685,6 +685,34 @@ class CpuOffloadTest(unittest.TestCase):
         self.assertFalse(engine_state_compatible(running, desired_engine_state(self._job(8), False, "img")))
 
 
+class HostKeyTrustTest(unittest.TestCase):
+    """Ключ сервера закрепляется только с тем отпечатком, который человек сверил."""
+
+    def _run(self, payload):
+        task = {"taskType": "INSPECT_SSH", "stand": {"sshHost": "h", "sshPort": 22}, "payload": payload}
+        with patch("ssh_executor.scan_ssh_host_key", return_value=("h ssh-ed25519 AAA", "256 SHA256:good h (ED25519)")), \
+             patch("ssh_executor.inspect_remote_environment", return_value={"gpus": []}), \
+             patch("ssh_executor.check_image_on_stand", return_value=None), \
+             patch("ssh_executor.storage_report", return_value=None, create=True):
+            try:
+                return execute_stand_task(task, MagicMock())[0]
+            except Exception as error:  # дальше проверки нам не нужны
+                return {"reachedInspection": True, "error": str(error)}
+
+    def test_without_trust_asks_to_confirm(self):
+        self.assertTrue(self._run({"trustHostKey": False})["hostKeyTrustRequired"])
+
+    def test_trust_without_fingerprint_is_refused(self):
+        self.assertTrue(self._run({"trustHostKey": True})["hostKeyTrustRequired"])
+
+    def test_trust_with_other_fingerprint_is_refused(self):
+        self.assertTrue(self._run({"trustHostKey": True, "expectedFingerprint": "SHA256:evil"})["hostKeyTrustRequired"])
+
+    def test_trust_with_checked_fingerprint_goes_on(self):
+        result = self._run({"trustHostKey": True, "expectedFingerprint": "SHA256:good"})
+        self.assertFalse(result.get("hostKeyTrustRequired", False))
+
+
 if __name__ == "__main__":
     unittest.main()
 

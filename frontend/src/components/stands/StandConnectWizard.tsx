@@ -413,7 +413,8 @@ export default function StandConnectWizard({
         : Number.isInteger(parsedGpuCount) && parsedGpuCount > 0
           ? parsedGpuCount
           : 1,
-      platformId: hardwareTouched && !isSimulator && platformId !== 'none' ? Number(platformId) : null,
+      platformId:
+        hardwareTouched && !isSimulator && platformId !== 'none' ? Number(platformId) : null,
       hardwareDescription: created?.hardwareDescription ?? null,
       engineImageId,
       engineImageRef,
@@ -582,8 +583,9 @@ export default function StandConnectWizard({
     const hostFingerprint = String(sshTask.result.hostFingerprint ?? '');
     if (!knownHostKey) return;
     try {
+      // Закрепили ровно тот ключ, отпечаток которого человек видел, – дальше обычная проверка
       await api.trustStandHostKey(created.id, knownHostKey, hostFingerprint);
-      await handleInspectSsh(true);
+      await handleInspectSsh(false);
     } catch (cause) {
       toast.error(getApiError(cause).message || 'Не удалось закрепить ключ сервера');
     }

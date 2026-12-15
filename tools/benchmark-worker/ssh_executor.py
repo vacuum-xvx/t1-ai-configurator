@@ -83,7 +83,12 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
         if not known_host_key:
             scanned_key, fingerprint = scan_ssh_host_key(host, port)
             logs.append(f"Получен SSH host key ({host}:{port}): {fingerprint}")
-            if not trust_now:
+            # Доверяем только ключу с тем отпечатком, который человек сверил, – не любому,
+            # что сервер отдаст сейчас (иначе подмену сервера в этот момент не заметить)
+            expected = str(payload.get("expectedFingerprint") or "").strip()
+            if not trust_now or not expected or expected not in str(fingerprint):
+                if trust_now:
+                    logs.append("Отпечаток не совпал со сверенным – ключ не закреплён")
                 return {
                     "hostKeyTrustRequired": True,
                     "knownHostKey": scanned_key,
