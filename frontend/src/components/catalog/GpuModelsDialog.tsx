@@ -304,7 +304,6 @@ function OffloadDemo({
     <section className="rounded-xl border px-4 py-3 text-sm">
       <label className="flex items-center gap-2 cursor-pointer">
         <span className="font-medium">Часть весов в ОЗУ</span>
-        <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">Демо</span>
         <InfoHint label="Как оцениваем выгрузку">
           «Вынести в ОЗУ» – сколько видеопамяти не хватает. vLLM задаёт выгрузку на каждую карту,
           поэтому делим на число карт и округляем вверх. KV-кэш остаётся на видеокартах. Сколько на
