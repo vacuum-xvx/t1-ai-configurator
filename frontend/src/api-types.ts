@@ -475,6 +475,8 @@ export interface PlacementDetails {
   serversPerRackBySpace?: number | null;
   serverHeightU?: number | null;
   serverHeightEstimated?: boolean | null;
+  /** На скольких серверах одна копия (PP); 1 – копия в одном сервере. */
+  serversPerCopy?: number | null;
 }
 
 export interface CostDetails {

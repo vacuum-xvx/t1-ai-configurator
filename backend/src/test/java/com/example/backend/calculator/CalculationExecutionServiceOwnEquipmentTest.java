@@ -109,6 +109,7 @@ class CalculationExecutionServiceOwnEquipmentTest {
                 any(),
                 any(),
                 anyInt(),
+                anyInt(),
                 anyList(),
                 any(),
                 any()

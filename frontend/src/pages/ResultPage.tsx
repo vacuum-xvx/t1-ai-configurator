@@ -57,6 +57,8 @@ import PaginationBar from '@/components/ui/pagination-bar';
 import {
   isActiveStandJob,
   candidateColumns,
+  cardsInServer,
+  serversPerCopy,
   displayCandidateValue,
   formatMoney,
   formatNumber,
@@ -668,9 +670,10 @@ function ResultContent({ data }: { data: ResultState }) {
     if (row.gpuId == null) return;
     const cardsPerServer = Math.max(
       1,
-      row.placement?.copiesPerServer && row.placement?.cardsPerCopy && row.totalCards
-        ? Math.min(row.totalCards, row.placement.copiesPerServer * row.placement.cardsPerCopy)
-        : (row.placement?.cardsPerCopy ?? row.totalCards ?? 1)
+      cardsInServer(row.placement, row.totalCards) ??
+        row.placement?.cardsPerCopy ??
+        row.totalCards ??
+        1
     );
     let list = gpusCache;
     if (!list) {
@@ -743,9 +746,11 @@ function ResultContent({ data }: { data: ResultState }) {
 
   const recommended = rows.find((row) => row.isSelected) ?? rows[0];
   const best = pageRows.find((row) => row.key === expanded) ?? recommended;
-  const warnings = ((best === recommended ? response.result : best?.result)?.warnings ?? []).filter(
-    (warning) => displayText(warning)
-  );
+  const warnings = (
+    (best === recommended
+      ? response.result?.warnings
+      : (best?.result?.warnings ?? best?.warnings)) ?? []
+  ).filter((warning) => displayText(warning));
   const rejected = response.rejectedCandidates ?? [];
   const onlyMemoryRejections =
     rejected.length > 0 && rejected.every(({ code }) => code === 'MEMORY_NOT_FIT');
@@ -950,9 +955,12 @@ function ResultContent({ data }: { data: ResultState }) {
                     best.gpuName,
                     best.platformName,
                     best.tp != null ? 'TP = ' + formatNumber(best.tp) : null,
-                    best.placement?.copiesPerServer != null
-                      ? 'максимум копий на сервер – ' + formatNumber(best.placement.copiesPerServer)
-                      : null,
+                    serversPerCopy(best.placement) > 1
+                      ? 'копия на ' + formatNumber(serversPerCopy(best.placement)) + ' серверах'
+                      : best.placement?.copiesPerServer != null
+                        ? 'максимум копий на сервер – ' +
+                          formatNumber(best.placement.copiesPerServer)
+                        : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')
@@ -1396,15 +1404,10 @@ function ResultContent({ data }: { data: ResultState }) {
                                                     ? String(row.servers)
                                                     : copiedForm?.existing_servers,
                                                 cards_per_server:
-                                                  row.placement?.copiesPerServer &&
-                                                  row.placement.cardsPerCopy &&
-                                                  row.totalCards
+                                                  cardsInServer(row.placement, row.totalCards) !=
+                                                  null
                                                     ? String(
-                                                        Math.min(
-                                                          row.totalCards,
-                                                          row.placement.copiesPerServer *
-                                                            row.placement.cardsPerCopy
-                                                        )
+                                                        cardsInServer(row.placement, row.totalCards)
                                                       )
                                                     : copiedForm?.cards_per_server,
                                               },

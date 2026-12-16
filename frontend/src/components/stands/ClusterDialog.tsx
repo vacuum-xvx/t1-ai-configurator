@@ -37,11 +37,13 @@ export default function ClusterDialog({ stands, models, onCreated, onConnect }: 
     latencyUs: 10,
   });
   const [modelId, setModelId] = useState(() => Number(params.get('model')) || 0);
-  const [tp, setTp] = useState(1);
+  // Из результата подбора приходят TP, PP и нагрузка кластерного варианта
+  const [tp, setTp] = useState(() => Number(params.get('tp')) || 1);
+  const [wantedNodes] = useState(() => Number(params.get('pp')) || 0);
   const [load, setLoad] = useState({
-    inputTokens: 1024,
-    outputTokens: 256,
-    concurrency: 8,
+    inputTokens: Number(params.get('input')) || 1024,
+    outputTokens: Number(params.get('output')) || 256,
+    concurrency: Number(params.get('concurrency')) || 8,
     requestRate: null,
   });
   const [pending, setPending] = useState(false);
@@ -611,6 +613,9 @@ export default function ClusterDialog({ stands, models, onCreated, onConnect }: 
                     </div>
                     <span className="text-xs text-muted-foreground">
                       TP {tp} × PP {nodes.length}
+                      {wantedNodes > 0 && wantedNodes !== nodes.length
+                        ? ' · в подборе PP ' + wantedNodes
+                        : ''}
                     </span>
                   </div>
                   <div className="grid gap-2">

@@ -32,6 +32,8 @@ const KEY_LABELS: Record<string, string> = {
   rack_power_limit_kw: 'Лимит стойки',
   rack_units: 'Высота стойки',
   rack_reserved_units: 'Место под сеть и питание',
+  cluster_network_gbps: 'Сеть между серверами копии',
+  cluster_network_latency_us: 'Задержка сети между серверами',
   horizon_years: 'Горизонт TCO',
   pue: 'PUE',
   electricity_tariff: 'Тариф на электроэнергию без НДС',
@@ -40,7 +42,10 @@ const KEY_LABELS: Record<string, string> = {
 
 const GROUPS = {
   memory: { title: 'ПАМЯТЬ', keys: ['card_memory_share', 'activation_runtime_reserve'] },
-  speed: { title: 'СКОРОСТЬ', keys: ['ttft_k', 'tpot_k'] },
+  speed: {
+    title: 'СКОРОСТЬ',
+    keys: ['ttft_k', 'tpot_k', 'cluster_network_gbps', 'cluster_network_latency_us'],
+  },
   scaling: {
     title: 'МАСШТАБИРОВАНИЕ',
     keys: ['rps_reserve', 'n_plus_one', 'rack_power_limit_kw', 'rack_units', 'rack_reserved_units'],

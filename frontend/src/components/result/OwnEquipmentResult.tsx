@@ -1,6 +1,7 @@
 import type { CalculationDetails, CalculationInput } from '@/api-types';
 import { Card } from '@/components/ui/card';
 import {
+  copiesOnServers,
   fittingQuantizationOptions,
   formatMoney,
   formatNumber,
@@ -47,12 +48,13 @@ export default function OwnEquipmentResult({
           ? 'Имеющегося оборудования недостаточно'
           : 'Достаточность оборудования не рассчитана';
 
+  const copiesOnExisting =
+    placement?.existingServers != null
+      ? copiesOnServers(placement, placement.existingServers)
+      : null;
   const existingCopies =
-    placement?.existingServers != null && placement.copiesPerServer != null
-      ? Math.max(
-          0,
-          placement.existingServers * placement.copiesPerServer - (placement.reserveCopies ?? 0)
-        )
+    copiesOnExisting != null
+      ? Math.max(0, copiesOnExisting - (placement?.reserveCopies ?? 0))
       : null;
   const existingRps =
     existingCopies != null && performance?.rps != null ? existingCopies * performance.rps : null;

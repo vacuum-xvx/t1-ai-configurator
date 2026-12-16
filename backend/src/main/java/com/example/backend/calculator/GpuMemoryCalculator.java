@@ -294,6 +294,81 @@ public class GpuMemoryCalculator {
         );
     }
 
+    /**
+     * Копия на нескольких серверах – когда в один сервер модель не помещается.
+     * Внутри сервера модель делится по картам (TP – наибольшее допустимое число карт в сервере),
+     * между серверами – по слоям (PP – число серверов). Так её запускает воркер:
+     * --tensor-parallel-size TP --pipeline-parallel-size PP.
+     * Возвращает размещение на наименьшем числе серверов или null, если не хватает и maxServers.
+     */
+    public PlacementCalculation calculatePipelinePlacement(MemoryCalculationInput input, int maxServers) {
+        // Наибольший TP – меньше серверов и быстрее токен; варианты идут от меньшего TP к большему
+        List<PlacementCalculation> variants = calculatePipelineVariants(input, maxServers);
+        return variants.isEmpty() ? null : variants.getLast();
+    }
+
+    /**
+     * Все кластерные варианты для подбора: для каждого допустимого числа карт в сервере (TP), при котором
+     * в один сервер модель не помещается, – наименьшее число серверов. Так в подбор попадают и платформы
+     * с малым числом слотов (2 сервера по 4 карты), а лучший вариант выбирается по TCO и задержкам.
+     */
+    public List<PlacementCalculation> calculatePipelineVariants(MemoryCalculationInput input, int maxServers) {
+        List<PlacementCalculation> variants = new ArrayList<>();
+        if (input == null || maxServers < 2) {
+            return variants;
+        }
+        validatePrecision(input);
+        int limit = Math.min(maxServers, input.totalLayersCount());
+        for (int tp : GPU_COUNTS) {
+            if (tp > input.maxCardsInServer()
+                    || getDivisionError(input.attentionHeads(), input.kvHeads(), tp) != null
+                    || calculateForGpuCount(input, tp).fits()) {
+                continue;
+            }
+            for (int servers = 2; servers <= limit; servers++) {
+                MemoryCalculation result = calculateForPipeline(input, tp, servers);
+                if (result.fits()) {
+                    variants.add(new PlacementCalculation(true, result.gpuCount(), result, List.of(result),
+                            List.of(tp), "Модель помещается на " + servers + " серверах по " + tp
+                                    + " GPU (TP=" + tp + ", PP=" + servers + ")."));
+                    break;
+                }
+            }
+        }
+        return variants;
+    }
+
+    /**
+     * Память копии на servers серверах по tp карт. vLLM делит слои неровно: самому загруженному
+     * серверу достаётся ⌈слоёв / серверов⌉, поэтому проверяем именно его – как previewCluster у теста.
+     */
+    public MemoryCalculation calculateForPipeline(MemoryCalculationInput input, int tp, int servers) {
+        MemoryCalculation whole = calculateForGpuCount(input, tp);
+        int layers = input.totalLayersCount();
+        BigDecimal stageShare = BigDecimal.valueOf((layers + servers - 1) / servers)
+                .divide(BigDecimal.valueOf(layers), MC);
+        BigDecimal stageRequired = whole.requiredBytes().multiply(stageShare, MC);
+        BigDecimal stageAvailable = whole.availableBytes();
+        BigDecimal totalAvailable = stageAvailable.multiply(BigDecimal.valueOf(servers), MC);
+        // Запас считаем по самому загруженному серверу: столько не хватает или остаётся на каждом
+        BigDecimal free = stageAvailable.subtract(stageRequired, MC).multiply(BigDecimal.valueOf(servers), MC);
+        boolean fits = stageRequired.compareTo(stageAvailable) <= 0;
+        return new MemoryCalculation(
+                tp * servers,
+                true,
+                null,
+                whole.weightBytes(),
+                whole.kvBytesPerToken(),
+                whole.totalKvBytes(),
+                whole.requiredBytes(),
+                totalAvailable,
+                free,
+                fits,
+                fits ? "Помещается" : "Не помещается",
+                servers
+        );
+    }
+
     private String getDivisionError(
             int attentionHeads,
             int kvHeads,
@@ -441,7 +516,7 @@ public class GpuMemoryCalculator {
                 input.headSize(), input.maxContextTokens(), input.sessions(), input.inputTokens(),
                 input.outputTokens(), input.contextTokens(), input.weightsPrecision(), input.kvPrecision(),
                 input.maxCardsInServer(), input.vramGbPerCard(), input.gpuSupportedPrecisions(),
-                BigDecimal.ONE, input.gpuMemoryUtilization());
+                BigDecimal.ONE, input.gpuMemoryUtilization(), input.totalLayersCount());
         for (int count : allowedCounts) {
             if (calculateForGpuCount(tight, count).fits()) {
                 return " По методике веса считаются с запасом ×"
