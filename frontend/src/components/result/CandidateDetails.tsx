@@ -10,7 +10,12 @@ function unit(value: unknown, suffix: string, digits = 1) {
 
 function rackHeight(placement?: PlacementDetails | null) {
   if (placement?.serverHeightU == null) return '–';
-  return placement.serverHeightU + 'U' + (placement.serverHeightEstimated ? ' (оценка)' : '');
+  // U – юнит, стандартная высота в стойке (44,45 мм). Нет высоты в каталоге – прикинули по картам
+  return (
+    placement.serverHeightU +
+    'U' +
+    (placement.serverHeightEstimated ? ' – примерно, по числу карт (в каталоге высоты нет)' : '')
+  );
 }
 
 /** «4 – по месту» или «5 – по питанию»: во что упёрлась стойка. */

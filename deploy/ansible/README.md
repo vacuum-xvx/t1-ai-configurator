@@ -1,44 +1,63 @@
 # Ansible: настройка ВМ
 
-Одна команда ставит на ВМ стенда PostgreSQL 18, k3s, helm, cert-manager и GitLab Runner.
+Одна команда настраивает ВМ `it-camp-5`. Повторный запуск ничего не меняет (`changed=0`).
 
-cert-manager: наш корневой CA (`root-ca`, 10 лет) и ClusterIssuer `ca`, которым подписываются
-сертификаты сайтов. Приложение ставится Helm-чартом — [deploy/helm](../helm/README.md).
+| Что | Подробности |
+|---|---|
+| PostgreSQL 18 | базы `configurator` (prod) и `configurator_dev` (dev), у каждой свой пользователь; подключиться можно только из подов k3s (`10.42.0.0/16`) и только к своей базе |
+| Бэкапы | каждую ночь в 03:00 (МСК) `pg_dump` каждой базы, хранится 7 дней |
+| k3s и Helm | кластер на одной ВМ, Ingress – Traefik из k3s |
+| cert-manager | наш корневой CA (`root-ca`, 10 лет) и ClusterIssuer `ca`, которым подписываются сертификаты сайтов |
+| Мониторинг | Prometheus, Grafana (`https://grafana.it-camp-5`), Loki и Alloy (логи подов), экспортер PostgreSQL |
+| GitLab Runner | docker-executor, собирает образы и деплоит |
 
-PostgreSQL: базы `configurator` (prod) и `configurator_dev` (dev), у каждой свой пользователь.
-Подключиться можно только из подов k3s (`10.42.0.0/16`) и только к своей базе.
+Приложение ставится Helm-чартом – [deploy/helm](../helm/README.md).
 
 ## Что нужно на ноутбуке
 - включённый VPN Т1;
 - `ansible` и `sshpass` (`sudo apt install ansible sshpass`);
 - ключ ВМ в `~/.ssh/known_hosts`: один раз `ssh team_user@10.10.144.105`, перед `yes` сверить отпечаток
   с выводом `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` на ВМ;
-- пароль от `secrets.yml` — у DevOps.
+- пароль от `secrets.yml` – у DevOps.
 
 ## Запуск
 ```bash
 cd deploy/ansible
 ansible-playbook site.yml --ask-pass --ask-vault-pass
 ```
-Повторный запуск ничего не меняет (`changed=0`).
 
-На уже настроенной ВМ обновить стек мониторинга, экспортер и его доступ к PostgreSQL можно отдельно:
-
+Обновить только мониторинг (Prometheus, Grafana, Loki, Alloy, экспортер и его доступ к PostgreSQL):
 ```bash
 ansible-playbook site.yml --ask-pass --ask-vault-pass --tags monitoring
 ```
 
+## Секреты мониторинга
+
+Плейбук их не создаёт – один раз на ВМ, до первого запуска с мониторингом:
+```bash
+sudo k3s kubectl create namespace monitoring
+
+read -rs GRAFANAPASS   # пароль администратора Grafana
+sudo k3s kubectl -n monitoring create secret generic grafana-admin \
+  --from-literal=admin-user=admin --from-literal=admin-password="$GRAFANAPASS"
+
+read -rs EXPORTERPASS  # postgres_exporter_password из secrets.yml
+sudo k3s kubectl -n monitoring create secret generic postgres-exporter-db --from-literal=password="$EXPORTERPASS"
+
+unset GRAFANAPASS EXPORTERPASS
+```
+
 ## Файлы
-- `ansible.cfg` — как подключаться;
-- `inventory.yml` — куда: группа `virtual_machine`, ВМ `it-camp-5`;
-- `secrets.yml` — токен раннера и пароли БД (`db_password_prod`, `db_password_dev`), зашифрован `ansible-vault`. Изменить: `ansible-vault edit secrets.yml`;
-- `site.yml` — что ставим.
+- `ansible.cfg` – как подключаться;
+- `inventory.yml` – куда: группа `virtual_machine`, ВМ `it-camp-5`;
+- `secrets.yml` – зашифрован `ansible-vault`: токен раннера (`runner_token`), пароли баз (`db_password_prod`,
+  `db_password_dev`) и экспортера (`postgres_exporter_password`). Изменить: `ansible-vault edit secrets.yml`;
+- `site.yml` – что ставим;
+- `files/loki.yaml`, `files/alloy.yaml` – чарты Loki и Alloy.
 
-## Бэкапы
-Каждую ночь в 03:00 (МСК) cron пользователя `postgres` снимает `pg_dump` каждой базы
-в `/var/backups/postgresql/<база>-<день недели>.dump`. Хранится 7 дней: через неделю файл перезаписывается.
+## Восстановление базы из бэкапа
 
-Восстановить (на ВМ):
+Файлы – `/var/backups/postgresql/<база>-<день недели>.dump`, через неделю перезаписываются. На ВМ:
 ```bash
 sudo -u postgres pg_restore --clean -d configurator /var/backups/postgresql/configurator-Thu.dump
 ```

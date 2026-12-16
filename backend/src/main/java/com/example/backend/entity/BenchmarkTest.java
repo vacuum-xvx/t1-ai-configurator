@@ -25,6 +25,19 @@ import lombok.Setter;
 @Table(name = "benchmark_tests")
 public class BenchmarkTest {
 
+    @Column(name = "pipeline_stages")
+    private int pipelineStages = 1;
+
+    /** Замер с частью весов в ОЗУ (ГБ на карту); такие тесты не калибруют расчёт. */
+    @Column(name = "cpu_offload_gb")
+    private Double cpuOffloadGb;
+
+    /** Часть весов была в ОЗУ – скорость не та, что у модели целиком в видеопамяти. */
+    public boolean isOffloaded() {
+        return cpuOffloadGb != null && cpuOffloadGb > 0;
+    }
+
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

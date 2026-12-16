@@ -155,7 +155,10 @@ public record StandResponseDto(
             Integer enginePort,
             StandChannelStatus status,
             OffsetDateTime checkedAt,
-            String lastError
+            String lastError,
+            /** ОЗУ стенда по SSH-проверке, ГБ: всего и свободно; null – ещё не проверяли. */
+            Double ramTotalGb,
+            Double ramAvailableGb
     ) {
     }
 

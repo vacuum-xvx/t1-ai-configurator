@@ -76,7 +76,8 @@ interface CatalogFieldDefinition {
   /** Значение есть в форме и уходит при сохранении, но рисует его другое поле. */
   hidden?: boolean;
   /** Поле с поиском по каталогу и во внешнем источнике (gpu-specs, Hugging Face). */
-  picker?: 'gpu' | 'model';
+  /** gpu – хранит название карты; gpuId – её id (карты в сборке); model – id модели. */
+  picker?: 'gpu' | 'gpuId' | 'model';
   validate?: (value: FormValues[string], values: FormValues) => boolean | string;
 }
 
@@ -603,6 +604,29 @@ function CatalogField({
             />
           )}
         />
+      ) : field.picker === 'gpuId' ? (
+        // Карт в каталоге десятки – выбор с поиском, а не длинный список
+        <Controller
+          name={name}
+          control={control}
+          rules={fieldRules(field)}
+          defaultValue=""
+          render={({ field: selection }) => (
+            <GpuPicker
+              id={inputProps.id}
+              gpus={
+                lookup?.gpus ??
+                (options ?? []).map(([id, gpuName]) => ({ id: Number(id), name: gpuName }) as Gpu)
+              }
+              value={selection.value ? Number(selection.value) : null}
+              onChange={(gpuId) => selection.onChange(gpuId == null ? '' : String(gpuId))}
+              onGpuAdded={lookup?.onGpuAdded}
+              emptyLabel="Без карт – подберёт расчёт"
+              invalid={!!error}
+              describedBy={error ? inputProps.id + '-error' : undefined}
+            />
+          )}
+        />
       ) : field.picker && lookup ? (
         <Controller
           name={name}
@@ -860,6 +884,7 @@ export default function CatalogEntryDialog({
     ...(type === 'platform' && {
       gpuId: number('GPU в сервере', {
         showOnCreate: true,
+        picker: 'gpuId',
         options: Object.fromEntries(
           gpus.filter(({ id }) => id != null).map(({ id, name }) => [String(id), name])
         ),

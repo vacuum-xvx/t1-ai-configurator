@@ -41,7 +41,7 @@ const GROUPS = [
     what: 'Память, пропускная способность, TFLOPS, TDP',
     sourceName: 'gpu-specs',
     sourceHint:
-      'Открытый реестр на GitHub. У каждого значения — ссылка на документ производителя и цитата из него. Цен нет — их задаёте вы.',
+      'Открытый реестр на GitHub. У каждого значения – ссылка на документ производителя и цитата из него. Цен нет – их задаёте вы.',
     placeholder: 'H200, MI300X, L40S…',
   },
   {
@@ -52,7 +52,7 @@ const GROUPS = [
     what: 'Параметры, слои, KV-головы, контекст',
     sourceName: 'Hugging Face',
     sourceHint:
-      'Архитектура читается из config.json модели. Закрытые репозитории (Llama, Gemma) без HF-токена не отдают config — такие записи помечены.',
+      'Архитектура читается из config.json модели. Закрытые репозитории (Llama, Gemma) без HF-токена не отдают config – такие записи помечены.',
     placeholder: 'Qwen3, DeepSeek, Mistral…',
   },
   {
@@ -63,7 +63,7 @@ const GROUPS = [
     what: 'Токены/с на N картах при порогах TTFT / TPOT',
     sourceName: 'MLPerf Inference v5.1',
     sourceHint:
-      'Официальные результаты MLCommons, категория Closed, только доступное в продаже железо. Пороги задержки — p99 из правил MLPerf.',
+      'Официальные результаты MLCommons, категория Closed, только доступное в продаже железо. Пороги задержки – p99 из правил MLPerf.',
     placeholder: 'H200, MI325X, Llama 2 70B…',
   },
   {
@@ -74,7 +74,7 @@ const GROUPS = [
     what: 'Любой JSON по ссылке',
     sourceName: 'ваш URL',
     sourceHint:
-      'Массив объектов или { data: [...] }. Поля — как в каталоге: для GPU нужны name и memory, для моделей — name, layers, kvHeads. Сервер должен разрешать CORS.',
+      'Массив объектов или { data: [...] }. Поля – как в каталоге: для GPU нужны name и memory, для моделей – name, layers, kvHeads. Сервер должен разрешать CORS.',
     placeholder: '',
   },
 ];

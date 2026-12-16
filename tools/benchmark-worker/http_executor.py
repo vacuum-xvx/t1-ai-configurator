@@ -57,7 +57,7 @@ def execute_http_job(
         if hf_id not in models:
             return None, {
                 "error": f"Модель {hf_id} не запущена на API (доступны: {', '.join(models)}). "
-                         f"Сменить модель на стенде по адресу нельзя — для этого подключите стенд по SSH.",
+                         f"Сменить модель на стенде по адресу нельзя – для этого подключите стенд по SSH.",
                 "log": None,
                 "cancelled": False,
             }

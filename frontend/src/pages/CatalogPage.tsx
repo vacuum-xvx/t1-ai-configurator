@@ -1,6 +1,7 @@
+import { catalogAge } from '@/lib/catalogAge';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
-import { ArrowUpRight, Link2 } from 'lucide-react';
+import { ArrowUpRight, Link2, CircleAlert } from 'lucide-react';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
@@ -226,6 +227,132 @@ const shortDate = (date: string) =>
 const catalogChip =
   'inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium text-link hover:bg-muted';
 
+function warnings(item: CatalogRow) {
+  if (item.type !== 'model' && item.type !== 'gpu') return [];
+  const dates = [
+    { label: 'Характеристики', date: item.sourceDate, warning: 'Характеристики устарели' },
+  ];
+  if (item.type === 'gpu')
+    dates.push({ label: 'Цена', date: item.priceDate, warning: 'Цена устарела' });
+  return dates.flatMap(({ label, date, warning }) => {
+    const age = catalogAge(date);
+    if (age !== null && age <= 90) return [];
+    return [
+      {
+        label,
+        unknown: age === null,
+        text: age === null ? label + ' – дата неизвестна' : warning,
+        hint:
+          age === null
+            ? 'Дата сверки не указана'
+            : shortDate(date!) +
+              ' · ' +
+              new Intl.NumberFormat('ru-RU', {
+                style: 'unit',
+                unit: 'day',
+                unitDisplay: 'long',
+              }).format(age) +
+              ' назад',
+      },
+    ];
+  });
+}
+function CatalogWarnings({
+  item,
+  edit,
+  reload,
+}: {
+  item: CatalogRow;
+  edit?: () => void;
+  reload: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const issues = warnings(item);
+  if (!issues.length) return null;
+  const title = issues.map((x) => x.text + ' · ' + x.hint).join('\n');
+  async function confirmDate(price: boolean) {
+    if (!edit || busy || (item.type !== 'model' && item.type !== 'gpu')) return;
+    setBusy(true);
+    try {
+      const records = await (item.type === 'gpu' ? api.getGpus() : api.getModels());
+      const record = records.find((r) => r.id === item.id);
+      if (!record || Object.entries(record).some(([k, v]) => item[k as keyof CatalogRow] !== v)) {
+        toast.warning('Запись изменилась. Проверьте данные ещё раз.');
+        setOpen(false);
+        reload();
+        return;
+      }
+      const payload = Object.fromEntries(Object.entries(record).filter(([k]) => k !== 'id'));
+      const date = new Date().toLocaleDateString('sv-SE');
+      await api.updateItem(item.type, item.id, {
+        ...payload,
+        [price ? 'priceDate' : 'sourceDate']: date,
+      });
+      toast.success(price ? 'Дата сверки цены обновлена' : 'Дата сверки характеристик обновлена');
+      setOpen(false);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Не удалось обновить дату');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        type="button"
+        aria-label={issues.map((x) => x.text).join(', ') + ' – ' + item.name}
+        title={title}
+        className="ml-1 inline-grid size-7 shrink-0 place-items-center rounded-md text-amber-600 hover:bg-amber-50 hover:text-amber-700"
+      >
+        <CircleAlert className="size-4" strokeWidth={1.8} aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent className="w-fit min-w-56 p-3 text-sm">
+        <div className="divide-y">
+          {issues.map((issue) => {
+            const price = issue.label === 'Цена';
+            return (
+              <div key={issue.label} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                <p className="font-semibold">{issue.text}</p>
+                <p className="text-xs text-muted-foreground">{issue.hint}</p>
+                {price && item.priceRub != null && (
+                  <p className="price-private">{formatNumber(item.priceRub)} ₽</p>
+                )}
+                {edit && (
+                  <div className="flex items-center gap-2 pt-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpen(false);
+                        edit();
+                      }}
+                    >
+                      Изменить
+                    </Button>
+                    {(!price || item.priceRub != null) && (
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        title="Обновить дату сверки на сегодня"
+                        onClick={() => void confirmDate(price)}
+                      >
+                        Подтвердить
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function CatalogSourceDetails({
   source,
   date,
@@ -261,7 +388,7 @@ function CatalogSourceDetails({
           <Link2 aria-hidden="true" className="size-3.5" />
         </a>
       ) : total === 1 ? (
-        <span className="max-w-32 truncate" title={labels[0]}>
+        <span className="max-w-[min(100%,8rem)] truncate" title={labels[0]}>
           {labels[0]}
         </span>
       ) : (
@@ -326,12 +453,15 @@ const gpuPriceColumn: CatalogColumn = [
     // Две строки, как у «Источника»: цена со значком источника, под ней дата
     return (
       <div className="flex flex-col items-center gap-0.5">
-        <div className="flex items-center gap-1.5">
-          <span title={formatNumber(priceRub) + ' ₽'} className="price-private">
+        <div className="flex w-full items-center justify-center gap-1.5">
+          <span
+            title={formatNumber(priceRub) + ' ₽'}
+            className="price-private shrink-0 whitespace-nowrap"
+          >
             {priceMillionsFormat.format(priceRub / 1_000_000)}
           </span>
           {displayText(priceSource) && (
-            <CatalogSourceDetails source={priceSource} className="mx-0 max-w-full" />
+            <CatalogSourceDetails source={priceSource} className="mx-0 min-w-0 max-w-full" />
           )}
         </div>
         {sourceDate && (
@@ -683,6 +813,7 @@ export default function CatalogPage() {
   const changeTab = (nextTab: string) => {
     setPage(1);
     setSearchParams((params) => {
+      if (nextTab !== 'gpu' && nextTab !== 'model') params.delete('review');
       if (nextTab === defaultCatalogTab) params.delete('tab');
       else params.set('tab', nextTab);
       params.delete('build');
@@ -807,7 +938,7 @@ export default function CatalogPage() {
   const selectedGpuFormFactor = gpuFormOptions.some(([value]) => value === gpuFormFactor)
     ? gpuFormFactor
     : 'all';
-  const rows = currentRecords.filter((item) => {
+  const matching = currentRecords.filter((item) => {
     const matchesName = item.name.toLowerCase().includes(query);
     if (activeTab === 'model') {
       const matchesModel =
@@ -846,6 +977,10 @@ export default function CatalogPage() {
           (nvlink === 'all' || item.nvlink === (nvlink === 'yes'))))
     );
   });
+  const reviewable = activeTab === 'model' || activeTab === 'gpu';
+  const review = reviewable && searchParams.get('review') === '1';
+  const flagged = matching.filter((item) => warnings(item).length > 0);
+  const rows = review ? flagged : matching;
   const precisionOptions = [...new Set((sections.model?.rows ?? []).flatMap(modelWeightPrecisions))]
     .sort()
     .map<[string, string]>((value) => [value, value]);
@@ -946,9 +1081,26 @@ export default function CatalogPage() {
     [
       firstTitle,
       (item) => (
-        <div className="flex min-w-44 items-center gap-1.5 text-left">
+        <div
+          className={cn(
+            'flex min-w-44 gap-1.5 text-left',
+            reviewable ? 'items-center gap-0' : 'items-center'
+          )}
+        >
           <FavoriteStar kind={activeTab} id={item.id} name={item.name} />
-          <div className="min-w-0 flex-1 [&>*]:mx-0 [&>*]:text-left">{firstCell(item)}</div>
+          <div
+            className={cn(
+              'min-w-0 [&>*]:mx-0 [&>*]:text-left',
+              reviewable ? 'w-fit ml-1' : 'flex-1'
+            )}
+          >
+            {firstCell(item)}
+          </div>
+          <CatalogWarnings
+            item={item}
+            edit={canEditCatalog ? () => setEditingItem(item) : undefined}
+            reload={reload}
+          />
         </div>
       ),
       firstOptions,
@@ -1044,68 +1196,98 @@ export default function CatalogPage() {
               )}
             </div>
           </div>
-          {activeTab === 'model' && (
-            <CatalogFilter
-              label="Любая точность весов"
-              value={precision}
-              onChange={(value) => {
-                setPrecision(value);
-                setPage(1);
-              }}
-              options={precisionOptions}
-            />
-          )}
-          {activeTab === 'gpu' && (
+          {reviewable && (
             <div className="flex flex-wrap items-center gap-2">
-              <CatalogFilter
-                label="Любой форм-фактор"
-                value={selectedGpuFormFactor}
-                onChange={(value) => {
-                  setGpuFormFactor(value);
-                  setPage(1);
-                }}
-                options={gpuFormOptions}
-              />
-              <CatalogFilter
-                label="Любая поддержка FP8"
-                value={gpuFp8}
-                onChange={(value) => {
-                  setGpuFp8(value);
-                  setPage(1);
-                }}
-                options={gpuFp8Options}
-              />
-              <Button
-                variant="outline"
-                type="button"
-                aria-pressed={onlyMeasuredGpus}
-                disabled={!gpuTestCounts && !onlyMeasuredGpus}
-                className="h-10 rounded-xl aria-pressed:border-foreground aria-pressed:bg-muted"
-                onClick={() => {
-                  setOnlyMeasuredGpus((value) => !value);
-                  setPage(1);
-                }}
-              >
-                Только с реальными замерами
-              </Button>
-              {gpuTestsFailed && (
-                <>
-                  <span role="alert" className="text-sm text-destructive-text">
-                    Не удалось загрузить тесты GPU.
-                  </span>
+              {activeTab === 'model' && (
+                <CatalogFilter
+                  label="Любая точность весов"
+                  value={precision}
+                  onChange={(value) => {
+                    setPrecision(value);
+                    setPage(1);
+                  }}
+                  options={precisionOptions}
+                />
+              )}
+              {activeTab === 'gpu' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <CatalogFilter
+                    label="Любой форм-фактор"
+                    value={selectedGpuFormFactor}
+                    onChange={(value) => {
+                      setGpuFormFactor(value);
+                      setPage(1);
+                    }}
+                    options={gpuFormOptions}
+                  />
+                  <CatalogFilter
+                    label="Любая поддержка FP8"
+                    value={gpuFp8}
+                    onChange={(value) => {
+                      setGpuFp8(value);
+                      setPage(1);
+                    }}
+                    options={gpuFp8Options}
+                  />
                   <Button
+                    variant="outline"
                     type="button"
-                    variant="ghost"
-                    size="sm"
+                    aria-pressed={onlyMeasuredGpus}
+                    disabled={!gpuTestCounts && !onlyMeasuredGpus}
+                    className="h-10 rounded-xl aria-pressed:border-foreground aria-pressed:bg-muted"
                     onClick={() => {
-                      setGpuTests(null);
-                      setGpuTestsAttempt((value) => value + 1);
+                      setOnlyMeasuredGpus((value) => !value);
+                      setPage(1);
                     }}
                   >
-                    Повторить
+                    Только с реальными замерами
                   </Button>
-                </>
+                  {gpuTestsFailed && (
+                    <>
+                      <span role="alert" className="text-sm text-destructive-text">
+                        Не удалось загрузить тесты GPU.
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setGpuTests(null);
+                          setGpuTestsAttempt((value) => value + 1);
+                        }}
+                      >
+                        Повторить
+                      </Button>
+                    </>
+                  )}
+                </div>
               )}
+              <Button
+                type="button"
+                variant="outline"
+                aria-pressed={review}
+                className="h-10 rounded-xl gap-2 font-normal aria-pressed:border-primary aria-pressed:text-primary aria-pressed:bg-primary/5"
+                onClick={() => {
+                  setPage(1);
+                  setSearchParams((params) => {
+                    if (review) params.delete('review');
+                    else params.set('review', '1');
+                    return params;
+                  });
+                }}
+              >
+                Требуют обновления
+                <span
+                  className={cn(
+                    'inline-flex min-w-5 h-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums',
+                    flagged.length
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-muted text-muted-foreground'
+                  )}
+                >
+                  {flagged.length}
+                </span>
+              </Button>
             </div>
           )}
           {activeTab === 'config' && (
@@ -1425,13 +1607,14 @@ export default function CatalogPage() {
           initialWeightsPrecision={modelsTarget.weightsPrecision}
           onSelectModel={
             modelsTarget.buildId != null
-              ? (modelId, precision) =>
+              ? (modelId, precision, load) =>
                   navigate('/?task=check', {
                     state: {
                       copiedForm: {
                         equipment_mode: 'catalog',
                         configuration: String(modelsTarget.buildId),
                         model: String(modelId),
+                        ...load,
                         weight_precision: precision,
                       },
                     },

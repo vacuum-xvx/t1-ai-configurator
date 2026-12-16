@@ -30,7 +30,7 @@ const cta =
 const sections = [
   { id: 'tasks', label: 'Возможности' },
   { id: 'how', label: 'Как работает' },
-  { id: 'product', label: 'Сервер и нейросеть' },
+  { id: 'product', label: 'Сценарии' },
 ];
 
 const models = ['Qwen', 'Llama', 'DeepSeek', 'GLM', 'Gemma', 'Mistral', 'Kimi', 'gpt-oss'];
@@ -61,7 +61,7 @@ const journey = [
   ['Сервер', 'Состав сервера и цены комплектующих из прайсов'],
   ['Расчёт', 'Сколько видеокарт нужно, как быстро они работают и сколько стоят'],
   ['Проверка', 'Тест на настоящем сервере уточняет прогноз'],
-  ['Предложение', 'Сравнение двух вариантов — ссылкой или документом'],
+  ['Предложение', 'Сравнение двух вариантов – ссылкой или документом'],
 ];
 
 // Скриншоты приложения на демоданных. Координаты рамок указаны в долях кадра 2400 × 1520.
@@ -264,7 +264,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
               не за день
             </h1>
             <p className="mx-auto mt-6 max-w-[550px] text-base leading-normal text-muted-foreground sm:text-lg">
-              Укажите нейросеть и число пользователей — сервис подберёт сервер, посчитает стоимость
+              Укажите нейросеть и число пользователей – сервис подберёт сервер, посчитает стоимость
               и скорость и проверит прогноз на реальном оборудовании.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -323,7 +323,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           {title(
             'tasks-title',
             'Возможности',
-            'Три вопроса заказчика — три задачи расчёта',
+            'Три вопроса заказчика – три задачи расчёта',
             'max-w-[650px]'
           )}
           <div className="mt-9 grid gap-3 md:grid-cols-3">
@@ -381,7 +381,7 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
           className="scroll-mt-24 bg-sidebar md:scroll-mt-16"
         >
           <div className={cn(container, sectionSpacing)}>
-            {title('how-title', 'Как работает', 'От требований до предложения — пять шагов')}
+            {title('how-title', 'Как работает', 'От требований до предложения – пять шагов')}
             <ol
               role="list"
               className="relative mt-9 grid gap-5 md:mt-12 md:grid-cols-5 md:gap-3 md:before:absolute md:before:inset-x-[10%] md:before:top-5 md:before:h-px md:before:bg-border"
@@ -413,19 +413,23 @@ export default function WelcomePage({ signedIn = false }: { signedIn?: boolean }
         >
           {title(
             'product-title',
-            'Сервер и нейросеть',
-            'Есть сервер — покажем, что на нём пойдёт. Есть желаемая LLM — подберём видеокарты',
-            'max-w-[730px]'
+            'Три сценария',
+            'Есть модель – подберём сервер. Есть сервер – проверим и покажем, что на нём пойдёт',
+            'max-w-[760px]'
           )}
-          <div className="mt-5 grid max-w-[760px] gap-4 text-sm leading-relaxed text-muted-foreground sm:grid-cols-2">
+          <div className="mt-5 grid gap-4 text-sm leading-relaxed text-muted-foreground sm:grid-cols-3">
             <p>
-              <strong className="font-semibold text-foreground">Что потянет сборка.</strong>{' '}
-              Выберите видеокарты заказчика — сервис проверит каждую нейросеть из каталога.
+              <strong className="font-semibold text-foreground">Новая сборка.</strong> Подобрать
+              сервер и видеокарты под модель. Нет в каталоге – найдём её на Hugging Face прямо в
+              форме.
             </p>
             <p>
-              <strong className="font-semibold text-foreground">Желаемая LLM.</strong> Найдите
-              модель на Hugging Face прямо в форме, если её нет в каталоге. Сервис подберёт под неё
-              видеокарты.
+              <strong className="font-semibold text-foreground">Своё оборудование.</strong>{' '}
+              Проверить, хватит ли сервера заказчика, и что докупить.
+            </p>
+            <p>
+              <strong className="font-semibold text-foreground">Что потянет сборка.</strong>{' '}
+              Подобрать модели для сервера: какие пойдут и как быстро ответят.
             </p>
           </div>
           <div className="mt-8">

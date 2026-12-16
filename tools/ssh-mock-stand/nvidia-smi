@@ -1,0 +1,12 @@
+#!/bin/sh
+# Заглушка nvidia-smi для демо-стенда: одна RTX 5090, пустая и без процессов
+case "$*" in
+  *--query-gpu=name,memory.total,driver_version*) echo "NVIDIA GeForce RTX 5090, 32607, 575.57.08" ;;
+  *--query-gpu=uuid*) echo "GPU-00000000-0000-0000-0000-000000005090" ;;
+  *--query-gpu=memory.used,utilization.gpu,power.draw*) echo "0, 0, 20.00" ;;
+  *--query-gpu=memory.used*) echo "0" ;;
+  *--query-gpu=utilization.gpu*) echo "0" ;;
+  *--query-compute-apps*) ;;
+  *-L*) echo "GPU 0: NVIDIA GeForce RTX 5090 (UUID: GPU-00000000-0000-0000-0000-000000005090)" ;;
+  *) echo "NVIDIA-SMI 575.57.08 (демо-заглушка, видеокарты нет)" ;;
+esac

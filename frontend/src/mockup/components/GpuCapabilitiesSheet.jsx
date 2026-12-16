@@ -118,11 +118,11 @@ export function GpuCapabilitiesSheet({ gpu, onClose }) {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular">
               <span>
-                Форм-фактор: <b className="text-foreground font-medium">{gpu.form ?? '—'}</b>
+                Форм-фактор: <b className="text-foreground font-medium">{gpu.form ?? '–'}</b>
               </span>
               <span>
                 TDP:{' '}
-                <b className="text-foreground font-medium">{gpu.tdp ? `${gpu.tdp} Вт` : '—'}</b>
+                <b className="text-foreground font-medium">{gpu.tdp ? `${gpu.tdp} Вт` : '–'}</b>
               </span>
               <span>
                 FP8: <b className="text-foreground font-medium">{gpu.fp8 ?? 'нет'}</b>
@@ -197,7 +197,7 @@ export function GpuCapabilitiesSheet({ gpu, onClose }) {
                         </span>
                       </div>
                     ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      <span className="text-xs text-muted-foreground">–</span>
                     )}
                   </TableCell>
 
@@ -212,7 +212,7 @@ export function GpuCapabilitiesSheet({ gpu, onClose }) {
                         </span>
                       </div>
                     ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      <span className="text-xs text-muted-foreground">–</span>
                     )}
                   </TableCell>
 
@@ -222,7 +222,7 @@ export function GpuCapabilitiesSheet({ gpu, onClose }) {
                         ≈ {num(ev.best.rps, 1)} RPS
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-muted-foreground">–</span>
                     )}
                   </TableCell>
 

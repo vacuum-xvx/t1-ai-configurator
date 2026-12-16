@@ -34,12 +34,9 @@ spec:
                   key: worker-token
             - name: WORKER_MAX_CONCURRENT_JOBS
               value: {{ .Values.worker.maxConcurrentJobs | quote }}
+            # Прогревочных запросов перед замером (в коде по умолчанию 16)
             - name: NUM_WARMUPS
               value: "4"
-            - name: ENGINE_START_TIMEOUT_SECONDS
-              value: "1200"
-            - name: ENGINE_PULL_TIMEOUT_SECONDS
-              value: "1800"
             # Токен Hugging Face для закрытых моделей; ключа может не быть — тогда только открытые модели
             - name: HF_TOKEN
               valueFrom:

@@ -145,7 +145,7 @@ export function StandCard({
                   {personal
                     ? owner?.id === currentUser?.id
                       ? 'Мой'
-                      : `Личный · ${owner?.name?.split(' ')[0] || '—'}`
+                      : `Личный · ${owner?.name?.split(' ')[0] || '–'}`
                     : 'Общий'}
                 </span>
               </span>
@@ -224,7 +224,7 @@ export function StandCard({
           </StatCell>
           <StatCell
             label="Движок"
-            hint="Основной образ инференса. Остальные образы стенда — во вкладке «Образы и модели»."
+            hint="Основной образ инференса. Остальные образы стенда – во вкладке «Образы и модели»."
             sub={`${shortTag(engTag)}${engines.length > 1 ? ` · ещё ${engines.length - 1}` : ''}`}
           >
             <span className="font-mono text-[14px]">{engName}</span>
@@ -246,7 +246,7 @@ export function StandCard({
           </StatCell>
           <StatCell
             label="Отклик агента"
-            hint="Время ответа агента на опрос API. Агент спрашивает новые заявки каждые 10 с; ниже — когда был последний опрос."
+            hint="Время ответа агента на опрос API. Агент спрашивает новые заявки каждые 10 с; ниже – когда был последний опрос."
             sub={/^ожидан/i.test(stand.lastPoll || '') ? stand.lastPoll : `опрос ${stand.lastPoll}`}
           >
             <span
@@ -300,7 +300,7 @@ export function StandCard({
 
           {tab === 'assets' && (
             <div className="flex flex-col gap-3">
-              {/* Поиск и фильтр — только когда позиций больше одной страницы */}
+              {/* Поиск и фильтр – только когда позиций больше одной страницы */}
               {assetItems.length > ASSETS_PAGE && (
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -421,7 +421,7 @@ export function StandCard({
           {tab === 'runs' &&
             (runs.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
-                Прогонов пока не было. Запустите первый — кнопка «Тест скорости» вверху карточки.
+                Прогонов пока не было. Запустите первый – кнопка «Тест скорости» вверху карточки.
               </div>
             ) : (
               <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
@@ -450,10 +450,10 @@ export function StandCard({
                     </span>
                     <span className="text-slate-600 truncate">{r.load}</span>
                     <span className="md:text-right tabular-nums text-slate-900">
-                      {r.ttft != null ? `${r.ttft} мс` : '—'}
+                      {r.ttft != null ? `${r.ttft} мс` : '–'}
                     </span>
                     <span className="md:text-right tabular-nums text-slate-900">
-                      {r.tpot != null ? `${String(r.tpot).replace('.', ',')} мс` : '—'}
+                      {r.tpot != null ? `${String(r.tpot).replace('.', ',')} мс` : '–'}
                     </span>
                     <span>
                       {r.status === 'done' ? (

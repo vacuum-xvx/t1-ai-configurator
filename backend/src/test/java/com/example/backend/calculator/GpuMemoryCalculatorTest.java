@@ -17,6 +17,17 @@ class GpuMemoryCalculatorTest {
     private final GpuMemoryCalculator calculator = new GpuMemoryCalculator();
 
     @Test
+    void catalogChecksLargerTpEvenWhenTwoCardsFit() {
+        var request = input(1, "INT8", "FP16", 8, 30, 2);
+        var result = calculator.calculateCatalogPlacement(request);
+        assertEquals(2, result.selectedGpuCount());
+        assertEquals(List.of(false, true, false, false),
+                result.attempts().stream().map(a -> a.fits()).toList());
+        assertEquals(List.of(1, 2), result.allowedGpuCounts());
+        assertEquals(2, calculator.calculatePlacement(request).attempts().size());
+    }
+
+    @Test
     void noFitWithReserveButTightFitIsExplained() {
         // Как Qwen 27B в BF16 на одной карте 64 ГБ: 27 × 2 × 1,2 = 64,8 ГБ > 57,6 ГБ, а без запаса 54 ГБ
         MemoryCalculationInput qwenOnOneCard = new MemoryCalculationInput(

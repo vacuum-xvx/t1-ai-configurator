@@ -293,6 +293,11 @@ function cumulativeCosts(candidate: CandidateRow, horizon?: number | null) {
     cumulative += totalRub;
     points.push(cumulative / rublesPerMillion);
   }
+  // Сервер округляет годовые суммы и общий итог до целых рублей независимо.
+  if (candidate.totalTcoRub != null) {
+    if (Math.abs(cumulative - candidate.totalTcoRub) > (years.length + 1) / 2) return null;
+    points[points.length - 1] = candidate.totalTcoRub / rublesPerMillion;
+  }
   return points;
 }
 
@@ -381,9 +386,16 @@ function ComparisonCharts({
   const years = Array.from({ length: yearCount }, (_, index) => index + 1 + '-й год');
   const labels = showStart ? ['Начало', ...years] : years;
 
-  const split = variants.map(({ label, name, candidate }) => ({
+  const split = variants.map(({ label, name, candidate, horizon }) => ({
     label,
-    name,
+    name:
+      a.horizon !== b.horizon
+        ? label +
+          ' (' +
+          (horizon == null ? 'срок неизвестен' : horizon + ' г.') +
+          ')' +
+          name.slice(1)
+        : name,
     values: costBreakdown(candidate),
   }));
   const bars = split.flatMap(({ name, values }) => (values ? [{ name, values }] : []));
@@ -404,7 +416,7 @@ function ComparisonCharts({
             series={series}
             yMin={showStart ? 0 : undefined}
             tickEvery={Math.max(1, Math.ceil(yearCount / 8))}
-            digits={1}
+            digits={2}
             showValues={yearCount <= 6}
           />
         ) : (
@@ -418,10 +430,16 @@ function ComparisonCharts({
       </section>
       <section className="min-w-0 rounded-2xl border border-border p-4 sm:p-5 [&_figure>div]:text-base [&_svg_text]:text-[14px] [&_svg_foreignObject_span]:text-[14px]">
         <h2 className="mb-4 text-base font-semibold sm:text-lg">{costsTitle}</h2>
+        {a.horizon !== b.horizon && (
+          <p className="mb-2 text-sm text-muted-foreground">
+            Сроки владения различаются. Сравнивайте расходы за одинаковые годы на графике выше.
+          </p>
+        )}
         {hasPositiveCosts ? (
           <StackedBarChart
             title={costsTitle}
             labelWidth={208}
+            digits={2}
             rows={bars}
             parts={[
               { name: 'CAPEX (оборудование)', color: 'var(--primary)' },
@@ -432,6 +450,11 @@ function ComparisonCharts({
         ) : (
           <p className="text-sm text-muted-foreground">
             {bars.length ? 'Совокупные затраты составляют 0 ₽.' : 'нет данных'}
+          </p>
+        )}
+        {hasPositiveCosts && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Суммы округлены отдельно. Наведите на сегмент, чтобы увидеть точную сумму.
           </p>
         )}
         {bars.length === 1 && (

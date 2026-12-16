@@ -155,7 +155,7 @@ public class SecurityConfig {
                         ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/stand/jobs"
+                                "/stand/jobs", "/stand/jobs/cluster-preview"
                         ).hasAnyRole("USER", "ADMIN")
                         // Жюри видит всё на чтение: стенды, очередь тестов, исполнители
                         .requestMatchers(

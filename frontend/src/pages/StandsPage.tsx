@@ -13,6 +13,7 @@ import type {
   StandRegistry,
   StandStatus,
 } from '@/api-types';
+import ClusterDialog from '@/components/stands/ClusterDialog';
 import StandCard from '@/components/stands/StandCard';
 import StandConnectWizard from '@/components/stands/StandConnectWizard';
 import StandEditDialog from '@/components/stands/StandEditDialog';
@@ -220,7 +221,9 @@ export default function StandsPage() {
     const offline = stands.filter((stand) => stand.status === 'OFFLINE').length;
     const simulators = stands.filter((stand) => stand.isSimulator).length;
     const realGpu = stands.length - simulators;
-    const running = stands.reduce((sum, stand) => sum + stand.runningJobsCount, 0);
+    const running = jobs.filter((j) =>
+      ['ASSIGNED', 'RUNNING', 'CANCELLING'].includes(j.status)
+    ).length;
     const queued = jobs.filter((job) => job.status === 'QUEUED').length;
     return {
       total: stands.length,
@@ -414,6 +417,14 @@ export default function StandsPage() {
                 aria-hidden="true"
               />
             </Button>
+            {isAdmin && (
+              <ClusterDialog
+                stands={stands}
+                models={models}
+                onConnect={openNewStandWizard}
+                onCreated={() => refreshLive(true)}
+              />
+            )}
             {!readOnly && (
               <Button type="button" onClick={openNewStandWizard}>
                 <Icon icon="solar:add-circle-linear" aria-hidden="true" />

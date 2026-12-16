@@ -255,6 +255,7 @@ export default function StandJobsList({
         calculationId: job.calculationId,
         targetStandId: job.targetStand?.id ?? null,
         benchTool: job.benchTool,
+        clusterPlan: job.clusterPlan,
         variant: job.variant,
         load: job.load,
       });
@@ -374,6 +375,12 @@ export default function StandJobsList({
                     </TableCell>
                     <TableCell className="min-w-32 px-3 py-3 whitespace-normal">
                       {gpu || '–'}
+                      {job.clusterPlan && (
+                        <div className="text-muted-foreground text-xs">
+                          {job.clusterPlan.name} · TP {job.variant.tp} · PP{' '}
+                          {job.clusterPlan.nodes.length}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="min-w-36 px-3 py-3 whitespace-normal tabular-nums">
                       {loadLabel(load)}

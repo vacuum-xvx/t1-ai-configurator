@@ -86,6 +86,19 @@ export function TestPassport({ test }: { test: BenchmarkTest }) {
       ? ([['Энергопотребление GPU, Вт', number(test.gpuPowerWatts)]] as [string, ReactNode][])
       : []),
     ...(execution ? ([['Способ исполнения', execution]] as [string, ReactNode][]) : []),
+    ...(test.cpuOffloadGb
+      ? ([
+          [
+            'Выгрузка весов в ОЗУ',
+            number(test.cpuOffloadGb * (test.tp ?? 1)) +
+              ' ГБ' +
+              ((test.tp ?? 1) > 1
+                ? ` (по ${number(test.cpuOffloadGb)} с каждой из ${test.tp} карт)`
+                : '') +
+              ' – в расчёт не идёт',
+          ],
+        ] as [string, ReactNode][])
+      : []),
     ['Тип источника', <TestSourceBadge source={test.sourceType} />],
     ['Источник', <SourceLink url={test.sourceUrl} />],
     ['Дата и время замера', formatTestDate(test.measuredAt, true)],

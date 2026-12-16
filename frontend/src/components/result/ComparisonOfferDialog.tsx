@@ -14,7 +14,7 @@ export interface OfferForm {
   validDays: number;
   vat: number;
   includeAlternative: boolean;
-  /** Ссылка на сравнение онлайн в документе; для печати на бумаге её снимают. */
+  /** Ссылка на сравнение и QR-код для печатного экземпляра. */
   includeLink: boolean;
   comment: string;
   issuedAt: Date;
@@ -115,7 +115,7 @@ export default function ComparisonOfferDialog({
           <div className="flex flex-col gap-4 border-border p-5 md:overflow-y-auto md:border-r">
             <DialogTitle className="pr-8">Коммерческое предложение</DialogTitle>
             <DialogDescription className="sr-only">
-              Укажите параметры предложения, проверьте превью и скачайте PDF.
+              Проверьте предложение. В окне печати выберите принтер или «Сохранить как PDF».
             </DialogDescription>
 
             <label className="grid gap-1.5 text-sm">
@@ -179,7 +179,7 @@ export default function ComparisonOfferDialog({
                 <span>
                   Ссылка на сравнение
                   <span className="block text-xs text-muted-foreground">
-                    Откроется без входа. Для печати на бумаге снимите галочку.
+                    Заказчик откроет сравнение без входа по ссылке в PDF или по QR-коду на бумаге.
                   </span>
                 </span>
               </label>
@@ -233,7 +233,7 @@ export default function ComparisonOfferDialog({
             </label>
 
             <Button className="mt-auto h-10" type="button" disabled={!ready} onClick={download}>
-              <Download aria-hidden="true" /> Скачать PDF
+              <Download aria-hidden="true" /> Печать или PDF
             </Button>
           </div>
 

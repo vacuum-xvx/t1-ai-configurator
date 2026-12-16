@@ -48,7 +48,7 @@ public class GpuModelCompatibilityService {
 
     private GpuModelCompatibilityDto evaluate(AiModel model, Gpu gpu, MemoryCalculationRequest request) {
         try {
-            MemoryCalculationResult result =memoryCalculationService.calculateForModelAndGpu(request, model, gpu);
+            MemoryCalculationResult result = memoryCalculationService.calculateForModelAndGpu(request, model, gpu);
             boolean compatible = result.fits();
             String reasonCode = null;
             String reason = null;
@@ -81,7 +81,12 @@ public class GpuModelCompatibilityService {
             );
 
         } catch (ResponseStatusException exception) {
-            return rejected(model, "MODEL_DATA_OR_PRECISION_ERROR", exception.getReason());
+            String reason = exception.getReason();
+            String code = reason != null && reason.startsWith("Модель не поддерживает точность весов")
+                    ? "MODEL_WEIGHTS_UNAVAILABLE"
+                    : reason != null && reason.contains("максимальный контекст") ? "CONTEXT_LIMIT"
+                    : "MODEL_DATA_OR_PRECISION_ERROR";
+            return rejected(model, code, reason);
         } catch (IllegalArgumentException exception) {
             return rejected(model, "CALCULATION_ERROR", exception.getMessage());
         }

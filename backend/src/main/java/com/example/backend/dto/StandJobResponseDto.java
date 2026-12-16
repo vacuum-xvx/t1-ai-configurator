@@ -26,7 +26,8 @@ public record StandJobResponseDto(
         StandRefDto targetStand,
         TestSourceType sourceType,
         VariantDto variant,
-        LoadDto load
+        LoadDto load,
+        ClusterPlan clusterPlan
 ) {
     public StandJobResponseDto(
             Long id,
@@ -46,7 +47,7 @@ public record StandJobResponseDto(
         this(
                 id, calculationId, status, null, null, null, null, null,
                 createdAt, null, startedAt, finishedAt, error, testId,
-                stand, targetStand, sourceType, variant, load
+                stand, targetStand, sourceType, variant, load, null
         );
     }
 
@@ -61,7 +62,9 @@ public record StandJobResponseDto(
             PlatformDto platform,
             Integer tp,
             String weightsPrecision,
-            String kvPrecision
+            String kvPrecision,
+            /** Выгрузка весов в ОЗУ, ГБ на карту; null – без выгрузки. */
+            Double cpuOffloadGb
     ) {}
 
     public record ModelDto(

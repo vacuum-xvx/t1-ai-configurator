@@ -280,7 +280,7 @@ export function StandWizard({
             setAgentMissing(missing);
             const host = standForm.host.trim() || 'сервер';
             pushNotification({
-              title: missing ? `Стенд ${host}: движок запущен, агент — нет` : `Стенд ${host} готов`,
+              title: missing ? `Стенд ${host}: движок запущен, агент – нет` : `Стенд ${host} готов`,
               body: missing
                 ? 'Проверьте доступ к Registry в журнале установки'
                 : 'Агент подключён, стенд принимает заявки',
@@ -475,7 +475,7 @@ export function StandWizard({
               Кто сможет тестировать
               <Hint>
                 {isAdmin
-                  ? 'Общий стенд берёт заявки всех пользователей. Личный — только ваши, другие его не видят.'
+                  ? 'Общий стенд берёт заявки всех пользователей. Личный – только ваши, другие его не видят.'
                   : 'Стенд, который добавляет пользователь, всегда личный: его видите только вы, и он берёт только ваши заявки. Общий стенд для всех добавляет администратор.'}
               </Hint>
             </span>
@@ -651,7 +651,7 @@ export function StandWizard({
             <div className="flex flex-wrap items-center gap-1.5">
               {resolvedImages.length === 0 && (
                 <span className="text-xs text-slate-500">
-                  Образ не выбран — отметьте хотя бы один ниже
+                  Образ не выбран – отметьте хотя бы один ниже
                 </span>
               )}
               {resolvedImages.map((img) => (
@@ -806,7 +806,7 @@ export function StandWizard({
             </div>
             <div className="flex flex-wrap gap-1.5 mb-2.5">
               {selectedModels.length === 0 && (
-                <span className="text-xs text-slate-400 py-1.5">Пока ни одной — найдите ниже</span>
+                <span className="text-xs text-slate-400 py-1.5">Пока ни одной – найдите ниже</span>
               )}
               {selectedModels.map((m) => (
                 <button
@@ -867,7 +867,7 @@ export function StandWizard({
               <span className="text-xs text-slate-500 ml-auto">
                 {resolvedImages.length === 0
                   ? 'Выберите хотя бы один образ'
-                  : 'Без моделей — их скачаем при первом тесте'}
+                  : 'Без моделей – их скачаем при первом тесте'}
               </span>
             )}
             <Button
@@ -1001,8 +1001,8 @@ export function StandWizard({
                         className="text-lg text-amber-600 shrink-0"
                       />
                       <span>
-                        <b>Движок запущен, агент — нет.</b> Стенд добавлен со статусом «Ожидает
-                        агента». Частая причина — сервер не видит закрытый Registry; подробности в
+                        <b>Движок запущен, агент – нет.</b> Стенд добавлен со статусом «Ожидает
+                        агента». Частая причина – сервер не видит закрытый Registry; подробности в
                         журнале установки.
                       </span>
                     </div>
@@ -1076,7 +1076,7 @@ export function StandWizard({
                           state: manualCheck.agent,
                           ok: `привязан · ${wizardAgentId}`,
                           bad: manualCheck.agentOther
-                            ? `запущен с другим AGENT_ID (${manualCheck.agentOther}) — перезапустите команду агента`
+                            ? `запущен с другим AGENT_ID (${manualCheck.agentOther}) – перезапустите команду агента`
                             : 'не найден',
                           unknown: 'проверим по первому опросу агента после активации',
                         },

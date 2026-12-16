@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
+import { standRamLabel } from '@/lib/offload';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import StandStorage from './StandStorage';
@@ -107,11 +108,21 @@ function connectionModeLabel(stand: Stand): string {
 }
 
 function gpuSummary(stand: Stand): { main: string; sub?: string } {
+  const gpu = displayText(stand.gpu?.name);
+  const hardware = displayText(stand.hardwareDescription);
+  // Проверка стенда пишет «1× NVIDIA GeForce RTX 5090 32 ГБ · NVIDIA» – это повтор заголовка.
+  // Берём из неё только то, чего в заголовке нет: видеопамять; плюс ОЗУ стенда
+  const vram = hardware?.match(/(\d+(?:[.,]\d+)?)\s*ГБ/)?.[1];
+  const sameCard =
+    gpu != null && hardware != null && hardware.toLowerCase().includes(gpu.toLowerCase());
   const sub =
-    [displayText(stand.platform?.name), displayText(stand.hardwareDescription)]
+    [
+      displayText(stand.platform?.name),
+      sameCard ? (vram ? vram + ' ГБ видеопамяти' : null) : hardware,
+      standRamLabel(stand),
+    ]
       .filter(Boolean)
       .join(' · ') || undefined;
-  const gpu = displayText(stand.gpu?.name);
   const count = number(stand.gpuCount);
   if (!gpu) return { main: stand.isSimulator ? 'Симулятор (CPU)' : 'GPU не указан', sub };
   return { main: count === '–' ? gpu : count + '× ' + gpu, sub };
@@ -272,7 +283,12 @@ export default function StandCard({
   const standJobs = useMemo(
     () =>
       ownJobs ??
-      jobs.filter((job) => job.stand?.id === stand.id || job.targetStand?.id === stand.id),
+      jobs.filter(
+        (job) =>
+          job.stand?.id === stand.id ||
+          job.targetStand?.id === stand.id ||
+          job.clusterPlan?.nodes.some((n) => n.standId === stand.id)
+      ),
     [ownJobs, jobs, stand.id]
   );
   const failedCount = standJobs.filter((job) => job.status === 'FAILED').length;

@@ -86,10 +86,10 @@ export function StandDetailsSheet({ stand, onClose, onOpenLogs, onOpenBench, onO
                   <Row
                     label="Доступ"
                     mono={false}
-                    hint="Общий стенд берёт заявки всех. Личный — только владельца, другие его не видят."
+                    hint="Общий стенд берёт заявки всех. Личный – только владельца, другие его не видят."
                     value={
                       stand.scope === 'personal'
-                        ? `Личный · ${owner?.name || '—'}`
+                        ? `Личный · ${owner?.name || '–'}`
                         : `Общий · добавил ${owner?.name || 'админ'}`
                     }
                   />
@@ -99,7 +99,7 @@ export function StandDetailsSheet({ stand, onClose, onOpenLogs, onOpenBench, onO
                     hint="По этим данным очередь решает, какой агент вправе забрать заявку: тот же GPU, карт не меньше, модель в списке."
                     value={
                       cap.simulator
-                        ? 'Любые модели из списка — в режиме симуляции (без реального GPU)'
+                        ? 'Любые модели из списка – в режиме симуляции (без реального GPU)'
                         : `${cap.gpuCount || '?'}× ${cap.gpu || '?'}${cap.vramGb ? ` · ${cap.vramGb} ГБ` : ''} · моделей: ${(stand.models || []).length}`
                     }
                   />
@@ -123,9 +123,9 @@ export function StandDetailsSheet({ stand, onClose, onOpenLogs, onOpenBench, onO
                   <Row
                     label="Токен"
                     hint="Полный токен показывается один раз, при подключении. Чтобы сменить, подключите стенд заново."
-                    value={stand.tokenPreview || '—'}
+                    value={stand.tokenPreview || '–'}
                   />
-                  <Row label="Версия" value={stand.agentVersion || '—'} />
+                  <Row label="Версия" value={stand.agentVersion || '–'} />
                   <Row
                     label="Метрики"
                     hint="Prometheus-метрики агента: очередь, длительность прогонов, ошибки."

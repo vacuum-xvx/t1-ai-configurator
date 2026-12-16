@@ -336,7 +336,7 @@ public class StandService {
             throw badRequest("Для стенда не включён Inference API");
         }
         if (stand.isApiViaSshTunnel()) {
-            throw badRequest("API доступен через SSH-туннель — используйте проверку через Benchmark Worker");
+            throw badRequest("API доступен через SSH-туннель – используйте проверку через Benchmark Worker");
         }
         String baseUrl = ssrfGuard.validateApiUrl(stand.getApiUrl());
         String apiKey = cryptoService.decrypt(stand.getApiKeyEnc());
@@ -628,7 +628,8 @@ public class StandService {
         // Заявки, поставленные именно на этот стенд, иначе остались бы в очереди без исполнителя
         OffsetDateTime now = OffsetDateTime.now();
         List<StandJob> orphaned = jobRepository.findByStatusIn(List.of(StandJobStatus.QUEUED)).stream()
-                .filter(job -> job.getTargetStand() != null && Objects.equals(job.getTargetStand().getId(), id))
+                .filter(job -> (job.getTargetStand() != null && Objects.equals(job.getTargetStand().getId(), id))
+                        || (job.getClusterPlan() != null && job.getClusterPlan().ids().contains(id)))
                 .toList();
         for (StandJob job : orphaned) {
             job.setStatus(StandJobStatus.CANCELLED);
@@ -1333,7 +1334,9 @@ public class StandService {
                 stand.getSshEnginePort(),
                 stand.getSshStatus(),
                 stand.getSshCheckedAt(),
-                stand.getSshLastError()
+                stand.getSshLastError(),
+                stand.getSshRamTotalGb(),
+                stand.getSshRamAvailableGb()
         );
 
         StandResponseDto.ApiConfigDto apiDto = new StandResponseDto.ApiConfigDto(

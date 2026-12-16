@@ -136,6 +136,13 @@ public class Stand {
     @Column(name = "ssh_has_docker", nullable = false)
     private boolean sshHasDocker = false;
 
+    /** ОЗУ стенда по последней SSH-проверке, ГБ: всего и свободно (MemAvailable). */
+    @Column(name = "ssh_ram_total_gb")
+    private Double sshRamTotalGb;
+
+    @Column(name = "ssh_ram_available_gb")
+    private Double sshRamAvailableGb;
+
     @Column(name = "ssh_auto_manage", nullable = false)
     private boolean sshAutoManage = false;
 

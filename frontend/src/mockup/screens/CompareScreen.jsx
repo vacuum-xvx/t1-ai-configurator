@@ -38,7 +38,7 @@ function VariantHead({ letter, name }) {
 
 function Percent({ row }) {
   if (row.a === row.b || !row.b)
-    return <TableCell className="px-3.5 text-right text-muted-foreground">—</TableCell>;
+    return <TableCell className="px-3.5 text-right text-muted-foreground">–</TableCell>;
   const w = winner(row);
   const color =
     w === 'a' ? 'text-emerald-700' : w === 'b' ? 'text-rose-700' : 'text-muted-foreground';

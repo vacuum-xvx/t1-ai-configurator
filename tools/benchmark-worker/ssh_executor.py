@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextvars
+import ipaddress
 import json
 import os
 import re
@@ -67,6 +68,7 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
 
     if task_type == "CLEANUP_BENCH":
         ssh_cfg = _build_ssh_config(stand)
+        _cleanup_pipeline(ssh_cfg)
         report = cleanup_remote_benchmark(ssh_cfg, int(stand.get("sshEnginePort") or 8000))
         logs.append(f"Восстановление стенда {ssh_cfg.host}: {report}")
         return {"cleaned": True, **report}, "\n".join(logs)
@@ -81,7 +83,12 @@ def execute_stand_task(task: dict, tunnel_manager: TunnelManager) -> tuple[dict,
         if not known_host_key:
             scanned_key, fingerprint = scan_ssh_host_key(host, port)
             logs.append(f"Получен SSH host key ({host}:{port}): {fingerprint}")
-            if not trust_now:
+            # Доверяем только ключу с тем отпечатком, который человек сверил, – не любому,
+            # что сервер отдаст сейчас (иначе подмену сервера в этот момент не заметить)
+            expected = str(payload.get("expectedFingerprint") or "").strip()
+            if not trust_now or not expected or expected not in str(fingerprint):
+                if trust_now:
+                    logs.append("Отпечаток не совпал со сверенным – ключ не закреплён")
                 return {
                     "hostKeyTrustRequired": True,
                     "knownHostKey": scanned_key,
@@ -233,7 +240,7 @@ def summarize_engine_failure(log_text: str) -> str:
         )
     if "free memory on device" in lowered or "out of memory" in lowered:
         return (
-            "Не хватает памяти GPU: на стенде уже работает другой процесс (часто — движок из шаблона). "
+            "Не хватает памяти GPU: на стенде уже работает другой процесс (часто – движок из шаблона). "
             f"Остановите его и повторите тест. Ошибка движка: {reason}"
         )
     return f"Движок на стенде упал при запуске: {reason}"
@@ -425,11 +432,14 @@ def engine_command(
     sizing: list[str],
     download_dir: Optional[str],
     kv_cache_dtype: Optional[str] = None,
+    cpu_offload_gb: Optional[float] = None,
 ) -> list[str]:
     """Команда запуска OpenAI-совместимого сервера. Одна и та же для Docker (--entrypoint python3) и процесса.
 
     kv_cache_dtype – «fp8», если KV-кэш в FP8; None – KV в точности модели (BF16/FP16).
+    cpu_offload_gb – сколько весов на каждой карте держать в ОЗУ (ГБ); None – вся модель в VRAM.
     """
+    offload = ["--cpu-offload-gb", f"{cpu_offload_gb:g}"] if cpu_offload_gb else []
     max_len, max_seqs = sizing[1], sizing[3]
     if kind == "sglang":
         return [
@@ -445,6 +455,7 @@ def engine_command(
             # У SGLang FP8 для KV называется по формату: e4m3 – тот же, что у vLLM по умолчанию
             *(["--kv-cache-dtype", "fp8_e4m3"] if kv_cache_dtype == "fp8" else []),
             *(["--download-dir", download_dir] if download_dir else []),
+            *offload,
         ]
     return [
         "python3", "-m", "vllm.entrypoints.openai.api_server",
@@ -457,6 +468,7 @@ def engine_command(
         *(["--kv-cache-dtype", kv_cache_dtype] if kv_cache_dtype else []),
         *sizing,
         *(["--download-dir", download_dir] if download_dir else []),
+        *offload,
     ]
 
 
@@ -540,7 +552,7 @@ def _fix_nvidia_driver_mismatch(ssh_cfg: SshConfig, stand: dict, env_info: dict,
         return None
     reboot_hint = (
         "Драйвер NVIDIA на стенде обновился (обычно это автообновление Ubuntu), а модуль ядра остался "
-        "старым — GPU недоступна до перезагрузки. Перезагрузите стенд"
+        "старым – GPU недоступна до перезагрузки. Перезагрузите стенд"
     )
     if not stand.get("sshAutoManage"):
         return reboot_hint + "."
@@ -557,7 +569,7 @@ def _fix_nvidia_driver_mismatch(ssh_cfg: SshConfig, stand: dict, env_info: dict,
     )
     if rc == 0 and "GPU " in (out or ""):
         return None
-    return reboot_hint + f" — модуль перезагрузить не удалось (GPU занята или нет прав): {(err or out or '').strip()[-300:]}"
+    return reboot_hint + f" – модуль перезагрузить не удалось (GPU занята или нет прав): {(err or out or '').strip()[-300:]}"
 
 
 # Личный токен автора заявки (из профиля) – только на время её выполнения и только в её потоке
@@ -732,6 +744,38 @@ def engine_sizing_args(job: dict) -> list[str]:
 _ENGINE_STATE_PATH = '"${TMPDIR:-/tmp}/ai-configurator-engine.json"'
 
 
+def cpu_offload_gb(job: dict) -> Optional[float]:
+    """Выгрузка весов в ОЗУ из заявки, ГБ на карту; None – без выгрузки."""
+    try:
+        value = float(job["variant"].get("cpuOffloadGb") or 0)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def ram_shortage(available_gb: Optional[float], offload_gb_total: float) -> Optional[str]:
+    """Выгрузке нужна свободная ОЗУ: вынесенные веса плюс запас системе. Не хватает – не запускаем,
+    иначе движок или сам сервер упадут по нехватке памяти посреди загрузки модели."""
+    if available_gb is None:
+        return None
+    need = offload_gb_total * 1.1 + 4
+    if available_gb >= need:
+        return None
+    return (
+        f"Для выгрузки весов в ОЗУ нужно около {need:.0f} ГБ свободной памяти "
+        f"({offload_gb_total:g} ГБ весов и запас системе), а на стенде свободно {available_gb:.0f} ГБ. "
+        "Уменьшите выгрузку, возьмите больше карт или стенд с большей ОЗУ."
+    )
+
+
+def _ram_available_gb(ssh_cfg: SshConfig) -> Optional[float]:
+    rc, out, _ = run_ssh_command(ssh_cfg, "awk '/^MemAvailable:/ {print $2}' /proc/meminfo", timeout=20)
+    try:
+        return int(out.strip()) / 1024 ** 2 if rc == 0 and out.strip() else None
+    except ValueError:
+        return None
+
+
 def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str], engine: str = "vllm") -> dict:
     """С какими параметрами нужен движок для этой заявки — чтобы понять, можно ли взять уже запущенный."""
     sizing = engine_sizing_args(job)
@@ -746,6 +790,8 @@ def desired_engine_state(job: dict, process_mode: bool, image_ref: Optional[str]
         "mode": "process" if process_mode else "docker",
         "image": None if process_mode else image_ref,
         "engine": engine,
+        # Движок с другой выгрузкой в ОЗУ не подходит: скорость будет другой
+        "cpuOffloadGb": cpu_offload_gb(job),
     }
 
 
@@ -755,7 +801,7 @@ def engine_state_compatible(current: Optional[dict], desired: dict) -> bool:
     упрутся в чужие лимиты (так было с --max-num-seqs 8 у шаблона) — перезапускаем."""
     if not isinstance(current, dict):
         return False
-    for key in ("model", "tp", "precision", "kvPrecision", "mode", "image", "engine"):
+    for key in ("model", "tp", "precision", "kvPrecision", "mode", "image", "engine", "cpuOffloadGb"):
         if current.get(key) != desired.get(key):
             return False
     try:
@@ -849,6 +895,12 @@ def _ensure_engine_running_over_ssh(
     _write_engine_state(ssh_cfg, None)
 
     tp = max(1, int(job["variant"].get("tp") or 1))
+    offload = cpu_offload_gb(job)
+    if offload:
+        # Свободная ОЗУ – прямо сейчас, а не по прошлой проверке стенда
+        shortage = ram_shortage(_ram_available_gb(ssh_cfg), offload * tp)
+        if shortage:
+            return False, shortage
     weights_prec = (job["variant"].get("weightsPrecision") or "BF16").upper()
     kv_prec = (job["variant"].get("kvPrecision") or "").upper()
     # 16-битная часть: у FP16-весов и у INT8-весов на карте без BF16 (заявка тогда с KV в FP16)
@@ -868,7 +920,12 @@ def _ensure_engine_running_over_ssh(
             return False, access_error
         weights_gb = hf_weights_gb(hf_id, hf_token())
         # …не качаем то, что не влезет даже во все карты стенда: десятки гигабайт впустую
-        too_big = vram_error(stand_vram_gb(env_info, stand), weights_gb)
+        # Выгруженная в ОЗУ часть весов видеопамять не занимает
+        vram = stand_vram_gb(env_info, stand)
+        offload = cpu_offload_gb(job)
+        if vram is not None and offload:
+            vram += offload * tp
+        too_big = vram_error(vram, weights_gb)
         if too_big:
             return False, too_big
         # …и не начинаем качать, если веса не влезут на диск: иначе падение посреди загрузки
@@ -901,7 +958,7 @@ def _ensure_engine_running_over_ssh(
         # Веса уже на диске — используем их, а не качаем заново
         launch_args = engine_command(
             kind, hf_id, "127.0.0.1", engine_port, dtype, tp, quantization, sizing, cache_dir,
-            kv_cache_dtype=kv_cache_dtype,
+            kv_cache_dtype=kv_cache_dtype, cpu_offload_gb=cpu_offload_gb(job),
         )
         # Безопасный запуск в отдельной сессии с записью PID-файла для последующей очистки
         start_script = (
@@ -962,7 +1019,7 @@ def _ensure_engine_running_over_ssh(
             if any(sign in lowered for sign in ("context deadline exceeded", "i/o timeout", "no such host",
                                                 "connection refused", "network is unreachable", "tls handshake timeout")):
                 return False, (
-                    f"Реестр образа {image_ref.split('/')[0]} недоступен со стенда — сеть, DNS или фаервол "
+                    f"Реестр образа {image_ref.split('/')[0]} недоступен со стенда – сеть, DNS или фаервол "
                     f"(реестр может пускать только с разрешённых адресов). {detail}"
                 )
             return False, f"Не удалось скачать образ {image_ref} (exit {rc}): {detail}"
@@ -976,7 +1033,7 @@ def _ensure_engine_running_over_ssh(
         engine_args = engine_command(
             kind, hf_id, "0.0.0.0", 8000, dtype, tp, quantization, sizing,
             "/models-cache" if cache_dir else None,
-            kv_cache_dtype=kv_cache_dtype,
+            kv_cache_dtype=kv_cache_dtype, cpu_offload_gb=cpu_offload_gb(job),
         )
         # Сначала удаляем прежний контейнер движка (docker rm -f синхронный), потом ждём порт
         run_ssh_command(
@@ -1056,6 +1113,148 @@ def _ensure_engine_running_over_ssh(
     return False, f"Движок на стенде не поднял модель {hf_id} за {start_timeout // 60} мин"
 
 
+def _cleanup_pipeline(cfg, job_id=None):
+    label = "aic.pipeline" if job_id is None else f"aic.pipeline={int(job_id)}"
+    command = (f"ids=$(docker ps -aq --filter label={label}) || exit 1; "
+               'if [ -n "$ids" ]; then docker rm -f $ids; fi')
+    if job_id is None:
+        command = "command -v docker >/dev/null || exit 0; " + command
+    rc, _, _ = run_ssh_command(cfg, command, timeout=90)
+    if rc:
+        raise RuntimeError("Не удалось освободить GPU кластера")
+
+
+def _pipeline_args(job, rank, revision):
+    nodes = job["clusterPlan"]["nodes"]
+    args = ["serve", job["variant"]["model"]["hfId"], "--revision", revision,
+            "--distributed-executor-backend", "mp", "--dtype", "bfloat16",
+            "--tensor-parallel-size", str(job["variant"]["tp"]),
+            "--pipeline-parallel-size", str(len(nodes)), "--nnodes", str(len(nodes)),
+            "--node-rank", str(rank), "--master-addr", nodes[0]["address"],
+            "--master-port", "29501", "--gpu-memory-utilization", "0.9",
+            *engine_sizing_args(job)]
+    if rank:
+        return args + ["--headless"]
+    return args + ["--host", "127.0.0.1", "--port", str(job["stand"].get("sshEnginePort") or 8000)]
+
+
+def _execute_pipeline(job, tunnel_manager, report, run_timeout, num_warmups, default_tokenizer):
+    nodes = job["clusterPlan"]["nodes"]
+    targets = job["clusterNodes"]
+    if len(nodes) < 2 or [n["standId"] for n in nodes] != [s["id"] for s in targets]:
+        raise ValueError("Состав кластера изменился")
+    hf_id = job["variant"]["model"]["hfId"]
+    _, meta = _hf_get("https://huggingface.co/api/models/" + hf_id + "?expand=sha", hf_token())
+    revision = (meta or {}).get("sha", "")
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise RuntimeError("Не удалось зафиксировать версию весов Hugging Face")
+    tp = int(job["variant"]["tp"])
+    image = _DEFAULT_ENGINE_IMAGES["NVIDIA"]
+    prepared = []
+    gpu_ids = set()
+    gpu_names = set()
+    started = []
+    cancelled = {"error": "Отменена пользователем", "cancelled": True}
+    for node, target in zip(nodes, targets):
+        address = str(ipaddress.IPv4Address(node["address"]))
+        cfg = _build_ssh_config(target)
+        stage = f"Проверка узла {target['name']}"
+        if report(stage, 15, None, None):
+            return None, cancelled
+        info = inspect_remote_environment(cfg, engine_port=int(target.get("sshEnginePort") or 8000))
+        if not target.get("sshAutoManage") or _process_mode(info) or gpu_vendor(info) != "NVIDIA" or len(info["gpus"]) < tp:
+            raise RuntimeError(stage + " – нужны NVIDIA GPU, Docker и автоуправление")
+        gpu_names.update(g.get("name") for g in info["gpus"][:tp])
+        if len(gpu_names) != 1:
+            raise RuntimeError(stage + " – на узлах разные модели GPU")
+        rc, devices, _ = run_ssh_command(cfg, "nvidia-smi --query-gpu=uuid --format=csv,noheader")
+        selected = set(devices.strip().splitlines()[:tp])
+        if rc or len(selected) != tp or selected & gpu_ids:
+            raise RuntimeError(stage + " – проверьте число GPU и отсутствие повторяющихся карт")
+        gpu_ids.update(selected)
+        problem = _prepare_docker_gpu(cfg, target, info, report)
+        if problem:
+            raise RuntimeError(problem)
+        if gpu_occupancy(cfg, "idle", _safe_container_name(target.get("sshEngineContainer"))).get("busy"):
+            return None, {"error": stage + " – GPU занята", "requeue": True, "standBusy": True}
+        # Only accept a private address configured on this authenticated host.
+        rc, device, _ = run_ssh_command(cfg, f"ip -o -4 addr show to {address}/32 | awk '{{print $2}}'")
+        device = device.strip().split("@")[0]
+        if rc or not re.fullmatch(r"[a-zA-Z0-9_.-]+", device):
+            raise RuntimeError(stage + " – адрес отсутствует на сетевых интерфейсах")
+        for peer in nodes:
+            destination = str(ipaddress.IPv4Address(peer["address"]))
+            if destination != address:
+                rc, path, _ = run_ssh_command(cfg, f"ip route get {destination} from {address}")
+                if rc or f" dev {device} " not in f" {path.strip()} ":
+                    raise RuntimeError(stage + " – проверьте маршрут до " + destination)
+        rc, _, _ = run_ssh_command(cfg, docker_pull_command(image, None, None), timeout=1200,
+                                   cancel_check=heartbeat_check(report, stage, 18))
+        if rc:
+            raise RuntimeError(stage + " – ошибка загрузки образа vLLM")
+        rc, digest, _ = run_ssh_command(cfg, "docker image inspect --format '{{.Id}}' " + shlex.quote(image))
+        if rc or not digest.strip() or (prepared and digest != prepared[0][2]):
+            raise RuntimeError("Узлы должны использовать одинаковый образ vLLM")
+        prepared.append((cfg, address, digest, device))
+    name = f"aic-pipeline-{int(job['id'])}"
+    try:
+        for rank, (cfg, address, digest, device) in enumerate(prepared):
+            if report(f"Запуск узла {rank+1} из {len(nodes)}", 25, None, None):
+                return None, cancelled
+            target = targets[rank]
+            if _read_engine_state(cfg):
+                _stop_our_engine(cfg, target)
+            cache = remote_path_arg(_safe_volume_host_path(target.get("sshHfCacheDir") or "$HOME/.cache/huggingface"))
+            args = _pipeline_args(job, rank, revision)
+            docker = ["docker", "run", "-d", "--name", name, "--label", f"aic.pipeline={int(job['id'])}",
+                      "--network", "host", "--ipc=host", "--gpus", str(tp),
+                      "-e", "VLLM_HOST_IP=" + address, "-e", "NCCL_SOCKET_IFNAME==" + device,
+                      "-e", "GLOO_SOCKET_IFNAME=" + device, "--entrypoint", "vllm"]
+            token = hf_token()
+            if token:
+                docker.extend(["-e", "HF_TOKEN"])
+            script = (f"export HF_TOKEN={shlex.quote(token)}\n" if token else "")
+            script += f"mkdir -p {cache} && {shlex.join(docker)} -v {cache}:/root/.cache/huggingface "
+            script += shlex.join([digest.strip(), *args])
+            started.append(cfg)
+            rc, _, err = run_ssh_command(cfg, "sh -s", stdin_data=script + "\n", timeout=90,
+                                          cancel_check=heartbeat_check(report, "Запуск кластера", 25))
+            if rc:
+                raise RuntimeError(f"Узел {rank+1} – " + redact_secrets(err, [token])[-500:])
+        deadline = time.monotonic() + int(os.environ.get("ENGINE_START_TIMEOUT_SECONDS", "1200"))
+        port = int(targets[0].get("sshEnginePort") or 8000)
+        while time.monotonic() < deadline:
+            for rank, cfg in enumerate(started):
+                if report("Загрузка модели на узлах кластера", 35, None, None):
+                    return None, cancelled
+                rc, state, _ = run_ssh_command(cfg, "docker inspect --format '{{.State.Running}}' " + name, timeout=15)
+                if rc or state.strip() != "true":
+                    raise RuntimeError(f"Остановился процесс vLLM на узле {rank+1}")
+            info = inspect_remote_environment(started[0], engine_port=port)
+            if hf_id in (info.get("localEngineModels") or []):
+                break
+            time.sleep(4)
+        else:
+            raise RuntimeError("Истекло время запуска кластера")
+        head = dict(targets[0], sshAutoManage=False, sshEngineContainer=name, runtime="vLLM")
+        result, failure = _execute_ssh_job(dict(job, stand=head), tunnel_manager, report,
+                                           run_timeout, num_warmups, default_tokenizer)
+        if result:
+            result.pop("telemetry", None)  # A single host sample cannot represent the whole cluster.
+            result["raw"]["pipeline"] = {"standIds": [n["standId"] for n in nodes], "revision": revision,
+                                         "tp": tp, "pp": len(nodes), "image": prepared[0][2].strip()}
+        return result, failure
+    finally:
+        errors = []
+        for cfg in reversed(started):
+            try:
+                _cleanup_pipeline(cfg, job["id"])
+            except Exception as exc:
+                errors.append(str(exc))
+        if errors:
+            raise RuntimeError("Требуется очистка кластера – " + ", ".join(errors))
+
+
 def execute_ssh_job(
     job: dict,
     tunnel_manager: TunnelManager,
@@ -1067,7 +1266,8 @@ def execute_ssh_job(
     """SSH заявка с личным токеном Hugging Face автора, если он пришёл в задаче."""
     reset = _job_hf_token.set(job.get("hfToken") or None)
     try:
-        return _execute_ssh_job(
+        execute = _execute_pipeline if job.get("clusterPlan") else _execute_ssh_job
+        return execute(
             job, tunnel_manager, report_progress, run_timeout, num_warmups, default_tokenizer
         )
     finally:

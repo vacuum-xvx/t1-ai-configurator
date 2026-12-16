@@ -747,6 +747,15 @@ class StandJobRoutingTest {
         assertNotNull(response.targetStand());
         assertEquals(42L, response.targetStand().id());
         assertEquals("H100-Target", response.targetStand().name());
+
+        ArgumentCaptor<StandJob> savedJob = ArgumentCaptor.forClass(StandJob.class);
+        org.mockito.Mockito.verify(jobRepository).save(savedJob.capture());
+        when(jobRepository.findActiveSameVariant(any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(savedJob.getValue()));
+        ResponseStatusException duplicate = assertThrows(ResponseStatusException.class, () -> jobService.create(dto));
+        assertEquals(409, duplicate.getStatusCode().value());
+        load.setInputTokens(2048);
+        assertEquals(StandJobStatus.QUEUED, jobService.create(dto).status());
         assertNull(response.sourceType());
         verifyNoInteractions(calculationRepository);
     }
@@ -832,7 +841,8 @@ class StandJobRoutingTest {
                         null,
                         4,
                         "FP16",
-                        "FP16"
+                        "FP16",
+                        null
                 ),
                 new StandJobResponseDto.LoadDto(1024, 256, 8, null, null, null, null, null, null, null, null, null)
         );

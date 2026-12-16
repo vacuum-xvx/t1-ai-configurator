@@ -74,7 +74,7 @@ const NOTIFY_ITEMS = [
   {
     key: 'testFailed',
     title: 'Тест упал',
-    text: 'Ошибка или таймаут прогона — с причиной и кнопкой «Повторить».',
+    text: 'Ошибка или таймаут прогона – с причиной и кнопкой «Повторить».',
   },
   {
     key: 'standOffline',
@@ -293,7 +293,7 @@ export default function ProfileScreen({ param }) {
           <Empty
             icon="solar:stopwatch-linear"
             title="Заявок на тест пока нет"
-            text="Запросите тест из результата расчёта — стенд прогонит нагрузку и пришлёт отчёт сюда."
+            text="Запросите тест из результата расчёта – стенд прогонит нагрузку и пришлёт отчёт сюда."
             action={
               <Button className="mt-2 rounded-lg" onClick={() => go('select')}>
                 Новый расчёт
@@ -357,7 +357,7 @@ export default function ProfileScreen({ param }) {
           <Empty
             icon="solar:star-linear"
             title="В избранном пусто"
-            text="Отмечайте звёздочкой модели, GPU, платформы и сборки в каталоге и тесты скорости — они соберутся здесь."
+            text="Отмечайте звёздочкой модели, GPU, платформы и сборки в каталоге и тесты скорости – они соберутся здесь."
           />
         ) : (
           <div className="flex flex-col gap-5">
@@ -550,7 +550,7 @@ export default function ProfileScreen({ param }) {
           ))}
           <div className="px-5 py-4 text-[13px] text-slate-500 flex items-center gap-2">
             <Icon icon="solar:info-circle-linear" className="text-base shrink-0" />
-            Сейчас уведомления приходят в колокольчик и браузер. Почта — после подключения SMTP на
+            Сейчас уведомления приходят в колокольчик и браузер. Почта – после подключения SMTP на
             стороне сервиса.
           </div>
         </div>

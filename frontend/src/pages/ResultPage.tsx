@@ -1,6 +1,15 @@
 import TokenPair from '@/components/ui/TokenPair';
 import ShareLinkButton from '@/components/ui/ShareLinkButton';
 import { useIsDemo } from '@/lib/role';
+import {
+  offloadBlockReason,
+  offloadEstimate,
+  offloadStandFor,
+  standRamFits,
+  standRamLabel,
+  useOffloadStands,
+} from '@/lib/offload';
+import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
 import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import {
@@ -22,6 +31,7 @@ import type {
   CalculationInput,
   Gpu,
   RejectedCandidate,
+  Stand,
   StandJob,
 } from '@/api-types';
 import type { CalculationForm, ResultState } from '@/calculation-form';
@@ -58,13 +68,20 @@ import {
 } from '@/components/result/result-data';
 import '@/components/result/result-candidates.css';
 
-const shortCandidateHeadings: Partial<Record<CandidateColumn['field'], string>> = {
-  servers: 'Серв.',
-  totalPowerKw: 'кВт',
-  ttftMs: 'TTFT, мс',
-  tpotMs: 'TPOT, мс',
-  achievedRps: 'RPS',
-  totalTcoRub: 'TCO, млн ₽',
+// Шапка в две строки у всех столбцов: сверху короткое название, снизу единица –
+// так строки шапки совпадают, а длинные «CAPEX, млн ₽» не рвутся как попало
+const shortCandidateHeadings: Partial<Record<CandidateColumn['field'], [string, string]>> = {
+  tp: ['TP', ''],
+  sessionsPerCopy: ['Батч', ''],
+  totalCards: ['Карт', ''],
+  servers: ['Серв.', ''],
+  racks: ['Стоек', ''],
+  totalPowerKw: ['Мощн.', 'кВт'],
+  ttftMs: ['TTFT', 'мс'],
+  tpotMs: ['TPOT', 'мс'],
+  achievedRps: ['RPS', 'запр/с'],
+  capexRub: ['CAPEX', 'млн ₽'],
+  totalTcoRub: ['TCO', 'млн ₽'],
 };
 
 function candidateHeading(column: CandidateColumn) {
@@ -390,12 +407,86 @@ function ResultSearch({
   );
 }
 
-function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
+/** Сколько вынести в ОЗУ, чтобы вариант запустился, и тест с выгрузкой на подходящем стенде. */
+function OffloadCell({
+  row,
+  stand,
+  canTest,
+  onTest,
+  blockReason,
+}: {
+  row: RejectedCandidate;
+  stand: Stand | null;
+  canTest: boolean;
+  onTest: (stand: Stand, totalGb: number) => void;
+  /** Стенды с этой картой есть, но тест не запустить – почему. */
+  blockReason?: (totalGb: number) => string | null;
+}) {
+  if (row.code !== 'MEMORY_NOT_FIT' || !row.missingMemoryGb || !row.weightsGb || !row.tp) {
+    return <span className="text-muted-foreground">–</span>;
+  }
+  const { perCard, total, possible } = offloadEstimate(row.missingMemoryGb, row.tp, row.weightsGb);
+  if (!possible) return <span className="text-muted-foreground">не поможет</span>;
+  return (
+    <div className="grid justify-items-start gap-1">
+      <span className="whitespace-nowrap tabular-nums">
+        {formatNumber(total)} ГБ
+        {row.tp > 1 && (
+          <span className="text-muted-foreground">
+            {' '}
+            · по {formatNumber(perCard)} с каждой из {row.tp} карт
+          </span>
+        )}
+      </span>
+      {!stand && canTest && blockReason?.(total) && (
+        <span className="text-xs text-muted-foreground">тест: {blockReason(total)}</span>
+      )}
+      {stand &&
+        canTest &&
+        (standRamFits(stand, total) ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            title={`${stand.name}: ${standRamLabel(stand) ?? 'ОЗУ не проверяли'}`}
+            onClick={() => onTest(stand, total)}
+          >
+            Тест с выгрузкой
+          </Button>
+        ) : (
+          <span className="text-xs text-amber-700">
+            на стенде «{stand.name}» мало ОЗУ: {standRamLabel(stand)}
+          </span>
+        ))}
+    </div>
+  );
+}
+
+function RejectedCandidates({
+  rows,
+  input,
+}: {
+  rows: RejectedCandidate[];
+  input?: CalculationInput;
+}) {
+  const demo = useIsDemo();
+  // Выгрузка в ОЗУ – только там, где не хватило памяти, и только ручной тест (так решили с заказчиком)
+  const offloadRows = rows.filter(
+    (row) => row.code === 'MEMORY_NOT_FIT' && row.missingMemoryGb && row.weightsGb && row.tp
+  );
+  const stands = useOffloadStands(offloadRows.length > 0 && !demo);
+  const modelId = input?.model?.modelId;
+  const [launch, setLaunch] = useState<{
+    stand: Stand;
+    row: RejectedCandidate;
+    total: number;
+  } | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const filtered = rows.filter((row) =>
-    matchesQuery(query, row.gpuName, row.platformName, row.reason, row.code)
-  );
+  // Нехватка памяти – наверх: только там поможет выгрузка в ОЗУ
+  const filtered = rows
+    .filter((row) => matchesQuery(query, row.gpuName, row.platformName, row.reason, row.code))
+    .sort((a, b) => Number(b.code === 'MEMORY_NOT_FIT') - Number(a.code === 'MEMORY_NOT_FIT'));
   const pageCount = Math.max(1, Math.ceil(filtered.length / RESULT_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageRows = filtered.slice(
@@ -428,7 +519,12 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
           <table className="w-full min-w-96 text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
-                {['GPU', 'Платформа', 'Причина'].map((label) => (
+                {[
+                  'GPU',
+                  'Платформа',
+                  'Причина',
+                  ...(offloadRows.length ? ['Выгрузка в ОЗУ'] : []),
+                ].map((label) => (
                   <th key={label} scope="col" className="px-4 py-2 font-medium">
                     {label}
                   </th>
@@ -443,6 +539,19 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
                   </th>
                   <td className="px-4 py-2">{displayText(row.platformName) ?? '–'}</td>
                   <td className="px-4 py-2">{formatRejectionReason(row.reason, row.code)}</td>
+                  {offloadRows.length > 0 && (
+                    <td className="px-4 py-2">
+                      <OffloadCell
+                        row={row}
+                        stand={offloadStandFor(stands, row.gpuId, row.tp ?? 1)}
+                        canTest={modelId != null}
+                        onTest={(stand, total) => setLaunch({ stand, row, total })}
+                        blockReason={(total) =>
+                          offloadBlockReason(stands, row.gpuId, row.tp ?? 1, total)
+                        }
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -465,6 +574,26 @@ function RejectedCandidates({ rows }: { rows: RejectedCandidate[] }) {
         <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
           Отсеянных вариантов нет.
         </p>
+      )}
+      {launch && modelId != null && (
+        <StandRunJobDialog
+          stand={launch.stand}
+          models={[]}
+          gpus={[]}
+          initial={{
+            modelId,
+            gpuId: launch.row.gpuId ?? undefined,
+            gpuCount: launch.row.tp ?? 1,
+            tp: launch.row.tp ?? 1,
+            offloadTotalGb: launch.total,
+            inputTokens: input?.load?.inputTokens,
+            outputTokens: input?.load?.outputTokens,
+            concurrency: input?.load?.sessionsPerCopy,
+            weightsPrecision: input?.weightsPrecision ?? undefined,
+          }}
+          onClose={() => setLaunch(null)}
+          onCreated={() => setLaunch(null)}
+        />
       )}
     </details>
   );
@@ -1048,20 +1177,29 @@ function ResultContent({ data }: { data: ResultState }) {
                         aria-label={shortHeading ? heading : undefined}
                         title={shortHeading ? heading : undefined}
                         className={
-                          'px-1 py-3 font-medium ' +
+                          // Однострочные заголовки – по центру двухэтажных (название + единица);
+                          // числа – по правому краю, как сами значения
+                          'px-1 py-3 align-middle font-medium ' +
                           (column.digits != null || column.money ? 'text-right' : 'text-left')
                         }
                       >
-                        {shortHeading ?? heading}
+                        <span className="block whitespace-nowrap">
+                          {shortHeading?.[0] ?? heading}
+                        </span>
+                        {shortHeading?.[1] && (
+                          <span className="block text-[11px] font-normal whitespace-nowrap text-muted-foreground">
+                            {shortHeading[1]}
+                          </span>
+                        )}
                       </th>
                     );
                   })}
                   <th
                     scope="col"
                     role="columnheader"
-                    className="candidate-speed px-1 py-3 text-left font-medium"
+                    className="candidate-speed px-1 py-3 text-left align-middle font-medium"
                   >
-                    Статус скорости
+                    <span className="block whitespace-nowrap">Статус скорости</span>
                   </th>
                   <th scope="col" role="columnheader" className="candidate-actions px-2">
                     <span className="sr-only">Действия</span>
@@ -1338,7 +1476,7 @@ function ResultContent({ data }: { data: ResultState }) {
         />
       </section>
 
-      {rejected.length > 0 && <RejectedCandidates rows={rejected} />}
+      {rejected.length > 0 && <RejectedCandidates rows={rejected} input={effectiveInput} />}
       {openTestId && <TestDetailsDialog id={openTestId} onClose={() => setOpenTestId(null)} />}
       {canSavePreset && presetCandidate && (
         <CandidatePresetDialog
@@ -1359,20 +1497,17 @@ function ResultContent({ data }: { data: ResultState }) {
           cardsPerServer={modelsTarget.cardsPerServer}
           platformName={modelsTarget.platformName}
           initialWeightsPrecision={effectiveInput?.weightsPrecision ?? copiedForm?.weight_precision}
-          initialContext={
-            effectiveInput?.load?.contextTokens ??
-            (effectiveInput?.load?.inputTokens != null && effectiveInput?.load?.outputTokens != null
-              ? effectiveInput.load.inputTokens + effectiveInput.load.outputTokens
-              : undefined)
-          }
+          initialRequest={effectiveInput?.load?.inputTokens}
+          initialResponse={effectiveInput?.load?.outputTokens}
           initialSessions={effectiveInput?.load?.totalSessions ?? undefined}
-          onSelectModel={(modelId, precision) =>
+          onSelectModel={(modelId, precision, load) =>
             navigate('/?task=check', {
               state: {
                 copiedForm: {
                   ...copiedForm,
                   equipment_mode: 'manual',
                   model: String(modelId),
+                  ...load,
                   weight_precision: precision,
                   gpu: String(modelsTarget.row.gpuId),
                   server_platform:

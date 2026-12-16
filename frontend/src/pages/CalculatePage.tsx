@@ -1749,19 +1749,28 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
                   gpu={ownGpu}
                   cardsPerServer={ownCardsPerServer}
                   platformName={ownPlatformName}
+                  ramGb={
+                    platforms.find((p) =>
+                      equipmentMode === 'catalog'
+                        ? p.name === ownPlatformName
+                        : String(p.id) === platform
+                    )?.ramGb
+                  }
                   initialWeightsPrecision={weightPrecision || undefined}
-                  initialContext={currentCtx > 0 ? currentCtx : undefined}
+                  initialRequest={reqLen}
+                  initialResponse={resLen}
                   initialSessions={Number(getValues('sessions')) || undefined}
                   showHeader
-                  onSelectModel={(selectedModelId, precision) => {
-                    setValue('model', String(selectedModelId), {
-                      shouldDirty: true,
-                      shouldValidate: true,
+                  onSelectModel={(selectedModelId, precision, values) => {
+                    // Перед проверкой пересобираем варианты точности для новой модели и GPU.
+                    flushSync(() => {
+                      const { load_profile, ...overrides } = values;
+                      applyLoadProfile(load_profile, overrides);
+                      setValue('model', String(selectedModelId), { shouldDirty: true });
+                      setValue('weight_precision', precision, { shouldDirty: true });
+                      form.clearErrors(['model', 'weight_precision']);
+                      setOwnRightTab('check');
                     });
-                    setValue('weight_precision', precision, { shouldDirty: true });
-                    form.clearErrors(['model', 'weight_precision']);
-                    setOwnRightTab('check');
-                    // «Выбрать» = сразу полный расчёт с этой моделью на этом оборудовании
                     void submit();
                   }}
                 />

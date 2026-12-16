@@ -646,7 +646,7 @@ export function MockupProvider({ children }) {
         ).length;
         const reason =
           mineActive >= q.maxActivePerUser
-            ? `У вас уже ${mineActive} заявки в работе — лимит ${q.maxActivePerUser}. Дождитесь завершения или отмените одну.`
+            ? `У вас уже ${mineActive} заявки в работе – лимит ${q.maxActivePerUser}. Дождитесь завершения или отмените одну.`
             : mineToday >= q.maxPerDay
               ? `Лимит ${q.maxPerDay} заявок в сутки исчерпан. Новые можно создать завтра.`
               : null;
@@ -684,7 +684,7 @@ export function MockupProvider({ children }) {
         title: `Заявка № ${nextId} в очереди`,
         body: chosenStand
           ? `${target} → ${chosenStand.name}${ranked.length > 1 ? ` (подходит ${ranked.length})` : ''}`
-          : `${target}: нет стенда с нужными GPU и моделью — заявка подождёт`,
+          : `${target}: нет стенда с нужными GPU и моделью – заявка подождёт`,
         kind: 'info',
         href: 'tests/requests',
       });
@@ -824,13 +824,13 @@ export function MockupProvider({ children }) {
           payload.logs ||
           (isAwaiting
             ? [
-                `${nowStamp} стенд ${id} создан · привязка AGENT_ID=${agentId}, токен ${payload.tokenPreview || 'stnd_t1_••••'} — ожидаем первый запрос GET /api/stand/jobs/next…`,
+                `${nowStamp} стенд ${id} создан · привязка AGENT_ID=${agentId}, токен ${payload.tokenPreview || 'stnd_t1_••••'} – ожидаем первый запрос GET /api/stand/jobs/next…`,
               ]
             : [
                 `${nowStamp} привязка STAND_ID=${id} ↔ AGENT_ID=${agentId} подтверждена`,
                 `${nowStamp} образ движка ${payload.engineImage} развёрнут (${payload.containerName || 'llm-engine'})`,
                 payload.includeAgent === false
-                  ? `${nowStamp} режим внешнего стенда без stand-agent — бенчмарки выполняются через SSH`
+                  ? `${nowStamp} режим внешнего стенда без stand-agent – бенчмарки выполняются через SSH`
                   : `${nowStamp} агент ${agentId} запущен → GET /api/stand/jobs/next → 204 No Content (стенд активен к заявкам)`,
               ]),
       };
@@ -1043,7 +1043,7 @@ export function MockupProvider({ children }) {
         },
         ...prev,
       ]);
-      toast.success(match ? 'Такой тест уже есть — подписка отмечена' : 'Подписка оформлена', {
+      toast.success(match ? 'Такой тест уже есть – подписка отмечена' : 'Подписка оформлена', {
         description: match
           ? `Тест № ${match.id}`
           : `${model} · ${gpu}: сообщим, когда тест появится`,

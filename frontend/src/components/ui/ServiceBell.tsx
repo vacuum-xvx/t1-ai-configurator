@@ -4,42 +4,32 @@ import { Icon } from '@iconify/react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useService, type Problem } from '@/lib/serviceHealth';
+import {
+  markAllProblemsRead,
+  markProblemRead,
+  problemSignature,
+  useReadNotifications,
+} from '@/lib/notificationsRead';
+import ProblemDetail from '@/components/ui/ProblemDetail';
 import { cn } from '@/lib/utils';
 
-const READ_KEY = 'aic-read-notifications';
 const PAGE = 5;
-
-// Уведомление – это текущая проблема, а не письмо: «прочитано» действует, пока проблема та же.
-// Изменилась (другое число заявок, другая ошибка) – снова непрочитанное.
-const signature = ({ key, title, detail }: Problem) => [key, title, detail ?? ''].join('|');
-
-function loadRead(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(READ_KEY) ?? '[]') as string[]);
-  } catch {
-    return new Set();
-  }
-}
 
 /** Колокольчик: что сейчас мешает работать. Уведомления только здесь, без почты и мессенджеров. */
 export default function ServiceBell() {
   const service = useService();
   const [open, setOpen] = useState(false);
-  const [read, setRead] = useState(loadRead);
+  const read = useReadNotifications();
   const [page, setPage] = useState(0);
   const problems = service?.problems ?? [];
-  const unread = problems.filter((problem) => !read.has(signature(problem)));
+  const unread = problems.filter((problem) => !read.has(problemSignature(problem)));
   const unreadErrors = unread.some(({ level }) => level === 'error');
   const pages = Math.max(1, Math.ceil(problems.length / PAGE));
   const current = Math.min(page, pages - 1);
   const shown = problems.slice(current * PAGE, current * PAGE + PAGE);
 
-  function markAllRead() {
-    // Храним только подписи текущих проблем: решённые сами уходят из списка
-    const next = new Set(problems.map(signature));
-    localStorage.setItem(READ_KEY, JSON.stringify([...next]));
-    setRead(next);
-  }
+  const markRead = (problem: Problem) => markProblemRead(problem, problems);
+  const markAllRead = () => markAllProblemsRead(problems);
 
   return (
     <Popover
@@ -89,36 +79,45 @@ export default function ServiceBell() {
             Всё работает
           </p>
         ) : (
-          <ul className="divide-y">
+          <ul className="max-h-[60vh] divide-y overflow-y-auto">
             {shown.map((problem) => {
-              const isRead = read.has(signature(problem));
+              const isRead = read.has(problemSignature(problem));
               return (
-                <li key={problem.key}>
-                  <Link
-                    to={problem.to}
-                    onClick={() => setOpen(false)}
-                    className={cn('flex gap-3 px-4 py-3 hover:bg-muted/60', isRead && 'opacity-60')}
-                  >
-                    <span
-                      className={cn(
-                        'mt-1.5 size-2 shrink-0 rounded-full',
-                        isRead
-                          ? 'bg-slate-300'
-                          : problem.level === 'error'
-                            ? 'bg-rose-500'
-                            : 'bg-amber-500'
-                      )}
-                      aria-hidden
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{problem.title}</span>
-                      {problem.detail && (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {problem.detail}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
+                <li
+                  key={problem.key}
+                  className={cn('flex gap-3 px-4 py-3', isRead && 'opacity-60')}
+                >
+                  <span
+                    className={cn(
+                      'mt-1.5 size-2 shrink-0 rounded-full',
+                      isRead
+                        ? 'bg-slate-300'
+                        : problem.level === 'error'
+                          ? 'bg-rose-500'
+                          : 'bg-amber-500'
+                    )}
+                    aria-hidden
+                  />
+                  <div className="min-w-0 flex-1">
+                    {/* Заголовок ведёт в раздел, где это чинится */}
+                    <Link
+                      to={problem.to}
+                      onClick={() => {
+                        markRead(problem);
+                        setOpen(false);
+                      }}
+                      className="block text-sm font-medium hover:underline"
+                    >
+                      {problem.title}
+                    </Link>
+                    {problem.detail && (
+                      <ProblemDetail
+                        text={problem.detail}
+                        className="text-xs"
+                        onExpand={() => markRead(problem)}
+                      />
+                    )}
+                  </div>
                 </li>
               );
             })}

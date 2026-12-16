@@ -262,7 +262,7 @@ export default function ResultScreen() {
             variant="outline"
             size="sm"
             className="rounded-lg"
-            title="Расчёт сохранён в профиле — к нему можно вернуться"
+            title="Расчёт сохранён в профиле – к нему можно вернуться"
             onClick={() => go('profile/calcs')}
           >
             <Icon icon="solar:history-linear" />
@@ -282,7 +282,7 @@ export default function ResultScreen() {
             <div className="flex items-center gap-3">
               <Icon icon="solar:check-circle-bold" className="shrink-0 text-2xl text-emerald-600" />
               <div className="text-lg">
-                <span className="font-bold">Помещается.</span> Выбранный вариант —{' '}
+                <span className="font-bold">Помещается.</span> Выбранный вариант –{' '}
                 {activeVariant.servers}{' '}
                 {plural(activeVariant.servers, 'сервер', 'сервера', 'серверов')},{' '}
                 {cards(activeVariant.cards)} {activeVariant.gpu}.
@@ -577,8 +577,8 @@ export default function ResultScreen() {
                                 }
                                 aria-label={
                                   existingJob.status === 'done'
-                                    ? 'Тест готов — открыть отчёт'
-                                    : 'Заявка на стенде — открыть очередь'
+                                    ? 'Тест готов – открыть отчёт'
+                                    : 'Заявка на стенде – открыть очередь'
                                 }
                                 className={`size-8 rounded-lg border grid place-items-center transition-colors ${
                                   existingJob.status === 'done'
@@ -597,10 +597,10 @@ export default function ResultScreen() {
                             </TooltipTrigger>
                             <TooltipContent>
                               {existingJob.status === 'done'
-                                ? 'Тест готов — открыть отчёт'
+                                ? 'Тест готов – открыть отчёт'
                                 : existingJob.status === 'running'
-                                  ? 'Выполняется на стенде — открыть заявку'
-                                  : 'В очереди на стенд — открыть заявку'}
+                                  ? 'Выполняется на стенде – открыть заявку'
+                                  : 'В очереди на стенд – открыть заявку'}
                             </TooltipContent>
                           </Tooltip>
                         ) : c.speed !== 'test' ? (
@@ -633,7 +633,7 @@ export default function ResultScreen() {
                                 <Icon icon="solar:verified-check-linear" className="text-base" />
                               </a>
                             </TooltipTrigger>
-                            <TooltipContent>Подтверждено тестом — открыть каталог</TooltipContent>
+                            <TooltipContent>Подтверждено тестом – открыть каталог</TooltipContent>
                           </Tooltip>
                         )}
                       </div>

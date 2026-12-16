@@ -28,6 +28,18 @@ import lombok.Setter;
 @Table(name = "stand_jobs")
 public class StandJob {
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cluster_plan", columnDefinition = "jsonb")
+    private com.example.backend.dto.ClusterPlan clusterPlan;
+
+    @jakarta.persistence.ManyToMany
+    @jakarta.persistence.JoinTable(name = "stand_job_slots",
+            joinColumns = @JoinColumn(name = "job_id"),
+            inverseJoinColumns = @JoinColumn(name = "stand_id"))
+    @org.hibernate.annotations.Immutable
+    private java.util.Set<Stand> reservedStands;
+
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -79,6 +91,10 @@ public class StandJob {
 
     @Column(name = "request_rate")
     private Double requestRate;
+
+    /** Сколько весов на каждой карте вынести в ОЗУ (ГБ); null – вся модель в видеопамяти. */
+    @Column(name = "cpu_offload_gb")
+    private Double cpuOffloadGb;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

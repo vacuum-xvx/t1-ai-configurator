@@ -1,40 +1,35 @@
 # Helm: приложение в k3s
 
-Чарт `configurator` ставит бэкенд и фронтенд (по 2 копии) и Ingress для Traefik:
-`/api` → бэкенд, `/` → фронтенд. HTTPS — сертификат от нашего корня через cert-manager
-(issuer `ca`, его ставит Ansible). Как открыть стенд — [docs/stand.md](../../docs/stand.md).
+Чарт `configurator` ставит:
+
+| Шаблон | Что | Копий |
+|---|---|---|
+| `backend.yaml` | API, порт 8080; метрики и пробы – 8081 | 2 |
+| `frontend.yaml` | интерфейс (nginx), порт 8080 | 2 |
+| `benchmark-worker.yaml` | воркер тестов: сам ходит к стендам по HTTP или SSH, на стенды ничего не ставит | `worker.replicas` |
+| `price-feed.yaml` | сервис цен: раз в `priceFeed.intervalHours` часов обновляет цены GPU и платформ ([tools/price-feed](../../tools/price-feed/README.md)) | 1 |
+| `ingress.yaml` | Traefik: `/api` → бэкенд, `/api/price-feed` → сервис цен, `/` → фронтенд; HTTPS от нашего CA (issuer `ca`) | – |
+| `servicemonitor.yaml` | Prometheus собирает метрики бэкенда | – |
 
 | Окружение | namespace | Хост | База | values |
 |---|---|---|---|---|
 | prod | `prod` | `it-camp-5` | `configurator` | `values.yaml` |
 | dev | `dev` | `dev.it-camp-5` | `configurator_dev` | `values.yaml` + `values-dev.yaml` |
 
-## Один раз на окружение: namespace и Secret'ы
+Перед первым деплоем нужны namespace и секреты – [deploy/README.md](../README.md#секреты-приложения).
 
-На ВМ (пример для prod; для dev — `-n dev` и пароль `db_password_dev`):
-```bash
-sudo k3s kubectl create namespace prod
+## Деплой
 
-read -rs DBPASS   # вставить db_password_prod из deploy/ansible/secrets.yml, без кавычек
-sudo k3s kubectl -n prod create secret generic db --from-literal=password="$DBPASS"
+Делает CI: dev – при мерже в `main`, prod – по тегу `vX.Y.Z` ([как выпустить версию](../README.md#как-выпустить-версию)).
+Тег образа – короткий хеш коммита `main`, для которого CI собрал образы.
 
-read -rs REGTOKEN # deploy token GitLab с правом read_registry
-sudo k3s kubectl -n prod create secret docker-registry registry --docker-server=it-camp.innoca.local:5050 --docker-username=<имя deploy token> --docker-password="$REGTOKEN"
-```
-
-## Установка и обновление
-
-Тег образа — короткий хеш коммита `main`, для которого CI собрал образы (Deploy → Container Registry).
-
-Деплой делает CI: dev — при мерже в `main`, prod — по тегу `vX.Y.Z`,
-см. [Как выпустить версию](../README.md#как-выпустить-версию).
+Настройки в `values.yaml`:
+- `worker.maxConcurrentJobs` – сколько тестов один воркер гонит параллельно (на разных стендах);
+- `priceFeed.apply: false` – цены только считаются и видны в каталоге, но не записываются.
 
 ## Проверка
 
 ```bash
-sudo k3s kubectl -n prod get pods          # 4 пода 1/1 Running
+sudo k3s kubectl -n prod get pods          # 6 подов 1/1 Running
 sudo k3s kubectl -n prod get certificate   # tls True
 ```
-
-Бэкенд в коде настроен на H2 — в чарте его переопределяют переменные `SPRING_DATASOURCE_*`,
-поэтому в кластере он работает с PostgreSQL на ВМ.

@@ -52,6 +52,16 @@ try:
 except OSError:
     pass
 
+# ОЗУ: сколько всего и сколько можно занять, не выгоняя систему (MemAvailable) – для выгрузки весов
+ram_total_gb = ram_available_gb = None
+try:
+    with open("/proc/meminfo") as fh:
+        meminfo = {line.split(":")[0]: int(line.split()[1]) for line in fh if line.split()[1:2]}
+    ram_total_gb = round(meminfo["MemTotal"] / 1024 ** 2, 1)
+    ram_available_gb = round(meminfo.get("MemAvailable", meminfo.get("MemFree", 0)) / 1024 ** 2, 1)
+except (OSError, KeyError, ValueError, IndexError):
+    pass
+
 gpus = []
 nv_rc, nv_out, nv_err = run([
     "nvidia-smi",
@@ -130,6 +140,8 @@ print(json.dumps({
     "dockerGpuReady": docker_gpu_ready,
     "nvidiaDriverMismatch": nvidia_driver_mismatch,
     "diskFreeGb": disk_free_gb,
+    "ramTotalGb": ram_total_gb,
+    "ramAvailableGb": ram_available_gb,
     "gpus": gpus,
     "hardwareDescription": hw_desc,
     "localEngineModels": local_models,

@@ -1,11 +1,12 @@
 // «Какие модели потянет карта / сборка»: модели каталога, раскладка VRAM (веса + KV-кэш)
-// и оценка скорости. Проверка гарантирует достаточность видеопамяти; TTFT/TPOT – расчётная оценка.
+// и оценка скорости. Оцениваем расход видеопамяти; TTFT/TPOT – расчётная оценка.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { api, getApiError } from '@/api';
-import type { GpuModelFit, LoadProfile } from '@/api-types';
+import type { GpuModelFit, LoadProfile, Stand } from '@/api-types';
 import LoadProfileSelect from '@/components/calculation/LoadProfileSelect';
-import { loadProfiles } from '@/load-profiles';
+import type { CalculationForm } from '@/calculation-form';
+import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
 import ModelLogo from '@/components/ModelLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,16 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
+import { useIsDemo } from '@/lib/role';
+import {
+  offloadBlockReason,
+  offloadEstimate,
+  standRamFits,
+  standRamLabel,
+  useOffloadStands,
+} from '@/lib/offload';
 import PaginationBar from '@/components/ui/pagination-bar';
 import {
   Select,
@@ -51,12 +62,19 @@ export interface GpuModelsPanelProps {
   /** Если задано, открывает режим сборки (подбор моделей под конкретное число карт). */
   cardsPerServer?: number;
   platformName?: string;
+  ramGb?: number | null;
   initialWeightsPrecision?: string;
-  initialContext?: number;
+  initialRequest?: number;
+  initialResponse?: number;
   initialSessions?: number;
   /** Показывать собственный заголовок внутри панели (для встроенного режима на странице). */
   showHeader?: boolean;
-  onSelectModel?: (modelId: number, weightsPrecision: string) => void;
+  onSelectModel?: (
+    modelId: number,
+    weightsPrecision: string,
+    values: Partial<LoadProfileDefaults> &
+      Pick<CalculationForm, 'load_profile' | 'request' | 'response' | 'sessions'>
+  ) => void;
   onClose?: () => void;
 }
 
@@ -83,10 +101,34 @@ function contextLabel(tokens: number) {
   return (Number.isInteger(k) ? k : Math.round(k * 10) / 10) + 'K';
 }
 
+function noWeights(row: GpuModelFit) {
+  return (
+    row.reasonCode === 'MODEL_WEIGHTS_UNAVAILABLE' ||
+    row.reason?.startsWith('Модель не поддерживает точность весов') === true
+  );
+}
+
+function rejectionSummary(rows: Row[], weights: string) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const reason = noWeights(row)
+      ? 'нет весов ' + weights + ' в каталоге'
+      : row.reasonCode === 'MEMORY_NOT_FIT'
+        ? 'недостаточно видеопамяти'
+        : row.reasonCode === 'UNSUPPORTED_PRECISION'
+          ? 'GPU не поддерживает точность'
+          : row.reasonCode === 'CONTEXT_LIMIT' || row.reason?.includes('максимальный контекст')
+            ? 'превышен контекст'
+            : 'не удалось проверить';
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  return [...counts].map(([reason, count]) => reason + ' – ' + count).join(' · ');
+}
+
 /** Причина в одну строку для ячейки: полный текст бэкенда длинный. */
 function shortReason(row: GpuModelFit, weights: string) {
   const reason = row.reason ?? '';
-  if (reason.includes('точность весов')) return `нет весов ${weights}`;
+  if (noWeights(row)) return `нет весов ${weights}`;
   const limit = reason.match(/максимальный контекст модели \((\d+)/);
   if (limit) return `контекст модели ${contextLabel(Number(limit[1]))}`;
   if (row.reasonCode === 'MEMORY_NOT_FIT' && row.missingMemoryGb != null) {
@@ -149,10 +191,11 @@ function VramBar({ row, fallbackAvailableGb }: { row: Row; fallbackAvailableGb?:
   }
   const weights = row.weightsGb ?? 0;
   const kv = row.kvCacheGb ?? 0;
-  const scale = Math.max(available ?? 0, required, 1);
+  const scale = Math.max(available ?? 0, required, Number.EPSILON);
   const weightsPct = Math.min(100, (weights / scale) * 100);
   const kvPct = Math.min(100 - weightsPct, (kv / scale) * 100);
-  const other = Math.max(0, required - weights - kv);
+  const extra = required - weights - kv;
+  const other = extra > 0.15 ? extra : 0;
   const otherPct = Math.min(100 - weightsPct - kvPct, (other / scale) * 100);
   const fits = row.compatible;
 
@@ -200,12 +243,249 @@ function VramBar({ row, fallbackAvailableGb }: { row: Row; fallbackAvailableGb?:
   );
 }
 
+const OFFLOAD_PAGE = 5;
+
+function OffloadDemo({
+  rows,
+  ramGb,
+  gpuId,
+}: {
+  rows: Row[];
+  ramGb?: number | null;
+  gpuId: number;
+}) {
+  const [enabled, setEnabled] = useState(false);
+  const demo = useIsDemo();
+  // Проверка на стенде – по просьбе заказчика выгрузку предлагаем только при ручном запуске
+  const allStands = useOffloadStands(enabled && !demo);
+  const stands = allStands && allStands.filter((stand) => stand.gpu?.id === gpuId);
+  const [launch, setLaunch] = useState<{
+    stand: Stand;
+    modelId: number;
+    tp: number;
+    total: number;
+  } | null>(null);
+  // ОЗУ сервера из каталога – сразу ответ «хватит ли»; своё значение можно ввести поверх
+  const [budget, setBudget] = useState(ramGb ? String(ramGb) : '');
+  // ОЗУ – сервера заказчика (сборка из каталога), а не нашего стенда: у заказчика она может быть другой.
+  // Память стенда видна отдельной строкой и проверяется у кнопки теста
+  const limit = Number(budget);
+  const invalid = !Number.isFinite(limit) || limit <= 0;
+  const overCatalog = !invalid && ramGb != null && limit > ramGb;
+  const rejected = rows.filter(
+    (r) =>
+      !r.compatible &&
+      r.reasonCode === 'MEMORY_NOT_FIT' &&
+      r.missingMemoryGb != null &&
+      r.missingMemoryGb > 0 &&
+      r.selectedGpuCount &&
+      r.weightsGb
+  );
+  const estimates = rejected
+    .map((row) => {
+      // API rounds the total deficit to tenths of a decimal GB. Round the per-GPU budget upwards.
+      const tp = row.selectedGpuCount!;
+      const {
+        perCard: needed,
+        total,
+        possible,
+      } = offloadEstimate(row.missingMemoryGb!, tp, row.weightsGb!);
+      return { row, tp, total, needed, possible };
+    })
+    .sort((a, b) => a.total - b.total);
+  const helps = estimates.filter(({ possible }) => possible);
+  // Моделей может быть много – страницами, а не прокруткой внутри блока
+  const [offloadPage, setOffloadPage] = useState(1);
+  const [offloadQuery, setOffloadQuery] = useState('');
+  const shownHelps = helps.filter(({ row }) =>
+    row.modelName.toLowerCase().includes(offloadQuery.trim().toLowerCase())
+  );
+  return (
+    <section className="rounded-xl border px-4 py-3 text-sm">
+      <label className="flex items-center gap-2 cursor-pointer">
+        <span className="font-medium">Часть весов в ОЗУ</span>
+        <InfoHint label="Как оцениваем выгрузку">
+          «Вынести в ОЗУ» – сколько видеопамяти не хватает. vLLM задаёт выгрузку на каждую карту,
+          поэтому делим на число карт и округляем вверх. KV-кэш остаётся на видеокартах. Сколько на
+          самом деле перенесёт движок, видно только в тесте.
+        </InfoHint>
+        <Switch
+          className="ml-auto"
+          aria-label="Часть весов в ОЗУ"
+          checked={enabled}
+          onCheckedChange={setEnabled}
+        />
+      </label>
+      {enabled && (
+        <div className="mt-3 space-y-3 border-t pt-3">
+          <p className="text-muted-foreground">
+            Не хватает видеопамяти – часть весов держим в ОЗУ сервера. Модель запустится, но
+            медленнее.
+          </p>
+          {helps.length === 0 ? (
+            <p>Выгрузка не нужна или не поможет ни одной модели.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex flex-wrap items-center gap-2">
+                  Свободная ОЗУ сервера заказчика, ГБ
+                  <Input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    className="h-9 w-28"
+                    placeholder="Напр. 256"
+                    value={budget}
+                    onChange={(e) => setBudget(e.target.value)}
+                  />
+                  {ramGb != null && (
+                    <span className="text-xs text-muted-foreground">
+                      всего на сервере {ramGb} ГБ
+                    </span>
+                  )}
+                </label>
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <Input
+                    value={offloadQuery}
+                    onChange={(e) => {
+                      setOffloadQuery(e.target.value);
+                      setOffloadPage(1);
+                    }}
+                    placeholder="Поиск модели"
+                    aria-label="Поиск модели для выгрузки"
+                    className="h-9 w-56 pl-8"
+                  />
+                </div>
+              </div>
+              {stands?.map((stand) => (
+                <p key={stand.id} className="text-xs text-muted-foreground">
+                  Стенд «{stand.name}»: {standRamLabel(stand) ?? 'ОЗУ ещё не проверяли'}
+                </p>
+              ))}
+              {budget && invalid && (
+                <p role="alert" className="text-xs text-destructive-text">
+                  Укажите объём больше нуля.
+                </p>
+              )}
+              {overCatalog && (
+                <p className="text-xs text-amber-700">
+                  Больше, чем ОЗУ сервера в каталоге ({ramGb} ГБ) – проверьте состав сборки.
+                </p>
+              )}
+              <div>
+                <table className="w-full table-fixed">
+                  <thead className="text-left text-xs text-muted-foreground">
+                    <tr>
+                      <th className="py-1.5 font-medium">Модель</th>
+                      <th className="w-60 py-1.5 text-right font-medium">Вынести в ОЗУ</th>
+                      <th className="w-52 py-1.5 pl-4 font-medium">Хватит ОЗУ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {shownHelps
+                      .slice((offloadPage - 1) * OFFLOAD_PAGE, offloadPage * OFFLOAD_PAGE)
+                      .map(({ row, tp, total, needed }) => (
+                        <tr key={row.modelId}>
+                          <td className="truncate py-2" title={row.modelName}>
+                            {row.modelName}
+                          </td>
+                          <td className="py-2 text-right tabular-nums">
+                            {gbFormat.format(total)} ГБ
+                            {tp > 1 && (
+                              <span className="block text-xs whitespace-nowrap text-muted-foreground">
+                                по {gbFormat.format(needed)} ГБ с каждой из {tp} карт
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 pl-4">
+                            <span className="flex flex-wrap items-center gap-2">
+                              {budget && !invalid ? (
+                                limit >= total ? (
+                                  <span className="text-emerald-700">да</span>
+                                ) : (
+                                  <span className="text-amber-700">
+                                    нет, нужно ещё {gbFormat.format(total - limit)} ГБ
+                                  </span>
+                                )
+                              ) : (
+                                <span className="text-muted-foreground">укажите ОЗУ</span>
+                              )}
+                              {stands?.some(
+                                (stand) => stand.gpuCount >= tp && standRamFits(stand, total)
+                              ) && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() =>
+                                    setLaunch({
+                                      stand: stands.find(
+                                        (stand) =>
+                                          stand.gpuCount >= tp && standRamFits(stand, total)
+                                      )!,
+                                      modelId: row.modelId,
+                                      tp,
+                                      total,
+                                    })
+                                  }
+                                >
+                                  Тест на стенде
+                                </Button>
+                              )}
+                              {offloadBlockReason(stands, gpuId, tp, total) && (
+                                <span className="text-xs text-muted-foreground">
+                                  тест: {offloadBlockReason(stands, gpuId, tp, total)}
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationBar
+                page={offloadPage}
+                pageSize={OFFLOAD_PAGE}
+                total={shownHelps.length}
+                onPageChange={setOffloadPage}
+              />
+            </>
+          )}
+        </div>
+      )}
+      {launch && (
+        <StandRunJobDialog
+          stand={launch.stand}
+          models={[]}
+          gpus={[]}
+          initial={{
+            modelId: launch.modelId,
+            gpuId,
+            gpuCount: launch.tp,
+            tp: launch.tp,
+            offloadTotalGb: launch.total,
+          }}
+          onClose={() => setLaunch(null)}
+          onCreated={() => setLaunch(null)}
+        />
+      )}
+    </section>
+  );
+}
+
 export function GpuModelsPanel({
   gpu,
   cardsPerServer,
   platformName,
+  ramGb,
   initialWeightsPrecision,
-  initialContext,
+  initialRequest,
+  initialResponse,
   initialSessions,
   showHeader = false,
   onSelectModel,
@@ -219,15 +499,16 @@ export function GpuModelsPanel({
       : precisions[0];
 
   // Пришли из расчёта – берём его нагрузку как «Ручной», иначе типовой чат
-  const fromCalculation = Boolean(initialContext && initialContext >= 64);
-  const [weights, setWeights] = useState(initialWeight);
+  const fromCalculation =
+    initialRequest != null && initialRequest > 0 && initialResponse != null && initialResponse > 0;
+  const [chosenWeight, setWeights] = useState(initialWeight);
+  const weights = precisions.includes(chosenWeight) ? chosenWeight : initialWeight;
   const [profile, setProfile] = useState<LoadProfile>(fromCalculation ? 'MANUAL' : 'CHAT');
   const [load, setLoad] = useState<Load>(() => {
     if (!fromCalculation) return profileLoad('CHAT');
-    const response = Math.min(512, Math.max(1, Math.floor(initialContext! / 4)));
     return {
-      request: initialContext! - response,
-      response,
+      request: initialRequest,
+      response: initialResponse,
       sessions: initialSessions && initialSessions >= 1 ? initialSessions : 1,
     };
   });
@@ -242,9 +523,9 @@ export function GpuModelsPanel({
   } | null>(null);
 
   // KV-кэш – в 16 битах, как держит движок без отдельного флага
-  const kv = weights === 'FP16' ? 'FP16' : 'BF16';
+  const kv = precisions[0];
   const requestCards = buildMode ? cardsPerServer : CARD_COUNTS[CARD_COUNTS.length - 1];
-  const key = [gpu.id, requestCards, weights, load.request, load.response, sessions].join('/');
+  const key = [gpu.id, requestCards, weights, kv, load.request, load.response, sessions].join('/');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -265,7 +546,9 @@ export function GpuModelsPanel({
         controller.signal
       )
       .then(
-        (items) => setState({ key, items }),
+        (items) => {
+          if (!controller.signal.aborted) setState({ key, items });
+        },
         (error: unknown) => {
           if (!controller.signal.aborted)
             setState({ key, error: getApiError(error).message || 'Не удалось проверить модели' });
@@ -285,13 +568,9 @@ export function GpuModelsPanel({
   }, [buildMode, currentItems, sortBy]);
 
   const needle = query.trim().toLowerCase();
-  const filtered = useMemo(() => {
-    return sortedRows.filter((row) => {
-      if (buildMode && onlyCompatible && !row.compatible) return false;
-      if (needle && !row.modelName.toLowerCase().includes(needle)) return false;
-      return true;
-    });
-  }, [buildMode, needle, onlyCompatible, sortedRows]);
+  const matching = sortedRows.filter((row) => row.modelName.toLowerCase().includes(needle));
+  const hideRejected = buildMode && onlyCompatible;
+  const filtered = hideRejected ? matching.filter((row) => row.compatible) : matching;
 
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -303,7 +582,9 @@ export function GpuModelsPanel({
     ? [
         platformName,
         totalVramGb != null ? `${intFormat.format(totalVramGb)} ГБ VRAM суммарно` : null,
-        current?.items ? `Помещается: ${fitting.length} из ${sortedRows.length}` : null,
+        current?.items
+          ? `Подходят по памяти и формату: ${fitting.length} из ${sortedRows.length}`
+          : null,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -321,8 +602,9 @@ export function GpuModelsPanel({
                 ? `Какие модели потянет ${cardsPerServer} × ${gpu.name}`
                 : `Какие модели потянет ${gpu.name}`}
               <InfoHint label="Как считаем">
-                Проверка гарантирует достаточность видеопамяти (веса + KV-кэш + запас). Оценка TTFT
-                и TPOT расчётная – целевые SLA проверяются полным расчётом или тестом на стенде.
+                Проверяем формат весов, контекст и видеопамять. Для INT8 и INT4 у модели в каталоге
+                должны быть соответствующие веса. KV-кэш остаётся 16-битным. Скорость – прогноз, её
+                можно проверить на стенде.
               </InfoHint>
             </h2>
             {summaryText && <p className="mt-1 text-sm text-muted-foreground">{summaryText}</p>}
@@ -373,8 +655,8 @@ export function GpuModelsPanel({
             </div>
           ) : (
             <span className="text-muted-foreground">
-              {intFormat.format(load.request)} + {intFormat.format(load.response)} ток. · {sessions}{' '}
-              сессий
+              {intFormat.format(load.request)} + {intFormat.format(load.response)} ток. · Сессии:{' '}
+              {sessions}
             </span>
           )}
         </div>
@@ -389,6 +671,14 @@ export function GpuModelsPanel({
         />
       </div>
 
+      {buildMode && current?.items && (
+        <OffloadDemo
+          key={gpu.id + '-' + cardsPerServer + '-' + platformName}
+          rows={matching}
+          ramGb={ramGb}
+          gpuId={gpu.id}
+        />
+      )}
       {/* Как показать: поиск слева, отбор и порядок справа */}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <div className="relative w-full sm:w-64">
@@ -449,13 +739,32 @@ export function GpuModelsPanel({
           Проверяем модели…
         </p>
       ) : !filtered.length ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">
-          {sortedRows.length
-            ? onlyCompatible && !fitting.length
-              ? 'В выбранной точности ни одна модель не помещается. Попробуйте FP8 / INT4 или снимите фильтр.'
-              : 'Ничего не найдено'
-            : 'В каталоге нет моделей'}
-        </p>
+        <div role="status" className="space-y-2 py-6 text-center text-sm text-muted-foreground">
+          {!sortedRows.length ? (
+            'В каталоге нет моделей'
+          ) : !matching.length ? (
+            'Ничего не найдено'
+          ) : (
+            <>
+              <p className="font-medium text-foreground">Нет подходящих моделей для {weights}</p>
+              <p>{rejectionSummary(matching, weights)}</p>
+              {matching.some(noWeights) && (
+                <p>Для запуска нужны веса {weights}. Поддержки формата видеокартой недостаточно.</p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOnlyCompatible(false);
+                  setPage(1);
+                }}
+              >
+                Показать причины по моделям
+              </Button>
+            </>
+          )}
+        </div>
       ) : buildMode ? (
         <>
           <div className="overflow-x-auto rounded-xl border border-border">
@@ -467,10 +776,10 @@ export function GpuModelsPanel({
                   </th>
                   <th scope="col" className="px-3 py-2 text-left font-medium">
                     <span className="inline-flex items-center gap-1">
-                      VRAM (веса + KV)
+                      VRAM на экземпляр
                       <InfoHint label="Цвета полосы">
-                        Синий – сама модель (веса), голубой – память под диалоги (KV-кэш), серый –
-                        свободный запас карты.
+                        Синий – веса с резервом, голубой – KV-кэш, светлый фон – свободная память.
+                        Красная полоса показывает потребность при нехватке памяти.
                       </InfoHint>
                     </span>
                   </th>
@@ -556,9 +865,16 @@ export function GpuModelsPanel({
                         <Button
                           type="button"
                           size="sm"
+                          disabled={row.group === 2}
                           variant={row.compatible ? 'outline' : 'ghost'}
                           onClick={() => {
-                            onSelectModel(row.modelId, weights);
+                            onSelectModel(row.modelId, weights, {
+                              ...loadProfiles[profile].defaults,
+                              load_profile: profile,
+                              request: String(load.request),
+                              response: String(load.response),
+                              sessions: String(load.sessions),
+                            });
                             onClose?.();
                           }}
                         >
@@ -627,7 +943,9 @@ export function GpuModelsPanel({
                       </td>
                     ) : (
                       CARD_COUNTS.map((count) => {
-                        const fits = row.group === 0 && count >= (row.selectedGpuCount ?? 99);
+                        const attempt = row.attempts?.find((item) => item.gpuCount === count);
+                        const fits =
+                          attempt?.fits ?? (row.compatible && row.selectedGpuCount === count);
                         return (
                           <td key={count} className="px-2 py-2 text-center">
                             {fits ? (
@@ -636,7 +954,12 @@ export function GpuModelsPanel({
                                 aria-label={`помещается на ${count} GPU`}
                               />
                             ) : (
-                              <span aria-label={`не помещается на ${count} GPU`}>·</span>
+                              <span
+                                title={attempt?.message ?? 'Нет данных'}
+                                aria-label={attempt?.message ?? 'Нет данных'}
+                              >
+                                {attempt ? '·' : '–'}
+                              </span>
                             )}
                           </td>
                         );
@@ -666,7 +989,8 @@ export default function GpuModelsDialog({
   cardsPerServer,
   platformName,
   initialWeightsPrecision,
-  initialContext,
+  initialRequest,
+  initialResponse,
   initialSessions,
   onSelectModel,
   onClose,
@@ -712,7 +1036,8 @@ export default function GpuModelsDialog({
           cardsPerServer={cardsPerServer}
           platformName={platformName}
           initialWeightsPrecision={initialWeightsPrecision}
-          initialContext={initialContext}
+          initialRequest={initialRequest}
+          initialResponse={initialResponse}
           initialSessions={initialSessions}
           onSelectModel={onSelectModel}
           onClose={onClose}

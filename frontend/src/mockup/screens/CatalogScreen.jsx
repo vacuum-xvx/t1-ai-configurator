@@ -157,7 +157,7 @@ function StaleDataDialog({ record, onClose, onConfirm }) {
             Продлить актуальность · {record.name}
           </DialogTitle>
           <p className="text-xs text-muted-foreground">
-            Источник «{record.source}» ({age} дн. назад, порог проверки — 90 дн.)
+            Источник «{record.source}» ({age} дн. назад, порог проверки – 90 дн.)
           </p>
         </DialogHeader>
 
@@ -709,7 +709,7 @@ export default function CatalogScreen({ param }) {
                           >
                             {key === 'source' ? (
                               <div className="inline-flex items-center gap-2 align-middle">
-                                <span>{r[key] ?? '—'}</span>
+                                <span>{r[key] ?? '–'}</span>
                                 {isStalePrice && (
                                   <button
                                     type="button"
@@ -725,7 +725,7 @@ export default function CatalogScreen({ param }) {
                                 )}
                               </div>
                             ) : (
-                              (r[key] ?? <span className="text-muted-foreground">—</span>)
+                              (r[key] ?? <span className="text-muted-foreground">–</span>)
                             )}
                           </TableCell>
                         );

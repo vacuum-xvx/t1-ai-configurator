@@ -95,7 +95,7 @@ function StandStepsList({ job, tick = 0, compact = false }) {
               ? `${idx === 0 ? liveQueueSec : liveBenchSec} с…`
               : state === 'error'
                 ? job.note || 'ошибка'
-                : '—';
+                : '–';
 
         return (
           <li
@@ -306,7 +306,7 @@ function RequestCandidates({ request, stands, users, requests }) {
         </Hint>
       </span>
       {ok.length === 0 && (
-        <span className="text-rose-700 font-medium">нет подходящего стенда — заявка ждёт</span>
+        <span className="text-rose-700 font-medium">нет подходящего стенда – заявка ждёт</span>
       )}
       {ok.map((x, i) => (
         <span
@@ -329,7 +329,7 @@ function RequestCandidates({ request, stands, users, requests }) {
         <span className="text-slate-400 inline-flex items-center gap-1">
           не подходят: {rejected.length}
           <Hint>
-            {rejected.map((x) => `${x.stand.name.split(' · ')[0]} — ${x.reason}`).join('; ')}
+            {rejected.map((x) => `${x.stand.name.split(' · ')[0]} – ${x.reason}`).join('; ')}
           </Hint>
         </span>
       )}
@@ -631,7 +631,7 @@ export default function TestsScreen({ param }) {
                     </TableCell>
                     <TableCell className="px-3.5 py-3 text-right tabular">
                       {t.rps == null ? (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground">–</span>
                       ) : (
                         num(t.rps, 1)
                       )}

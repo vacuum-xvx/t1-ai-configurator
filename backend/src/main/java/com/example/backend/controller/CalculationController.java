@@ -52,7 +52,7 @@ public class CalculationController {
                             ),
                             examples = {
                                     @ExampleObject(
-                                            name = "CHAT — диалоговая нагрузка",
+                                            name = "CHAT – диалоговая нагрузка",
                                             value = """
                                                     {
                                                     "scenario": "NEW_SELECTION",
@@ -81,7 +81,7 @@ public class CalculationController {
                                                     """
                                     ),
                                     @ExampleObject(
-                                            name = "RAG — нагрузка с поиском",
+                                            name = "RAG – нагрузка с поиском",
                                             value = """
                                                     {
                                                     "scenario": "NEW_SELECTION",
@@ -110,7 +110,7 @@ public class CalculationController {
                                                     """
                                     ),
                                     @ExampleObject(
-                                            name = "BATCH — пакетная нагрузка",
+                                            name = "BATCH – пакетная нагрузка",
                                             value = """
                                                     {
                                                     "scenario": "NEW_SELECTION",
@@ -139,7 +139,7 @@ public class CalculationController {
                                                     """
                                     ),
                                     @ExampleObject(
-                                            name = "MANUAL — ручной ввод нагрузки",
+                                            name = "MANUAL – ручной ввод нагрузки",
                                             value = """
                                                     {
                                                     "scenario": "NEW_SELECTION",

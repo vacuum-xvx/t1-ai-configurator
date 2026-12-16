@@ -93,11 +93,103 @@ public class StandJobService {
         this.objectMapper = objectMapper;
     }
 
+    private void requireClusterAdmin() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getAuthorities().stream().noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Кластер настраивает администратор");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.example.backend.dto.ClusterPlan> clusters() {
+        requireClusterAdmin();
+        var ids = standRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .map(Stand::getId).collect(java.util.stream.Collectors.toSet());
+        return jobRepository.latestClusters().stream().map(StandJob::getClusterPlan)
+                .filter(plan -> ids.containsAll(plan.ids())).toList();
+    }
+
+    public record PipelineEstimate(double weightsGb, double kvGb, double availableGb,
+            double prefillNetworkMs, double decodeNetworkMs, boolean fits, Integer suggestedTp) {}
+
+    public PipelineEstimate previewCluster(StandJobCreateRequestDto dto) {
+        var plan = dto.getClusterPlan();
+        if (plan == null) throw badRequest("Укажите состав кластера");
+        requireClusterAdmin();
+        var variant = dto.getVariant();
+        int tp = variant.getTp();
+        int pp = plan.nodes().size();
+        if (!Objects.equals(dto.getTargetStandId(), plan.ids().get(0)) || tp > 64
+                || variant.getGpuCount() != tp * pp || plan.ids().stream().distinct().count() != pp
+                || plan.nodes().stream().map(n -> n.address()).distinct().count() != pp) {
+            throw badRequest("Нужны разные серверы и адреса. Число GPU должно равняться TP × PP");
+        }
+        int maxTp = 64;
+        var hosts = new java.util.HashSet<String>();
+        for (var node : plan.nodes()) {
+            if (!node.address().matches("(10[.]|192[.]168[.]|172[.](1[6-9]|2[0-9]|3[01])[.]).+")
+                    || !node.address().matches("([0-9]{1,3}[.]){3}[0-9]{1,3}")
+                    || java.util.Arrays.stream(node.address().split("[.]")).anyMatch(octet ->
+                            Integer.parseInt(octet) > 255 || !Integer.toString(Integer.parseInt(octet)).equals(octet))) {
+                throw badRequest("Для каждого узла нужен частный IPv4-адрес");
+            }
+            Stand member = standRepository.findById(node.standId()).orElseThrow(() -> badRequest("Узел удалён"));
+            if (!StandRoutingEngine.pipelineCapable(member, variant.getGpu().getId(), tp)
+                    || !hosts.add(member.getSshHost() + ":" + member.getSshPort())) {
+                throw badRequest("Проверьте GPU, SSH и автоуправление на узле " + member.getName());
+            }
+            maxTp = Math.min(maxTp, member.getGpuCount());
+        }
+        var gpu = gpuRepository.findById(variant.getGpu().getId()).orElseThrow();
+        var model = modelRepository.findById(variant.getModel().getId()).orElseThrow(() -> badRequest("Модель не найдена"));
+        var load = dto.getLoad();
+        if (!"BF16".equals(variant.getWeightsPrecision()) || !"BF16".equals(variant.getKvPrecision())
+                || model.getHfId() == null || model.getHfId().isBlank() || model.getParamsMrd() == null
+                || model.getLayersCount() == null || model.getLayersCount() < pp || model.getAttentionHeads() == null
+                || model.getAttentionHeads() % tp != 0 || model.getHeadSize() == null || model.getKvHeads() == null
+                || model.getKvHeads() <= 0 || (model.getKvHeads() % tp != 0 && tp % model.getKvHeads() != 0)
+                || gpu.getVramGb() == null || load.getConcurrency() == null
+                || load.getInputTokens() == null || load.getOutputTokens() == null) {
+            throw badRequest("Нужна модель BF16 с HF ID и параметрами слоёв, голов и KV. Число голов должно делиться на TP");
+        }
+        long context = (long) load.getInputTokens() + load.getOutputTokens();
+        if (model.getMaxContextTokens() != null && context > model.getMaxContextTokens()) {
+            throw badRequest("Запрос и ответ превышают контекст модели");
+        }
+        // vLLM puts the remainder of nonuniform partitions on individual stages.
+        double layers = Math.ceil((double) model.getLayersCount() / pp);
+        double stageWeights = model.getParamsMrd() * 2.4 * layers / model.getLayersCount();
+        double perHead = 4.0 * layers * model.getHeadSize() * context * load.getConcurrency() / 1e9;
+        double weights = stageWeights / tp;
+        double kv = perHead * Math.ceil((double) model.getKvHeads() / tp);
+        double available = gpu.getVramGb() * 0.9;
+        Integer suggestedTp = null;
+        for (int cards = 1; cards <= maxTp; cards++) {
+            if (model.getAttentionHeads() % cards != 0) continue;
+            if (model.getKvHeads() % cards != 0 && cards % model.getKvHeads() != 0) continue;
+            if (stageWeights / cards + perHead * Math.ceil((double) model.getKvHeads() / cards) <= available) {
+                suggestedTp = cards;
+                break;
+            }
+        }
+        double bytes = 2.0 * model.getAttentionHeads() * model.getHeadSize() * load.getConcurrency();
+        double transmit = bytes * 8 / (plan.bandwidthGbps() * 1e6);
+        double latency = plan.latencyUs() / 1000.0;
+        return new PipelineEstimate(weights, kv, available,
+                (pp - 1) * (latency + transmit * load.getInputTokens()),
+                (pp - 1) * (latency + transmit), weights + kv <= available, suggestedTp);
+    }
+
     public StandJobResponseDto create(StandJobCreateRequestDto dto) {
+        if (dto.getClusterPlan() != null && !previewCluster(dto).fits()) {
+            throw badRequest("Недостаточно памяти на GPU для этой нагрузки");
+        }
 
         if (dto.getVariant().getTp() > dto.getVariant().getGpuCount()) {
             throw badRequest("TP не может быть больше количества GPU");
         }
+        Double offload = dto.getVariant().getCpuOffloadGb();
+        boolean offloaded = offload != null && offload > 0;
 
         Calculation calculation = null;
         if (dto.getCalculationId() != null) {
@@ -117,6 +209,12 @@ public class StandJobService {
             AiModelService.normalizeAndValidateHfId(model.getHfId());
         }
 
+        // Выгрузку в ОЗУ задаёт движку сам сервис – значит, только конкретный SSH-стенд с автоуправлением
+        if (offloaded && (dto.getClusterPlan() != null || targetStand == null
+                || !targetStand.isSshEnabled() || !targetStand.isSshAutoManage())) {
+            throw badRequest("Выгрузка в ОЗУ – только для теста на выбранном SSH-стенде с автоуправлением, без кластера");
+        }
+
         // Иначе заявка на стенд только с адресом движка ждала бы в очереди вечно
         String engineOnlyProblem = routingEngine.engineOnlyModelProblem(targetStand, model);
         if (engineOnlyProblem != null) {
@@ -125,20 +223,6 @@ public class StandJobService {
 
         Gpu gpu = gpuRepository.findById(dto.getVariant().getGpu().getId())
                 .orElseThrow(() -> badRequest("GPU с ID " + dto.getVariant().getGpu().getId() + " не найден"));
-
-        // Та же модель на той же карте с теми же TP и точностями уже ждёт или идёт – второй тест не нужен
-        List<Long> sameVariant = jobRepository.findActiveSameVariant(
-                model.getId(),
-                gpu.getId(),
-                dto.getVariant().getTp(),
-                dto.getVariant().getWeightsPrecision().trim(),
-                dto.getVariant().getKvPrecision().trim(),
-                List.of(StandJobStatus.QUEUED, StandJobStatus.ASSIGNED, StandJobStatus.RUNNING));
-        if (!sameVariant.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Эта конфигурация уже в очереди на тест: заявка №" + sameVariant.get(0));
-        }
 
         ServerPlatform platform = null;
         if (dto.getVariant().getPlatform() != null) {
@@ -152,6 +236,7 @@ public class StandJobService {
             CurrentUser.username().flatMap(userRepository::findByUsernameIgnoreCase).ifPresent(job::setAuthor);
         }
 
+        job.setClusterPlan(dto.getClusterPlan());
         job.setCalculation(calculation);
         job.setTargetStand(targetStand);
         job.setStand(null);
@@ -163,6 +248,7 @@ public class StandJobService {
         job.setTp(dto.getVariant().getTp());
         job.setWeightsPrecision(dto.getVariant().getWeightsPrecision().trim());
         job.setKvPrecision(dto.getVariant().getKvPrecision().trim());
+        job.setCpuOffloadGb(offloaded ? offload : null);
 
         job.setInputTokens(dto.getLoad().getInputTokens());
         job.setOutputTokens(dto.getLoad().getOutputTokens());
@@ -179,6 +265,29 @@ public class StandJobService {
         if (dto.getBenchTool() != null) {
             job.setBenchTool(dto.getBenchTool());
         }
+        // Одна конфигурация может тестироваться на разных нагрузках и стендах.
+        jobRepository.findActiveSameVariant(
+                model.getId(), gpu.getId(), job.getTp(), job.getWeightsPrecision(), job.getKvPrecision(),
+                List.of(StandJobStatus.QUEUED, StandJobStatus.ASSIGNED, StandJobStatus.RUNNING))
+                .stream()
+                .filter(active -> Objects.equals(active.getClusterPlan() == null ? null : active.getClusterPlan().ids(),
+                                job.getClusterPlan() == null ? null : job.getClusterPlan().ids())
+                        && Objects.equals(active.getGpuCount(), job.getGpuCount())
+                        && Objects.equals(active.getCpuOffloadGb(), job.getCpuOffloadGb())
+                        && Objects.equals(active.getInputTokens(), job.getInputTokens())
+                        && Objects.equals(active.getOutputTokens(), job.getOutputTokens())
+                        && Objects.equals(active.getConcurrency(), job.getConcurrency())
+                        && Objects.equals(active.getRequestRate(), job.getRequestRate())
+                        && active.getBenchTool() == job.getBenchTool()
+                        && Objects.equals(active.getPlatform() == null ? null : active.getPlatform().getId(),
+                                job.getPlatform() == null ? null : job.getPlatform().getId())
+                        && Objects.equals(active.getTargetStand() == null ? null : active.getTargetStand().getId(),
+                                job.getTargetStand() == null ? null : job.getTargetStand().getId()))
+                .findFirst().ifPresent(active -> {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Такой тест уже в очереди или выполняется – заявка №" + active.getId());
+                });
+
         job.setContextTokens(dto.getLoad().getContextTokens());
         job.setSessionsPerCopy(dto.getLoad().getSessionsPerCopy());
         job.setTotalSessions(dto.getLoad().getTotalSessions());
@@ -326,7 +435,7 @@ public class StandJobService {
             }
             List<Stand> allStands = standRepository.findAllByOrderByCreatedAtDescIdDesc();
             for (StandJob candidate : queuedBatch) {
-                if (candidate.getTargetStand() != null) {
+                if (candidate.getClusterPlan() != null || candidate.getTargetStand() != null) {
                     continue;
                 }
                 String jobHfId = candidate.getModel() != null ? candidate.getModel().getHfId() : null;
@@ -547,6 +656,7 @@ public class StandJobService {
 
         test.setWeightsPrecision(job.getWeightsPrecision());
         test.setKvPrecision(job.getKvPrecision());
+        test.setCpuOffloadGb(job.getCpuOffloadGb());
 
         test.setRuntime(firstNotBlank(run.getRuntime(), run.getTool(), "vLLM"));
         test.setRuntimeVersion(firstNotBlank(
@@ -643,6 +753,12 @@ public class StandJobService {
             test.setComment(null);
         }
 
+        if (job.getClusterPlan() != null) {
+            var plan = job.getClusterPlan();
+            test.setPipelineStages(plan.nodes().size());
+            test.setComment("Кластер " + plan.name() + " · TP " + job.getTp() + " · PP " + plan.nodes().size()
+                    + " · узлы " + plan.ids() + " · " + plan.bandwidthGbps() + " Гбит/с · " + plan.latencyUs() + " мкс");
+        }
         return test;
     }
 
@@ -710,8 +826,10 @@ public class StandJobService {
         snapshot.put("gpuName", job.getGpu().getName());
         snapshot.put("gpuCount", job.getGpuCount());
         snapshot.put("tp", job.getTp());
+        if (job.getClusterPlan() != null) snapshot.put("pp", job.getClusterPlan().nodes().size());
         snapshot.put("weightsPrecision", job.getWeightsPrecision());
         snapshot.put("kvPrecision", job.getKvPrecision());
+        if (job.getCpuOffloadGb() != null) snapshot.put("cpuOffloadGb", job.getCpuOffloadGb());
         snapshot.put("inputTokens", job.getInputTokens());
         snapshot.put("outputTokens", job.getOutputTokens());
         snapshot.put("concurrency", job.getConcurrency());
@@ -758,8 +876,21 @@ public class StandJobService {
                 toStandRef(job.getTargetStand()),
                 resolveSourceType(job, sourceTypesByTestId),
                 toVariantDto(job),
-                toLoadDto(job)
+                toLoadDto(job),
+                visiblePlan(job)
         );
+    }
+
+    private com.example.backend.dto.ClusterPlan visiblePlan(StandJob job) {
+        var plan = job.getClusterPlan();
+        if (plan == null) return null;
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+            return plan;
+        }
+        var members = plan.nodes().stream()
+                .map(node -> new com.example.backend.dto.ClusterPlan.Node(node.standId(), "")).toList();
+        return new com.example.backend.dto.ClusterPlan(plan.name(), members, plan.bandwidthGbps(), plan.latencyUs());
     }
 
     public StandJobResponseDto.VariantDto toVariantDto(StandJob job) {
@@ -782,7 +913,8 @@ public class StandJobService {
                         ),
                 job.getTp(),
                 job.getWeightsPrecision(),
-                job.getKvPrecision()
+                job.getKvPrecision(),
+                job.getCpuOffloadGb()
         );
     }
 

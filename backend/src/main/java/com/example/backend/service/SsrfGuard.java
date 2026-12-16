@@ -88,7 +88,7 @@ public class SsrfGuard {
             throw badRequest("Inference API поддерживает только http:// и https://");
         }
         if (uri.getRawUserInfo() != null) {
-            throw badRequest("Не передавайте логин/пароль в URL — используйте поле API-ключа");
+            throw badRequest("Не передавайте логин/пароль в URL – используйте поле API-ключа");
         }
 
         String host = uri.getHost();

@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch';
 import { InfoHint } from '@/components/ui/info-hint';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import ModelPicker from '@/components/catalog/ModelPicker';
+import { standRamFits, standRamLabel } from '@/lib/offload';
 import { parseWeightVariants, precisionChoices } from '@/lib/weightVariants';
 import { isHfGated } from '@/lib/catalogLookup';
 import { engineOnlyModels } from './standUtils';
@@ -92,6 +93,19 @@ export interface StandRunJobDialogProps {
   onCreated: () => void;
   onModelAdded?: (model: AiModel) => void;
   onGpuAdded?: (gpu: Gpu) => void;
+  /** Что подставить сразу – например, из демо выгрузки в ОЗУ. */
+  initial?: {
+    modelId?: number;
+    gpuId?: number;
+    gpuCount?: number;
+    tp?: number;
+    /** Сколько всего вынести в ОЗУ, ГБ; на карту для vLLM поделит само окно. */
+    offloadTotalGb?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    concurrency?: number;
+    weightsPrecision?: string;
+  };
 }
 
 function parsePositiveInt(raw: string): number | null {
@@ -121,6 +135,7 @@ function StandRunJobForm({
   onCreated,
   onModelAdded,
   onGpuAdded,
+  initial,
 }: Omit<StandRunJobDialogProps, 'stand'> & { stand: Stand }) {
   // Страница стендов грузит каталог один раз; если форматы карты или веса модели поправили
   // в каталоге, окно должно видеть новое – перечитываем при каждом открытии
@@ -143,7 +158,9 @@ function StandRunJobForm({
   const gpus = mergeById(fresh.gpus, pageGpus);
   const defaultGpuId =
     stand.gpu?.id != null ? String(stand.gpu.id) : gpus[0]?.id != null ? String(gpus[0].id) : '';
-  const initialGpuCount = stand.gpuCount > 0 ? stand.gpuCount : 1;
+  const initialGpuCount = initial?.gpuCount ?? (stand.gpuCount > 0 ? stand.gpuCount : 1);
+  // Выгрузку в ОЗУ задаёт движку сам сервис – только на SSH-стенде с автоуправлением
+  const offloadAllowed = Boolean(stand.ssh?.enabled && stand.ssh.autoManage);
 
   const suggestions = useMemo(() => {
     const names = [
@@ -157,15 +174,28 @@ function StandRunJobForm({
     ? (models.find((m) => m.id === stand.models[0].id) ?? null)
     : (models.find((m) => stand.api?.discoveredModels.includes(m.hfId ?? '')) ?? null);
 
-  const [modelId, setModelId] = useState<number | null>(defaultModel?.id ?? null);
-  const [gpuId, setGpuId] = useState<number | null>(defaultGpuId ? Number(defaultGpuId) : null);
+  const [modelId, setModelId] = useState<number | null>(
+    initial?.modelId ?? defaultModel?.id ?? null
+  );
+  const [gpuId, setGpuId] = useState<number | null>(
+    initial?.gpuId ?? (defaultGpuId ? Number(defaultGpuId) : null)
+  );
   const [gpuCount, setGpuCount] = useState(String(initialGpuCount));
-  const [tp, setTp] = useState(String(initialGpuCount));
-  const [weightsChoice, setWeightsPrecision] = useState<string>('BF16');
+  const [tp, setTp] = useState(String(initial?.tp ?? initialGpuCount));
+  // Человек думает суммой – «вынести 140 ГБ»; vLLM задаёт выгрузку на каждую карту (--cpu-offload-gb)
+  const [offloadGb, setOffloadGb] = useState(
+    initial?.offloadTotalGb ? String(initial.offloadTotalGb) : ''
+  );
+  const offloadTotal = Number(offloadGb.trim().replace(',', '.')) || 0;
+  const offloadCards = parsePositiveInt(tp) ?? 1;
+  const offloadPerCard = offloadTotal > 0 ? Math.ceil(offloadTotal / offloadCards) : 0;
+  const [weightsChoice, setWeightsPrecision] = useState<string>(
+    initial?.weightsPrecision ?? 'BF16'
+  );
   const [kvChoice, setKvPrecision] = useState<string>('BF16');
-  const [inputTokens, setInputTokens] = useState('1024');
-  const [outputTokens, setOutputTokens] = useState('256');
-  const [concurrency, setConcurrency] = useState('8');
+  const [inputTokens, setInputTokens] = useState(String(initial?.inputTokens ?? 1024));
+  const [outputTokens, setOutputTokens] = useState(String(initial?.outputTokens ?? 256));
+  const [concurrency, setConcurrency] = useState(String(initial?.concurrency ?? 8));
   const [requestRate, setRequestRate] = useState('');
   const [benchTool, setBenchTool] = useState<StandBenchTool>('VLLM_BENCH');
   const [targetOnly, setTargetOnly] = useState(true);
@@ -311,9 +341,17 @@ function StandRunJobForm({
       return;
     }
 
+    const parsedOffload = offloadPerCard;
+    if (!Number.isFinite(offloadTotal) || offloadTotal < 0 || parsedOffload > 512) {
+      setError('Выгрузка в ОЗУ – число больше 0 и не больше 512 ГБ на каждую карту');
+      return;
+    }
+    const offloaded = offloadAllowed && parsedOffload > 0;
+
     const payload: StandJobInput = {
       calculationId: null,
-      targetStandId: targetOnly ? stand.id : null,
+      // С выгрузкой – только этот стенд: её задаёт сервис при запуске движка
+      targetStandId: targetOnly || offloaded ? stand.id : null,
       benchTool,
       variant: {
         model: { id: parsedModelId },
@@ -323,6 +361,7 @@ function StandRunJobForm({
         tp: parsedTp,
         weightsPrecision,
         kvPrecision,
+        cpuOffloadGb: offloaded ? parsedOffload : null,
       },
       load: {
         inputTokens: parsedInput,
@@ -412,9 +451,13 @@ function StandRunJobForm({
         </InfoHint>
       </label>
 
-      <details className="rounded-xl border border-border px-3.5 py-2.5">
+      {/* Пришли из демо выгрузки – раздел с выгрузкой открыт сразу */}
+      <details
+        open={Boolean(initial?.offloadTotalGb)}
+        className="rounded-xl border border-border px-3.5 py-2.5"
+      >
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-          Дополнительно: GPU, точность, RPS, инструмент
+          Дополнительно: GPU, точность, выгрузка в ОЗУ, RPS
         </summary>
         <div className="mt-3 space-y-3">
           <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -505,6 +548,39 @@ function StandRunJobForm({
             </Field>
           </div>
 
+          {offloadAllowed && (
+            <Field>
+              <FieldLabel htmlFor="job-offload" className="flex items-center gap-1.5">
+                Выгрузка весов в ОЗУ, ГБ
+                <InfoHint>
+                  Часть весов модели держится в оперативной памяти сервера, а не на видеокарте: так
+                  запускается модель, которой не хватает видеопамяти. Генерация медленнее. Такой
+                  замер не попадает в расчёт – подбор считает модель целиком на видеокартах.
+                  Укажите, сколько вынести всего: vLLM задаёт выгрузку на каждую карту, поделим
+                  сами.
+                </InfoHint>
+              </FieldLabel>
+              <Input
+                id="job-offload"
+                type="number"
+                min={0}
+                step="1"
+                placeholder="Без выгрузки"
+                value={offloadGb}
+                onChange={(event) => setOffloadGb(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                {offloadTotal > 0 &&
+                  offloadCards > 1 &&
+                  `по ${offloadPerCard.toLocaleString('ru-RU')} ГБ с каждой из ${offloadCards} карт · `}
+                {standRamLabel(stand) ?? 'ОЗУ стенда ещё не проверяли'}
+                {offloadTotal > 0 &&
+                  !standRamFits(stand, offloadPerCard * offloadCards) &&
+                  ' – для такой выгрузки не хватит, тест остановится до запуска'}
+              </p>
+            </Field>
+          )}
+
           <Field>
             <FieldLabel htmlFor="job-bench-tool" className="flex items-center gap-1.5">
               Инструмент замера
@@ -591,10 +667,12 @@ export default function StandRunJobDialog({
   onCreated,
   onModelAdded,
   onGpuAdded,
+  initial,
 }: StandRunJobDialogProps) {
   return (
     <Dialog open={Boolean(stand)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="md">
+      {/* Без автофокуса: иначе сразу раскрывается список моделей */}
+      <DialogContent size="md" onOpenAutoFocus={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Тест на стенде {stand?.name}</DialogTitle>
           <DialogDescription>Результат появится в «Тестах скорости».</DialogDescription>
@@ -609,6 +687,7 @@ export default function StandRunJobDialog({
             onCreated={onCreated}
             onModelAdded={onModelAdded}
             onGpuAdded={onGpuAdded}
+            initial={initial}
           />
         )}
       </DialogContent>

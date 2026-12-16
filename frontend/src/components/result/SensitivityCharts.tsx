@@ -6,7 +6,7 @@ import { api } from '@/api';
 import type { CalculationInput } from '@/api-types';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import InfoHint from '@/components/ui/info-hint';
-import type { CandidateRow } from './result-data';
+import { resultRows, type CandidateRow } from './result-data';
 
 type Param = 'input' | 'output' | 'rps' | 'sessions';
 const params: { id: Param; label: string; unit: string }[] = [
@@ -21,6 +21,7 @@ type Point = {
   x: number;
   base: boolean;
   fits: boolean;
+  failed?: boolean;
   needGb?: number | null;
   haveGb?: number | null;
   ttftMs?: number | null;
@@ -74,6 +75,7 @@ function LineChart({
   value,
   refValue,
   refLabel,
+  valueLabel,
   xUnit,
 }: {
   title: string;
@@ -82,24 +84,33 @@ function LineChart({
   value: (p: Point) => number | null | undefined;
   refValue?: (p: Point) => number | null | undefined;
   refLabel?: string;
+  /** Подпись основной линии в легенде, когда на графике есть и линия-ориентир. */
+  valueLabel?: string;
   xUnit: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 320;
   const H = 150;
   const L = 44;
-  const R = 12;
+  const R = 23;
   const T = 12;
   const B = 26;
   const ys = points.flatMap((p) => [value(p), refValue?.(p)]).filter((v): v is number => v != null);
-  const max = Math.max(1, ...ys) * 1.1;
-  const x = (i: number) => L + (i * (W - L - R)) / Math.max(1, points.length - 1);
+  const max = (Math.max(0, ...ys) || 1) * 1.1;
+  // Точки идут в 0,25…4 раза от значения – на логарифмической шкале они встают через равный шаг
+  const pos = (v: number) => Math.log(Math.max(v, Number.EPSILON));
+  const span = pos(points[points.length - 1].x) - pos(points[0].x);
+  const x = (i: number) =>
+    L + (W - L - R) * (span ? (pos(points[i].x) - pos(points[0].x)) / span : 0.5);
+  const boundary = (i: number) => (i <= 0 ? 0 : i >= points.length ? W : (x(i - 1) + x(i)) / 2);
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
   const path = (get: (p: Point) => number | null | undefined) =>
     points
-      .map((p, i) => [get(p), i] as const)
-      .filter(([v]) => v != null)
-      .map(([v, i], k) => `${k ? 'L' : 'M'}${x(i)},${y(v as number)}`)
+      .map((p, i) => {
+        const v = get(p);
+        if (v == null) return '';
+        return (i && get(points[i - 1]) != null ? 'L' : 'M') + x(i) + ',' + y(v);
+      })
       .join(' ');
   const ticks = [0, max / 2, max];
   const shown = hover == null ? null : points[hover];
@@ -110,6 +121,22 @@ function LineChart({
         {title}
         <span className="text-xs font-normal text-muted-foreground">{unit}</span>
       </figcaption>
+      {refValue && refLabel && valueLabel && (
+        // Две линии – подпись у каждой, чтобы не гадать, где «нужно», а где «есть»
+        <p className="mt-1 flex gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-4 rounded bg-[var(--chart-1)]" aria-hidden />
+            {valueLabel}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span
+              className="w-4 border-t-[1.5px] border-dashed border-muted-foreground"
+              aria-hidden
+            />
+            {refLabel}
+          </span>
+        </p>
+      )}
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 w-full" role="img" aria-label={title}>
           {ticks.map((t) => (
@@ -122,7 +149,7 @@ function LineChart({
                 fontSize={10}
                 fill="var(--muted-foreground)"
               >
-                {fmt(t, t < 10 ? 1 : 0)}
+                {fmt(t, t < 1 ? 4 : t < 10 ? 2 : 1)}
               </text>
             </g>
           ))}
@@ -136,7 +163,7 @@ function LineChart({
               fill="var(--muted-foreground)"
               fontWeight={p.base ? 700 : 400}
             >
-              {fmt(p.x, p.x < 10 ? 2 : 0)}
+              {fmt(p.x, 3)}
             </text>
           ))}
           {refValue && (
@@ -147,17 +174,6 @@ function LineChart({
               strokeWidth={1.5}
               strokeDasharray="4 4"
             />
-          )}
-          {refValue && refLabel && refValue(points[points.length - 1]) != null && (
-            <text
-              x={W - R}
-              y={y(refValue(points[points.length - 1]) as number) - 5}
-              textAnchor="end"
-              fontSize={10}
-              fill="var(--muted-foreground)"
-            >
-              {refLabel}
-            </text>
           )}
           <path d={path(value)} fill="none" stroke="var(--chart-1)" strokeWidth={2} />
           {hover != null && (
@@ -185,9 +201,9 @@ function LineChart({
                   />
                 )}
                 <rect
-                  x={x(i) - (W - L - R) / (2 * Math.max(1, points.length - 1))}
+                  x={boundary(i)}
                   y={0}
-                  width={(W - L - R) / Math.max(1, points.length - 1)}
+                  width={boundary(i + 1) - boundary(i)}
                   height={H}
                   fill="transparent"
                   onMouseEnter={() => setHover(i)}
@@ -202,18 +218,20 @@ function LineChart({
             className="pointer-events-none absolute top-0 z-10 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-md"
             style={{
               left: `${(x(hover) / W) * 100}%`,
-              transform: hover > points.length / 2 ? 'translateX(-105%)' : 'translateX(5%)',
+              transform: x(hover) > W / 2 ? 'translateX(-105%)' : 'translateX(5%)',
             }}
           >
             <p className="font-medium whitespace-nowrap">
-              {fmt(shown.x, 2)} {xUnit}
+              {fmt(shown.x, 3)} {xUnit}
               {shown.base && ' · сейчас'}
             </p>
             <p className="whitespace-nowrap tabular-nums">
-              {fmt(value(shown))} {unit}
-              {refValue && refLabel && ` · ${refLabel} ${fmt(refValue(shown))}`}
+              {fmt(value(shown), 3)} {unit}
+              {refValue && refLabel && ` · ${refLabel} ${fmt(refValue(shown))} ${unit}`}
             </p>
-            {!shown.fits && <p className="text-rose-600">не укладывается</p>}
+            {!shown.fits && (
+              <p className="text-rose-600">{shown.failed ? 'Ошибка расчёта' : 'Не укладывается'}</p>
+            )}
           </div>
         )}
       </div>
@@ -229,13 +247,17 @@ export default function SensitivityCharts({
   row: CandidateRow;
 }) {
   const [param, setParam] = useState<Param>('input');
-  const [state, setState] = useState<{ param: Param; points?: Point[]; error?: string } | null>(
+  const [state, setState] = useState<{ key: string; points?: Point[]; error?: string } | null>(
     null
   );
   const meta = params.find(({ id }) => id === param)!;
-  const base = baseValue(input, param);
+  const base =
+    param === 'sessions'
+      ? (row.sessionsPerCopy ?? baseValue(input, param))
+      : baseValue(input, param);
   // Строки результата пересобираются при каждом рендере – зависим от чисел, а не от объекта
   const { gpuId, platformId } = row;
+  const key = JSON.stringify([param, base, input, gpuId, platformId]);
 
   useEffect(() => {
     if (base == null) return;
@@ -243,9 +265,11 @@ export default function SensitivityCharts({
     const values = [
       ...new Set(
         FACTORS.map((f) =>
-          param === 'rps'
-            ? Math.max(0.05, Math.round(base * f * 100) / 100)
-            : Math.max(1, Math.round(base * f))
+          f === 1
+            ? base
+            : param === 'rps'
+              ? Math.round(base * f * 10000) / 10000
+              : Math.max(1, Math.round(base * f))
         )
       ),
     ];
@@ -255,8 +279,9 @@ export default function SensitivityCharts({
           .previewCalculation(withValue(input, param, value, gpuId, platformId), controller.signal)
           .then(
             (response): Point => {
-              const best = response.selected ?? response.candidates?.[0];
-              const details = best?.result ?? response.result ?? best;
+              const candidates = resultRows(response);
+              const best = candidates.find((row) => row.isSelected) ?? candidates[0];
+              const details = best ?? response.result;
               const own = input.scenario === 'OWN_EQUIPMENT';
               const memory = details?.memory;
               const tco = best?.totalTcoRub ?? details?.cost?.totalTcoRub;
@@ -271,17 +296,17 @@ export default function SensitivityCharts({
                 servers: best?.servers ?? details?.placement?.servers,
               };
             },
-            (): Point => ({ x: value, base: value === base, fits: false })
+            (): Point => ({ x: value, base: value === base, fits: false, failed: true })
           )
       )
     ).then(
-      (points) => !controller.signal.aborted && setState({ param, points }),
-      () => !controller.signal.aborted && setState({ param, error: 'Не удалось посчитать' })
+      (points) => !controller.signal.aborted && setState({ key, points }),
+      () => !controller.signal.aborted && setState({ key, error: 'Не удалось посчитать' })
     );
     return () => controller.abort();
-  }, [base, input, param, gpuId, platformId]);
+  }, [base, input, param, gpuId, platformId, key]);
 
-  const current = state?.param === param ? state : null;
+  const current = state?.key === key ? state : null;
   const points = current?.points;
 
   return (
@@ -291,9 +316,10 @@ export default function SensitivityCharts({
           Что будет, если изменить нагрузку
           <InfoHint label="Как считается">
             Тот же расчёт для этой же GPU и этого же сервера, меняется только один параметр: от
-            четверти до четырёх текущих значений. Остальное как в расчёте, настройки текущие. В
-            историю точки не сохраняются. Пустая точка – не укладывается в память, задержку или
-            имеющееся оборудование.
+            четверти до четырёх текущих значений. Используются текущие настройки. При автоматическом
+            подборе батч может меняться. На вкладке «Батч» задаём его вручную. В историю точки не
+            сохраняются. Пустая точка – не укладывается в память, задержку или имеющееся
+            оборудование.
           </InfoHint>
         </h3>
         <ToggleGroup
@@ -322,15 +348,22 @@ export default function SensitivityCharts({
         </p>
       ) : (
         <>
+          {points.some((p) => p.failed) && (
+            <p role="alert" className="text-sm text-destructive-text">
+              Не удалось рассчитать часть значений. Пропуски на графиках не означают, что сервер не
+              справится.
+            </p>
+          )}
           <div className="grid gap-3 md:grid-cols-3">
             <LineChart
-              title="Видеопамять: нужно и есть"
+              title="Видеопамять"
               unit="ГБ"
               xUnit={meta.unit}
               points={points}
               value={(p) => p.needGb}
               refValue={(p) => p.haveGb}
-              refLabel="есть"
+              refLabel="есть на картах"
+              valueLabel="нужно модели"
             />
             <LineChart
               title="Первый токен (TTFT)"
@@ -344,7 +377,7 @@ export default function SensitivityCharts({
               unit="млн ₽"
               xUnit={meta.unit}
               points={points}
-              value={(p) => p.tcoMln}
+              value={(p) => (p.fits ? p.tcoMln : null)}
             />
           </div>
           <details className="text-sm">
@@ -369,12 +402,14 @@ export default function SensitivityCharts({
               <tbody>
                 {points.map((p) => (
                   <tr key={p.x} className={p.base ? 'font-semibold' : undefined}>
-                    <td className="py-1 pr-4">{fmt(p.x, 2)}</td>
+                    <td className="py-1 pr-4">{fmt(p.x, 3)}</td>
                     <td className="py-1 pr-4">{fmt(p.needGb)}</td>
                     <td className="py-1 pr-4">{fmt(p.haveGb)}</td>
                     <td className="py-1 pr-4">{fmt(p.ttftMs, 0)}</td>
                     <td className="py-1 pr-4">{fmt(p.servers, 0)}</td>
-                    <td className="py-1 pr-4">{p.fits ? fmt(p.tcoMln, 2) : 'не укладывается'}</td>
+                    <td className="py-1 pr-4">
+                      {p.failed ? 'Ошибка расчёта' : p.fits ? fmt(p.tcoMln, 3) : 'не укладывается'}
+                    </td>
                   </tr>
                 ))}
               </tbody>

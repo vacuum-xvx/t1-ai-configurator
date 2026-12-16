@@ -36,7 +36,7 @@ public class StandWorkerController {
     @PostMapping("/jobs/claim")
     public ResponseEntity<WorkerJobAssignmentDto> claimJob(@Valid @RequestBody WorkerJobClaimRequestDto dto) {
         presenceService.seen(dto.getWorkerId(), dto.getHfToken());
-        WorkerJobAssignmentDto assignment = workerService.claimNextJob(dto.getWorkerId());
+        WorkerJobAssignmentDto assignment = workerService.claimNextJob(dto.getWorkerId(), dto.isClusterCapable());
         if (assignment == null) {
             return ResponseEntity.noContent().build();
         }

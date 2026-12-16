@@ -72,8 +72,8 @@ public class GpuConfigurationController {
     @Operation(
             summary = "Создать конфигурацию или сборку",
             description = """
-                    PRESET — готовая конфигурация GPU.
-                    BUILD — сборка с моделью, параметрами параллелизма
+                    PRESET – готовая конфигурация GPU.
+                    BUILD – сборка с моделью, параметрами параллелизма
                     и хотя бы одним тестом с TTFT p99 и TPOT p99.
                     """
     )

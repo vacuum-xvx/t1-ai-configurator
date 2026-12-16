@@ -167,7 +167,7 @@ function QueueTab() {
             unit="шт."
             min={1}
             onChange={set('maxActivePerUser')}
-            hint="В очереди и выполняются одновременно. Новую заявку сверх лимита создать нельзя — человек увидит причину."
+            hint="В очереди и выполняются одновременно. Новую заявку сверх лимита создать нельзя – человек увидит причину."
           />
           <NumberRow
             id="q-day"
@@ -184,7 +184,7 @@ function QueueTab() {
             unit="мин"
             min={1}
             onChange={set('runTimeoutMin')}
-            hint="RUN_TIMEOUT агента. Прогон дольше — ошибка «таймаут» и повтор, если он включён."
+            hint="RUN_TIMEOUT агента. Прогон дольше – ошибка «таймаут» и повтор, если он включён."
           />
           <NumberRow
             id="q-retry"
@@ -211,7 +211,7 @@ function QueueTab() {
       <div className="flex flex-col gap-4 min-w-0">
         <Card
           title={`Очередь сейчас · ${active.length}`}
-          sub={`Свободных стендов: ${freeStands}. Порядок — как их заберут агенты.`}
+          sub={`Свободных стендов: ${freeStands}. Порядок – как их заберут агенты.`}
           actions={
             <Button
               variant="outline"
@@ -259,7 +259,7 @@ function QueueTab() {
 
         <Card
           title="Загрузка по людям"
-          sub="Заявки в работе из лимита и сколько создано сегодня. Красная полоса — человек упёрся в лимит."
+          sub="Заявки в работе из лимита и сколько создано сегодня. Красная полоса – человек упёрся в лимит."
           actions={
             <div className="relative w-56">
               <Icon
@@ -508,7 +508,7 @@ function SchedulePicker({ src, onSave }) {
             <Icon icon="solar:clock-circle-linear" className="mt-0.5 shrink-0" />
             {draft.mode === 'manual' && 'Только по кнопке «Запустить»'}
             {draft.mode === 'release' &&
-              'Результаты MLPerf выходят релизами (v5.0, v5.1…) пару раз в год. Каждый день проверяем, не вышел ли новый, — и сразу импортируем'}
+              'Результаты MLPerf выходят релизами (v5.0, v5.1…) пару раз в год. Каждый день проверяем, не вышел ли новый, – и сразу импортируем'}
             {draft.mode === 'days' &&
               (invalid ? 'Выберите хотя бы один день' : `Следующий запуск: ${next}`)}
           </div>
@@ -597,7 +597,7 @@ function ImportsTab() {
         title: `Импорт ${src.title} выполнен`,
         body:
           r.added || r.changed
-            ? `Новых: ${r.added}, изменено: ${r.changed}${src.autoApply ? ' — применено' : ' — проверьте и примените'}`
+            ? `Новых: ${r.added}, изменено: ${r.changed}${src.autoApply ? ' – применено' : ' – проверьте и примените'}`
             : 'Изменений нет',
         kind: r.added || r.changed ? 'info' : 'success',
         href: 'service/imports',
@@ -895,7 +895,7 @@ function AlertsTab() {
             unit="мин"
             min={1}
             onChange={set('agentSilentMin')}
-            hint="Агент опрашивает API каждые 10 с. Тишина дольше порога — повод проверить сеть или контейнер."
+            hint="Агент опрашивает API каждые 10 с. Тишина дольше порога – повод проверить сеть или контейнер."
           />
           <NumberRow
             id="al-queue"

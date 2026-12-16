@@ -19,16 +19,23 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
 
     List<StandJob> findAllByOrderByCreatedAtDescIdDesc();
 
+    @Query(value = """
+            SELECT DISTINCT ON (lower(cluster_plan->>'name')) * FROM stand_jobs
+            WHERE cluster_plan IS NOT NULL
+            ORDER BY lower(cluster_plan->>'name'), id DESC
+            """, nativeQuery = true)
+    List<StandJob> latestClusters();
+
     /** Незавершённые заявки на ту же конфигурацию: вторую такую не создаём. */
     @Query("""
-            SELECT j.id FROM StandJob j
+            SELECT j FROM StandJob j
             WHERE j.model.id = :modelId AND j.gpu.id = :gpuId AND j.tp = :tp
               AND UPPER(j.weightsPrecision) = UPPER(:weightsPrecision)
               AND UPPER(j.kvPrecision) = UPPER(:kvPrecision)
               AND j.status IN :statuses
             ORDER BY j.id
             """)
-    List<Long> findActiveSameVariant(
+    List<StandJob> findActiveSameVariant(
             @Param("modelId") Long modelId,
             @Param("gpuId") Long gpuId,
             @Param("tp") Integer tp,
@@ -47,12 +54,13 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
 
     long countByAuthorId(Long authorId);
 
-    @EntityGraph(attributePaths = {"calculation", "stand", "targetStand", "model", "gpu", "platform"})
-    @Query("""
-            SELECT j FROM StandJob j
-            WHERE j.stand.id = :standId OR j.targetStand.id = :standId
-            ORDER BY j.createdAt DESC, j.id DESC
-            """)
+    @Query(value = """
+            SELECT j.* FROM stand_jobs j
+            WHERE j.stand_id = :standId OR j.target_stand_id = :standId OR EXISTS (
+                SELECT 1 FROM jsonb_array_elements(j.cluster_plan->'nodes') AS node
+                WHERE CAST(node->>'standId' AS bigint) = :standId)
+            ORDER BY j.created_at DESC, j.id DESC
+            """, nativeQuery = true)
     List<StandJob> findRecentForStand(@Param("standId") Long standId, Pageable page);
 
     @Query("""
@@ -97,11 +105,12 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
             FROM stand_jobs
             WHERE status = 'ASSIGNED'
               AND assigned_executor IN ('SSH', 'HTTP_API')
+              AND (cluster_plan IS NULL OR :clusterCapable)
             ORDER BY assigned_at, id
             LIMIT 1
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
-    Optional<StandJob> lockNextAssignedForWorker();
+    Optional<StandJob> lockNextAssignedForWorker(@Param("clusterCapable") boolean clusterCapable);
 
     @Query(value = """
             SELECT *
@@ -116,6 +125,7 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
 
     long countByStandIdAndStatus(Long standId, StandJobStatus status);
 
+    @Query("select count(j) from StandJob j join j.reservedStands s where s.id = :standId and j.status in :statuses")
     long countByStandIdAndStatusIn(Long standId, Collection<StandJobStatus> statuses);
 
     List<StandJob> findByStandIdAndStatusIn(Long standId, Collection<StandJobStatus> statuses);
@@ -135,10 +145,8 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
     List<Object[]> countGroupedByStandAndStatus(@Param("status") StandJobStatus status);
 
     @Query("""
-            SELECT j.stand.id, COUNT(j)
-            FROM StandJob j
-            WHERE j.stand IS NOT NULL AND j.status IN :statuses
-            GROUP BY j.stand.id
+            SELECT s.id, COUNT(j) FROM StandJob j JOIN j.reservedStands s
+            WHERE j.status IN :statuses GROUP BY s.id
             """)
     List<Object[]> countGroupedByStandAndStatuses(@Param("statuses") Collection<StandJobStatus> statuses);
 
@@ -158,7 +166,7 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
             SET j.status = :failed,
                 j.finishedAt = :finishedAt,
                 j.error = :error
-            WHERE j.status = :running
+            WHERE j.status = :running AND j.clusterPlan IS NULL
               AND j.startedAt < :timeout
             """)
     int failTimedOutJobs(

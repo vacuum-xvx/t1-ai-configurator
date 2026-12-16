@@ -197,7 +197,10 @@ public class CalculationExecutionService {
                         || platform.getId().equals(explicitPlatformId))
                 .toList();
         List<BenchmarkTest> benchmarkTests = mergeBenchmarkTests(
-                benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc(),
+                // Подбор считает модель целиком в видеопамяти: замеры с выгрузкой в ОЗУ не опора
+                benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc().stream()
+                        .filter(test -> test == null || !test.isOffloaded())
+                        .toList(),
                 ownConfiguration
         );
 
@@ -595,7 +598,9 @@ public class CalculationExecutionService {
                         null,
                         null,
                         code,
-                        error
+                        error,
+                        null,
+                        null
                 ));
                 continue;
             }
@@ -630,7 +635,9 @@ public class CalculationExecutionService {
                             platform.getName(),
                             null,
                             "MISSING_PLATFORM_DATA",
-                            error
+                            error,
+                            null,
+                            null
                     ));
                 }
 
@@ -694,7 +701,9 @@ public class CalculationExecutionService {
                                 null,
                                 memoryResult.selectedGpuCount(),
                                 "PLATFORM_NOT_FOUND",
-                                "Не найдена совместимая серверная платформа"
+                                "Не найдена совместимая серверная платформа",
+                                null,
+                                null
                         ));
                     }
                     continue;
@@ -1093,9 +1102,9 @@ public class CalculationExecutionService {
                 code = "PLATFORM_NOT_FOUND";
 
                 message = "Не найдена совместимая серверная платформа: "
-                        + "форм-фактор GPU — "
+                        + "форм-фактор GPU – "
                         + (gpu == null ? "неизвестен" : gpu.getFormFactor())
-                        + ", требуется GPU-слотов — "
+                        + ", требуется GPU-слотов – "
                         + candidate.selectedGpuCount();
 
             } else {
@@ -1116,7 +1125,9 @@ public class CalculationExecutionService {
                             platform == null ? null : platform.getName(),
                             candidate.selectedGpuCount(),
                             code,
-                            message
+                            message,
+                            "MEMORY_NOT_FIT".equals(code) ? candidate.missingMemoryGb() : null,
+                            "MEMORY_NOT_FIT".equals(code) ? candidate.weightsGb() : null
                     )
             );
         }
@@ -2119,7 +2130,9 @@ public class CalculationExecutionService {
                 platform == null ? null : platform.getName(),
                 result == null ? null : result.selectedGpuCount(),
                 code,
-                reason == null ? "Конфигурация не прошла проверку" : reason
+                reason == null ? "Конфигурация не прошла проверку" : reason,
+                "MEMORY_NOT_FIT".equals(code) && result != null ? result.missingMemoryGb() : null,
+                "MEMORY_NOT_FIT".equals(code) && result != null ? result.weightsGb() : null
         );
     }
 

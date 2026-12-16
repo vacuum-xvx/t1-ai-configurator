@@ -196,27 +196,27 @@ export function Tuner({ title, initial, baseTco, onClose, onSave, onTest }) {
             <div>
               <div className="text-slate-500">Кластер</div>
               <div className="font-semibold text-sm text-slate-900 mt-0.5">
-                {r.servers ?? '—'} серв. · {r.cards ?? '—'} карт
+                {r.servers ?? '–'} серв. · {r.cards ?? '–'} карт
               </div>
             </div>
             <div>
               <div className="text-slate-500">Поток</div>
               <div className="font-semibold text-sm text-slate-900 mt-0.5">
-                {r.holds ? `${num(r.holds, 1)} RPS` : '—'}
+                {r.holds ? `${num(r.holds, 1)} RPS` : '–'}
               </div>
             </div>
             <div>
               <div className="text-slate-500">TTFT / TPOT</div>
               <div className="font-semibold text-sm text-slate-900 mt-0.5">
-                {r.ttft && r.tpot ? `${r.ttft} / ${r.tpot} мс` : '—'}
+                {r.ttft && r.tpot ? `${r.ttft} / ${r.tpot} мс` : '–'}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Две широкие симметричные колонки (по ~440px каждая) — ничего не зажимается */}
+        {/* Две широкие симметричные колонки (по ~440px каждая) – ничего не зажимается */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-          {/* Левая колонка: GPU, точность весов, KV-кэш и TP — каждый блок на всю ширину колонки */}
+          {/* Левая колонка: GPU, точность весов, KV-кэш и TP – каждый блок на всю ширину колонки */}
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 flex flex-col justify-between gap-4">
             <Choice
               id="tuner-gpu-select"

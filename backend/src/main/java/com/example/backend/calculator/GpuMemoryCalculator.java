@@ -19,14 +19,21 @@ public class GpuMemoryCalculator {
     private static final List<Integer> GPU_COUNTS = List.of(1, 2, 4, 8);
 
     public PlacementCalculation calculatePlacement(MemoryCalculationInput input) {
-        return calculatePlacements(input, false).getFirst();
+        return calculatePlacements(input, PlacementMode.FIRST).getFirst();
     }
 
     public List<PlacementCalculation> calculatePlacementVariants(MemoryCalculationInput input) {
-        return calculatePlacements(input, true);
+        return calculatePlacements(input, PlacementMode.ALL);
     }
 
-    private List<PlacementCalculation> calculatePlacements(MemoryCalculationInput input, boolean allFitting) {
+    /** В каталоге нужен минимальный TP и фактическая проверка каждого столбца, включая большие TP. */
+    public PlacementCalculation calculateCatalogPlacement(MemoryCalculationInput input) {
+        return calculatePlacements(input, PlacementMode.CATALOG).getFirst();
+    }
+
+    public enum PlacementMode { FIRST, ALL, CATALOG }
+
+    public List<PlacementCalculation> calculatePlacements(MemoryCalculationInput input, PlacementMode mode) {
 
         if (input == null) {
             throw new IllegalArgumentException( "Параметры расчёта не заданы");
@@ -104,10 +111,16 @@ public class GpuMemoryCalculator {
                         List.copyOf(allowed),
                         message
                 ));
-                if (!allFitting) {
+                if (mode == PlacementMode.FIRST) {
                     return fitting;
                 }
             }
+        }
+
+        if (mode == PlacementMode.CATALOG && !fitting.isEmpty()) {
+            PlacementCalculation first = fitting.getFirst();
+            return List.of(new PlacementCalculation(true, first.selectedGpuCount(),
+                    first.selectedCalculation(), List.copyOf(attempts), List.copyOf(allowed), first.message()));
         }
 
         if (!fitting.isEmpty()) {

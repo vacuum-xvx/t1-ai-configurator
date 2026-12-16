@@ -40,7 +40,7 @@ export function GpuApiLookup({ query, select }) {
       logAction('Каталог', 'Добавил GPU из gpu-specs', row.name, item.summary);
     }
     toast.success(`${row.name} добавлена в каталог`, {
-      description: row.price ? undefined : 'Цены нет — укажите её в каталоге, чтобы считать TCO',
+      description: row.price ? undefined : 'Цены нет – укажите её в каталоге, чтобы считать TCO',
     });
     select(row.name);
   }
@@ -81,7 +81,7 @@ export function GpuApiLookup({ query, select }) {
       <div className="px-3 py-4 text-center text-xs text-muted-foreground leading-relaxed">
         {state.offline
           ? `gpu-specs недоступен (нет сети), в локальной копии «${query}» нет.`
-          : `В gpu-specs «${query}» нет — проверьте название.`}
+          : `В gpu-specs «${query}» нет – проверьте название.`}
         <br />
         Выберите «Своя конфигурация» и опишите оборудование вручную.
       </div>
@@ -91,7 +91,7 @@ export function GpuApiLookup({ query, select }) {
   return (
     <div className="flex flex-col gap-0.5">
       <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted-foreground">
-        {state.offline ? 'Сети нет — из локальной копии gpu-specs' : 'Найдено в gpu-specs'}
+        {state.offline ? 'Сети нет – из локальной копии gpu-specs' : 'Найдено в gpu-specs'}
       </div>
       {state.items.map((item) => (
         <div

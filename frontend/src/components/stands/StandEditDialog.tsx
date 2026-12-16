@@ -1,3 +1,10 @@
+import {
+  engineCheckHint,
+  enginePortHint,
+  managementHint,
+  platformHint,
+  validEnginePort,
+} from './standHints';
 import { useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
@@ -121,6 +128,7 @@ function StandEditBody({
     if (parsed.apiKey) setApiKey(parsed.apiKey);
   }
   const [sshHost, setSshHost] = useState(stand.ssh?.host ?? stand.host);
+  const [enginePort, setEnginePort] = useState(String(stand.ssh?.enginePort ?? 8000));
   const [sshPort, setSshPort] = useState(String(stand.ssh?.port ?? 22));
   const [sshUser, setSshUser] = useState(stand.ssh?.user ?? 'root');
   const [sshAuthType, setSshAuthType] = useState<StandSshAuthType>(stand.ssh?.authType ?? 'KEY');
@@ -169,6 +177,7 @@ function StandEditBody({
     (viaApi && (apiUrl.trim() !== (stand.api?.url ?? '') || Boolean(apiKey.trim()))) ||
     (viaSsh &&
       (sshHost.trim() !== (stand.ssh?.host ?? stand.host) ||
+        enginePort !== String(stand.ssh?.enginePort ?? 8000) ||
         sshPort !== String(stand.ssh?.port ?? 22) ||
         sshUser.trim() !== (stand.ssh?.user ?? 'root') ||
         sshAuthType !== (stand.ssh?.authType ?? 'KEY') ||
@@ -192,6 +201,8 @@ function StandEditBody({
       setError(message);
       return null;
     };
+    if (viaSsh && !validEnginePort(enginePort))
+      return fail('Порт движка должен быть целым числом от 1 до 65535');
     if (!name.trim()) return fail('Укажите название');
     if (!stand.isSimulator && !gpuId) return fail('Выберите GPU');
     if (!stand.isSimulator && (!Number.isInteger(parsedGpuCount) || parsedGpuCount < 1))
@@ -224,12 +235,13 @@ function StandEditBody({
       modelIds: showModelScope && scope === 'models' ? selectedModelIds : [],
       gpuId: stand.isSimulator ? null : gpuId,
       gpuCount: stand.isSimulator ? 0 : parsedGpuCount,
-      platformId: platformId !== 'none' ? Number(platformId) : null,
+      platformId: !stand.isSimulator && platformId !== 'none' ? Number(platformId) : null,
       hardwareDescription: stand.hardwareDescription ?? null,
       engineImageId,
       engineImageRef,
       sshEnabled: viaSsh,
       sshHost: viaSsh ? sshHost.trim() : null,
+      sshEnginePort: viaSsh ? Number(enginePort) : null,
       sshPort: viaSsh ? Number(sshPort) || 22 : null,
       sshUser: viaSsh ? sshUser.trim() || 'root' : null,
       sshAuthType: viaSsh ? sshAuthType : null,
@@ -378,28 +390,28 @@ function StandEditBody({
             </Field>
           </div>
         )}
-        <Field className="sm:max-w-md">
-          <span className="flex items-center gap-1.5">
-            <FieldLabel htmlFor="edit-platform">Сборка</FieldLabel>
-            <InfoHint>
-              В какой сервер установлены GPU. Нужна, чтобы результат теста попал в расчёт TCO для
-              этой конфигурации. Можно не указывать.
-            </InfoHint>
-          </span>
-          <Select value={platformId} onValueChange={setPlatformId}>
-            <SelectTrigger id="edit-platform">
-              <SelectValue placeholder="Не выбрана" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Не выбрана</SelectItem>
-              {platforms.map((p) => (
-                <SelectItem key={p.id} value={String(p.id)}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        {/* У симулятора нет сервера – привязывать нечего */}
+        {!stand.isSimulator && (
+          <Field className="sm:max-w-md">
+            <span className="flex items-center gap-1.5">
+              <FieldLabel htmlFor="edit-platform">Сервер из каталога</FieldLabel>
+              <InfoHint>{platformHint}</InfoHint>
+            </span>
+            <Select value={platformId} onValueChange={setPlatformId}>
+              <SelectTrigger id="edit-platform">
+                <SelectValue placeholder="Не выбрана" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Не выбрана</SelectItem>
+                {platforms.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
       </Section>
 
       {/* Подключение */}
@@ -529,17 +541,31 @@ function StandEditBody({
                 />
               )}
             </Field>
+            <Field className="max-w-48">
+              <span className="flex items-center gap-1.5">
+                <FieldLabel htmlFor="edit-engine-port">Порт движка</FieldLabel>
+                <InfoHint>{enginePortHint}</InfoHint>
+              </span>
+              <Input
+                id="edit-engine-port"
+                type="number"
+                min={1}
+                max={65535}
+                value={enginePort}
+                onChange={(e) => setEnginePort(e.target.value)}
+              />
+            </Field>
             <div className="flex flex-col gap-2.5">
               <label className="flex items-center gap-2.5 text-sm">
                 <Switch checked={sshAutoManage} onCheckedChange={setSshAutoManage} />
                 Сервис сам готовит стенд
-                <InfoHint>
-                  Сервис сам ставит то, что нужно для GPU в Docker (для NVIDIA – Container Toolkit),
-                  скачивает образ, запускает движок и перезапускает его при смене модели или образа.
-                  Нужен root или sudo без пароля. Выключите, если ставить пакеты нельзя или движком
-                  управляете вы сами – тогда тесты пойдут на уже запущенном движке.
-                </InfoHint>
+                <InfoHint>{managementHint}</InfoHint>
               </label>
+              {!sshAutoManage && (
+                <p className="text-xs leading-5 text-muted-foreground break-words">
+                  {engineCheckHint(enginePort)}
+                </p>
+              )}
             </div>
           </div>
         )}

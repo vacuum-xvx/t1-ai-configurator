@@ -36,8 +36,18 @@ const listeners = new Set<() => void>();
 function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Problem[] {
   const list: Problem[] = [];
   const now = Date.now();
+  if (!s.stands || !s.jobs || !s.workers)
+    list.push({
+      key: 'partial',
+      level: 'warn',
+      title: 'Не удалось получить часть данных',
+      detail: [!s.stands && 'Стенды', !s.jobs && 'Заявки', !s.workers && 'Исполнители']
+        .filter(Boolean)
+        .join(' · '),
+      to: '/service',
+    });
   for (const stand of s.stands ?? []) {
-    if (stand.status === 'OFFLINE') {
+    if (stand.status === 'OFFLINE' && stand.acceptingJobs) {
       list.push({
         key: 'stand-' + stand.id,
         level: 'error',
@@ -51,8 +61,15 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
   }
   const jobs = s.jobs ?? [];
   const waiting = jobs.filter((job) => job.status === 'QUEUED');
-  const free = (s.stands ?? []).filter((stand) => stand.status === 'ONLINE' && stand.acceptingJobs);
-  if (waiting.length > 0 && free.length === 0) {
+  const free = (s.stands ?? []).filter(
+    (stand) =>
+      stand.status === 'ONLINE' &&
+      stand.acceptingJobs &&
+      !stand.runningJobsCount &&
+      !stand.cleanupRequired &&
+      !stand.gpuBusyReason
+  );
+  if (waiting.length > 0 && s.stands && free.length === 0) {
     list.push({
       key: 'queue',
       level: 'warn',
@@ -68,16 +85,24 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
       key: 'failed',
       level: 'warn',
       title: `Тестов упало за сутки: ${failed.length}`,
-      detail: failed[0].error?.slice(0, 120) ?? undefined,
+      // Под общим числом – только последняя: подписываем, чья это ошибка, чтобы не казалась общей
+      detail: failed[0].error
+        ? `Последняя – №${failed[0].id}${failed[0].variant?.model?.name ? ', ' + failed[0].variant.model.name : ''}: ` +
+          failed[0].error.slice(0, 600)
+        : undefined,
       to: '/tests',
     });
   }
-  if (s.workers && s.workers.online === 0 && (s.stands?.length ?? 0) > 0) {
+  if (
+    s.workers?.online === 0 &&
+    (s.stands?.some((s) => s.ssh?.enabled || s.api?.enabled) || waiting.some((j) => j.clusterPlan))
+  ) {
     list.push({
       key: 'workers',
       level: 'error',
-      title: 'Запуск тестов выключен',
-      detail: 'Сервис benchmark-worker не на связи – заявки ждут в очереди.',
+      title: 'Нет связи с benchmark-worker',
+      detail:
+        'Для запуска по SSH и API нужен исполнитель. Стенды с собственным агентом могут работать отдельно.',
       to: '/service',
     });
   }
@@ -90,7 +115,7 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
         key: 'price-' + source.name,
         level: 'warn',
         title: 'Прайс не загрузился: ' + (source.title ?? source.name),
-        detail: source.error.slice(0, 120),
+        detail: source.error.slice(0, 600),
         to: '/service',
       });
     } else if (source.fetchedAt && now - Date.parse(source.fetchedAt) > 2 * DAY_MS) {

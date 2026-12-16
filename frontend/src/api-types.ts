@@ -136,6 +136,8 @@ export interface BenchmarkTest {
   gpuUtilizationPct?: number | null;
   gpuPowerWatts?: number | null;
   executionMode?: string | null;
+  /** Часть весов была в ОЗУ, ГБ на карту; такие замеры не калибруют расчёт. */
+  cpuOffloadGb?: number | null;
   sourceType?: string | null;
   sourceUrl?: string | null;
   measuredAt?: string | null;
@@ -353,6 +355,10 @@ export interface RejectedCandidate {
   tp?: number | null;
   code?: string | null;
   reason?: string | null;
+  /** Не хватает видеопамяти, ГБ (только MEMORY_NOT_FIT; в старых расчётах нет). */
+  missingMemoryGb?: number | null;
+  /** Вес модели при этой точности, ГБ. */
+  weightsGb?: number | null;
 }
 
 export interface CalculationDetails {
@@ -607,6 +613,9 @@ export interface StandSshConfig {
   status: StandChannelStatus;
   checkedAt?: string | null;
   lastError?: string | null;
+  /** ОЗУ стенда по SSH-проверке, ГБ; null – ещё не проверяли. */
+  ramTotalGb?: number | null;
+  ramAvailableGb?: number | null;
 }
 
 export interface StandApiConfig {
@@ -850,7 +859,25 @@ interface StandEquipment {
 
 export type StandBenchTool = 'VLLM_BENCH' | 'GUIDELLM';
 
+export interface ClusterPlan {
+  name: string;
+  nodes: { standId: number; address: string }[];
+  bandwidthGbps: number;
+  latencyUs: number;
+}
+
+export interface PipelineEstimate {
+  suggestedTp: number | null;
+  weightsGb: number;
+  kvGb: number;
+  availableGb: number;
+  prefillNetworkMs: number;
+  decodeNetworkMs: number;
+  fits: boolean;
+}
+
 export interface StandJobInput {
+  clusterPlan?: ClusterPlan | null;
   calculationId: number | null;
   targetStandId?: number | null;
   /** Чем мерить; без поля – vllm bench serve. */
@@ -863,6 +890,8 @@ export interface StandJobInput {
     tp: number | null;
     weightsPrecision?: string | null;
     kvPrecision?: string | null;
+    /** Выгрузка весов в ОЗУ, ГБ на карту (vLLM --cpu-offload-gb); только SSH-стенд. */
+    cpuOffloadGb?: number | null;
   };
   load: {
     inputTokens: number | null;
@@ -942,6 +971,7 @@ export interface GpuModelsQuery {
 
 /** Ответ GET /gpus/{id}/models: проверка совместимости по памяти и оценка скорости. */
 export interface GpuModelFit {
+  attempts?: { gpuCount: number; fits: boolean; message?: string | null }[];
   modelId: number;
   modelName: string;
   compatible: boolean;
