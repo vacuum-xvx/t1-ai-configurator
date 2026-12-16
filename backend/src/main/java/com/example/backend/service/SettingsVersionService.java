@@ -141,6 +141,10 @@ public class SettingsVersionService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Место под сеть и питание – не больше 10U");
             }
 
+            if ("cluster_network_gbps".equals(key) && setting.value().signum() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Скорость сети между серверами должна быть больше 0");
+            }
+
             if ("n_plus_one".equals(key) && setting.value().compareTo(java.math.BigDecimal.ONE) > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "N+1 должен иметь значение 0 или 1");
             }

@@ -47,6 +47,8 @@ public class MemoryCalculationService {
     private static final BigDecimal THOUSAND = new BigDecimal("1000");
     private static final BigDecimal MAX_PARAMS_MRD = new BigDecimal("2000");
     private static final MathContext MC = MathContext.DECIMAL128;
+    /** Больше серверов на одну копию не пробуем – столько же узлов допускает тест на кластере. */
+    static final int MAX_PIPELINE_SERVERS = 16;
 
     private final AiModelRepository modelRepository;
     private final GpuRepository gpuRepository;
@@ -59,11 +61,11 @@ public class MemoryCalculationService {
     private final GpuPerformanceCalculator performanceCalculator = new GpuPerformanceCalculator();
 
     private MemoryCalculationResult calculateForGpu(MemoryCalculationRequest request, ModelParameters model, Gpu gpu, Map<String, BigDecimal> settings) {
-        return calculateForGpu(request, model, gpu, settings, PlacementMode.FIRST).getFirst();
+        return calculateForGpu(request, model, gpu, settings, PlacementMode.FIRST, false).getFirst();
     }
 
     private List<MemoryCalculationResult> calculateForGpu(MemoryCalculationRequest request, ModelParameters model,
-            Gpu gpu, Map<String, BigDecimal> settings, PlacementMode mode) {
+            Gpu gpu, Map<String, BigDecimal> settings, PlacementMode mode, boolean allowPipeline) {
 
         if (model.layersCount() <= 0 || model.attentionHeads() <= 0 || model.kvHeads() <= 0 || model.headSize() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Архитектурные параметры модели должны быть больше нуля");
@@ -104,7 +106,8 @@ public class MemoryCalculationService {
                 gpu.getVramGb(),
                 gpu.getSupportedPrecisions(),
                 reserve,
-                memoryShare
+                memoryShare,
+                model.totalLayersCount()
         );
 
         List<PlacementCalculation> placements;
@@ -122,6 +125,24 @@ public class MemoryCalculationService {
                     ));
             }
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+
+        // Копия на нескольких серверах (TP внутри сервера, PP между ними) – её можно запустить на кластере.
+        // В подборе (ALL) – все такие варианты наравне с обычными; иначе – только если в один сервер не влезло
+        if (allowPipeline) {
+            boolean anyFits = placements.stream().anyMatch(PlacementCalculation::fits);
+            List<PlacementCalculation> pipeline = mode == PlacementMode.ALL
+                    ? calculator.calculatePipelineVariants(input, MAX_PIPELINE_SERVERS)
+                    : anyFits ? List.of() : java.util.stream.Stream.ofNullable(
+                            calculator.calculatePipelinePlacement(input, MAX_PIPELINE_SERVERS)).toList();
+            if (!pipeline.isEmpty()) {
+                List<PlacementCalculation> merged = new ArrayList<>();
+                if (anyFits) {
+                    merged.addAll(placements);
+                }
+                merged.addAll(pipeline);
+                placements = merged;
+            }
         }
 
         return placements.stream()
@@ -212,7 +233,7 @@ public class MemoryCalculationService {
                             model.activeParametersCount(),
                             weightBytesPerElement,
                             selected.totalKvBytes(),
-                            gpuCount,
+                            selected.tensorParallel(),
                             request.getSessions(),
                             request.getInputTokens(),
                             bandwidth,
@@ -233,6 +254,19 @@ public class MemoryCalculationService {
         BigDecimal tpotMs = performance.tpotSeconds() == null ? null : performance.tpotSeconds().multiply(THOUSAND, MC);
         BigDecimal ttftSeconds = performance.ttftSeconds();
         BigDecimal outputTokensPerSecond = performance.outputTokensPerSecond();
+        int stages = selected.pipelineStages();
+        if (stages > 1) {
+            // Серверы копии работают по очереди: каждый токен проходит все, между ними – сеть
+            PipelineNetwork network = pipelineNetwork(model, request, stages, settings);
+            if (tpotMs != null) {
+                tpotMs = tpotMs.add(network.decodeMs(), MC);
+                outputTokensPerSecond = BigDecimal.valueOf(request.getSessions())
+                        .multiply(THOUSAND, MC).divide(tpotMs, MC);
+            }
+            if (ttftSeconds != null) {
+                ttftSeconds = ttftSeconds.add(network.prefillMs().divide(THOUSAND, MC), MC);
+            }
+        }
         BigDecimal serverPowerKw = performance.serverPowerKw();
 
         String tpotStatus;
@@ -329,8 +363,30 @@ public class MemoryCalculationService {
                         ),
                 rackLimitKw,
                 rackPowerStatus,
-                attempts
+                attempts,
+                stages
         );
+    }
+
+    record PipelineNetwork(BigDecimal prefillMs, BigDecimal decodeMs) {}
+
+    /**
+     * Сеть между серверами копии – та же оценка, что у теста на кластере (StandJobService.previewCluster):
+     * на каждом из (PP − 1) переходов задержка плюс передача активаций всех сессий в BF16.
+     * Скорость и задержка сети берутся из настроек.
+     */
+    PipelineNetwork pipelineNetwork(ModelParameters model, MemoryCalculationRequest request, int stages,
+            Map<String, BigDecimal> settings) {
+        BigDecimal gbps = setting("cluster_network_gbps", "100", settings);
+        BigDecimal latencyMs = setting("cluster_network_latency_us", "10", settings).divide(THOUSAND, MC);
+        BigDecimal hops = BigDecimal.valueOf(stages - 1L);
+        BigDecimal bytes = BigDecimal.valueOf(2L * model.attentionHeads() * model.headSize() * request.getSessions());
+        // байты → биты, Гбит/с → бит/мс
+        BigDecimal transmitMs = gbps.signum() <= 0 ? BigDecimal.ZERO
+                : bytes.multiply(BigDecimal.valueOf(8)).divide(gbps.multiply(new BigDecimal("1000000")), MC);
+        return new PipelineNetwork(
+                hops.multiply(latencyMs.add(transmitMs.multiply(BigDecimal.valueOf(request.getInputTokens()), MC)), MC),
+                hops.multiply(latencyMs.add(transmitMs), MC));
     }
 
     private boolean isGpuPrecisionError(IllegalArgumentException ex) {
@@ -445,7 +501,8 @@ public class MemoryCalculationService {
                         model.getAttentionHeads(),
                         model.getKvHeads(),
                         model.getHeadSize(),
-                        maxContext
+                        maxContext,
+                        model.getLayersCount()
                 );
 
                 result = calculateForGpu(
@@ -540,7 +597,8 @@ public class MemoryCalculationService {
                     model.getAttentionHeads(),
                     model.getKvHeads(),
                     model.getHeadSize(),
-                    model.getMaxContextTokens()
+                    model.getMaxContextTokens(),
+                    model.getLayersCount()
             );
         }
 
@@ -653,7 +711,8 @@ public class MemoryCalculationService {
                 model.getAttentionHeads(),
                 model.getKvHeads(),
                 model.getHeadSize(),
-                model.getMaxContextTokens()
+                model.getMaxContextTokens(),
+                model.getLayersCount()
         );
 
         List<MemoryCalculationResult> results = gpus.stream()
@@ -662,7 +721,8 @@ public class MemoryCalculationService {
                         parameters,
                         gpu,
                         settings == null ? Map.of() : settings,
-                        includeGpuVariants ? PlacementMode.ALL : PlacementMode.FIRST
+                        includeGpuVariants ? PlacementMode.ALL : PlacementMode.FIRST,
+                        true
                 ).stream())
                 .toList();
 
@@ -805,9 +865,10 @@ public class MemoryCalculationService {
                 model.getAttentionHeads(),
                 model.getKvHeads(),
                 model.getHeadSize(),
-                model.getMaxContextTokens()
+                model.getMaxContextTokens(),
+                model.getLayersCount()
         );
-        return calculateForGpu(calculationRequest, parameters, gpu, null, PlacementMode.CATALOG).getFirst();
+        return calculateForGpu(calculationRequest, parameters, gpu, null, PlacementMode.CATALOG, false).getFirst();
     }
 
     private String resolveModelPrecision(AiModel model, String requested) {
@@ -865,6 +926,7 @@ public class MemoryCalculationService {
         return model.getFullAttentionLayersCount() != null ? model.getFullAttentionLayersCount() : model.getLayersCount();
     }
 
+    /** layersCount – слои с KV-кэшем (у гибридной модели только с полным вниманием), totalLayersCount – все. */
     private record ModelParameters(
             String name,
             BigDecimal parametersCount,
@@ -873,6 +935,13 @@ public class MemoryCalculationService {
             int attentionHeads,
             int kvHeads,
             int headSize,
-            int maxContextTokens
-    ) {}
+            int maxContextTokens,
+            int totalLayersCount
+    ) {
+        ModelParameters(String name, BigDecimal parametersCount, BigDecimal activeParametersCount, int layersCount,
+                int attentionHeads, int kvHeads, int headSize, int maxContextTokens) {
+            this(name, parametersCount, activeParametersCount, layersCount, attentionHeads, kvHeads, headSize,
+                    maxContextTokens, layersCount);
+        }
+    }
 }

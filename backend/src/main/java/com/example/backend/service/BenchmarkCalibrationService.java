@@ -66,6 +66,16 @@ public class BenchmarkCalibrationService {
     }
 
     public CalibrationResult calibrate(AiModel model, Gpu gpu, CalculationRequestDto request, int tp, List<BenchmarkTest> catalogTests, BigDecimal formulaTtftMs, BigDecimal formulaTpotMs ) {
+        return calibrate(model, gpu, request, tp, 1, catalogTests, formulaTtftMs, formulaTpotMs);
+    }
+
+    /**
+     * stages – на скольких серверах копия (PP). Замеры берём только с тем же числом серверов:
+     * копию на 2 серверах уточняют тесты на кластере из 2 узлов, обычную – тесты на одном сервере.
+     */
+    public CalibrationResult calibrate(AiModel model, Gpu gpu, CalculationRequestDto request, int tp, int stages,
+            List<BenchmarkTest> catalogTests, BigDecimal formulaTtftMs, BigDecimal formulaTpotMs) {
+        int pipelineStages = Math.max(1, stages);
         List<BenchmarkTest> available = catalogTests == null
                 ? List.of()
                 : catalogTests.stream()
@@ -73,7 +83,7 @@ public class BenchmarkCalibrationService {
                         .filter(test -> test.getSourceType() != null
                                 && test.getSourceType() != TestSourceType.SIMULATOR
                                 && test.getSourceType() != TestSourceType.UNVERIFIED_API)
-                        .filter(test -> test.getPipelineStages() <= 1)
+                        .filter(test -> Math.max(1, test.getPipelineStages()) == pipelineStages)
                         // С выгрузкой в ОЗУ скорость ниже, чем у модели целиком в видеопамяти
                         .filter(test -> !test.isOffloaded())
                         .filter(test -> test.getModel() != null)

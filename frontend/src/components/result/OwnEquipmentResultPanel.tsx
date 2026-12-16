@@ -9,11 +9,13 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn, displayText } from '@/lib/utils';
 import {
+  copiesOnServers,
   fittingQuantizationOptions,
   formatMoney,
   formatNumber,
   formatRejectionReason,
   reportedAdditionalRacks,
+  serversPerCopy,
   type CandidateRow,
 } from './result-data';
 import StandTestButton from './StandTestButton';
@@ -69,9 +71,11 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
       check.result.rejectedCandidates.every(({ code }) => code === 'MEMORY_NOT_FIT'));
   const fits =
     !!candidate && placement?.equipmentSufficient === true && !additionalRacks && !memoryShortfall;
+  const copiesOnExisting =
+    existingServers != null ? copiesOnServers(placement, existingServers) : null;
   const workingCopies =
-    existingServers != null && placement?.copiesPerServer != null
-      ? Math.max(0, existingServers * placement.copiesPerServer - (placement.reserveCopies ?? 0))
+    copiesOnExisting != null
+      ? Math.max(0, copiesOnExisting - (placement?.reserveCopies ?? 0))
       : memoryShortfall
         ? 0
         : null;
@@ -250,9 +254,11 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
   const extraServers = placement?.additionalServers ?? 0;
   if (extraServers > 0 || additionalRacks > 0) {
     const requiredServers = extraServers > 0 ? placement?.servers : existingServers;
+    const copiesOnRequired =
+      requiredServers != null ? copiesOnServers(placement, requiredServers) : null;
     const copiesAfterExpansion =
-      requiredServers != null && placement?.copiesPerServer != null
-        ? Math.max(0, requiredServers * placement.copiesPerServer - (placement.reserveCopies ?? 0))
+      copiesOnRequired != null
+        ? Math.max(0, copiesOnRequired - (placement?.reserveCopies ?? 0))
         : null;
     const expansion: Partial<CalculationForm> | undefined =
       extraServers > 0
@@ -303,6 +309,7 @@ function checkSummary(check: OwnEquipmentCheck, formats: string[], candidate?: C
       displayText(candidate?.gpuName) ?? displayText(check.result.rejectedCandidates?.[0]?.gpuName),
     workingCopies,
     cardsPerCopy: placement?.cardsPerCopy ?? candidate?.tp,
+    serversPerCopy: serversPerCopy(placement),
     totalAvailableCards:
       existingServers != null && cardsPerServer != null ? existingServers * cardsPerServer : null,
     existingServers,
@@ -501,7 +508,11 @@ export default function OwnEquipmentResultPanel({
           value={formatNumber(summary.workingCopies)}
           detail={
             summary.cardsPerCopy != null
-              ? formatNumber(summary.cardsPerCopy) + ' GPU на копию'
+              ? formatNumber(summary.cardsPerCopy) +
+                ' GPU на копию' +
+                (summary.serversPerCopy > 1
+                  ? ' · ' + formatNumber(summary.serversPerCopy) + ' сервера на копию'
+                  : '')
               : undefined
           }
         />

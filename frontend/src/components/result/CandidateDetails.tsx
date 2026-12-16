@@ -256,7 +256,20 @@ export default function CandidateDetails({ row }: { row: CandidateRow }) {
             entries={[
               ['Карт на копию', formatNumber(placement?.cardsPerCopy)],
               ['Карт всего', formatNumber(placement?.totalCards)],
-              ['Максимум копий на сервер', formatNumber(placement?.copiesPerServer)],
+              (placement?.serversPerCopy ?? 1) > 1
+                ? ([
+                    'Серверов на копию',
+                    formatNumber(placement?.serversPerCopy) +
+                      ' по ' +
+                      formatNumber(
+                        (placement?.cardsPerCopy ?? 0) / (placement?.serversPerCopy ?? 1)
+                      ) +
+                      ' GPU',
+                  ] as [string, string])
+                : (['Максимум копий на сервер', formatNumber(placement?.copiesPerServer)] as [
+                    string,
+                    string,
+                  ]),
               ['Серверов всего', formatNumber(placement?.servers)],
               ['Мощность полного сервера', unit(placement?.serverPowerKw, 'кВт')],
               ['Высота сервера', rackHeight(placement)],

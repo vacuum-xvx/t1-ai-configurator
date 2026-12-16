@@ -3,6 +3,7 @@ import type {
   CalculationResponse,
   CalculationTest,
   MemoryAlternatives,
+  PlacementDetails,
 } from '@/api-types';
 
 import { testSourceMeta } from '@/components/tests/testFields';
@@ -336,3 +337,24 @@ export function testLabel(test: CalculationTest) {
 /** Заявка на тест ещё не завершена: вторую на ту же конфигурацию не отправляем. */
 export const isActiveStandJob = ({ status }: { status: string }) =>
   status === 'QUEUED' || status === 'ASSIGNED' || status === 'RUNNING';
+
+/** На скольких серверах одна копия: больше 1 – копия на кластере (TP внутри сервера, PP между ними). */
+export function serversPerCopy(placement?: PlacementDetails | null) {
+  return Math.max(1, placement?.serversPerCopy ?? 1);
+}
+
+/** Сколько копий целиком встаёт на servers серверов, без вычета резерва. */
+export function copiesOnServers(placement: PlacementDetails | null | undefined, servers: number) {
+  const perCopy = serversPerCopy(placement);
+  if (perCopy > 1) return Math.floor(servers / perCopy);
+  return placement?.copiesPerServer != null ? servers * placement.copiesPerServer : null;
+}
+
+/** Сколько карт занято в одном сервере. */
+export function cardsInServer(placement?: PlacementDetails | null, totalCards?: number | null) {
+  const perCopy = serversPerCopy(placement);
+  if (perCopy > 1 && placement?.cardsPerCopy) return placement.cardsPerCopy / perCopy;
+  return placement?.copiesPerServer && placement?.cardsPerCopy && totalCards
+    ? Math.min(totalCards, placement.copiesPerServer * placement.cardsPerCopy)
+    : null;
+}

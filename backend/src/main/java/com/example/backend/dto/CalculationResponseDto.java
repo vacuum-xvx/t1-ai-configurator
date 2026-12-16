@@ -54,7 +54,10 @@ public record CalculationResponseDto(
             BigDecimal totalTcoRub,
             MemoryDto memory,
             PerformanceDto performance,
-            Integer sessionsPerCopy
+            Integer sessionsPerCopy,
+            /** Размещение и предупреждения этого кандидата – чтобы детали строки и плашки были у каждого. */
+            PlacementDto placement,
+            List<String> warnings
     ) {}
 
     public record TestDto(
@@ -239,8 +242,30 @@ public record CalculationResponseDto(
             Integer serversPerRackBySpace,
             Integer serverHeightU,
             /** Высота платформы не указана в каталоге – оценена по слотам и форм-фактору. */
-            Boolean serverHeightEstimated
-    ) {}
+            Boolean serverHeightEstimated,
+            /** На скольких серверах одна копия (PP); 1 – копия в одном сервере. */
+            Integer serversPerCopy
+    ) {
+        public PlacementDto(Integer rpsCopies, Integer sessionCopies, Integer reserveCopies, Integer totalCopies,
+                Integer cardsPerCopy, Integer totalCards, Integer copiesPerServer, Integer servers,
+                BigDecimal serverPowerKw, Integer serversPerRack, Integer racks, BigDecimal totalPowerKw,
+                Integer existingServers, Integer additionalServers, Integer additionalCards,
+                Boolean equipmentSufficient, Integer serversPerRackByPower, Integer serversPerRackBySpace,
+                Integer serverHeightU, Boolean serverHeightEstimated) {
+            this(rpsCopies, sessionCopies, reserveCopies, totalCopies, cardsPerCopy, totalCards, copiesPerServer,
+                    servers, serverPowerKw, serversPerRack, racks, totalPowerKw, existingServers, additionalServers,
+                    additionalCards, equipmentSufficient, serversPerRackByPower, serversPerRackBySpace,
+                    serverHeightU, serverHeightEstimated, 1);
+        }
+
+        /** Сколько копий целиком встаёт на servers серверов. */
+        public int copiesOn(int servers) {
+            if (serversPerCopy != null && serversPerCopy > 1) {
+                return servers / serversPerCopy;
+            }
+            return copiesPerServer == null ? 0 : servers * copiesPerServer;
+        }
+    }
 
     public record CostDto(
             BigDecimal capexRub,

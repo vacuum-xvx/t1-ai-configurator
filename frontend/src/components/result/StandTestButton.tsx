@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type { CalculationInput, StandJob } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
-import { isActiveStandJob, type CandidateRow } from './result-data';
+import { isActiveStandJob, serversPerCopy, type CandidateRow } from './result-data';
 import { Button } from '@/components/ui/button';
 
 function positiveNumber(value: unknown) {
@@ -115,6 +115,29 @@ export default function StandTestButton({
   }
 
   if (demo) return null;
+  // Копия на нескольких серверах запускается только на кластере: открываем его окно с TP и нагрузкой
+  const stages = serversPerCopy(row.placement);
+  if (stages > 1) {
+    const query = new URLSearchParams({ cluster: '' });
+    if (modelId) query.set('model', String(modelId));
+    if (tp) query.set('tp', String(tp));
+    query.set('pp', String(stages));
+    if (payload.load.inputTokens) query.set('input', String(payload.load.inputTokens));
+    if (payload.load.outputTokens) query.set('output', String(payload.load.outputTokens));
+    if (payload.load.concurrency) query.set('concurrency', String(payload.load.concurrency));
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        className={className}
+        title={'Копия на ' + stages + ' серверах: TP=' + tp + ', PP=' + stages}
+        onClick={() => navigate('/stands?' + query.toString())}
+      >
+        <FlaskConical aria-hidden="true" /> Тест на кластере
+      </Button>
+    );
+  }
   const queued = jobs.find(
     (job) =>
       isActiveStandJob(job) &&

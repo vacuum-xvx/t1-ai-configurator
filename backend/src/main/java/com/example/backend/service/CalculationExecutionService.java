@@ -469,7 +469,7 @@ public class CalculationExecutionService {
                     ? run.result().performance()
                     : run.selected().performance();
             Integer workingCopies = existingServers != null && placement.copiesPerServer() != null
-                    ? Math.max(0, existingServers * placement.copiesPerServer()
+                    ? Math.max(0, placement.copiesOn(existingServers)
                             - (placement.reserveCopies() == null ? 0 : placement.reserveCopies()))
                     : null;
             BigDecimal rps = workingCopies != null && performance != null && performance.rps() != null
@@ -689,7 +689,8 @@ public class CalculationExecutionService {
                     compatiblePlatforms = new ArrayList<>();
                     compatiblePlatforms.add(null);
                 } else {
-                    compatiblePlatforms = findCompatiblePlatforms(gpu, memoryResult.selectedGpuCount(), filteredPlatforms);
+                    // Платформе нужно столько слотов, сколько карт копии в одном сервере (у кластерной копии – TP)
+                    compatiblePlatforms = findCompatiblePlatforms(gpu, MemoryCalculationResult.tensorParallelOf(memoryResult), filteredPlatforms);
                 }
 
                 if (compatiblePlatforms.isEmpty()) {
@@ -770,7 +771,7 @@ public class CalculationExecutionService {
                             settings
                     );
 
-                    String performanceRejection = performanceRejection(calibration, request, memoryResult.selectedGpuCount());
+                    String performanceRejection = performanceRejection(calibration, request, placementLabel(memoryResult));
                     if (performanceRejection != null) {
                         rejected.add(toRejectedCandidate(
                                 gpu,
@@ -993,17 +994,23 @@ public class CalculationExecutionService {
         return memoryRequest;
     }
 
+    /** «TP=8» или «TP=8 × 2 сервера» – как копия будет запущена. */
+    static String placementLabel(MemoryCalculationResult result) {
+        int stages = MemoryCalculationResult.stagesOf(result);
+        return "TP=" + MemoryCalculationResult.tensorParallelOf(result) + (stages > 1 ? " × " + stages + " сервер" + (stages < 5 ? "а" : "ов") : "");
+    }
+
     private String performanceRejection(BenchmarkCalibrationService.CalibrationResult calibration,
-            CalculationRequestDto request, int gpuCount) {
+            CalculationRequestDto request, String placement) {
         BigDecimal targetTtftMs = request.load().targetTtftSeconds().multiply(new BigDecimal("1000"));
         BigDecimal targetTpotMs = request.load().targetTpotMs();
         if (calibration == null) {
-            return "TP=" + gpuCount + " · не удалось оценить TTFT и TPOT";
+            return placement + " · не удалось оценить TTFT и TPOT";
         }
         List<String> reasons = new ArrayList<>();
         addLatencyRejection(reasons, "TTFT", calibration.ttftMs(), targetTtftMs, calibration.ttftLevel());
         addLatencyRejection(reasons, "TPOT", calibration.tpotMs(), targetTpotMs, calibration.tpotLevel());
-        return reasons.isEmpty() ? null : "TP=" + gpuCount + " · " + String.join(" · ", reasons);
+        return reasons.isEmpty() ? null : placement + " · " + String.join(" · ", reasons);
     }
 
     private void addLatencyRejection(List<String> reasons, String metric, BigDecimal actual,
@@ -1032,7 +1039,7 @@ public class CalculationExecutionService {
                 gpu.getName(),
                 platform == null ? null : platform.getId(),
                 platform == null ? null : platform.getName(),
-                result.selectedGpuCount(),
+                MemoryCalculationResult.tensorParallelOf(result),
                 result.selectedGpuCount(),
                 performance.usedTests(),
                 placement.totalCards(),
@@ -1053,7 +1060,9 @@ public class CalculationExecutionService {
                         result.availableMemoryGb()
                 ),
                 performance,
-                sessionsPerCopy
+                sessionsPerCopy,
+                placement,
+                calculationResult.warnings()
         );
     }
 
@@ -1329,11 +1338,26 @@ public class CalculationExecutionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Указанное количество GPU на сервер превышает вместимость выбранной платформы: " + platformGpuSlots);
         }
 
-        if (cardsPerServer < cardsPerCopy) {
+        // Копия на нескольких серверах (PP > 1): в каждом из них по TP карт, на сервере – часть одной копии
+        int serversPerCopy = MemoryCalculationResult.stagesOf(selected);
+        int cardsPerCopyInServer = cardsPerCopy / serversPerCopy;
+        if (cardsPerServer < cardsPerCopyInServer) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "На одном сервере недостаточно GPU для размещения одной копии модели");
         }
-        int copiesPerServer = cardsPerServer / cardsPerCopy;
-        int calculatedServers = divideCeiling(BigDecimal.valueOf(totalCopies), BigDecimal.valueOf(copiesPerServer));
+        int copiesPerServer = serversPerCopy > 1 ? 1 : cardsPerServer / cardsPerCopy;
+        int calculatedServers = serversPerCopy > 1
+                ? Math.multiplyExact(totalCopies, serversPerCopy)
+                : divideCeiling(BigDecimal.valueOf(totalCopies), BigDecimal.valueOf(copiesPerServer));
+        if (serversPerCopy > 1) {
+            // Сеть не замерена – берётся из настроек; пишем, какая именно, чтобы её можно было сверить со своей
+            BigDecimal networkGbps = setting(settings, new BigDecimal("100"), "cluster_network_gbps");
+            BigDecimal networkUs = setting(settings, new BigDecimal("10"), "cluster_network_latency_us");
+            warnings.add("Одна копия модели работает на " + serversPerCopy + " серверах по " + cardsPerCopyInServer
+                    + " GPU (TP=" + cardsPerCopyInServer + ", PP=" + serversPerCopy + "). В TTFT и TPOT заложена сеть между"
+                    + " серверами " + networkGbps.stripTrailingZeros().toPlainString().replace('.', ',') + " Гбит/с и "
+                    + networkUs.stripTrailingZeros().toPlainString().replace('.', ',') + " мкс в одну сторону – это значения"
+                    + " из настроек, а не замер. Укажите там свою сеть или проверьте тестом на кластере.");
+        }
 
         // 5. МОЩНОСТЬ СЕРВЕРА
 
@@ -1398,7 +1422,9 @@ public class CalculationExecutionService {
         int serversPerRack = Math.min(serversPerRackByPower, serversPerRackBySpace);
 
         // Карт в сервере фактически: в новой сборке слотов может быть больше, чем нужно варианту
-        int cardsInServer = Math.min(cardsPerServer, Math.max(cardsPerCopy, totalCopies * cardsPerCopy));
+        int cardsInServer = serversPerCopy > 1
+                ? cardsPerCopyInServer
+                : Math.min(cardsPerServer, Math.max(cardsPerCopy, totalCopies * cardsPerCopy));
         warnings.addAll(serverConfigWarnings(selectedPlatform, selectedGpu, cardsInServer, selected.weightsGb()));
 
         int calculatedRacks = divideCeiling(BigDecimal.valueOf(calculatedServers), BigDecimal.valueOf(serversPerRack));
@@ -1506,7 +1532,8 @@ public class CalculationExecutionService {
                         serversPerRackByPower,
                         serversPerRackBySpace,
                         serverHeightU,
-                        serverHeightEstimated
+                        serverHeightEstimated,
+                        serversPerCopy
                 );
 
         // 6. CAPEX
@@ -2163,7 +2190,8 @@ public class CalculationExecutionService {
                 model,
                 gpu,
                 request,
-                memoryResult.selectedGpuCount(),
+                MemoryCalculationResult.tensorParallelOf(memoryResult),
+                MemoryCalculationResult.stagesOf(memoryResult),
                 benchmarkTests,
                 formulaTtftMs,
                 formulaTpotMs
