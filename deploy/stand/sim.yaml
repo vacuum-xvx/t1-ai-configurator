@@ -1,3 +1,10 @@
+# Симуляторы vLLM для проверки тестов без GPU (docs/stand.md, раздел 3).
+# Применяется руками на ВМ: sudo k3s kubectl apply -f sim.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stand
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -46,7 +53,7 @@ spec:
     app: sim-llama-8b
   ports:
     - name: metrics
-      port: 8000 
+      port: 8000
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -24,17 +24,16 @@ spec:
               value: logstash
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
-            - name: SPRING_DATASOURCE_URL
+            # PostgreSQL на ВМ: имя базы и пользователя совпадают
+            - name: DB_URL
               value: "jdbc:postgresql://{{ .Values.db.host }}:5432/{{ .Values.db.name }}"
-            - name: SPRING_DATASOURCE_USERNAME
+            - name: DB_USERNAME
               value: {{ .Values.db.name }}
-            - name: SPRING_DATASOURCE_PASSWORD
+            - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: db
                   key: password
-            - name: SPRING_DATASOURCE_DRIVERCLASSNAME
-              value: org.postgresql.Driver
             # Стенды: токен воркера и ключ шифрования SSH-ключей, паролей реестров и API-ключей
             - name: STAND_WORKER_TOKEN
               valueFrom:

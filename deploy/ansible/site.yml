@@ -127,12 +127,12 @@
       ansible.builtin.shell: curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION={{ k3s_version }} sh -
       args:
         creates: /usr/local/bin/k3s
-      
+
     - name: Install Helm
       ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | DESIRED_VERSION={{ helm_version }} bash
       args:
         creates: /usr/local/bin/helm
-    
+
     - name: Install cert-manager
       ansible.builtin.copy:
         dest: /var/lib/rancher/k3s/server/manifests/cert-manager.yaml
@@ -151,7 +151,7 @@
             valuesContent: |-
               crds:
                 enabled: true
-                
+
     - name: Create our root CA and issuers
       ansible.builtin.copy:
         dest: /var/lib/rancher/k3s/server/manifests/issuers.yaml
@@ -261,14 +261,14 @@
                         - grafana.it-camp-5
 
     - name: Install Loki
-      tags: loki
+      tags: monitoring
       ansible.builtin.copy:
         src: files/loki.yaml
         dest: /var/lib/rancher/k3s/server/manifests/loki.yaml
         mode: "0644"
 
     - name: Install Alloy
-      tags: alloy
+      tags: monitoring
       ansible.builtin.copy:
         src: files/alloy.yaml
         dest: /var/lib/rancher/k3s/server/manifests/alloy.yaml

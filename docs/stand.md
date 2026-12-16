@@ -99,48 +99,8 @@ F = 989 TFLOPS (BF16 без разреженности), B = 3,35 ТБ/с.
 Источники: H100 SXM — [NVIDIA H100 datasheet](https://www.nvidia.com/en-us/data-center/h100/);
 N_акт Qwen3-30B-A3B — [карточка модели](https://huggingface.co/Qwen/Qwen3-30B-A3B).
 
-## 4. Агент стенда
+## 4. Как сервис гоняет тесты
 
-Забирает заявки «на тест» у бэкенда, гоняет `vllm bench serve` на симуляторе и отдаёт результат.
-Контракт с бэкендом — [`docs/stand-api.md`](stand-api.md), код — `tools/stand-agent/`,
-манифест — [`deploy/stand/agent.yaml`](../deploy/stand/agent.yaml). Работает с dev-бэкендом
-(`API_URL=http://backend.dev:8080/api`).
-
-Образ собирает CI (джоба `build-agent`) при мерже в `main`, если менялось что-то в `tools/stand-agent/`.
-Тег образа — короткий хеш коммита.
-
-### Один раз: Secret'ы
-
-```bash
-# доступ к нашему Registry (тот же deploy token, что у prod и dev)
-read -rs REGTOKEN
-sudo kubectl -n stand create secret docker-registry registry --docker-server=it-camp.innoca.local:5050 \
-  --docker-username=<имя deploy token> --docker-password="$REGTOKEN"
-
-# токен агента: один и тот же — агенту (stand) и бэкенду (dev)
-TOKEN=$(openssl rand -hex 32)
-sudo kubectl -n stand create secret generic stand-agent-token --from-literal=token="$TOKEN"
-sudo kubectl -n dev   create secret generic stand-agent-token --from-literal=token="$TOKEN"
-unset TOKEN
-```
-
-### Установка и обновление
-
-```bash
-# на ВМ, TAG — хеш коммита, для которого прошла джоба build-agent
-sed "s/:TAG/:<хеш>/" ~/agent.yaml | sudo kubectl apply -f -
-sudo kubectl -n stand logs deploy/stand-agent -f
-```
-
-### Как проверяли
-
-Самопроверка 15.11 на ноутбуке против заглушки API (`tools/stand-agent/stub_api.py`), симулятор Llama 3.1 8B, S = 1:
-
-| | Ожидаемое | Замер p50 | Разница | Допуск |
-|---|---|---|---|---|
-| TPOT | 4,8 ms | 5,40 ms | +12,5% | 20% |
-| TTFT | 20 ms + 1 464 токена × 16 µs = 43,4 ms | 53,4 ms | +23% | 25% |
-
-1 464 — столько входных токенов насчитал сам симулятор (его `/metrics`, `request_prompt_tokens`),
-у него свой токенизатор. Почему допуски шире 10%: при нулевых задержках цепочка измерений добавляет
-к TPOT 0,02 ms и к TTFT ~3 ms, остальное — паузы симулятора длиннее заданных.
+Агента на стендах нет. Тесты гоняет воркер (`benchmark-worker` из Helm-чарта): он сам ходит к стенду
+по адресу движка или по SSH и отдаёт результат бэкенду. Симуляторы из раздела 3 подключаются в разделе
+«Стенды» как обычный стенд по адресу движка, например `http://sim-qwen3-30b.stand:8000`.
