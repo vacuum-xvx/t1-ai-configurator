@@ -100,6 +100,30 @@ public class CalculationCandidateStore {
                 calculationId, rejected, positions.toArray(new Integer[0]));
     }
 
+    /** Номера GPU и моделей во всех вариантах расчёта – без разбора самих вариантов. */
+    public record CandidateIds(java.util.Set<Long> gpuIds, java.util.Set<Long> modelIds) {
+    }
+
+    public CandidateIds distinctIds(long calculationId) {
+        java.util.Set<Long> gpuIds = new java.util.HashSet<>();
+        java.util.Set<Long> modelIds = new java.util.HashSet<>();
+        jdbc.query(
+                "SELECT DISTINCT (data->>'gpuId')::bigint, (data->>'modelId')::bigint "
+                        + "FROM calculation_candidates WHERE calculation_id = ?",
+                rs -> {
+                    long gpuId = rs.getLong(1);
+                    if (!rs.wasNull()) {
+                        gpuIds.add(gpuId);
+                    }
+                    long modelId = rs.getLong(2);
+                    if (!rs.wasNull()) {
+                        modelIds.add(modelId);
+                    }
+                },
+                calculationId);
+        return new CandidateIds(gpuIds, modelIds);
+    }
+
     /**
      * Result в прежнем виде – со всеми сборками. Для редких операций, которым нужен весь список:
      * CSV, проверка воспроизводимости, обновление сравнения.

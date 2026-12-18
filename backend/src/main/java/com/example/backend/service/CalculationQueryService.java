@@ -68,7 +68,8 @@ public class CalculationQueryService {
     public NewTestsDto getNewTests(Long id) {
         Calculation calculation = findCalculation(id);
         try {
-            JsonNode result = candidateStore.fullResult(calculation);
+            // Выбранный вариант и начало списков – из result, номера по всем вариантам – запросом к таблице
+            JsonNode result = objectMapper.readTree(calculation.getResult());
             JsonNode snapshot = calculation.getCatalogSnapshot() != null
                     ? objectMapper.readTree(calculation.getCatalogSnapshot())
                     : null;
@@ -95,6 +96,9 @@ public class CalculationQueryService {
                     gpuIds.add(candidate.get("gpuId").asLong());
                 }
             }
+            CalculationCandidateStore.CandidateIds stored = candidateStore.distinctIds(calculation.getId());
+            gpuIds.addAll(stored.gpuIds());
+            modelIds.addAll(stored.modelIds());
             if (snapshot != null && snapshot.hasNonNull("model") && snapshot.get("model").hasNonNull("id")) {
                 modelIds.add(snapshot.get("model").get("id").asLong());
             }
