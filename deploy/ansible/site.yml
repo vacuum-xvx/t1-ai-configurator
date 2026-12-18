@@ -301,6 +301,12 @@
               grafana:
                 admin:
                   existingSecret: grafana-admin
+                # Логи подов из Loki (files/loki.yaml)
+                additionalDataSources:
+                  - name: Loki
+                    type: loki
+                    access: proxy
+                    url: http://loki.monitoring.svc:3100
                 resources:
                   requests: { cpu: 50m, memory: 256Mi }
                   limits: { memory: 512Mi }
