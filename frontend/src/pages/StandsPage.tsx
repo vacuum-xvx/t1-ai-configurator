@@ -673,9 +673,6 @@ export default function StandsPage() {
           revisionRef.current += 1;
           setStands((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
         }}
-        onTokenRotated={() => {
-          refreshLive(true);
-        }}
       />
 
       <StandTestResultDialog testId={previewTestId} onClose={() => setPreviewTestId(null)} />

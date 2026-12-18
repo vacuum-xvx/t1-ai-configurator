@@ -34,23 +34,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.backend.config.StandAgentAuthInterceptor;
 import com.example.backend.controller.StandController;
-import com.example.backend.dto.StandCreatedResponseDto;
 import com.example.backend.dto.StandEngineImageRequestDto;
 import com.example.backend.dto.StandEngineImageResponseDto;
-import com.example.backend.dto.StandHeartbeatRequestDto;
-import com.example.backend.dto.StandHeartbeatResponseDto;
 import com.example.backend.dto.StandRegistryRequestDto;
 import com.example.backend.dto.StandRegistryResponseDto;
 import com.example.backend.dto.StandRequestDto;
 import com.example.backend.dto.StandResponseDto;
-import com.example.backend.dto.StandTokenResponseDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.Stand;
 import com.example.backend.entity.StandEngineImage;
+import com.example.backend.entity.StandChannelStatus;
 import com.example.backend.entity.StandEngineImageKind;
 import com.example.backend.entity.StandJobStatus;
 import com.example.backend.entity.StandRegistry;
@@ -63,9 +59,7 @@ import com.example.backend.repository.StandEngineImageRepository;
 import com.example.backend.repository.StandJobRepository;
 import com.example.backend.repository.StandRegistryRepository;
 import com.example.backend.repository.StandRepository;
-import com.example.backend.service.StandAgentAuthService;
 import com.example.backend.service.StandService;
-import com.example.backend.service.StandTokenUtil;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -95,14 +89,11 @@ class StandServiceTest {
     @Mock
     private AiModelRepository modelRepository;
 
-    @Mock
-    private StandAgentAuthService authService;
-
     @InjectMocks
     private StandService standService;
 
     @Test
-    void createGeneratesTokenHashesItAndReturnsPlaintextOnce() {
+    void createSavesStandAndReturnsIt() {
         Gpu gpu = new Gpu();
         gpu.setId(5L);
         gpu.setName("NVIDIA H100 SXM");
@@ -151,26 +142,13 @@ class StandServiceTest {
             return s;
         });
 
-        StandCreatedResponseDto result = standService.create(dto);
+        StandResponseDto result = standService.create(dto);
 
         assertEquals(42L, result.id());
         assertEquals(StandStatus.CONNECTING, result.status());
         assertFalse(result.isSimulator());
-        assertNotNull(result.agentToken());
-        assertTrue(result.agentToken().startsWith("stnd_"));
-        assertTrue(result.tokenPrefix().startsWith("stnd_"));
-        assertEquals(10, result.tokenPrefix().length());
-        assertEquals(result.agentToken().substring(0, 10), result.tokenPrefix());
         assertEquals("docker.io/vllm/vllm-openai:latest", result.engineImage().fullImage());
-
-        var captor = org.mockito.ArgumentCaptor.forClass(Stand.class);
-        verify(standRepository).save(captor.capture());
-        Stand saved = captor.getValue();
-
-        assertNotNull(saved.getTokenHash());
-        assertEquals(64, saved.getTokenHash().length());
-        assertEquals(StandTokenUtil.sha256Hex(result.agentToken()), saved.getTokenHash());
-        assertNotEquals(result.agentToken(), saved.getTokenHash());
+        verify(standRepository).save(any(Stand.class));
     }
 
     @Test
@@ -194,30 +172,6 @@ class StandServiceTest {
     }
 
     @Test
-    void rotateTokenReplacesHashAndReturnsNewToken() {
-        Stand stand = new Stand();
-        stand.setId(11L);
-        stand.setName("Stand 11");
-        stand.setHost("10.0.0.11");
-        stand.setTokenHash("0".repeat(64));
-        stand.setTokenPrefix("stnd_00000");
-
-        when(standRepository.findWithDetailsById(11L)).thenReturn(Optional.of(stand));
-        when(standRepository.save(any(Stand.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        StandTokenResponseDto response = standService.rotateToken(11L);
-
-        assertEquals(11L, response.standId());
-        assertNotNull(response.agentToken());
-        assertTrue(response.agentToken().startsWith("stnd_"));
-        assertEquals(response.agentToken().substring(0, 10), response.tokenPrefix());
-        assertNotEquals("0".repeat(64), stand.getTokenHash());
-        assertEquals(StandTokenUtil.sha256Hex(response.agentToken()), stand.getTokenHash());
-        assertEquals(response.tokenPrefix(), stand.getTokenPrefix());
-        verify(standRepository).save(stand);
-    }
-
-    @Test
     void deleteStandWithRunningJobsThrowsConflict() {
         Stand stand = new Stand();
         stand.setId(9L);
@@ -236,87 +190,48 @@ class StandServiceTest {
     }
 
     @Test
-    void heartbeatUpdatesLastSeenRuntimeAndSyncsModelsByHfId() {
+    void syncModelsByHfIdReplacesStandModels() {
         Stand stand = new Stand();
         stand.setId(15L);
-        stand.setName("GPU Stand 15");
-        stand.setAcceptingJobs(true);
 
         AiModel oldModel = new AiModel();
         oldModel.setId(1L);
-        oldModel.setName("Old Model");
         oldModel.setHfId("org/old");
         stand.getModels().add(oldModel);
 
         AiModel matchedModel = new AiModel();
         matchedModel.setId(2L);
-        matchedModel.setName("Llama 3.3 70B");
         matchedModel.setHfId("meta-llama/Llama-3.3-70B-Instruct");
 
-        StandHeartbeatRequestDto dto = new StandHeartbeatRequestDto();
-        dto.setRuntime("vLLM");
-        dto.setRuntimeVersion("0.11.0");
-        dto.setAgentVersion("1.1.0");
-        dto.setSyncModels(true);
-        dto.setModelHfIds(List.of("META-LLAMA/Llama-3.3-70B-Instruct", "unknown/model"));
-
-        when(authService.authenticate("Bearer stnd_secret"))
-                .thenReturn(new StandAgentAuthService.AgentPrincipal(stand, false));
         when(modelRepository.findAllByHfIdIgnoreCase("META-LLAMA/Llama-3.3-70B-Instruct"))
                 .thenReturn(List.of(matchedModel));
         when(modelRepository.findAllByHfIdIgnoreCase("unknown/model"))
                 .thenReturn(List.of());
-        when(standRepository.save(any(Stand.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        StandHeartbeatResponseDto response = standService.heartbeat("Bearer stnd_secret", dto);
+        int synced = standService.syncModelsByHfIds(stand, List.of("META-LLAMA/Llama-3.3-70B-Instruct", "unknown/model"));
 
-        assertEquals(15L, response.standId());
-        assertEquals("ONLINE", response.status());
-        assertTrue(response.acceptingJobs());
-        assertEquals(1, response.syncedModelsCount());
-
-        assertNotNull(stand.getLastSeenAt());
-        assertEquals("vLLM", stand.getRuntime());
-        assertEquals("0.11.0", stand.getRuntimeVersion());
-        assertEquals("1.1.0", stand.getAgentVersion());
+        assertEquals(1, synced);
         assertEquals(Set.of(matchedModel), stand.getModels());
-        verify(standRepository).save(stand);
     }
 
     @Test
-    void heartbeatSyncsAllModelsWhenMultipleModelsShareSameHfId() {
+    void syncModelsByHfIdTakesAllModelsWithSameHfId() {
         Stand stand = new Stand();
         stand.setId(16L);
-        stand.setName("GPU Stand 16");
-        stand.setAcceptingJobs(true);
 
         AiModel firstVariant = new AiModel();
         firstVariant.setId(10L);
-        firstVariant.setName("Qwen 3 32B (FP16)");
         firstVariant.setHfId("Qwen/Qwen3-32B");
 
         AiModel secondVariant = new AiModel();
         secondVariant.setId(11L);
-        secondVariant.setName("Qwen 3 32B (AWQ)");
         secondVariant.setHfId("Qwen/Qwen3-32B");
 
-        StandHeartbeatRequestDto dto = new StandHeartbeatRequestDto();
-        dto.setSyncModels(true);
-        dto.setModelHfIds(List.of("Qwen/Qwen3-32B"));
-
-        when(authService.authenticate("Bearer stnd_dup"))
-                .thenReturn(new StandAgentAuthService.AgentPrincipal(stand, false));
         when(modelRepository.findAllByHfIdIgnoreCase("Qwen/Qwen3-32B"))
                 .thenReturn(List.of(firstVariant, secondVariant));
-        when(standRepository.save(any(Stand.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        StandHeartbeatResponseDto response = standService.heartbeat("Bearer stnd_dup", dto);
-
-        assertEquals(16L, response.standId());
-        assertEquals("ONLINE", response.status());
-        assertEquals(2, response.syncedModelsCount());
+        assertEquals(2, standService.syncModelsByHfIds(stand, List.of("Qwen/Qwen3-32B")));
         assertEquals(Set.of(firstVariant, secondVariant), stand.getModels());
-        verify(standRepository).save(stand);
     }
 
     @Test
@@ -362,63 +277,23 @@ class StandServiceTest {
     }
 
     @Test
-    void agentAuthResolvesPersonalTokenAndFallsBackToLegacyToken() {
-        StandAgentAuthService realAuthService = new StandAgentAuthService(standRepository);
-        ReflectionTestUtils.setField(realAuthService, "legacyAgentToken", "legacy-secret-token");
-
-        String personalToken = StandTokenUtil.generateToken();
-        String personalHash = StandTokenUtil.sha256Hex(personalToken);
-
-        Stand stand = new Stand();
-        stand.setId(77L);
-        stand.setName("Personal Stand");
-        stand.setTokenHash(personalHash);
-
-        when(standRepository.findByTokenHash(personalHash)).thenReturn(Optional.of(stand));
-        when(standRepository.findByTokenHash(StandTokenUtil.sha256Hex("legacy-secret-token")))
-                .thenReturn(Optional.empty());
-        when(standRepository.findByTokenHash(StandTokenUtil.sha256Hex("invalid-token")))
-                .thenReturn(Optional.empty());
-
-        StandAgentAuthService.AgentPrincipal personalPrincipal =
-                realAuthService.authenticate("Bearer " + personalToken);
-        assertFalse(personalPrincipal.legacy());
-        assertEquals(stand, personalPrincipal.stand());
-
-        StandAgentAuthService.AgentPrincipal legacyPrincipal =
-                realAuthService.authenticate("Bearer legacy-secret-token");
-        assertTrue(legacyPrincipal.legacy());
-        assertNull(legacyPrincipal.stand());
-
-        ResponseStatusException invalidEx = assertThrows(
-                ResponseStatusException.class,
-                () -> realAuthService.authenticate("Bearer invalid-token")
-        );
-        assertEquals(HttpStatus.UNAUTHORIZED, invalidEx.getStatusCode());
-
-        ResponseStatusException missingEx = assertThrows(
-                ResponseStatusException.class,
-                () -> realAuthService.authenticate(null)
-        );
-        assertEquals(HttpStatus.UNAUTHORIZED, missingEx.getStatusCode());
-    }
-
-    @Test
-    void computeStatusRespectsOnlineThreshold() {
+    void computeStatusFollowsApiAndSshChecks() {
         OffsetDateTime now = OffsetDateTime.parse("2026-12-06T12:00:00Z");
         Stand stand = new Stand();
-
-        stand.setLastSeenAt(null);
         assertEquals(StandStatus.CONNECTING, standService.computeStatus(stand, now));
 
-        stand.setLastSeenAt(now.minusSeconds(29));
+        stand.setApiEnabled(true);
+        assertEquals(StandStatus.CONNECTING, standService.computeStatus(stand, now));
+
+        stand.setApiStatus(StandChannelStatus.READY);
         assertEquals(StandStatus.ONLINE, standService.computeStatus(stand, now));
 
-        stand.setLastSeenAt(now.minusSeconds(30));
+        stand.setApiStatus(StandChannelStatus.ERROR);
         assertEquals(StandStatus.OFFLINE, standService.computeStatus(stand, now));
 
-        stand.setLastSeenAt(now.minusSeconds(45));
-        assertEquals(StandStatus.OFFLINE, standService.computeStatus(stand, now));
+        stand.setSshEnabled(true);
+        stand.setSshStatus(StandChannelStatus.READY);
+        assertEquals(StandStatus.ONLINE, standService.computeStatus(stand, now));
     }
 
     @Test
@@ -431,7 +306,6 @@ class StandServiceTest {
         stand1.setAcceptingJobs(true);
         stand1.setMaxConcurrentJobs(1);
         stand1.setGpuCount(0);
-        stand1.setTokenPrefix("stnd_11111");
         stand1.setCreatedAt(OffsetDateTime.now());
 
         Stand stand2 = new Stand();
@@ -442,8 +316,6 @@ class StandServiceTest {
         stand2.setAcceptingJobs(true);
         stand2.setMaxConcurrentJobs(2);
         stand2.setGpuCount(4);
-        stand2.setTokenPrefix("stnd_22222");
-        stand2.setLastSeenAt(OffsetDateTime.now());
         stand2.setCreatedAt(OffsetDateTime.now());
 
         when(standRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(stand2, stand1));
@@ -503,10 +375,7 @@ class StandServiceTest {
                 null,
                 "vLLM",
                 "0.11.0",
-                "1.1.0",
                 List.of(),
-                "stnd_abcde",
-                OffsetDateTime.now(),
                 0L,
                 0L,
                 null,
@@ -517,31 +386,11 @@ class StandServiceTest {
         assertTrue(standJson.get("isSimulator").asBoolean());
         assertFalse(standJson.has("simulator"));
 
-        StandCreatedResponseDto createdDto = StandCreatedResponseDto.from(standDto, "stnd_secret");
-        JsonNode createdJson = mapper.readTree(mapper.writeValueAsString(createdDto));
-        assertTrue(createdJson.has("isSimulator"));
-        assertTrue(createdJson.get("isSimulator").asBoolean());
-        assertFalse(createdJson.has("simulator"));
-
         StandRequestDto parsedReq = mapper.readValue(
                 "{\"name\":\"Sim\",\"host\":\"localhost\",\"isSimulator\":true}",
                 StandRequestDto.class
         );
         assertTrue(parsedReq.isSimulator());
-    }
-
-    @Test
-    void heartbeatWithLegacyTokenReturnsNullStandIdAndOnline() {
-        when(authService.authenticate("Bearer legacy-token"))
-                .thenReturn(new StandAgentAuthService.AgentPrincipal(null, true));
-
-        StandHeartbeatResponseDto response = standService.heartbeat("Bearer legacy-token", null);
-
-        assertNull(response.standId());
-        assertEquals("ONLINE", response.status());
-        assertTrue(response.acceptingJobs());
-        assertEquals(0, response.syncedModelsCount());
-        verify(standRepository, never()).save(any());
     }
 
     @Test
@@ -554,7 +403,6 @@ class StandServiceTest {
         stand.setAcceptingJobs(true);
         stand.setMaxConcurrentJobs(1);
         stand.setGpuCount(0);
-        stand.setTokenPrefix("stnd_21212");
         stand.setCreatedAt(OffsetDateTime.now());
 
         StandRequestDto duplicateDto = new StandRequestDto();
@@ -618,16 +466,12 @@ class StandServiceTest {
     }
 
     @Test
-    void controllerAndAuthInterceptorEnforceEndpointsAndJsonContract() throws Exception {
+    void controllerKeepsJsonContract() throws Exception {
         StandService mockStandService = mock(StandService.class);
-        StandAgentAuthService mockAuthService = mock(StandAgentAuthService.class);
-
         StandController controller = new StandController(mockStandService, null);
-        StandAgentAuthInterceptor interceptor = new StandAgentAuthInterceptor(mockAuthService);
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .addInterceptors(interceptor)
                 .build();
 
         StandResponseDto standResponse = new StandResponseDto(
@@ -647,18 +491,13 @@ class StandServiceTest {
                 null,
                 null,
                 null,
-                null,
                 List.of(),
-                "stnd_12345",
-                null,
                 0L,
                 0L,
                 null,
                 OffsetDateTime.now()
         );
-        StandCreatedResponseDto createdResponse = StandCreatedResponseDto.from(standResponse, "stnd_1234567890");
-
-        when(mockStandService.create(any(StandRequestDto.class))).thenReturn(createdResponse);
+        when(mockStandService.create(any(StandRequestDto.class))).thenReturn(standResponse);
         when(mockStandService.getAll()).thenReturn(List.of(standResponse));
         when(mockStandService.setAccepting(1L, false)).thenReturn(standResponse);
 
@@ -666,8 +505,7 @@ class StandServiceTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Demo Sim\",\"host\":\"localhost\",\"isSimulator\":true}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.isSimulator").value(true))
-                .andExpect(jsonPath("$.agentToken").value("stnd_1234567890"));
+                .andExpect(jsonPath("$.isSimulator").value(true));
 
         mockMvc.perform(get("/stands"))
                 .andExpect(status().isOk())
@@ -677,24 +515,5 @@ class StandServiceTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"acceptingJobs\":false}"))
                 .andExpect(status().isOk());
-
-        when(mockAuthService.authenticate(null))
-                .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Отсутствует Bearer-токен"));
-        mockMvc.perform(post("/stands/agent/heartbeat")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized());
-
-        when(mockAuthService.authenticate("Bearer valid-token"))
-                .thenReturn(new StandAgentAuthService.AgentPrincipal(null, true));
-        when(mockStandService.heartbeat(org.mockito.ArgumentMatchers.eq("Bearer valid-token"), any()))
-                .thenReturn(new StandHeartbeatResponseDto(null, "ONLINE", true, 0));
-
-        mockMvc.perform(post("/stands/agent/heartbeat")
-                        .header("Authorization", "Bearer valid-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ONLINE"));
     }
 }

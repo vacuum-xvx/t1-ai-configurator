@@ -1,12 +1,5 @@
 import type { Stand } from '@/api-types';
 
-const DEFAULT_AGENT_IMAGE =
-  'it-camp.innoca.local:5050/ai-configurator-t1/ai-configurator/stand-agent:latest';
-
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
 export interface StandStatusMeta {
   label: string;
   className: string;
@@ -19,16 +12,11 @@ export interface StandStatusMeta {
  * Пока движок не ответил списком моделей – не знаем, ограничивать нечем.
  */
 export function engineOnlyModels(stand: Stand): string[] | null {
-  if (stand.isSimulator || !stand.api?.enabled || stand.ssh?.enabled || stand.agentEnabled) {
+  if (stand.isSimulator || !stand.api?.enabled || stand.ssh?.enabled) {
     return null;
   }
   const running = stand.api.discoveredModels ?? [];
   return running.length > 0 ? running : null;
-}
-
-export function defaultApiUrl(): string {
-  if (typeof window === 'undefined') return 'http://localhost:8080/api';
-  return `${window.location.origin}/api`;
 }
 
 export function formatRelativeSeen(iso: string | null | undefined): string {
@@ -93,89 +81,6 @@ export function standStatusMeta(
     className: 'border-rose-200 bg-rose-50 text-rose-800',
     dotClassName: 'bg-rose-500',
   };
-}
-
-export function buildDockerCommand(
-  apiUrl: string,
-  token: string,
-  engineUrl: string,
-  runtime?: string | null,
-  agentImage = DEFAULT_AGENT_IMAGE
-): string {
-  const lines = [
-    'docker run -d --name stand-agent --restart unless-stopped --network host',
-    `  -e API_URL=${shellQuote(apiUrl.trim())}`,
-    `  -e AGENT_TOKEN=${shellQuote(token.trim())}`,
-    `  -e HF_HUB_OFFLINE='0'`,
-  ];
-  if (engineUrl.trim()) {
-    lines.push(`  -e ENGINE_URL=${shellQuote(engineUrl.trim())}`);
-  }
-  if (runtime?.trim()) {
-    lines.push(`  -e RUNTIME=${shellQuote(runtime.trim())}`);
-  }
-  const image = agentImage.trim() || DEFAULT_AGENT_IMAGE;
-  lines.push(`  ${/[\s"'\\$`]/.test(image) ? shellQuote(image) : image}`);
-  return lines.join(' \\\n');
-}
-
-export function buildComposeCommand(
-  token: string,
-  engineUrl: string,
-  runtime?: string | null
-): string {
-  const env = [`STAND_AGENT_TOKEN=${shellQuote(token.trim())}`];
-  const resolvedEngine = engineUrl.trim() || 'http://host.docker.internal:8000';
-  env.push(`ENGINE_URL=${shellQuote(resolvedEngine)}`);
-  if (runtime?.trim()) {
-    env.push(`STAND_RUNTIME=${shellQuote(runtime.trim())}`);
-  }
-  return `${env.join(' \\\n  ')} \\\n  docker compose --profile stand up -d --build stand-agent`;
-}
-
-export function buildK3sCommand(
-  apiUrl: string,
-  token: string,
-  engineUrl: string,
-  runtime?: string | null,
-  agentImage = DEFAULT_AGENT_IMAGE,
-  namespace = 'stand'
-): string {
-  const image = agentImage.trim() || DEFAULT_AGENT_IMAGE;
-  const safeImage = /[\s"'\\$`]/.test(image) ? shellQuote(image) : image;
-  const envArgs = [
-    `  --env=${shellQuote(`API_URL=${apiUrl.trim()}`)}`,
-    `  --env=${shellQuote(`AGENT_TOKEN=${token.trim()}`)}`,
-    `  --env='HF_HUB_OFFLINE=0'`,
-  ];
-  if (engineUrl.trim()) {
-    envArgs.push(`  --env=${shellQuote(`ENGINE_URL=${engineUrl.trim()}`)}`);
-  }
-  if (runtime?.trim()) {
-    envArgs.push(`  --env=${shellQuote(`RUNTIME=${runtime.trim()}`)}`);
-  }
-  return [
-    `sudo k3s kubectl -n ${namespace} delete pod stand-agent --ignore-not-found`,
-    `sudo k3s kubectl -n ${namespace} run stand-agent --restart=Always \\`,
-    `  --image=${safeImage} \\`,
-    ...envArgs.map((line, index) => (index < envArgs.length - 1 ? `${line} \\` : line)),
-  ].join('\n');
-}
-
-export function buildReverseTunnelCommand(
-  standHost: string,
-  sshUser = 'root',
-  sshPort = 22,
-  localBackendPort = 8080,
-  remotePort = 18080
-): string {
-  const host = standHost.trim() || '<STAND_HOST>';
-  const user = sshUser.trim() || 'root';
-  return [
-    `# 1. На вашем ПК (за NAT) откройте обратный SSH-туннель к стенду:`,
-    `ssh -N -R 127.0.0.1:${remotePort}:127.0.0.1:${localBackendPort} -o ExitOnForwardFailure=yes -p ${sshPort} ${user}@${host}`,
-    `# 2. На стенде укажите API_URL=http://127.0.0.1:${remotePort}/api при запуске stand-agent`,
-  ].join('\n');
 }
 
 const MODEL_PLACEHOLDER = '<HF_MODEL_ID>';

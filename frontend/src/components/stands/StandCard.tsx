@@ -101,8 +101,6 @@ function connectionModeLabel(stand: Stand): string {
     parts.push(stand.ssh.isContainer ? 'Контейнер по SSH' : 'по SSH');
   } else if (stand.api?.enabled) {
     parts.push(stand.api.viaSshTunnel ? 'по адресу (SSH-туннель)' : 'по адресу движка');
-  } else if (stand.agentEnabled) {
-    parts.push('через агента');
   }
   return parts.join(' · ');
 }
@@ -184,16 +182,12 @@ function modelsSummary(stand: Stand): { main: string; title?: string; logos: str
 }
 
 function activitySubtitle(stand: Stand): string | undefined {
-  if (stand.lastSeenAt) return `отклик ${formatRelativeSeen(stand.lastSeenAt)}`;
   if (stand.api?.checkedAt) return `проверен ${formatRelativeSeen(stand.api.checkedAt)}`;
   if (stand.ssh?.checkedAt) return `проверен ${formatRelativeSeen(stand.ssh.checkedAt)}`;
   return undefined;
 }
 
 function connectingBanner(stand: Stand): { text: string; action: string } {
-  if (stand.agentEnabled && !stand.ssh?.enabled && !stand.api?.enabled) {
-    return { text: 'Ждём агента. Заявки пока копятся в очереди.', action: 'Команда запуска' };
-  }
   if (stand.ssh?.enabled) {
     return {
       text: 'Связь по SSH проверяется автоматически. Заявки подождут в очереди.',

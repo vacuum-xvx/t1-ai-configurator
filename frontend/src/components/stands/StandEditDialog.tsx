@@ -18,7 +18,6 @@ import type {
   StandInput,
   StandRegistry,
   StandSshAuthType,
-  StandTokenResponse,
 } from '@/api-types';
 import ErrorText from '@/components/stands/ErrorText';
 import { Button } from '@/components/ui/button';
@@ -44,7 +43,6 @@ import {
 import { Switch } from '@/components/ui/switch';
 import GpuPicker from '@/components/catalog/GpuPicker';
 import { scopeOf, type ModelScope } from './modelScope';
-import StandAgentCommands from './StandAgentCommands';
 import StandModelsAndImageFields from './StandModelsAndImageFields';
 import { initialImageChoice, resolveImageSelection } from './standImageHelpers';
 import StatusDot from './StatusDot';
@@ -58,7 +56,6 @@ export interface StandEditDialogProps {
   images: StandEngineImage[];
   onClose: () => void;
   onUpdated: (stand: Stand) => void;
-  onTokenRotated: () => void;
   /** Стенд обновился после проверки – окно настроек остаётся открытым. */
   onRefreshed?: (stand: Stand) => void;
   onModelAdded?: (model: AiModel) => void;
@@ -96,7 +93,6 @@ function StandEditBody({
   images,
   onClose,
   onUpdated,
-  onTokenRotated,
   onRefreshed,
   onModelAdded,
   onGpuAdded,
@@ -153,20 +149,15 @@ function StandEditBody({
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
-  const [rotating, setRotating] = useState(false);
-  const [rotatedToken, setRotatedToken] = useState<StandTokenResponse | null>(null);
 
-  // Готовый движок сам сообщает модели – выбор нужен, когда тесты идут через SSH или агента
-  const showModelScope = !viaApi || Boolean(stand.agentEnabled);
-  const agentImage = images.find((image) => image.kind === 'AGENT')?.fullImage;
+  // Готовый движок сам сообщает модели – выбор нужен, когда тесты идут через SSH
+  const showModelScope = !viaApi;
 
   const connectionSummary = viaApi
     ? stand.api?.url
     : viaSsh
       ? `${stand.ssh?.user ?? 'root'}@${stand.ssh?.host ?? stand.host}:${stand.ssh?.port ?? 22}`
-      : stand.agentEnabled
-        ? 'через агента'
-        : 'не настроено';
+      : 'не настроено';
   const channelState = viaApi ? live.api?.status : viaSsh ? live.ssh?.status : undefined;
   const channelError = viaApi ? live.api?.lastError : viaSsh ? live.ssh?.lastError : null;
   const showChannelError = Boolean(channelError) && channelState === 'ERROR';
@@ -320,19 +311,6 @@ function StandEditBody({
       toast.error(getApiError(cause).message || 'Не удалось проверить');
     } finally {
       setChecking(false);
-    }
-  }
-
-  async function handleRotateToken() {
-    if (rotating) return;
-    setRotating(true);
-    try {
-      setRotatedToken(await api.rotateStandToken(stand.id));
-      onTokenRotated();
-    } catch (cause) {
-      toast.error(getApiError(cause).message || 'Не удалось перевыпустить токен');
-    } finally {
-      setRotating(false);
     }
   }
 
@@ -612,38 +590,6 @@ function StandEditBody({
           </p>
         )}
       </Section>
-
-      {/* Агент */}
-      {stand.agentEnabled && (
-        <Section
-          title="Агент"
-          hint="Исполнитель, который сам забирает заявки из очереди сервиса и прогоняет их на движке. Распределяет заявки сервис."
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
-            <span className="text-sm text-muted-foreground">
-              Токен <span className="font-mono text-foreground">{stand.tokenPrefix ?? '–'}…</span>
-              {stand.agentVersion ? ` · версия ${stand.agentVersion}` : ''}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={rotating}
-              onClick={handleRotateToken}
-            >
-              {rotating ? 'Выпускаем…' : 'Новый токен и команда запуска'}
-            </Button>
-          </div>
-          {rotatedToken && (
-            <StandAgentCommands
-              agentToken={rotatedToken.agentToken}
-              runtime={stand.runtime}
-              agentImage={agentImage}
-              initialEngineUrl={stand.api?.url ?? undefined}
-            />
-          )}
-        </Section>
-      )}
 
       {error && <FieldError>{error}</FieldError>}
 

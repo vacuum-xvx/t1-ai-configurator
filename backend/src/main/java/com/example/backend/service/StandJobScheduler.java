@@ -36,7 +36,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 /**
  * Единый планировщик заявок на тестирование:
  * - резервирует свободный подходящий стенд через FOR UPDATE SKIP LOCKED (безопасно при нескольких репликах backend),
- * - назначает конкретного исполнителя (HTTP_API / AGENT / SSH),
+ * - назначает конкретного исполнителя (HTTP_API / SSH),
  * - отслеживает таймауты, обрывы heartbeat и гарантирует очистку стенда перед освобождением.
  */
 @Service
@@ -308,11 +308,6 @@ public class StandJobScheduler {
     private OffsetDateTime resolveLastPulse(StandJob job) {
         if (job.getWorkerHeartbeatAt() != null) {
             return job.getWorkerHeartbeatAt();
-        }
-        if (job.getAssignedExecutor() == StandExecutorType.AGENT
-                && job.getStand() != null
-                && job.getStand().getLastSeenAt() != null) {
-            return job.getStand().getLastSeenAt();
         }
         return job.getStartedAt();
     }

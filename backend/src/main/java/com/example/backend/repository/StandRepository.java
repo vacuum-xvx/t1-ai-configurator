@@ -19,7 +19,6 @@ public interface StandRepository extends JpaRepository<Stand, Long> {
     Optional<Stand> findWithDetailsById(Long id);
 
     @EntityGraph(attributePaths = {"gpu", "platform", "engineImage", "engineImage.registry", "models"})
-    Optional<Stand> findByTokenHash(String tokenHash);
 
     @Query(value = "SELECT * FROM stands WHERE id = :id FOR UPDATE SKIP LOCKED", nativeQuery = true)
     Optional<Stand> lockById(@Param("id") Long id);

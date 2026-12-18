@@ -26,7 +26,6 @@ import type {
   SettingsVersion,
   SettingsVersionSummary,
   Stand,
-  StandCreated,
   StandEngineImage,
   StandEngineImageInput,
   StandImageCheck,
@@ -42,7 +41,6 @@ import type {
   StandRegistry,
   StandRegistryInput,
   StandTask,
-  StandTokenResponse,
 } from './api-types';
 
 export type AuthRole = 'USER' | 'ADMIN' | 'DEMO';
@@ -277,7 +275,7 @@ export const api = {
   getStand: (id: Id, signal?: AbortSignal) =>
     request<Stand>('/stands/' + encodeURIComponent(id), { signal }),
   createStand: (payload: StandInput) =>
-    request<StandCreated>('/stands', {
+    request<Stand>('/stands', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -290,10 +288,6 @@ export const api = {
     request<Stand>('/stands/' + encodeURIComponent(id) + '/accepting', {
       method: 'PATCH',
       body: JSON.stringify({ acceptingJobs }),
-    }),
-  rotateStandToken: (id: Id) =>
-    request<StandTokenResponse>('/stands/' + encodeURIComponent(id) + '/rotate-token', {
-      method: 'POST',
     }),
   checkStandApi: (id: Id) =>
     request<Stand>('/stands/' + encodeURIComponent(id) + '/check-api', {

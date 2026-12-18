@@ -37,7 +37,6 @@ function status(stand: Stand, workerCount?: number) {
     stand.status === 'ONLINE' &&
     !stand.cleanupRequired &&
     !stand.gpuBusyReason &&
-    !stand.availableExecutors?.includes('AGENT') &&
     workerCount === 0
   )
     return { label: 'Воркер недоступен', dotClassName: 'bg-amber-500' };
@@ -297,14 +296,7 @@ export default function ServicePage() {
                       )}
                     />
                     <span className="min-w-0 flex-1 truncate font-medium">{stand.name}</span>
-                    <span
-                      className="text-muted-foreground text-xs"
-                      title={
-                        stand.lastSeenAt
-                          ? 'Последний сигнал – ' + time(stand.lastSeenAt)
-                          : undefined
-                      }
-                    >
+                    <span className="text-muted-foreground text-xs">
                       {status(stand, workers?.online).label}
                     </span>
                   </li>

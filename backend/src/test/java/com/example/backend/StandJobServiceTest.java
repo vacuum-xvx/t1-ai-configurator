@@ -24,7 +24,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.BenchmarkTestRequestDto;
 import com.example.backend.dto.BenchmarkTestResponseDto;
-import com.example.backend.dto.StandJobFailRequestDto;
 import com.example.backend.dto.StandJobResultRequestDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
@@ -34,15 +33,12 @@ import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.StandJobRepository;
 import com.example.backend.repository.StandRepository;
 import com.example.backend.service.BenchmarkTestService;
-import com.example.backend.service.StandAgentAuthService;
 import com.example.backend.service.StandJobService;
 import com.example.backend.service.StandRoutingEngine;
 
 @ExtendWith(MockitoExtension.class)
 class StandJobServiceTest {
 
-    private static final String TOKEN = "test-agent-token";
-    private static final String AUTHORIZATION = "Bearer " + TOKEN;
 
     @Mock
     private StandJobRepository jobRepository;
@@ -67,9 +63,6 @@ class StandJobServiceTest {
 
     @Mock
     private BenchmarkTestService benchmarkTestService;
-
-    @Mock
-    private StandAgentAuthService authService;
 
     @Mock
     private StandRoutingEngine routingEngine;
@@ -114,158 +107,13 @@ class StandJobServiceTest {
     }
 
     @Test
-    void getNextChangesQueuedJobToRunning() {
-        StandJob job = createJob(StandJobStatus.QUEUED);
-        job.setId(77L);
-
-        AiModel model = mock(AiModel.class);
-        Gpu gpu = mock(Gpu.class);
-
-        when(model.getId()).thenReturn(10L);
-        when(model.getName()).thenReturn("Test model");
-        when(model.getHfId()).thenReturn("test/model");
-
-        when(gpu.getId()).thenReturn(20L);
-        when(gpu.getName()).thenReturn("Test GPU");
-
-        job.setModel(model);
-        job.setGpu(gpu);
-
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findQueuedBatch())
-                .thenReturn(java.util.List.of(job));
-        when(standRepository.findAllByOrderByCreatedAtDescIdDesc())
-                .thenReturn(java.util.List.of());
-        when(routingEngine.hasLiveVerifiedGpuStandForJob(eq(job), any(), any()))
-                .thenReturn(false);
-        when(jobRepository.lockQueuedById(77L))
-                .thenReturn(java.util.Optional.of(job));
-
-        when(jobRepository.save(any(StandJob.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        var response = jobService.getNext(AUTHORIZATION, java.util.List.of(" test/model ", "test/model", ""));
-
-        assertNotNull(response);
-        assertEquals(StandJobStatus.RUNNING, job.getStatus());
-        assertNotNull(job.getStartedAt());
-
-        verify(jobRepository).lockQueuedById(77L);
-        verify(jobRepository).save(job);
-    }
-
-    @Test
-    void legacyAgentYieldsWhenLiveRealStandCanHandleJob() {
-        StandJob job = createJob(StandJobStatus.QUEUED);
-        job.setId(78L);
-
-        AiModel model = mock(AiModel.class);
-        when(model.getHfId()).thenReturn("test/model");
-        job.setModel(model);
-
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findQueuedBatch())
-                .thenReturn(java.util.List.of(job));
-        when(standRepository.findAllByOrderByCreatedAtDescIdDesc())
-                .thenReturn(java.util.List.of());
-        when(routingEngine.hasLiveVerifiedGpuStandForJob(eq(job), any(), any()))
-                .thenReturn(true);
-
-        assertNull(jobService.getNext(AUTHORIZATION, java.util.List.of("test/model")));
-
-        verify(jobRepository, never()).lockQueuedById(any());
-        verify(jobRepository, never()).save(any());
-    }
-
-    @Test
-    void legacyAgentWithoutModelsGetsNothingFromSharedPool() {
-        // Общий агент-симулятор забирал любую заявку (MetaX C550 × 2) и ронял её с «модель не развёрнута»
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-
-        assertNull(jobService.getNext(AUTHORIZATION));
-        assertNull(jobService.getNext(AUTHORIZATION, java.util.List.of(" ")));
-
-        verify(jobRepository, never()).lockNextQueuedWithoutTarget();
-        verify(jobRepository, never()).findQueuedBatch();
-        verify(jobRepository, never()).save(any());
-    }
-
-    @Test
-    void getNextReturnsNullWhenQueueIsEmpty() {
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findQueuedBatch())
-                .thenReturn(java.util.List.of());
-
-        var response = jobService.getNext(AUTHORIZATION, java.util.List.of("test/model"));
-
-        assertNull(response);
-        verify(jobRepository, never()).save(any());
-    }
-
-    @Test
-    void failChangesRunningJobToFailed() {
-        StandJob job = createJob(StandJobStatus.RUNNING);
-
-        StandJobFailRequestDto dto = new StandJobFailRequestDto();
-        dto.setError("  Ошибка запуска  ");
-        dto.setLog("Test log");
-
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
-
-        jobService.fail(1L, AUTHORIZATION, dto);
-
-        assertEquals(StandJobStatus.FAILED, job.getStatus());
-        assertEquals("Ошибка запуска", job.getError());
-        assertEquals("Test log", job.getLog());
-        assertNotNull(job.getFinishedAt());
-
-        verify(jobRepository).save(job);
-    }
-
-    @Test
-    void failQueuedJobThrowsConflict() {
-        StandJob job = createJob(StandJobStatus.QUEUED);
-
-        StandJobFailRequestDto dto = new StandJobFailRequestDto();
-        dto.setError("Ошибка");
-
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
-
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> jobService.fail(1L, AUTHORIZATION, dto)
-        );
-
-        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-        assertEquals(StandJobStatus.QUEUED, job.getStatus());
-
-        verify(jobRepository, never()).save(any());
-    }
-
-    @Test
     void lateResultChangesJobToFailedAndThrowsConflict() {
         StandJob job = createJob(StandJobStatus.RUNNING);
         job.setStartedAt(OffsetDateTime.now().minusMinutes(16));
 
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
-
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
-                () -> jobService.complete(
-                        1L,
-                        AUTHORIZATION,
-                        (StandJobResultRequestDto) null
-                )
+                () -> jobService.completeByWorker(job, (StandJobResultRequestDto) null)
         );
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
@@ -275,30 +123,6 @@ class StandJobServiceTest {
 
         verify(jobRepository).save(job);
         verifyNoInteractions(benchmarkTestService);
-    }
-
-    @Test
-    void lateFailRequestAlsoDetectsTimeout() {
-        StandJob job = createJob(StandJobStatus.RUNNING);
-        job.setStartedAt(OffsetDateTime.now().minusMinutes(16));
-
-        StandJobFailRequestDto dto = new StandJobFailRequestDto();
-        dto.setError("Ошибка агента");
-
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findById(1L)).thenReturn(java.util.Optional.of(job));
-
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> jobService.fail(1L, AUTHORIZATION, dto)
-        );
-
-        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-        assertEquals(StandJobStatus.FAILED, job.getStatus());
-        assertEquals("таймаут", job.getError());
-
-        verify(jobRepository).save(job);
     }
 
     @Test
@@ -411,11 +235,6 @@ class StandJobServiceTest {
 
         when(test.id()).thenReturn(123L);
 
-        when(authService.authenticate(AUTHORIZATION))
-                .thenReturn(StandAgentAuthService.AgentPrincipal.legacyPrincipal());
-        when(jobRepository.findById(1L))
-                .thenReturn(java.util.Optional.of(job));
-
         when(benchmarkTestService.createFromStandJob(any()))
                 .thenReturn(test);
 
@@ -425,7 +244,7 @@ class StandJobServiceTest {
         when(jobRepository.save(any(StandJob.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        var response = jobService.complete(1L, AUTHORIZATION, dto);
+        var response = jobService.completeByWorker(job, dto);
 
         assertEquals(123L, response.testId());
         assertEquals(StandJobStatus.DONE, job.getStatus());

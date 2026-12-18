@@ -12,17 +12,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.backend.dto.StandAcceptingRequestDto;
-import com.example.backend.dto.StandCreatedResponseDto;
 import com.example.backend.dto.StandEngineImageRequestDto;
 import com.example.backend.dto.StandEngineImageResponseDto;
-import com.example.backend.dto.StandHeartbeatRequestDto;
-import com.example.backend.dto.StandHeartbeatResponseDto;
 import com.example.backend.dto.StandImageCheckRequestDto;
 import com.example.backend.dto.StandImageCheckResponseDto;
 import com.example.backend.dto.StandRegistryRequestDto;
@@ -30,7 +26,6 @@ import com.example.backend.dto.StandRegistryResponseDto;
 import com.example.backend.dto.StandRequestDto;
 import com.example.backend.dto.StandResponseDto;
 import com.example.backend.dto.StandTaskResponseDto;
-import com.example.backend.dto.StandTokenResponseDto;
 import com.example.backend.dto.StandTrustHostKeyRequestDto;
 import com.example.backend.entity.StandTaskType;
 import com.example.backend.service.StandImageCheckService;
@@ -40,7 +35,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -74,14 +68,14 @@ public class StandController {
     @PostMapping
     @Operation(
             summary = "Зарегистрировать новый стенд",
-            description = "Создаёт стенд и однократно возвращает персональный токен агента."
+            description = "Создаёт стенд. Подключение - по адресу движка или по SSH."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Стенд успешно создан"),
             @ApiResponse(responseCode = "400", description = "Некорректные параметры стенда"),
             @ApiResponse(responseCode = "409", description = "Стенд с таким названием уже существует")
     })
-    public ResponseEntity<StandCreatedResponseDto> create(@Valid @RequestBody StandRequestDto dto) {
+    public ResponseEntity<StandResponseDto> create(@Valid @RequestBody StandRequestDto dto) {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(standService.create(dto));
@@ -114,19 +108,6 @@ public class StandController {
         return ResponseEntity.ok(
                 standService.setAccepting(id, Boolean.TRUE.equals(dto.getAcceptingJobs()))
         );
-    }
-
-    @PostMapping("/{id}/rotate-token")
-    @Operation(
-            summary = "Перевыпустить токен агента стенда",
-            description = "Аннулирует предыдущий токен и однократно возвращает новый."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Токен успешно перевыпущен"),
-            @ApiResponse(responseCode = "404", description = "Стенд не найден")
-    })
-    public ResponseEntity<StandTokenResponseDto> rotateToken(@PathVariable Long id) {
-        return ResponseEntity.ok(standService.rotateToken(id));
     }
 
     @PostMapping("/{id}/check-api")
@@ -247,23 +228,6 @@ public class StandController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         standService.delete(id);
         return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping("/agent/heartbeat")
-    @Operation(
-            summary = "Heartbeat агента стенда",
-            description = "Обновляет время последней активности, версии рантайма и список моделей стенда.",
-            security = @SecurityRequirement(name = "bearerAuth")
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Heartbeat принят"),
-            @ApiResponse(responseCode = "401", description = "Отсутствует или неверен токен агента")
-    })
-    public ResponseEntity<StandHeartbeatResponseDto> heartbeat(
-            @Parameter(description = "Токен агента в формате Bearer <token>", required = true)
-            @RequestHeader(value = "Authorization", required = false) String authorization,
-            @Valid @RequestBody(required = false) StandHeartbeatRequestDto dto) {
-        return ResponseEntity.ok(standService.heartbeat(authorization, dto));
     }
 
     @GetMapping("/registries")

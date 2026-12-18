@@ -1,7 +1,7 @@
 # Единый образ Benchmark Worker для Docker Compose и Kubernetes (без GPU, DinD и docker.sock)
 FROM vllm/vllm-openai-cpu:v0.33.0
 
-# Токенизатор скачиваем при сборке (совпадает со слоем stand-agent для переиспользования кэша)
+# Токенизатор скачиваем при сборке
 RUN python3 -c "from huggingface_hub import snapshot_download; \
 snapshot_download('Qwen/Qwen3-30B-A3B', local_dir='/tokenizers/qwen3', \
 allow_patterns=['tokenizer*', 'vocab.json', 'merges.txt', 'config.json', 'generation_config.json'])"

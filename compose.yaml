@@ -21,7 +21,6 @@ services:
       DB_URL: "jdbc:postgresql://db:5432/configurator"
       DB_USERNAME: configurator
       DB_PASSWORD: ${DB_PASSWORD}
-      STAND_AGENT_TOKEN: "${STAND_AGENT_TOKEN:-}"
       STAND_WORKER_TOKEN: "${STAND_WORKER_TOKEN}"
       STAND_SECRETS_KEY: "${STAND_SECRETS_KEY}"
       STAND_ALLOWED_INTERNAL_HOSTS: "${STAND_ALLOWED_INTERNAL_HOSTS:-sim-llama-8b.stand,sim-qwen3-30b.stand,llm-sim,ssh-mock-stand,host.docker.internal}"
@@ -102,25 +101,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    depends_on:
-      backend:
-        condition: service_healthy
-    networks:
-      - configurator-net
-
-  stand-agent:
-    profiles: ["stand"]
-    build:
-      context: ./tools
-      dockerfile: stand-agent/Dockerfile
-    environment:
-      API_URL: "${STAND_API_URL:-http://backend:8080/api}"
-      AGENT_TOKEN: "${STAND_AGENT_TOKEN:-}"
-      ENGINE_URL: "${ENGINE_URL:-http://host.docker.internal:8000}"
-      RUNTIME: "${STAND_RUNTIME:-vLLM}"
-      HF_HUB_OFFLINE: "${HF_HUB_OFFLINE:-0}"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       backend:
         condition: service_healthy

@@ -1,7 +1,6 @@
 package com.example.backend.service;
 
 import java.time.OffsetDateTime;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,9 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.BenchmarkTestRequestDto;
-import com.example.backend.dto.StandAgentJobResponseDto;
 import com.example.backend.dto.StandJobCreateRequestDto;
-import com.example.backend.dto.StandJobFailRequestDto;
 import com.example.backend.dto.StandJobResponseDto;
 import com.example.backend.dto.StandJobResultRequestDto;
 import com.example.backend.dto.StandJobResultResponseDto;
@@ -28,7 +25,6 @@ import com.example.backend.entity.Calculation;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.Stand;
-import com.example.backend.entity.StandExecutorType;
 import com.example.backend.entity.StandJob;
 import com.example.backend.entity.StandJobStatus;
 import com.example.backend.entity.StandVerificationLevel;
@@ -58,7 +54,6 @@ public class StandJobService {
     private final StandRepository standRepository;
     private final BenchmarkTestRepository benchmarkTestRepository;
     private final BenchmarkTestService benchmarkTestService;
-    private final StandAgentAuthService authService;
     private final StandRoutingEngine routingEngine;
     private final ObjectMapper objectMapper;
 
@@ -76,7 +71,6 @@ public class StandJobService {
             StandRepository standRepository,
             BenchmarkTestRepository benchmarkTestRepository,
             BenchmarkTestService benchmarkTestService,
-            StandAgentAuthService authService,
             StandRoutingEngine routingEngine,
             ObjectMapper objectMapper
     ) {
@@ -88,7 +82,6 @@ public class StandJobService {
         this.standRepository = standRepository;
         this.benchmarkTestRepository = benchmarkTestRepository;
         this.benchmarkTestService = benchmarkTestService;
-        this.authService = authService;
         this.routingEngine = routingEngine;
         this.objectMapper = objectMapper;
     }
@@ -402,116 +395,7 @@ public class StandJobService {
         );
     }
 
-    public StandAgentJobResponseDto getNext(String authorization) {
-        return getNext(authorization, null);
-    }
-
-    /**
-     * @param modelHfIds модели, развёрнутые у агента (симуляторы или /v1/models движка).
-     *                   Общему агенту без стенда отдаём только заявки на эти модели: раньше он
-     *                   забирал любую заявку из общего пула (например, MetaX C550 × 2 без подходящего
-     *                   стенда) и сразу ронял её с «модель не развёрнута на стенде».
-     */
-    public StandAgentJobResponseDto getNext(String authorization, Collection<String> modelHfIds) {
-        StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
-        OffsetDateTime now = OffsetDateTime.now();
-
-        if (principal.legacy() || principal.stand() == null) {
-            List<String> hfIds = modelHfIds == null
-                    ? List.of()
-                    : modelHfIds.stream()
-                            .filter(Objects::nonNull)
-                            .map(String::trim)
-                            .filter(id -> !id.isEmpty())
-                            .distinct()
-                            .toList();
-            // Агент не сообщил свои модели (старая версия) – не угадываем, заявку не отдаём
-            if (hfIds.isEmpty()) {
-                return null;
-            }
-            List<StandJob> queuedBatch = jobRepository.findQueuedBatch();
-            if (queuedBatch == null || queuedBatch.isEmpty()) {
-                return null;
-            }
-            List<Stand> allStands = standRepository.findAllByOrderByCreatedAtDescIdDesc();
-            for (StandJob candidate : queuedBatch) {
-                if (candidate.getClusterPlan() != null || candidate.getTargetStand() != null) {
-                    continue;
-                }
-                String jobHfId = candidate.getModel() != null ? candidate.getModel().getHfId() : null;
-                if (jobHfId == null || hfIds.stream().noneMatch(m -> m.equalsIgnoreCase(jobHfId.trim()))) {
-                    continue;
-                }
-                if (routingEngine.hasLiveVerifiedGpuStandForJob(candidate, allStands, now)) {
-                    continue;
-                }
-                var locked = jobRepository.lockQueuedById(candidate.getId());
-                if (locked.isPresent()) {
-                    return claimJob(locked.get(), null, StandExecutorType.AGENT, now);
-                }
-            }
-            return null;
-        }
-
-        Stand stand = principal.stand();
-        // Фиксируем heartbeat до проверок, чтобы пауза/перегрузка сохраняли статус ONLINE
-        stand.setLastSeenAt(now);
-        standRepository.saveAndFlush(stand);
-
-        if (stand.isDraft() || !stand.isAcceptingJobs() || stand.isCleanupRequired()) {
-            return null;
-        }
-
-        // 1. Сначала забираем заявку, уже назначенную планировщиком этому стенду с исполнителем AGENT
-        var preAssigned = jobRepository.lockNextAssignedForAgent(stand.getId());
-        if (preAssigned.isPresent()) {
-            return claimJob(preAssigned.get(), stand, StandExecutorType.AGENT, now);
-        }
-
-        // 2. Fallback для немедленного pull, если Scheduler ещё не успел сработать на тике
-        Map<Long, Long> activeCounts = loadActiveCounts();
-        if (activeCounts.getOrDefault(stand.getId(), 0L) >= 1L) {
-            return null;
-        }
-
-        List<StandJob> queuedBatch = jobRepository.findQueuedBatch();
-        if (queuedBatch == null || queuedBatch.isEmpty()) {
-            return null;
-        }
-
-        List<Stand> allStands = standRepository.findAllByOrderByCreatedAtDescIdDesc();
-        for (StandJob candidate : queuedBatch) {
-            StandRoutingEngine.RoutingDecision decision =
-                    routingEngine.evaluate(stand, candidate, allStands, activeCounts, now);
-            if (!decision.eligible()) {
-                continue;
-            }
-            if (decision.preferredExecutor() != null && decision.preferredExecutor() != StandExecutorType.AGENT) {
-                continue;
-            }
-
-            var locked = jobRepository.lockQueuedById(candidate.getId());
-            if (locked.isPresent()) {
-                return claimJob(locked.get(), stand, StandExecutorType.AGENT, now);
-            }
-        }
-
-        return null;
-    }
-
-    public StandJobResultResponseDto complete(Long id, String authorization, StandJobResultRequestDto dto) {
-        StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
-
-        StandJob job = findJob(id);
-        ensureOwnership(job, principal);
-        return completeInternal(job, dto);
-    }
-
     public StandJobResultResponseDto completeByWorker(StandJob job, StandJobResultRequestDto dto) {
-        return completeInternal(job, dto);
-    }
-
-    private StandJobResultResponseDto completeInternal(StandJob job, StandJobResultRequestDto dto) {
         ensureRunningOrCancelling(job);
         validateResult(dto);
 
@@ -552,31 +436,6 @@ public class StandJobService {
         return new StandJobResultResponseDto(test.id());
     }
 
-    public void fail(
-            Long id,
-            String authorization,
-            StandJobFailRequestDto dto) {
-
-        StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
-
-        StandJob job = findJob(id);
-        ensureOwnership(job, principal);
-        ensureRunningOrCancelling(job);
-
-        if (job.getStatus() == StandJobStatus.CANCELLING) {
-            job.setStatus(StandJobStatus.CANCELLED);
-            job.setProgressStage("Отменена");
-        } else {
-            job.setStatus(StandJobStatus.FAILED);
-            job.setProgressStage("Ошибка");
-        }
-        job.setFinishedAt(OffsetDateTime.now());
-        job.setError(dto.getError().trim());
-        job.setLog(dto.getLog());
-
-        jobRepository.save(job);
-    }
-
     /** Предельное время выполнения заявки: больше, чем воркер ждёт загрузку модели (ENGINE_START_TIMEOUT_SECONDS). */
     @org.springframework.beans.factory.annotation.Value("${stand.jobs.max-run-minutes:45}")
     private long maxRunMinutes = 45;
@@ -592,48 +451,6 @@ public class StandJobService {
                 now,
                 "таймаут"
         );
-    }
-
-    private StandAgentJobResponseDto claimJob(
-            StandJob job,
-            Stand stand,
-            StandExecutorType executor,
-            OffsetDateTime now
-    ) {
-        job.setStand(stand);
-        job.setAssignedExecutor(executor);
-        if (job.getAssignedAt() == null) {
-            job.setAssignedAt(now);
-        }
-        job.setStatus(StandJobStatus.RUNNING);
-        job.setStartedAt(now);
-        job.setWorkerHeartbeatAt(now);
-        job.setProgressStage("Выполняется агентом");
-        job.setProgressPct(15);
-
-        jobRepository.save(job);
-
-        return new StandAgentJobResponseDto(
-                job.getId(),
-                job.getCreatedAt(),
-                job.getStartedAt(),
-                toVariantDto(job),
-                toLoadDto(job)
-        );
-    }
-
-    private void ensureOwnership(StandJob job, StandAgentAuthService.AgentPrincipal principal) {
-        if (principal.legacy()) {
-            return;
-        }
-        Long callerStandId = principal.stand() != null ? principal.stand().getId() : null;
-        Long jobStandId = job.getStand() != null ? job.getStand().getId() : null;
-        if (callerStandId == null || !Objects.equals(callerStandId, jobStandId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Заявка выполняется другим стендом"
-            );
-        }
     }
 
     private BenchmarkTestRequestDto toBenchmarkTestRequest(

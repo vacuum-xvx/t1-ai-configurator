@@ -90,21 +90,6 @@ public class Stand {
     @Column(name = "runtime_version", length = 100)
     private String runtimeVersion;
 
-    @Column(name = "agent_version", length = 100)
-    private String agentVersion;
-
-    @Column(name = "agent_enabled", nullable = false)
-    private boolean agentEnabled = true;
-
-    @Column(name = "token_hash", unique = true, length = 64)
-    private String tokenHash;
-
-    @Column(name = "token_prefix", length = 16)
-    private String tokenPrefix;
-
-    @Column(name = "last_seen_at")
-    private OffsetDateTime lastSeenAt;
-
     @Column(name = "ssh_enabled", nullable = false)
     private boolean sshEnabled = false;
 
@@ -145,9 +130,6 @@ public class Stand {
 
     @Column(name = "ssh_auto_manage", nullable = false)
     private boolean sshAutoManage = false;
-
-    @Column(name = "ssh_install_agent", nullable = false)
-    private boolean sshInstallAgent = false;
 
     @Column(name = "ssh_work_dir", length = 500)
     private String sshWorkDir;
