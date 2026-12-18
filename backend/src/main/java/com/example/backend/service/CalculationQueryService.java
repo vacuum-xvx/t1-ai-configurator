@@ -121,14 +121,12 @@ public class CalculationQueryService {
                     });
                 }
             }
-            java.util.List<Long> fresh = benchmarkTestRepository.findAllByOrderByMeasuredAtDescIdDesc().stream()
-                    .filter(test -> !known.contains(test.getId()))
-                    .filter(test -> test.getSourceType() != TestSourceType.SIMULATOR
-                            && test.getSourceType() != TestSourceType.UNVERIFIED_API)
-                    .filter(test -> modelIds.contains(test.getModel().getId()))
-                    .filter(test -> gpuIds.contains(test.getGpu().getId()))
-                    .map(com.example.backend.entity.BenchmarkTest::getId)
-                    .sorted()
+            if (modelIds.isEmpty() || gpuIds.isEmpty()) {
+                return new NewTestsDto(0, java.util.List.of());
+            }
+            java.util.List<Long> fresh = benchmarkTestRepository
+                    .findEligibleIdsByModelIdInAndGpuIdIn(modelIds, gpuIds).stream()
+                    .filter(testId -> !known.contains(testId))
                     .toList();
             return new NewTestsDto(fresh.size(), fresh);
         } catch (ResponseStatusException exception) {
