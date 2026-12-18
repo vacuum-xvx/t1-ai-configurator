@@ -253,7 +253,7 @@
                     group_interval: 5m
                     repeat_interval: 4h
                     routes:
-                      # Алерты приложения (чарт configurator) и ВМ (ниже, additionalPrometheusRulesMap)
+                      # Алерты приложения и ВМ
                       - receiver: email
                         matchers: ['service = "configurator"']
                       # Из стандартных правил - только критичные
