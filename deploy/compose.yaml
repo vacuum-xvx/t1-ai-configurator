@@ -1,0 +1,146 @@
+# Локальный запуск всего сервиса. Запускать из корня репозитория: docker compose up --build
+# (корневой compose.yaml подключает этот файл). Пути - от папки deploy/.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: configurator
+      POSTGRES_USER: configurator
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "configurator", "-d", "configurator"]
+      interval: 5s
+    networks:
+      - configurator-net
+
+  backend:
+    build: ../backend
+    environment:
+      DB_URL: "jdbc:postgresql://db:5432/configurator"
+      DB_USERNAME: configurator
+      DB_PASSWORD: ${DB_PASSWORD}
+      STAND_WORKER_TOKEN: "${STAND_WORKER_TOKEN}"
+      STAND_SECRETS_KEY: "${STAND_SECRETS_KEY}"
+      STAND_ALLOWED_INTERNAL_HOSTS: "${STAND_ALLOWED_INTERNAL_HOSTS:-sim-llama-8b.stand,sim-qwen3-30b.stand,llm-sim,ssh-mock-stand,host.docker.internal}"
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+      # Демо-вход для жюри (роль DEMO): только расчёты, каталог на чтение, сравнения и КП
+      BOOTSTRAP_DEMO_USERNAME: ${BOOTSTRAP_DEMO_USERNAME:-}
+      BOOTSTRAP_DEMO_PASSWORD: ${BOOTSTRAP_DEMO_PASSWORD:-}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+      - "${BACKEND_ACTUATOR_PORT:-8081}:8081"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - configurator-net
+
+  frontend:
+    build: ../frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - configurator-net
+
+  benchmark-worker:
+    build:
+      context: ../tools
+      dockerfile: benchmark-worker/Dockerfile
+    environment:
+      API_URL: "http://backend:8080/api"
+      WORKER_TOKEN: "${STAND_WORKER_TOKEN}"
+      WORKER_MAX_CONCURRENT_JOBS: "${WORKER_MAX_CONCURRENT_JOBS:-2}"
+      POLL_SECONDS: "${WORKER_POLL_SECONDS:-2}"
+      NUM_WARMUPS: "${WORKER_NUM_WARMUPS:-4}"
+      # Токенизатор каждой модели качается с Hugging Face (мегабайты); без сети - запасной вшитый Qwen3
+      HF_HUB_OFFLINE: "${WORKER_HF_HUB_OFFLINE:-0}"
+      DEFAULT_TOKENIZER: "${DEFAULT_TOKENIZER:-/tokenizers/qwen3}"
+      ENGINE_START_TIMEOUT_SECONDS: "${ENGINE_START_TIMEOUT_SECONDS:-1200}"
+      # Токен Hugging Face для закрытых моделей (Llama, Gemma). Лучше только на чтение. Можно не задавать
+      HF_TOKEN: "${HF_TOKEN:-}"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - configurator-net
+
+  # Сервис цен из прайс-листов поставщиков: http://localhost:8090/status
+  price-feed:
+    build: ../tools/price-feed
+    environment:
+      API_URL: "http://backend:8080/api"
+      # Фронтенд ходит через свой nginx по /api/price-feed/…
+      PRICE_FEED_BASE_PATH: /api/price-feed
+      # Сервис входит в каталог администратором, чтобы менять цены
+      PRICE_FEED_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME}
+      PRICE_FEED_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+      PRICE_FEED_INTERVAL_HOURS: "${PRICE_FEED_INTERVAL_HOURS:-6}"
+      # false - только считать и показывать, в каталог не писать
+      PRICE_FEED_APPLY: "${PRICE_FEED_APPLY:-true}"
+    ports:
+      - "${PRICE_FEED_PORT:-8090}:8090"
+    volumes:
+      - price-feed-data:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - configurator-net
+
+  llm-sim:
+    profiles: ["sim"]
+    image: ghcr.io/llm-d/llm-d-inference-sim:v1.2.0
+    command:
+      - --model=Qwen/Qwen3-30B-A3B
+      - --latency-calculator=per-token
+      - --prefill-overhead=20ms
+      - --prefill-time-per-token=6.7us
+      - --inter-token-latency=2ms
+      - --max-model-len=40960
+      - --max-num-seqs=64
+    networks:
+      - configurator-net
+
+  # Демо-стенд по SSH без видеокарты (tools/ssh-mock-stand): подключение, проверка ОЗУ и диска,
+  # кнопки SSH-стенда. Ключ - публичная часть в SSH_MOCK_AUTHORIZED_KEY.
+  # GPU (nvidia-smi) и ОЗУ (/proc/meminfo) - подставные, тест на нём упадёт: vLLM запускать не на чем.
+  ssh-mock-stand:
+    profiles: ["sim"]
+    build: ../tools/ssh-mock-stand
+    environment:
+      AUTHORIZED_KEY: "${SSH_MOCK_AUTHORIZED_KEY:-}"
+    # ОЗУ демо-сервера - 256 ГБ (как у типичного сервера под RTX 5090), а не память этой машины
+    volumes:
+      - ../tools/ssh-mock-stand/meminfo:/proc/meminfo:ro
+    networks:
+      - configurator-net
+
+volumes:
+  db-data:
+  price-feed-data:
+
+networks:
+  configurator-net:
+    driver: bridge

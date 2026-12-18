@@ -6,10 +6,14 @@
 |---|---|---|
 | `ansible/` | настройка ВМ: PostgreSQL 18, k3s, Helm, cert-manager, мониторинг, GitLab Runner | руками, одной командой - [ansible/README.md](ansible/README.md) |
 | `helm/` | чарт приложения: бэкенд, фронтенд, воркер тестов, сервис цен, Ingress | CI при мерже в `main` и по тегу - [helm/README.md](helm/README.md) |
+| `compose.yaml` | весь сервис на одной машине: база, бэкенд, фронтенд, воркер, сервис цен, симуляторы | руками, из корня репозитория |
 | `stand/` | симуляторы vLLM для проверки тестов без GPU | руками - [docs/stand.md](../docs/stand.md), раздел 3 |
 
 Dockerfile-ы лежат рядом с кодом: `backend/`, `frontend/`, `tools/benchmark-worker/` (собирается из `tools/`),
-`tools/price-feed/`. Локальный запуск - `compose.yaml` в корне репозитория.
+`tools/price-feed/`.
+
+Локальный запуск - `compose.yaml` в этой папке. Запускать из корня репозитория: `docker compose up --build`
+(корневой `compose.yaml` только подключает этот файл и берёт переменные из корневого `.env`).
 
 ## Как выпустить версию
 
