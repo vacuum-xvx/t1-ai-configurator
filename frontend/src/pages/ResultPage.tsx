@@ -59,6 +59,7 @@ import {
   candidateColumns,
   cardsInServer,
   serversPerCopy,
+  serversReason,
   displayCandidateValue,
   formatMoney,
   formatNumber,
@@ -1047,7 +1048,11 @@ function ResultContent({ data }: { data: ResultState }) {
           {best && (
             <div className="grid gap-3 sm:grid-cols-3 print:grid-cols-3">
               {[
-                ['Серверов', formatNumber(best.servers), displayText(best.gpuName)],
+                [
+                  'Серверов',
+                  formatNumber(best.servers),
+                  serversReason(best.placement, best.servers) ?? displayText(best.gpuName),
+                ],
                 [
                   'Достигаемый RPS',
                   formatNumber(best.achievedRps, 1),
@@ -1376,6 +1381,16 @@ function ResultContent({ data }: { data: ResultState }) {
                                 {candidateHeading(column)}
                               </span>
                               {displayCandidateValue(row, column)}
+                              {/* Копия на нескольких серверах: «копий × серверов на копию» */}
+                              {column.field === 'servers' && serversPerCopy(row.placement) > 1 && (
+                                <span
+                                  className="block text-[11px] text-muted-foreground"
+                                  title={serversReason(row.placement, row.servers) ?? undefined}
+                                >
+                                  {Math.floor((row.servers ?? 0) / serversPerCopy(row.placement))} ×{' '}
+                                  {serversPerCopy(row.placement)}
+                                </span>
+                              )}
                             </td>
                           )
                         )}

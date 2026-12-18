@@ -353,6 +353,34 @@ export function copiesOnServers(placement: PlacementDetails | null | undefined, 
   return placement?.copiesPerServer != null ? servers * placement.copiesPerServer : null;
 }
 
+const copiesForm = (n: number) =>
+  n % 10 === 1 && n % 100 !== 11
+    ? 'копия'
+    : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+      ? 'копии'
+      : 'копий';
+
+/**
+ * Почему серверов больше одного. Модель помещается в один сервер – остальные только под нагрузку.
+ * Не помещается – одна копия занимает несколько серверов, а копий может быть несколько.
+ */
+export function serversReason(
+  placement: PlacementDetails | null | undefined,
+  servers?: number | null
+) {
+  if (servers == null || servers <= 1) return null;
+  const perCopy = serversPerCopy(placement);
+  if (perCopy > 1) {
+    const copies = Math.floor(servers / perCopy);
+    const serversWord =
+      perCopy % 10 >= 2 && perCopy % 10 <= 4 && (perCopy % 100 < 12 || perCopy % 100 > 14)
+        ? 'сервера'
+        : 'серверов';
+    return `${copies} ${copiesForm(copies)} по ${perCopy} ${serversWord} – модель не помещается в один`;
+  }
+  return 'Модель помещается в один сервер, остальные – под нагрузку';
+}
+
 /** Сколько карт занято в одном сервере. */
 export function cardsInServer(placement?: PlacementDetails | null, totalCards?: number | null) {
   const perCopy = serversPerCopy(placement);
