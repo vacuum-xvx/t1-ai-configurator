@@ -4,12 +4,12 @@
 
 | Папка | Что внутри | Как применяется |
 |---|---|---|
-| `ansible/` | настройка ВМ: PostgreSQL 18, k3s, Helm, cert-manager, мониторинг, GitLab Runner | руками, одной командой – [ansible/README.md](ansible/README.md) |
-| `helm/` | чарт приложения: бэкенд, фронтенд, воркер тестов, сервис цен, Ingress | CI при мерже в `main` и по тегу – [helm/README.md](helm/README.md) |
-| `stand/` | симуляторы vLLM для проверки тестов без GPU | руками – [docs/stand.md](../docs/stand.md), раздел 3 |
+| `ansible/` | настройка ВМ: PostgreSQL 18, k3s, Helm, cert-manager, мониторинг, GitLab Runner | руками, одной командой - [ansible/README.md](ansible/README.md) |
+| `helm/` | чарт приложения: бэкенд, фронтенд, воркер тестов, сервис цен, Ingress | CI при мерже в `main` и по тегу - [helm/README.md](helm/README.md) |
+| `stand/` | симуляторы vLLM для проверки тестов без GPU | руками - [docs/stand.md](../docs/stand.md), раздел 3 |
 
 Dockerfile-ы лежат рядом с кодом: `backend/`, `frontend/`, `tools/benchmark-worker/` (собирается из `tools/`),
-`tools/price-feed/`. Локальный запуск – `compose.yaml` в корне репозитория.
+`tools/price-feed/`. Локальный запуск - `compose.yaml` в корне репозитория.
 
 ## Как выпустить версию
 
@@ -28,7 +28,7 @@ Dockerfile-ы лежат рядом с кодом: `backend/`, `frontend/`, `too
 | Secret | Ключи | Кто читает | Зачем |
 |---|---|---|---|
 | `db` | `password` | backend | пароль PostgreSQL: `db_password_prod` или `db_password_dev` из `ansible/secrets.yml` |
-| `registry` | – | все поды | скачивать образы из GitLab Registry (deploy token с правом `read_registry`) |
+| `registry` | - | все поды | скачивать образы из GitLab Registry (deploy token с правом `read_registry`) |
 | `stands` | `worker-token`, `secrets-key`, `hf-token` (необязательно) | backend, воркер | тесты на стендах |
 | `bootstrap-admin` | `username`, `password` | backend, сервис цен | первый администратор; под ним сервис цен меняет цены |
 | `bootstrap-demo` | `username`, `password` | backend | необязательно: вход для жюри с ролью DEMO |
@@ -57,11 +57,20 @@ sudo k3s kubectl -n "$NS" create secret generic bootstrap-admin \
 unset DBPASS REGTOKEN ADMINPASS
 ```
 
+Вход для жюри (необязательно). Пользователь с ролью DEMO видит всё, но ничего не меняет:
+
+```bash
+read -rs DEMOPASS   # пароль для жюри
+sudo k3s kubectl -n "$NS" create secret generic bootstrap-demo \
+  --from-literal=username=jury --from-literal=password="$DEMOPASS"
+unset DEMOPASS
+```
+
 Про ключи `stands`:
-- `worker-token` – общий токен бэкенда и воркера: заявки на тест забирает только воркер с этим токеном;
-- `secrets-key` – ключ шифрования SSH-ключей, паролей реестров и API-ключей стендов в БД.
+- `worker-token` - общий токен бэкенда и воркера: заявки на тест забирает только воркер с этим токеном;
+- `secrets-key` - ключ шифрования SSH-ключей, паролей реестров и API-ключей стендов в БД.
   Если его сменить, сохранённые секреты стендов перестанут расшифровываться, их придётся ввести заново;
-- `hf-token` – токен Hugging Face **только на чтение** для закрытых моделей (Llama, Gemma). Он виден на стенде
+- `hf-token` - токен Hugging Face **только на чтение** для закрытых моделей (Llama, Gemma). Он виден на стенде
   в `docker inspect`, поэтому без прав на запись. Добавить позже и перезапустить воркер:
   ```bash
   sudo k3s kubectl -n "$NS" patch secret stands --type merge -p '{"stringData":{"hf-token":"hf_..."}}'

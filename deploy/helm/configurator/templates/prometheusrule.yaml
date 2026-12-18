@@ -1,0 +1,81 @@
+{{- if .Values.alerts.enabled }}
+# Алерты приложения. Prometheus подхватывает их сам, на почту их шлёт Alertmanager (deploy/ansible).
+# Подстановки в описаниях обёрнуты в обратные кавычки: их заполняет Prometheus, а не Helm.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: configurator
+spec:
+  groups:
+    - name: configurator
+      rules:
+        - alert: ConfiguratorBackendDown
+          expr: absent(up{namespace="{{ .Release.Namespace }}", job="backend"} == 1)
+          for: 2m
+          labels:
+            service: configurator
+            severity: critical
+          annotations:
+            summary: "{{ .Release.Namespace }}: бэкенд не отвечает"
+            description: "Prometheus 2 минуты не может снять метрики бэкенда - сайт, скорее всего, отдаёт 502."
+
+        - alert: ConfiguratorBackendOOMKilled
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}", container="backend"}[10m]) > 0
+            and on (namespace, pod, container)
+            kube_pod_container_status_last_terminated_reason{namespace="{{ .Release.Namespace }}", container="backend", reason="OOMKilled"} == 1
+          labels:
+            service: configurator
+            severity: critical
+          annotations:
+            summary: "{{ .Release.Namespace }}: бэкенд убит из-за памяти"
+            description: "Под {{`{{ $labels.pod }}`}} перезапущен по OOMKilled: не хватило лимита памяти."
+
+        - alert: ConfiguratorBackendRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}", container="backend"}[15m]) > 0
+          labels:
+            service: configurator
+            severity: warning
+          annotations:
+            summary: "{{ .Release.Namespace }}: бэкенд перезапускался"
+            description: "Под {{`{{ $labels.pod }}`}} перезапускался за последние 15 минут. Причина - в логах (Grafana → Loki)."
+
+        - alert: ConfiguratorBackendMemoryHigh
+          expr: |
+            max by (namespace, pod) (container_memory_working_set_bytes{namespace="{{ .Release.Namespace }}", container="backend"})
+            / on (namespace, pod)
+            max by (namespace, pod) (kube_pod_container_resource_limits{namespace="{{ .Release.Namespace }}", container="backend", resource="memory"})
+            > 0.9
+          for: 10m
+          labels:
+            service: configurator
+            severity: warning
+          annotations:
+            summary: "{{ .Release.Namespace }}: бэкенду мало памяти"
+            description: "Под {{`{{ $labels.pod }}`}} 10 минут занимает больше 90% лимита памяти - скоро OOMKilled."
+
+        - alert: ConfiguratorHigh5xx
+          expr: |
+            sum(rate(http_server_requests_seconds_count{namespace="{{ .Release.Namespace }}", job="backend", status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count{namespace="{{ .Release.Namespace }}", job="backend"}[5m]))
+            > 0.05
+          for: 5m
+          labels:
+            service: configurator
+            severity: warning
+          annotations:
+            summary: "{{ .Release.Namespace }}: много ошибок 5xx"
+            description: "Больше 5% запросов к API 5 минут подряд заканчиваются ошибкой сервера ({{`{{ $value | humanizePercentage }}`}})."
+
+        - alert: ConfiguratorSlowCalculations
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="{{ .Release.Namespace }}", job="backend", method="POST", uri=~".*/calculations"}[10m])))
+            > 5
+          for: 10m
+          labels:
+            service: configurator
+            severity: warning
+          annotations:
+            summary: "{{ .Release.Namespace }}: «Подобрать» медленно"
+            description: "95% расчётов дольше {{`{{ $value | humanizeDuration }}`}} (норма - 1-2 с)."
+{{- end }}

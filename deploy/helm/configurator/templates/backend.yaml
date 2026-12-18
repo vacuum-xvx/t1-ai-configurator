@@ -20,6 +20,9 @@ spec:
         - name: backend
           image: "{{ .Values.image.repository }}/backend:{{ .Values.image.tag }}"
           env:
+            # Java по умолчанию берёт под данные четверть лимита памяти пода - этого мало для больших расчётов
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=60"
             - name: LOGGING_STRUCTURED_FORMAT_CONSOLE
               value: logstash
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
@@ -55,7 +58,7 @@ spec:
                 secretKeyRef:
                   name: bootstrap-admin
                   key: password
-            # Демо-вход для жюри (роль DEMO). Секрета нет – вход не создаётся
+            # Демо-вход для жюри (роль DEMO). Секрета нет - вход не создаётся
             - name: BOOTSTRAP_DEMO_USERNAME
               valueFrom:
                 secretKeyRef:

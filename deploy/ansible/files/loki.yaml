@@ -33,6 +33,9 @@ spec:
         delete_request_store: filesystem
     singleBinary:
       replicas: 1
+      resources:
+        requests: { cpu: 50m, memory: 128Mi }
+        limits: { memory: 512Mi }
       persistence:
         enabled: true
         storageClass: local-path

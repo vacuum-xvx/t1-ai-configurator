@@ -1,5 +1,5 @@
 # Сервис цен: раз в несколько часов скачивает прайс-листы поставщиков и обновляет
-# цены GPU и платформ в каталоге. Подробно – tools/price-feed/README.md
+# цены GPU и платформ в каталоге. Подробно - tools/price-feed/README.md
 apiVersion: apps/v1
 kind: Deployment
 metadata:

@@ -13,5 +13,8 @@ worker:
 priceFeed:
   # Как часто скачивать прайс-листы, часов
   intervalHours: 6
-  # false – цены только считаются и видны в каталоге, сами не записываются
+  # false - цены только считаются и видны в каталоге, сами не записываются
   apply: true
+# Алерты приложения (templates/prometheusrule.yaml)
+alerts:
+  enabled: true
