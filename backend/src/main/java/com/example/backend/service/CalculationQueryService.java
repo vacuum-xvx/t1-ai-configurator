@@ -412,6 +412,42 @@ public class CalculationQueryService {
         return costItems;
     }
 
+    /**
+     * Расчёт только с нужными вариантами (по номерам в полном списке) и без отброшенных - для
+     * сравнения и КП: им нужны два варианта, а не тысячи. Вариант 0 добавляем всегда - на случай,
+     * если номер в сравнении не задан (берётся выбранный или первый).
+     */
+    @Transactional(readOnly = true)
+    public CalculationResponseDto getWithCandidates(Long id, java.util.Collection<Integer> indexes) {
+        CalculationResponseDto base = getById(id, 1);
+        java.util.SortedSet<Integer> positions = new java.util.TreeSet<>();
+        positions.add(0);
+        for (Integer index : indexes) {
+            if (index != null && index >= 0) {
+                positions.add(index);
+            }
+        }
+        candidateStore.awaitReady(id);
+        List<CalculationResponseDto.CandidateDto> picked = new ArrayList<>();
+        if (candidateStore.count(id, false) == 0) {
+            // Расчёт до переноса сборок в таблицу - выбираем из полного списка в result
+            for (CalculationResponseDto.CandidateDto candidate : getById(id).candidates()) {
+                if (candidate.candidateIndex() != null && positions.contains(candidate.candidateIndex())) {
+                    picked.add(candidate);
+                }
+            }
+        } else {
+            for (int position : positions) {
+                picked.addAll(withIndexesFrom(candidateStore.page(id, false, position, 1,
+                        CalculationResponseDto.CandidateDto.class), null, position));
+            }
+        }
+        return new CalculationResponseDto(
+                base.id(), base.createdAt(), base.author(), base.scenario(), base.settingsVersionId(),
+                base.applicationVersion(), base.selected(), picked, List.of(), base.result(), base.request(),
+                base.totalCandidates(), base.totalRejectedCandidates());
+    }
+
     /** Следующая часть вариантов сохранённого расчёта – для догрузки после первого ответа. */
     @Transactional(readOnly = true)
     public CalculationCandidatesPageDto getCandidates(Long id, int offset, int limit, boolean includeRejected, int rejectedOffset) {

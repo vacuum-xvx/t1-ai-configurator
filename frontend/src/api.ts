@@ -614,9 +614,21 @@ export const api = {
   getSettings: () => requestCached<SettingsVersion>('settings', '/settings'),
   getCalculationHistory: (query: string, signal?: AbortSignal) =>
     request<CalculationHistory>('/calculations?' + query, { signal }),
-  getCalculation: (id: Id, signal?: AbortSignal, options?: { candidateLimit?: number }) => {
+  /**
+   * candidateLimit – сколько вариантов отдать сразу; candidateIndexes – только эти варианты
+   * (для сравнения и КП). Без параметров – все варианты.
+   */
+  getCalculation: (
+    id: Id,
+    signal?: AbortSignal,
+    options?: { candidateLimit?: number; candidateIndexes?: number[] }
+  ) => {
+    const query = new URLSearchParams();
     const limit = options?.candidateLimit;
-    const suffix = limit && limit > 0 ? `?candidateLimit=${encodeURIComponent(limit)}` : '';
+    if (limit && limit > 0) query.set('candidateLimit', String(limit));
+    for (const index of options?.candidateIndexes ?? [])
+      query.append('candidateIndex', String(index));
+    const suffix = query.size ? '?' + query : '';
     return request<CalculationResponse>('/calculations/' + encodeURIComponent(id) + suffix, {
       signal,
     });

@@ -116,7 +116,12 @@ public class CalculationQueryController {
                 @PathVariable Long id,
                 @Parameter(description = "Сколько вариантов каждого вида отдать сразу; без параметра – все. "
                         + "Остальные – через /calculations/{id}/candidates")
-                @RequestParam(required = false) Integer candidateLimit) {
+                @RequestParam(required = false) Integer candidateLimit,
+                @Parameter(description = "Только эти варианты (номера в полном списке) - для сравнения и КП")
+                @RequestParam(required = false) java.util.List<Integer> candidateIndex) {
+                if (candidateIndex != null && !candidateIndex.isEmpty()) {
+                    return ResponseEntity.ok(calculationQueryService.getWithCandidates(id, candidateIndex));
+                }
                 return ResponseEntity.ok(calculationQueryService.getById(id, candidateLimit));
     }
 

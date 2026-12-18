@@ -23,10 +23,19 @@ public class PublicComparisonService {
     @Transactional(readOnly = true)
     public PublicComparisonDto getByToken(String token) {
         CalculationComparisonResponseDto comparison = comparisonService.getByShareToken(token);
-        CalculationResponseDto a = calculationQueryService.getById(comparison.variantA().calculationId());
-        CalculationResponseDto b = comparison.variantB().calculationId().equals(comparison.variantA().calculationId())
-                ? a
-                : calculationQueryService.getById(comparison.variantB().calculationId());
+        // Странице сравнения нужны только два варианта, а не все тысячи сборок расчётов
+        Long idA = comparison.variantA().calculationId();
+        Long idB = comparison.variantB().calculationId();
+        CalculationResponseDto a;
+        CalculationResponseDto b;
+        if (idA.equals(idB)) {
+            a = calculationQueryService.getWithCandidates(idA, java.util.Arrays.asList(
+                    comparison.variantA().candidateIndex(), comparison.variantB().candidateIndex()));
+            b = a;
+        } else {
+            a = calculationQueryService.getWithCandidates(idA, java.util.Collections.singletonList(comparison.variantA().candidateIndex()));
+            b = calculationQueryService.getWithCandidates(idB, java.util.Collections.singletonList(comparison.variantB().candidateIndex()));
+        }
         return new PublicComparisonDto(
                 comparison,
                 a,

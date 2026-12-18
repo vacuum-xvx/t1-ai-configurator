@@ -499,9 +499,15 @@ interface ComparisonData {
 
 async function loadCalculation(
   id: string | number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  candidateIndexes?: number[]
 ): Promise<LoadedCalculation> {
-  const response = await api.getCalculation(id, signal);
+  // Сравнению нужны только его варианты, а не все тысячи сборок расчёта
+  const response = await api.getCalculation(
+    id,
+    signal,
+    candidateIndexes ? { candidateIndexes } : undefined
+  );
   if (!response) throw new Error('Сохранённый расчёт не найден.');
 
   const settings =
@@ -550,11 +556,17 @@ function loadSavedVariant(calculation: LoadedCalculation, snapshot: ComparisonVa
 async function loadSavedComparison(id: string, signal: AbortSignal): Promise<ComparisonData> {
   const comparison = await api.getComparison(id, signal);
   const { variantA, variantB } = comparison;
-  const first = loadCalculation(variantA.calculationId, signal);
-  const second =
-    variantA.calculationId === variantB.calculationId
-      ? first
-      : loadCalculation(variantB.calculationId, signal);
+  const indexes = (variant: ComparisonVariant) =>
+    variant.candidateIndex == null ? [0] : [variant.candidateIndex];
+  const sameCalculation = variantA.calculationId === variantB.calculationId;
+  const first = loadCalculation(
+    variantA.calculationId,
+    signal,
+    sameCalculation ? [...indexes(variantA), ...indexes(variantB)] : indexes(variantA)
+  );
+  const second = sameCalculation
+    ? first
+    : loadCalculation(variantB.calculationId, signal, indexes(variantB));
   const [a, b] = await Promise.all([first, second]);
 
   return {
