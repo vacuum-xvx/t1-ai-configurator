@@ -16,7 +16,7 @@ spec:
     spec:
       imagePullSecrets:
         - name: registry
-      # При остановке воркер возвращает идущие тесты в очередь — даём ему на это время
+      # При остановке воркер возвращает идущие тесты в очередь - даём ему на это время
       terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true
@@ -37,7 +37,7 @@ spec:
             # Прогревочных запросов перед замером (в коде по умолчанию 16)
             - name: NUM_WARMUPS
               value: "4"
-            # Токен Hugging Face для закрытых моделей; ключа может не быть — тогда только открытые модели
+            # Токен Hugging Face для закрытых моделей; ключа может не быть - тогда только открытые модели
             - name: HF_TOKEN
               valueFrom:
                 secretKeyRef:

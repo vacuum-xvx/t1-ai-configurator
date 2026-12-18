@@ -55,7 +55,7 @@ spec:
                 secretKeyRef:
                   name: bootstrap-admin
                   key: password
-            # Демо-вход для жюри (роль DEMO). Секрета нет – вход не создаётся
+            # Демо-вход для жюри (роль DEMO). Секрета нет - вход не создаётся
             - name: BOOTSTRAP_DEMO_USERNAME
               valueFrom:
                 secretKeyRef:

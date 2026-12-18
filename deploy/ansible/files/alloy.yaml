@@ -21,6 +21,9 @@ spec:
               type: DirectoryOrCreate
     alloy:
       storagePath: /var/lib/alloy
+      resources:
+        requests: { cpu: 20m, memory: 64Mi }
+        limits: { memory: 256Mi }
       extraEnv:
         - name: NODE_NAME
           valueFrom:
