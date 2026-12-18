@@ -46,8 +46,11 @@ public class CsvExportController {
                     description = "Расчёт не найден"
             )
     })
-    public ResponseEntity<byte[]> exportCalculation(@PathVariable Long id) {
-        byte[] content = csvExportService.exportCalculation(id);
+    public ResponseEntity<byte[]> exportCalculation(
+            @PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "true") boolean candidates) {
+        // candidates=false – без тысяч вариантов: КП нужны только вход, снимок модели и версия настроек
+        byte[] content = csvExportService.exportCalculation(id, candidates);
         return csvResponse(content, "calculation-" + id + ".csv");
     }
 

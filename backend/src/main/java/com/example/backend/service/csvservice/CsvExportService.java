@@ -248,11 +248,18 @@ public class CsvExportService {
     private final CalculationCandidateStore candidateStore;
 
     public byte[] exportCalculation(Long id) {
+        return exportCalculation(id, true);
+    }
+
+    /** withCandidates=false – без списков вариантов (их тысячи): для КП, где нужны только вход и снимок. */
+    public byte[] exportCalculation(Long id, boolean withCandidates) {
         Calculation calculation = calculationRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Расчёт с ID " + id + " не найден"));
         try {
             JsonNode input = objectMapper.readTree(calculation.getInputData());
             JsonNode catalog = objectMapper.readTree(calculation.getCatalogSnapshot());
-            JsonNode result = candidateStore.fullResult(calculation);
+            JsonNode result = withCandidates
+                    ? candidateStore.fullResult(calculation)
+                    : objectMapper.readTree(calculation.getResult());
             StringWriter writer = new StringWriter();
 
             try (CSVPrinter printer = createPrinter(writer)) {
@@ -267,8 +274,10 @@ public class CsvExportService {
                 }
                 if (result != null && !result.isNull()) {
                     writeSection(printer, "Выбранный вариант", result.get("selected"));
-                    writeSection(printer, "Все подходящие кандидаты", result.get("candidates"));
-                    writeSection(printer, "Отклонённые кандидаты", result.get("rejectedCandidates"));
+                    if (withCandidates) {
+                        writeSection(printer, "Все подходящие кандидаты", result.get("candidates"));
+                        writeSection(printer, "Отклонённые кандидаты", result.get("rejectedCandidates"));
+                    }
                     writeSection(printer, "Итоговые показатели", result.get("result"));
                 }
             }

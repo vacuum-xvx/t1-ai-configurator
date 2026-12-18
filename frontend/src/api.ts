@@ -654,8 +654,15 @@ export const api = {
       '/calculations/' + encodeURIComponent(id) + '/new-tests',
       { signal }
     ),
-  exportCalculationCsv: (id: Id, signal?: AbortSignal) =>
-    requestCsv('/calculations/' + encodeURIComponent(id) + '/export/csv', signal),
+  /** withCandidates=false – без списков вариантов: для КП, которому нужны только вход и снимок. */
+  exportCalculationCsv: (id: Id, signal?: AbortSignal, withCandidates = true) =>
+    requestCsv(
+      '/calculations/' +
+        encodeURIComponent(id) +
+        '/export/csv' +
+        (withCandidates ? '' : '?candidates=false'),
+      signal
+    ),
   /** Пересчитать оба варианта с текущими тестами – новое сравнение, старое не меняется. */
   refreshComparison: (id: Id) =>
     request<CalculationComparison>('/comparisons/' + encodeURIComponent(id) + '/refresh', {

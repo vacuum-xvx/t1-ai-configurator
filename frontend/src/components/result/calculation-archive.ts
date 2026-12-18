@@ -130,7 +130,8 @@ export async function loadCalculationArchive(
   id: string | number,
   signal: AbortSignal
 ): Promise<CalculationArchive> {
-  const file = await api.exportCalculationCsv(id, signal);
+  // Нужны только вход, снимок модели и версия настроек – тысячи вариантов не качаем
+  const file = await api.exportCalculationCsv(id, signal, false);
   const [header, ...rows] = readCsv(await file.text());
   if (header?.join(';') !== archiveHeader) {
     throw new Error('Выгрузка расчёта имеет неизвестный формат.');
