@@ -634,7 +634,8 @@ export default function SettingsPage() {
                         <col className="w-[25%]" />
                         <col />
                         <col className="w-[19%]" />
-                        <col className="w-12" />
+                        {/* Переключателю с отступами ячейки нужно 51 px – в w-12 он вылезал и давал прокрутку */}
+                        <col className="w-14" />
                         {!versionView && !readOnly && <col className="w-8" />}
                       </colgroup>
                       <thead>
