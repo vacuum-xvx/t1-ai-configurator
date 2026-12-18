@@ -52,9 +52,6 @@ function findProblems(s: Omit<ServiceSnapshot, 'problems' | 'loadedAt'>): Proble
         key: 'stand-' + stand.id,
         level: 'error',
         title: 'Стенд не на связи: ' + stand.name,
-        detail: stand.lastSeenAt
-          ? 'Последний раз – ' + new Date(stand.lastSeenAt).toLocaleString('ru-RU')
-          : undefined,
         to: '/stands',
       });
     }

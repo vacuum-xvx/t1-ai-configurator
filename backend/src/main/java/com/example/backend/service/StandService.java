@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,17 +28,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.example.backend.dto.StandCreatedResponseDto;
 import com.example.backend.dto.StandEngineImageRequestDto;
 import com.example.backend.dto.StandEngineImageResponseDto;
-import com.example.backend.dto.StandHeartbeatRequestDto;
-import com.example.backend.dto.StandHeartbeatResponseDto;
 import com.example.backend.dto.StandRegistryRequestDto;
 import com.example.backend.dto.StandRegistryResponseDto;
 import com.example.backend.dto.StandRequestDto;
 import com.example.backend.dto.StandResponseDto;
 import com.example.backend.dto.StandTaskResponseDto;
-import com.example.backend.dto.StandTokenResponseDto;
 import com.example.backend.dto.StandTrustHostKeyRequestDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
@@ -82,7 +77,6 @@ public class StandService {
     @org.springframework.beans.factory.annotation.Value("${stand.health.enabled:true}")
     private boolean healthEnabled = true;
 
-    public static final long ONLINE_THRESHOLD_SECONDS = 30L;
     public static final Set<StandJobStatus> ACTIVE_JOB_STATUSES = Set.of(
             StandJobStatus.ASSIGNED,
             StandJobStatus.RUNNING,
@@ -101,7 +95,6 @@ public class StandService {
     private final GpuRepository gpuRepository;
     private final ServerPlatformRepository platformRepository;
     private final AiModelRepository modelRepository;
-    private final StandAgentAuthService authService;
     private final SecretCryptoService cryptoService;
     private final SsrfGuard ssrfGuard;
     private final ObjectMapper objectMapper;
@@ -121,7 +114,6 @@ public class StandService {
             GpuRepository gpuRepository,
             ServerPlatformRepository platformRepository,
             AiModelRepository modelRepository,
-            StandAgentAuthService authService,
             SecretCryptoService cryptoService,
             SsrfGuard ssrfGuard,
             ObjectMapper objectMapper
@@ -134,7 +126,6 @@ public class StandService {
         this.gpuRepository = gpuRepository;
         this.platformRepository = platformRepository;
         this.modelRepository = modelRepository;
-        this.authService = authService;
         this.cryptoService = cryptoService != null ? cryptoService : new SecretCryptoService("");
         this.ssrfGuard = ssrfGuard != null
                 ? ssrfGuard
@@ -152,8 +143,7 @@ public class StandService {
             StandJobRepository jobRepository,
             GpuRepository gpuRepository,
             ServerPlatformRepository platformRepository,
-            AiModelRepository modelRepository,
-            StandAgentAuthService authService
+            AiModelRepository modelRepository
     ) {
         this(
                 standRepository,
@@ -164,30 +154,14 @@ public class StandService {
                 gpuRepository,
                 platformRepository,
                 modelRepository,
-                authService,
                 new SecretCryptoService(""),
                 new SsrfGuard("sim-llama-8b.stand,sim-qwen3-30b.stand,llm-sim,ssh-mock-stand"),
                 JsonMapper.builder().build()
         );
     }
 
-    public boolean isAgentOnline(Stand stand, OffsetDateTime now) {
-        if (!stand.isAgentEnabled()) {
-            return false;
-        }
-        OffsetDateTime lastSeenAt = stand.getLastSeenAt();
-        if (lastSeenAt == null) {
-            return false;
-        }
-        OffsetDateTime effectiveNow = now != null ? now : OffsetDateTime.now();
-        return lastSeenAt.isAfter(effectiveNow.minusSeconds(ONLINE_THRESHOLD_SECONDS));
-    }
-
     public List<StandExecutorType> availableExecutors(Stand stand, OffsetDateTime now) {
         List<StandExecutorType> executors = new ArrayList<>();
-        if (isAgentOnline(stand, now)) {
-            executors.add(StandExecutorType.AGENT);
-        }
         if (stand.isApiEnabled() && stand.getApiStatus() == StandChannelStatus.READY) {
             executors.add(StandExecutorType.HTTP_API);
         }
@@ -202,16 +176,15 @@ public class StandService {
             return StandStatus.ONLINE;
         }
 
-        boolean hasAnyEnabledChannel = stand.isAgentEnabled() || stand.isSshEnabled() || stand.isApiEnabled();
+        boolean hasAnyEnabledChannel = stand.isSshEnabled() || stand.isApiEnabled();
         if (!hasAnyEnabledChannel) {
             return StandStatus.CONNECTING;
         }
 
-        boolean agentEverSeen = stand.isAgentEnabled() && stand.getLastSeenAt() != null;
         boolean sshFailed = stand.isSshEnabled() && stand.getSshStatus() == StandChannelStatus.ERROR;
         boolean apiFailed = stand.isApiEnabled() && stand.getApiStatus() == StandChannelStatus.ERROR;
 
-        if (agentEverSeen || sshFailed || apiFailed) {
+        if (sshFailed || apiFailed) {
             return StandStatus.OFFLINE;
         }
         return StandStatus.CONNECTING;
@@ -244,7 +217,7 @@ public class StandService {
         return toResponse(stand, OffsetDateTime.now(), active, done);
     }
 
-    public StandCreatedResponseDto create(StandRequestDto dto) {
+    public StandResponseDto create(StandRequestDto dto) {
         String name = dto.getName().trim();
         if (standRepository.existsByNameIgnoreCase(name)) {
             throw conflict("Стенд с названием '" + name + "' уже существует");
@@ -252,22 +225,10 @@ public class StandService {
 
         Stand stand = new Stand();
         applyStandFields(stand, dto, true);
-
-        String plaintextToken = null;
-        if (stand.isAgentEnabled()) {
-            plaintextToken = StandTokenUtil.generateToken();
-            stand.setTokenHash(StandTokenUtil.sha256Hex(plaintextToken));
-            stand.setTokenPrefix(StandTokenUtil.prefix(plaintextToken));
-        } else {
-            stand.setTokenHash(null);
-            stand.setTokenPrefix(null);
-        }
         stand.setCreatedAt(OffsetDateTime.now());
-        stand.setLastSeenAt(null);
 
         Stand saved = standRepository.save(stand);
-        StandResponseDto response = toResponse(saved, OffsetDateTime.now(), 0L, 0L);
-        return StandCreatedResponseDto.from(response, plaintextToken);
+        return toResponse(saved, OffsetDateTime.now(), 0L, 0L);
     }
 
     public StandResponseDto update(Long id, StandRequestDto dto) {
@@ -280,11 +241,6 @@ public class StandService {
         }
 
         applyStandFields(stand, dto, false);
-        if (stand.isAgentEnabled() && (stand.getTokenHash() == null || stand.getTokenHash().isBlank())) {
-            String newToken = StandTokenUtil.generateToken();
-            stand.setTokenHash(StandTokenUtil.sha256Hex(newToken));
-            stand.setTokenPrefix(StandTokenUtil.prefix(newToken));
-        }
 
         Stand saved = standRepository.save(stand);
 
@@ -301,21 +257,6 @@ public class StandService {
         long active = countActiveJobsForStand(id);
         long done = jobRepository.countByStandIdAndStatus(id, StandJobStatus.DONE);
         return toResponse(saved, OffsetDateTime.now(), active, done);
-    }
-
-    public StandTokenResponseDto rotateToken(Long id) {
-        Stand stand = findStandWithDetails(id);
-        String newToken = StandTokenUtil.generateToken();
-        stand.setAgentEnabled(true);
-        stand.setTokenHash(StandTokenUtil.sha256Hex(newToken));
-        stand.setTokenPrefix(StandTokenUtil.prefix(newToken));
-        Stand saved = standRepository.save(stand);
-
-        return new StandTokenResponseDto(
-                saved.getId(),
-                saved.getTokenPrefix(),
-                newToken
-        );
     }
 
     public StandResponseDto trustHostKey(Long id, StandTrustHostKeyRequestDto dto) {
@@ -647,68 +588,6 @@ public class StandService {
         }
     }
 
-    public StandHeartbeatResponseDto heartbeat(
-            String authorization,
-            StandHeartbeatRequestDto dto
-    ) {
-        StandAgentAuthService.AgentPrincipal principal = authService.authenticate(authorization);
-        if (principal.legacy() || principal.stand() == null) {
-            return new StandHeartbeatResponseDto(null, StandStatus.ONLINE.name(), true, 0, List.of());
-        }
-
-        Stand stand = principal.stand();
-        OffsetDateTime now = OffsetDateTime.now();
-        stand.setLastSeenAt(now);
-        stand.setAgentEnabled(true);
-
-        int syncedModelsCount = 0;
-        if (dto != null) {
-            if (dto.getRuntime() != null && !dto.getRuntime().isBlank()) {
-                stand.setRuntime(dto.getRuntime().trim());
-            }
-            if (dto.getRuntimeVersion() != null && !dto.getRuntimeVersion().isBlank()) {
-                stand.setRuntimeVersion(dto.getRuntimeVersion().trim());
-            }
-            if (dto.getAgentVersion() != null && !dto.getAgentVersion().isBlank()) {
-                stand.setAgentVersion(dto.getAgentVersion().trim());
-            }
-
-            if (Boolean.TRUE.equals(dto.getSyncModels()) && dto.getModelHfIds() != null) {
-                syncedModelsCount = syncModelsByHfIds(stand, dto.getModelHfIds());
-            }
-
-            // Если агент сообщает, что он свободен (activeJobId == null) и SSH не требует очистки,
-            // снимаем флаг cleanupRequired — агент подтвердил завершение старого прогона.
-            if (dto.getActiveJobId() == null && stand.isCleanupRequired() && !stand.isSshEnabled()) {
-                stand.setCleanupRequired(false);
-            }
-        }
-
-        // Обновляем heartbeat активных агентских заявок и собираем список заявок на отмену
-        List<Long> cancelJobIds = new ArrayList<>();
-        List<StandJob> activeJobs = jobRepository.findByStandIdAndStatusIn(stand.getId(), ACTIVE_JOB_STATUSES);
-        if (activeJobs != null) {
-            for (StandJob job : activeJobs) {
-                if (job.getAssignedExecutor() == null || job.getAssignedExecutor() == StandExecutorType.AGENT) {
-                    job.setWorkerHeartbeatAt(now);
-                    jobRepository.save(job);
-                    if (job.getStatus() == StandJobStatus.CANCELLING) {
-                        cancelJobIds.add(job.getId());
-                    }
-                }
-            }
-        }
-
-        Stand saved = standRepository.save(stand);
-        return new StandHeartbeatResponseDto(
-                saved.getId(),
-                StandStatus.ONLINE.name(),
-                saved.isAcceptingJobs(),
-                syncedModelsCount,
-                cancelJobIds
-        );
-    }
-
     /** Registry, из которого стенд будет качать образ, – по домену ссылки; null, если такого нет. */
     @Transactional(readOnly = true)
     public StandRegistry findRegistryForImage(String imageRef) {
@@ -1020,16 +899,12 @@ public class StandService {
                 ? dto.getApiEnabled()
                 : (creating ? (mode == StandOnboardingMode.INFERENCE_API) : stand.isApiEnabled());
 
-        boolean agentEnabled = dto.getAgentEnabled() != null
-                ? dto.getAgentEnabled()
-                : (creating ? (mode == StandOnboardingMode.MANUAL) : stand.isAgentEnabled());
-
         StandVerificationLevel verificationLevel;
         if (simulator) {
             verificationLevel = StandVerificationLevel.SIMULATOR;
         } else if (dto.getVerificationLevel() != null) {
             verificationLevel = dto.getVerificationLevel();
-        } else if (mode == StandOnboardingMode.INFERENCE_API && !sshEnabled && !agentEnabled) {
+        } else if (mode == StandOnboardingMode.INFERENCE_API && !sshEnabled) {
             verificationLevel = StandVerificationLevel.UNVERIFIED_API;
         } else if (creating) {
             verificationLevel = StandVerificationLevel.VERIFIED_GPU;
@@ -1060,7 +935,6 @@ public class StandService {
         }
         stand.setComment(trimToNull(dto.getComment()));
 
-        stand.setAgentEnabled(agentEnabled);
         applySshFields(stand, dto, sshEnabled, mode, creating);
         applyApiFields(stand, dto, apiEnabled, creating);
 
@@ -1153,9 +1027,6 @@ public class StandService {
         }
         if (dto.getSshAutoManage() != null) {
             stand.setSshAutoManage(dto.getSshAutoManage());
-        }
-        if (dto.getSshInstallAgent() != null) {
-            stand.setSshInstallAgent(dto.getSshInstallAgent());
         }
         if (dto.getSshWorkDir() != null) {
             stand.setSshWorkDir(validateRemoteDir(dto.getSshWorkDir()));
@@ -1327,7 +1198,6 @@ public class StandService {
                 stand.isSshIsContainer(),
                 stand.isSshHasDocker(),
                 stand.isSshAutoManage(),
-                stand.isSshInstallAgent(),
                 stand.getSshWorkDir(),
                 stand.getSshHfCacheDir(),
                 stand.getSshEngineContainer(),
@@ -1374,11 +1244,7 @@ public class StandService {
                 stand.getEngineImageRef(),
                 stand.getRuntime(),
                 stand.getRuntimeVersion(),
-                stand.getAgentVersion(),
-                stand.isAgentEnabled(),
                 modelDtos,
-                stand.getTokenPrefix(),
-                stand.getLastSeenAt(),
                 sshDto,
                 apiDto,
                 runningJobsCount,

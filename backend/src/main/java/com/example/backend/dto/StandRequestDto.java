@@ -71,8 +71,6 @@ public class StandRequestDto {
     @Size(max = 100, message = "Версия runtime не должна превышать 100 символов")
     private String runtimeVersion;
 
-    private Boolean agentEnabled;
-
     private Boolean sshEnabled;
 
     @Size(max = 255)
@@ -97,8 +95,6 @@ public class StandRequestDto {
     private Boolean sshIsContainer;
 
     private Boolean sshAutoManage;
-
-    private Boolean sshInstallAgent;
 
     @Size(max = 500)
     private String sshWorkDir;

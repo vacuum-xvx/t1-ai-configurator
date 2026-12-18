@@ -21,7 +21,6 @@ import type {
   Gpu,
   ServerPlatform,
   Stand,
-  StandCreated,
   StandEngineImage,
   StandInput,
   StandOnboardingMode,
@@ -66,7 +65,7 @@ export interface StandConnectWizardProps {
   /** Черновик, настройку которого продолжаем. */
   resumeStand?: Stand | null;
   /** Стенд создан или сохранён (в том числе черновиком). */
-  onCreated: (stand: StandCreated) => void;
+  onCreated: (stand: Stand) => void;
   onStandOnline: () => void;
   onGoToPool: () => void;
   onModelAdded?: (model: AiModel) => void;
@@ -209,7 +208,7 @@ export default function StandConnectWizard({
   const [step2Error, setStep2Error] = useState('');
 
   // Шаг 3: проверка
-  const [created, setCreated] = useState<StandCreated | null>(r);
+  const [created, setCreated] = useState<Stand | null>(r);
   const [liveStand, setLiveStand] = useState<Stand | null>(r);
   const finalizingRef = useRef(false);
   const [checkingApi, setCheckingApi] = useState(false);
@@ -418,7 +417,6 @@ export default function StandConnectWizard({
       hardwareDescription: created?.hardwareDescription ?? null,
       engineImageId,
       engineImageRef,
-      agentEnabled: false,
       sshEnabled,
       sshHost: sshEnabled ? resolvedHost : null,
       sshPort: sshEnabled ? Number(sshPort) || 22 : null,
@@ -428,7 +426,6 @@ export default function StandConnectWizard({
       sshSecret: sshEnabled && !usingSavedKey && sshSecret.trim() ? sshSecret : null,
       sshKeyId: sshEnabled && usingSavedKey ? sshKeyId : null,
       sshAutoManage: sshEnabled ? sshAutoManage : false,
-      sshInstallAgent: false,
       sshWorkDir: sshWorkDir.trim() || null,
       sshHfCacheDir: sshHfCacheDir.trim() || null,
       sshEnginePort: Number(enginePort) || 8000,
@@ -446,7 +443,7 @@ export default function StandConnectWizard({
   async function saveStand(draft: boolean, setError: (message: string) => void) {
     setCreating(true);
     try {
-      const saved: StandCreated = created
+      const saved: Stand = created
         ? await api.updateStand(created.id, buildPayload(draft))
         : await api.createStand(buildPayload(draft));
       setCreated(saved);

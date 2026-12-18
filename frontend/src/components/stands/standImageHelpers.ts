@@ -77,7 +77,6 @@ export function pickDefaultImage(
   const family = options.isSimulator ? null : gpuFamily(options.gpuName);
   let best: { image: StandEngineImage; score: number } | null = null;
   for (const image of images) {
-    if (image.kind === 'AGENT') continue;
     const imageFam = imageFamily(image);
     if (family && imageFam && imageFam !== family) continue;
     let score = 0;

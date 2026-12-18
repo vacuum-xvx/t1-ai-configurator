@@ -390,18 +390,16 @@ export default function StandModelsAndImageFields({
 }) {
   const sortedImages = useMemo(() => {
     const preferredKind = isSimulator ? 'SIMULATOR' : 'GPU';
-    return images
-      .filter((image) => image.kind !== 'AGENT' || imageChoice === `img:${image.id}`)
-      .sort((first, second) => {
-        if (first.kind === preferredKind && second.kind !== preferredKind) return -1;
-        if (second.kind === preferredKind && first.kind !== preferredKind) return 1;
-        // vLLM – основной движок, показываем первым
-        const firstVllm = /vllm/i.test(first.name) ? 0 : 1;
-        const secondVllm = /vllm/i.test(second.name) ? 0 : 1;
-        if (firstVllm !== secondVllm) return firstVllm - secondVllm;
-        return first.fullImage.localeCompare(second.fullImage);
-      });
-  }, [images, isSimulator, imageChoice]);
+    return [...images].sort((first, second) => {
+      if (first.kind === preferredKind && second.kind !== preferredKind) return -1;
+      if (second.kind === preferredKind && first.kind !== preferredKind) return 1;
+      // vLLM – основной движок, показываем первым
+      const firstVllm = /vllm/i.test(first.name) ? 0 : 1;
+      const secondVllm = /vllm/i.test(second.name) ? 0 : 1;
+      if (firstVllm !== secondVllm) return firstVllm - secondVllm;
+      return first.fullImage.localeCompare(second.fullImage);
+    });
+  }, [images, isSimulator]);
 
   return (
     <div className="space-y-6">

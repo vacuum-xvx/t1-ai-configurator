@@ -91,18 +91,6 @@ public interface StandJobRepository extends JpaRepository<StandJob, Long> {
     @Query(value = """
             SELECT *
             FROM stand_jobs
-            WHERE stand_id = :standId
-              AND status = 'ASSIGNED'
-              AND assigned_executor = 'AGENT'
-            ORDER BY assigned_at, id
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
-            """, nativeQuery = true)
-    Optional<StandJob> lockNextAssignedForAgent(@Param("standId") Long standId);
-
-    @Query(value = """
-            SELECT *
-            FROM stand_jobs
             WHERE status = 'ASSIGNED'
               AND assigned_executor IN ('SSH', 'HTTP_API')
               AND (cluster_plan IS NULL OR :clusterCapable)

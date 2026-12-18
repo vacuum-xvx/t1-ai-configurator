@@ -22,9 +22,9 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Единый движок маршрутизации заявок:
- * 1) учитывает все способы исполнения одного физического стенда (Agent, HTTP API, SSH),
+ * 1) учитывает все способы исполнения одного физического стенда (HTTP API, SSH),
  * 2) соблюдает правило «1 физический стенд — 1 активный бенчмарк»,
- * 3) приоритизирует подтверждённые GPU с уже запущенной моделью, затем свободные GPU через Agent/SSH,
+ * 3) приоритизирует подтверждённые GPU с уже запущенной моделью, затем свободные GPU через SSH,
  *    затем неподтверждённый API и только в последнюю очередь симулятор.
  */
 @Service
@@ -134,7 +134,7 @@ public class StandRoutingEngine {
      */
     public String engineOnlyModelProblem(Stand stand, AiModel model) {
         if (stand == null || model == null || stand.isSimulator()
-                || !stand.isApiEnabled() || stand.isSshEnabled() || stand.isAgentEnabled()) {
+                || !stand.isApiEnabled() || stand.isSshEnabled()) {
             return null;
         }
         List<String> running = standService.parseDiscoveredModels(stand);
@@ -205,7 +205,7 @@ public class StandRoutingEngine {
         List<StandExecutorType> liveExecutors = standService.availableExecutors(stand, effectiveNow);
         StandStatus status = standService.computeStatus(stand, effectiveNow);
         if (liveExecutors.isEmpty()) {
-            if (!stand.isAgentEnabled() && !stand.isSshEnabled() && !stand.isApiEnabled()) {
+            if (!stand.isSshEnabled() && !stand.isApiEnabled()) {
                 return new RoutingDecision(false, "Не настроено подключение: укажите адрес движка или SSH-доступ");
             }
             if (status == StandStatus.CONNECTING) {
@@ -378,7 +378,7 @@ public class StandRoutingEngine {
         boolean apiHasHotModel = hfId != null && !hfId.isBlank() && discovered.stream()
                 .anyMatch(m -> m.equalsIgnoreCase(hfId.trim()));
 
-        // 1. Приоритет: уже запущенная подходящая модель (горячий API или онлайн-агент с моделью)
+        // 1. Приоритет: уже запущенная подходящая модель (горячий API)
         if (liveExecutors.contains(StandExecutorType.HTTP_API)
                 && (apiHasHotModel || (discovered.isEmpty() && hasCatalogModel))) {
             return new ExecutorSelection(
@@ -387,17 +387,6 @@ public class StandRoutingEngine {
                     stand.isSimulator()
                             ? "Симулятор (HTTP API)"
                             : "Готовый API с запущенной моделью"
-            );
-        }
-
-        if (liveExecutors.contains(StandExecutorType.AGENT)
-                && (stand.isSupportsAllModels() || hasCatalogModel)) {
-            return new ExecutorSelection(
-                    StandExecutorType.AGENT,
-                    hasCatalogModel,
-                    stand.isSimulator()
-                            ? "Симулятор (резерв)"
-                            : formatGpuLabel(stand) + " · агент"
             );
         }
 
@@ -429,7 +418,6 @@ public class StandRoutingEngine {
         int hotPenalty = selection.hotModel() ? 0 : 20;
         int executorPenalty = switch (selection.executor()) {
             case HTTP_API -> 0;
-            case AGENT -> 5;
             case SSH -> 10;
         };
         return classBase + hotPenalty + executorPenalty;

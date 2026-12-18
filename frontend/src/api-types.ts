@@ -586,13 +586,13 @@ export type TestSourceType = 'OPEN_SOURCE' | 'OUR_SERVICE' | 'UNVERIFIED_API' | 
 
 export type StandStatus = 'CONNECTING' | 'ONLINE' | 'OFFLINE';
 
-export type StandEngineImageKind = 'GPU' | 'SIMULATOR' | 'AGENT';
+export type StandEngineImageKind = 'GPU' | 'SIMULATOR';
 
 export type StandOnboardingMode = 'SSH_HOST' | 'SSH_CONTAINER' | 'INFERENCE_API' | 'MANUAL';
 
 export type StandVerificationLevel = 'VERIFIED_GPU' | 'UNVERIFIED_API' | 'SIMULATOR';
 
-export type StandExecutorType = 'AGENT' | 'SSH' | 'HTTP_API';
+export type StandExecutorType = 'SSH' | 'HTTP_API';
 
 export type StandChannelStatus = 'UNCONFIGURED' | 'CHECKING' | 'READY' | 'ERROR';
 
@@ -620,7 +620,6 @@ export interface StandSshConfig {
   isContainer: boolean;
   hasDocker: boolean;
   autoManage: boolean;
-  installAgent: boolean;
   workDir?: string | null;
   hfCacheDir?: string | null;
   engineContainer?: string | null;
@@ -769,11 +768,7 @@ export interface Stand {
   engineImageRef?: string | null;
   runtime?: string | null;
   runtimeVersion?: string | null;
-  agentVersion?: string | null;
-  agentEnabled?: boolean;
   models: StandModelRef[];
-  tokenPrefix?: string | null;
-  lastSeenAt: string | null;
   ssh?: StandSshConfig | null;
   api?: StandApiConfig | null;
   runningJobsCount: number;
@@ -790,10 +785,6 @@ export interface Stand {
   imageOnStand?: StandImageOnStand | null;
   /** Диск стенда по последней проверке: свободное место и скачанные модели. */
   storage?: StandStorage | null;
-}
-
-export interface StandCreated extends Stand {
-  agentToken?: string | null;
 }
 
 export interface StandInput {
@@ -815,7 +806,6 @@ export interface StandInput {
   engineImageRef?: string | null;
   runtime?: string | null;
   runtimeVersion?: string | null;
-  agentEnabled?: boolean;
   sshEnabled?: boolean;
   sshHost?: string | null;
   sshPort?: number | null;
@@ -827,7 +817,6 @@ export interface StandInput {
   sshKnownHostKey?: string | null;
   sshIsContainer?: boolean;
   sshAutoManage?: boolean;
-  sshInstallAgent?: boolean;
   sshWorkDir?: string | null;
   sshHfCacheDir?: string | null;
   sshEngineContainer?: string | null;
@@ -839,12 +828,6 @@ export interface StandInput {
   apiRemotePort?: number | null;
   modelIds?: number[] | null;
   comment?: string | null;
-}
-
-export interface StandTokenResponse {
-  standId: number;
-  tokenPrefix: string;
-  agentToken: string;
 }
 
 export interface StandRoutingCandidate {

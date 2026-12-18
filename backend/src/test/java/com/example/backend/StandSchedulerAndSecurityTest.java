@@ -51,7 +51,6 @@ import com.example.backend.service.BenchmarkCalibrationService;
 import com.example.backend.service.BenchmarkTestService;
 import com.example.backend.service.SecretCryptoService;
 import com.example.backend.service.SsrfGuard;
-import com.example.backend.service.StandAgentAuthService;
 import com.example.backend.service.StandJobService;
 import com.example.backend.service.StandRoutingEngine;
 import com.example.backend.service.StandService;
@@ -75,8 +74,6 @@ class StandSchedulerAndSecurityTest {
     private ServerPlatformRepository platformRepository;
     @Mock
     private AiModelRepository modelRepository;
-    @Mock
-    private StandAgentAuthService authService;
     @Mock
     private CalculationRepository calculationRepository;
     @Mock
@@ -175,7 +172,7 @@ class StandSchedulerAndSecurityTest {
     void routingPrioritizesHotVerifiedGpuAndBlocksOccupiedOrCleaningStand() {
         StandService standService = new StandService(
                 standRepository, registryRepository, imageRepository, jobRepository,
-                gpuRepository, platformRepository, modelRepository, authService
+                gpuRepository, platformRepository, modelRepository
         );
         StandRoutingEngine engine = new StandRoutingEngine(standService);
 
@@ -203,7 +200,6 @@ class StandSchedulerAndSecurityTest {
         hotApiGpu.setGpu(gpu);
         hotApiGpu.setGpuCount(1);
         hotApiGpu.setVerificationLevel(StandVerificationLevel.VERIFIED_GPU);
-        hotApiGpu.setAgentEnabled(false);
         hotApiGpu.setApiEnabled(true);
         hotApiGpu.setApiStatus(StandChannelStatus.READY);
         hotApiGpu.setApiDiscoveredModels("[\"meta-llama/Llama-3.1-8B-Instruct\"]");
@@ -215,7 +211,6 @@ class StandSchedulerAndSecurityTest {
         sshGpu.setGpu(gpu);
         sshGpu.setGpuCount(1);
         sshGpu.setVerificationLevel(StandVerificationLevel.VERIFIED_GPU);
-        sshGpu.setAgentEnabled(false);
         sshGpu.setSshEnabled(true);
         sshGpu.setSshIsContainer(true);
         sshGpu.setSshStatus(StandChannelStatus.READY);
@@ -227,7 +222,6 @@ class StandSchedulerAndSecurityTest {
         unverifiedApi.setGpu(gpu);
         unverifiedApi.setGpuCount(1);
         unverifiedApi.setVerificationLevel(StandVerificationLevel.UNVERIFIED_API);
-        unverifiedApi.setAgentEnabled(false);
         unverifiedApi.setApiEnabled(true);
         unverifiedApi.setApiStatus(StandChannelStatus.READY);
         unverifiedApi.setApiDiscoveredModels("[\"meta-llama/Llama-3.1-8B-Instruct\"]");
@@ -254,13 +248,13 @@ class StandSchedulerAndSecurityTest {
     void cancelTransitionsRunningToCancellingAndAssignedToCancelled() {
         StandService standService = new StandService(
                 standRepository, registryRepository, imageRepository, jobRepository,
-                gpuRepository, platformRepository, modelRepository, authService
+                gpuRepository, platformRepository, modelRepository
         );
         StandRoutingEngine routingEngine = new StandRoutingEngine(standService);
         StandJobService jobService = new StandJobService(
                 jobRepository, calculationRepository, modelRepository, gpuRepository,
                 platformRepository, standRepository, benchmarkTestRepository,
-                benchmarkTestService, authService, routingEngine, JsonMapper.builder().build()
+                benchmarkTestService, routingEngine, JsonMapper.builder().build()
         );
 
         StandJob runningJob = new StandJob();
@@ -287,7 +281,7 @@ class StandSchedulerAndSecurityTest {
     void standUpdateRejectsUnsafeDockerArgsAndBlocksNonAdminOnActiveStand() {
         StandService standService = new StandService(
                 standRepository, registryRepository, imageRepository, jobRepository,
-                gpuRepository, platformRepository, modelRepository, authService
+                gpuRepository, platformRepository, modelRepository
         );
 
         Gpu gpu = new Gpu();

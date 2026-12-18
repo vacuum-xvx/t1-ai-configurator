@@ -55,7 +55,6 @@ import { forgetImageChecks, useImageCheck } from './useImageCheck';
 const IMAGE_KIND_VIEW: Record<StandEngineImageKind, { label: string; className: string }> = {
   GPU: { label: 'GPU-движок', className: 'border-sky-200 bg-sky-50 text-sky-900' },
   SIMULATOR: { label: 'Симулятор', className: 'border-gray-200 bg-gray-100 text-gray-700' },
-  AGENT: { label: 'Агент', className: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
 };
 
 function errorText(cause: unknown, fallback: string): string {
@@ -553,7 +552,6 @@ export function ImageForm({
             <SelectContent>
               <SelectItem value="GPU">GPU-движок</SelectItem>
               <SelectItem value="SIMULATOR">Симулятор</SelectItem>
-              <SelectItem value="AGENT">Агент стенда</SelectItem>
             </SelectContent>
           </Select>
         </Field>
