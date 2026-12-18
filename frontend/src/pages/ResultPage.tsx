@@ -88,6 +88,9 @@ const shortCandidateHeadings: Partial<Record<CandidateColumn['field'], [string, 
   totalTcoRub: ['TCO', 'млн ₽'],
 };
 
+/** Вариантов в одной фоновой порции: ~100 КБ в gzip, 1000 – предел сервера. */
+const BACKGROUND_CHUNK = 1000;
+
 function candidateHeading(column: CandidateColumn) {
   return column.label + (column.money ? ', млн ₽' : '');
 }
@@ -926,7 +929,7 @@ function ResultContent({ data }: { data: ResultState }) {
           calculationId,
           {
             offset: needCandidates ? bgChunkOffset : totalCandidatesCount,
-            limit: 300,
+            limit: BACKGROUND_CHUNK,
             includeRejected: needRejected,
             rejectedOffset: loadedRejectedCount,
           },
@@ -935,7 +938,7 @@ function ResultContent({ data }: { data: ResultState }) {
         .then((chunk) => {
           if (signal.aborted) return;
           if (needCandidates) {
-            setBgChunkOffset((prev) => prev + 300);
+            setBgChunkOffset((prev) => prev + BACKGROUND_CHUNK);
           }
           if (chunk.candidates.length === 0 && chunk.rejectedCandidates.length === 0) return;
 
