@@ -1,7 +1,6 @@
 """HTTP без сторонних библиотек: скачивание прайсов и JSON-запросы к API каталога."""
 from __future__ import annotations
 
-import json
 import urllib.error
 import urllib.request
 
@@ -28,25 +27,3 @@ def download(url: str) -> bytes:
         raise HttpError(f"{url}: файл больше {MAX_DOWNLOAD_BYTES // (1024 * 1024)} МБ")
     return data
 
-
-def request_json(method: str, url: str, body: dict | None = None):
-    payload = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(
-        url,
-        data=payload,
-        method=method,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "application/json",
-            **({"Content-Type": "application/json"} if payload is not None else {}),
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
-            raw = response.read()
-    except urllib.error.HTTPError as exc:
-        detail = exc.read(2000).decode("utf-8", "replace")
-        raise HttpError(f"{method} {url}: HTTP {exc.code} {detail}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise HttpError(f"{method} {url}: {getattr(exc, 'reason', exc)}") from exc
-    return json.loads(raw) if raw else None

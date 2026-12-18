@@ -37,9 +37,6 @@ class TunnelManager:
         self._active_procs: set[subprocess.Popen] = set()
         self._on_change = on_change
 
-    def active_count(self) -> int:
-        return len(self._active_procs)
-
     def _notify(self) -> None:
         if self._on_change is not None:
             self._on_change(len(self._active_procs))
