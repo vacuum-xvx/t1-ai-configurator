@@ -457,7 +457,8 @@ export default function SettingsPage() {
                     <th className="pb-3 px-2">Как считается</th>
                     <th className="pb-3 px-2">Значение</th>
                     <th className="pb-3 px-2 text-center w-[60px]">Вкл.</th>
-                    {!versionView && <th className="w-[40px]"></th>}
+                    {/* Удалять статьи можно только при редактировании – иначе колонка лишь растягивает таблицу */}
+                    {!versionView && !readOnly && <th className="w-[40px]"></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -507,7 +508,7 @@ export default function SettingsPage() {
                             >
                               <SelectTrigger
                                 aria-label={`Как считается: ${field.name}`}
-                                className="h-9 min-w-40"
+                                className="h-9 w-full min-w-0"
                               >
                                 <SelectValue placeholder="Выберите тип" />
                               </SelectTrigger>
@@ -524,7 +525,7 @@ export default function SettingsPage() {
                             <Input
                               type="number"
                               step="any"
-                              className="h-9 w-28"
+                              className="h-9 w-24"
                               {...form.register(`costItems.${index}.value`)}
                             />
                           </td>
@@ -536,16 +537,18 @@ export default function SettingsPage() {
                               }
                             />
                           </td>
-                          <td className="py-3 px-2">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => removeCost(index)}
-                              className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            >
-                              <Icon icon="solar:trash-bin-trash-linear" />
-                            </Button>
-                          </td>
+                          {!readOnly && (
+                            <td className="py-3 px-2">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => removeCost(index)}
+                                className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                              >
+                                <Icon icon="solar:trash-bin-trash-linear" />
+                              </Button>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
