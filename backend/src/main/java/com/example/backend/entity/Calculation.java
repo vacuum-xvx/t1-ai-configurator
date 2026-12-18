@@ -67,4 +67,15 @@ public class Calculation {
 
     @Column(name = "total_tco_rub", precision = 20, scale = 2)
     private BigDecimal totalTcoRub;
+
+    /** false – сборки ещё дописываются в calculation_candidates в фоне. */
+    @Column(name = "candidates_ready", nullable = false)
+    private boolean candidatesReady = true;
+
+    /** Сколько сборок всего; null – считать по таблице. */
+    @Column(name = "total_candidates")
+    private Integer totalCandidates;
+
+    @Column(name = "total_rejected")
+    private Integer totalRejected;
 }

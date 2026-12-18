@@ -69,6 +69,53 @@ public class CalculationCandidateStore {
         });
     }
 
+    /** Сколько ждать фоновой записи сборок, прежде чем отдать то, что есть. */
+    private static final long READY_TIMEOUT_MS = 60_000;
+
+    public boolean isReady(long calculationId) {
+        Boolean ready = jdbc.query(
+                "SELECT candidates_ready FROM calculations WHERE id = ?",
+                rs -> rs.next() ? rs.getBoolean(1) : Boolean.TRUE,
+                calculationId);
+        return ready == null || ready;
+    }
+
+    /** Ждёт, пока фон допишет сборки расчёта. Обычно 1-3 с; дольше минуты не ждём. */
+    public void awaitReady(long calculationId) {
+        long deadline = System.currentTimeMillis() + READY_TIMEOUT_MS;
+        while (!isReady(calculationId) && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    public void markReady(long calculationId) {
+        jdbc.update("UPDATE calculations SET candidates_ready = TRUE WHERE id = ?", calculationId);
+    }
+
+    /**
+     * После перезапуска фоновая запись не продолжится: такие расчёты остаются с первыми вариантами
+     * из result, а число вариантов считаем по таблице. Возвращает, сколько расчётов поправили.
+     */
+    public int releaseUnfinished() {
+        return jdbc.update("UPDATE calculations SET candidates_ready = TRUE, total_candidates = NULL, "
+                + "total_rejected = NULL WHERE NOT candidates_ready");
+    }
+
+    /** Один подходящий вариант по позиции; null – такого нет (или расчёт до переноса в таблицу). */
+    public JsonNode candidateAt(long calculationId, int position) {
+        awaitReady(calculationId);
+        List<JsonNode> rows = jdbc.query(
+                "SELECT data::text FROM calculation_candidates WHERE calculation_id = ? AND NOT rejected AND position = ?",
+                (rs, row) -> objectMapper.readTree(rs.getString(1)),
+                calculationId, position);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
     public int count(long calculationId, boolean rejected) {
         Integer count = jdbc.queryForObject(
                 "SELECT count(*) FROM calculation_candidates WHERE calculation_id = ? AND rejected = ?",
@@ -123,6 +170,7 @@ public class CalculationCandidateStore {
     }
 
     public CandidateIds distinctIds(long calculationId) {
+        awaitReady(calculationId);
         java.util.Set<Long> gpuIds = new java.util.HashSet<>();
         java.util.Set<Long> modelIds = new java.util.HashSet<>();
         jdbc.query(
@@ -147,6 +195,7 @@ public class CalculationCandidateStore {
      * CSV, проверка воспроизводимости, обновление сравнения.
      */
     public JsonNode fullResult(Calculation calculation) {
+        awaitReady(calculation.getId());
         JsonNode result = objectMapper.readTree(calculation.getResult());
         if (!(result instanceof ObjectNode object)) {
             return result;

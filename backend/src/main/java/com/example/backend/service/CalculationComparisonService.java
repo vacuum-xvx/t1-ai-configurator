@@ -133,21 +133,23 @@ public class CalculationComparisonService {
 
     private CalculationComparisonResponseDto.VariantDto buildVariant(Calculation calculation, Integer candidateIndex, String label) {
         try {
-            // Индекс может указывать дальше первых 50 вариантов, что лежат в result
-            JsonNode savedResult = candidateIndex != null && candidateIndex >= CalculationCandidateStore.INLINE
-                    ? candidateStore.fullResult(calculation)
-                    : objectMapper.readTree(calculation.getResult());
+            JsonNode savedResult = objectMapper.readTree(calculation.getResult());
             if (savedResult == null || !savedResult.isObject()) {
                 throw badRequest("В расчёте " + calculation.getId() + "отсутствует сохранённый результат"
                 );
             }
             JsonNode candidate;
             if (candidateIndex != null) {
-                JsonNode candidates = savedResult.get("candidates");
-                if (candidates == null || !candidates.isArray() || candidateIndex >= candidates.size()) {
-                    throw badRequest("В расчёте " + calculation.getId() + " нет кандидата с индексом " + candidateIndex + " (вариант " + label + ")");
+                // Номер варианта - позиция в полном списке, а в result лежат не обязательно первые по порядку
+                candidate = candidateStore.candidateAt(calculation.getId(), candidateIndex);
+                if (candidate == null) {
+                    // Расчёт до переноса сборок в таблицу - весь список в result
+                    JsonNode candidates = candidateStore.fullResult(calculation).get("candidates");
+                    if (candidates == null || !candidates.isArray() || candidateIndex >= candidates.size()) {
+                        throw badRequest("В расчёте " + calculation.getId() + " нет кандидата с индексом " + candidateIndex + " (вариант " + label + ")");
+                    }
+                    candidate = candidates.get(candidateIndex);
                 }
-                candidate = candidates.get(candidateIndex);
             } else {
                 candidate = savedResult.get("selected");
                 if (candidate == null || candidate.isNull()) {

@@ -110,6 +110,17 @@ public class CalculationExecutionService {
             }
     );
 
+    /** Запись сборок после ответа: по одной за раз, чтобы не держать в памяти несколько расчётов. */
+    private static final java.util.concurrent.ThreadPoolExecutor PERSIST_EXECUTOR = new java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+            new java.util.concurrent.LinkedBlockingQueue<>(4),
+            runnable -> {
+                Thread thread = new Thread(runnable, "calc-persist");
+                thread.setDaemon(true);
+                return thread;
+            },
+            new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(CalculationExecutionService.class);
 
@@ -377,8 +388,8 @@ public class CalculationExecutionService {
         List<ServerPlatform> catalogPlatforms = inputs.catalogPlatforms();
         List<BenchmarkTest> benchmarkTests = inputs.benchmarkTests();
 
-        // Предпросмотру (графики) хватает первых вариантов, сохранённому расчёту нужны все
-        Integer effectiveLimit = save ? null : previewCandidateLimit;
+        // С лимитом полностью собираем только первые варианты, остальные - потом (в фоне для сохранения)
+        Integer effectiveLimit = previewCandidateLimit;
 
         CalculationData calculationData = calculate(
                 calculationRequest,
@@ -406,6 +417,10 @@ public class CalculationExecutionService {
                 ? List.of()
                 : indexCandidates(candidates);
         List<CalculationResponseDto.RejectedCandidateDto> allRejected = rejected == null ? List.of() : rejected;
+        // Есть отложенная часть - в ответе и в result только первые варианты, все сборки допишет фон
+        Supplier<DeferredFullBundle> deferred = calculationData.deferredFullSupplier();
+        int totalCandidates = calculationData.totalCandidates() != null ? calculationData.totalCandidates() : indexedCandidates.size();
+        int totalRejected = calculationData.totalRejected() != null ? calculationData.totalRejected() : allRejected.size();
 
         Gpu selectedGpu = selected == null ? null : findGpu(catalogGpus, selected.gpuName());
         Calculation calculation = new Calculation();
@@ -426,6 +441,9 @@ public class CalculationExecutionService {
         calculation.setModelName(model.getName());
         calculation.setGpuName(headline == null ? null : headline.gpuName());
         calculation.setTotalTcoRub(headline == null ? null : headline.totalTcoRub());
+        calculation.setCandidatesReady(deferred == null);
+        calculation.setTotalCandidates(totalCandidates);
+        calculation.setTotalRejected(totalRejected);
 
         try {
             calculation.setInputData(
@@ -464,9 +482,16 @@ public class CalculationExecutionService {
 
         Calculation saved = inWriteTx(() -> {
             Calculation row = calculationRepository.save(calculation);
-            candidateStore.save(row.getId(), indexedCandidates, allRejected);
+            if (deferred == null) {
+                candidateStore.save(row.getId(), indexedCandidates, allRejected);
+            }
             return row;
         });
+        if (deferred != null) {
+            long calculationId = saved.getId();
+            // Очередь занята - пишем сразу в этом запросе: медленнее, но ничего не теряем
+            PERSIST_EXECUTOR.execute(() -> persistDeferred(calculationId, deferred));
+        }
 
         return new CalculationResponseDto(
                 saved.getId(),
@@ -479,8 +504,39 @@ public class CalculationExecutionService {
                 indexedCandidates,
                 allRejected,
                 result,
-                calculationRequest
+                calculationRequest,
+                totalCandidates,
+                totalRejected
         );
+    }
+
+    /** Фон: собрать оставшиеся варианты и записать все сборки. Ошибка - расчёт остаётся с первыми вариантами. */
+    private void persistDeferred(long calculationId, Supplier<DeferredFullBundle> deferred) {
+        long started = System.currentTimeMillis();
+        try {
+            DeferredFullBundle bundle = deferred.get();
+            inWriteTx(() -> {
+                candidateStore.save(calculationId, bundle.indexedCandidates(), bundle.rejected());
+                candidateStore.markReady(calculationId);
+                return null;
+            });
+            log.debug("Сборки расчёта {} записаны за {} мс", calculationId, System.currentTimeMillis() - started);
+        } catch (RuntimeException exception) {
+            log.error("Не удалось записать сборки расчёта {}: {}", calculationId, exception.getMessage(), exception);
+            inWriteTx(() -> {
+                candidateStore.markReady(calculationId);
+                return null;
+            });
+        }
+    }
+
+    /** После перезапуска фон не продолжится: незаконченные расчёты остаются с первыми вариантами. */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void releaseUnfinishedCalculations() {
+        int released = candidateStore.releaseUnfinished();
+        if (released > 0) {
+            log.warn("Расчётов с недописанными сборками после перезапуска: {}", released);
+        }
     }
 
     private static <T> List<T> head(List<T> items, int limit) {

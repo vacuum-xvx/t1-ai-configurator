@@ -280,7 +280,7 @@ public class CalculationController {
         if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null || authentication.getName().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не удалось определить авторизованного пользователя");
         }
-        CalculationResponseDto response = calculationExecutionService.create(request, authentication.getName());
+        CalculationResponseDto response = calculationExecutionService.create(request, authentication.getName(), candidateLimit);
         return ResponseEntity.status(HttpStatus.CREATED).body(response.sliceCandidates(candidateLimit));
     }
 

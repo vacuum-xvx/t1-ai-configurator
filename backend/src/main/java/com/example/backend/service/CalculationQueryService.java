@@ -239,6 +239,21 @@ public class CalculationQueryService {
 
             CalculationResponseDto.ResultDto result = objectMapper.treeToValue(resultNode, CalculationResponseDto.ResultDto.class);
             CalculationResponseDto.RejectedCandidateDto[] rejected = objectMapper.treeToValue(savedResult.get("rejectedCandidates"), CalculationResponseDto.RejectedCandidateDto[].class);
+            boolean limited = candidateLimit != null && candidateLimit > 0;
+            if (!candidateStore.isReady(calculation.getId())) {
+                if (limited) {
+                    // Сборки ещё пишутся в фоне - отдаём первые варианты из result, остальное догрузится
+                    return new CalculationResponseDto(
+                            calculation.getId(), calculation.getCreatedAt(), calculation.getAuthor(),
+                            calculation.getScenario(), calculation.getSettingsVersionId(),
+                            calculation.getApplicationVersion(), selected,
+                            candidates == null ? List.of() : List.of(candidates),
+                            rejected == null ? List.of() : List.of(rejected),
+                            result, request,
+                            calculation.getTotalCandidates(), calculation.getTotalRejected());
+                }
+                candidateStore.awaitReady(calculation.getId());
+            }
             return new CalculationResponseDto(
                     calculation.getId(),
                     calculation.getCreatedAt(),
@@ -408,6 +423,8 @@ public class CalculationQueryService {
         }
         Calculation calculation = findCalculation(id);
         long calculationId = calculation.getId();
+        // Сразу после «Подобрать» сборки могут ещё писаться в фоне - ждём, чтобы не отдать пустую порцию
+        candidateStore.awaitReady(calculationId);
         int total = candidateStore.count(calculationId, false);
         int totalRejected = candidateStore.count(calculationId, true);
         List<CalculationResponseDto.CandidateDto> candidates = withIndexesFrom(
