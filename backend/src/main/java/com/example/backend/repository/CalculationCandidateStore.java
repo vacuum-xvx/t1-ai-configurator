@@ -1,8 +1,17 @@
 package com.example.backend.repository;
 
-import java.util.ArrayList;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.List;
 
+import org.postgresql.PGConnection;
+import org.postgresql.copy.PGCopyOutputStream;
+
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -26,8 +35,6 @@ public class CalculationCandidateStore {
     /** Сколько сборок каждого вида лежит прямо в result и уходит в первом ответе. */
     public static final int INLINE = 50;
 
-    private static final int BATCH = 500;
-
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
@@ -36,19 +43,30 @@ public class CalculationCandidateStore {
         insert(calculationId, true, rejected);
     }
 
+    /**
+     * Запись через COPY: один поток данных вместо тысяч INSERT. JSON вариантов готовим в несколько
+     * потоков, порядок при этом сохраняется - по нему считается позиция.
+     */
     private void insert(long calculationId, boolean rejected, List<?> items) {
         if (items == null || items.isEmpty()) {
             return;
         }
-        List<Object[]> rows = new ArrayList<>(Math.min(items.size(), BATCH));
-        for (int position = 0; position < items.size(); position++) {
-            rows.add(new Object[]{calculationId, rejected, position, objectMapper.writeValueAsString(items.get(position))});
-            if (rows.size() == BATCH || position == items.size() - 1) {
-                jdbc.batchUpdate("INSERT INTO calculation_candidates (calculation_id, rejected, position, data) "
-                        + "VALUES (?, ?, ?, CAST(? AS jsonb))", rows);
-                rows.clear();
+        List<String> json = items.parallelStream().map(objectMapper::writeValueAsString).toList();
+        String flag = rejected ? "t" : "f";
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            PGConnection pg = connection.unwrap(PGConnection.class);
+            try (Writer out = new BufferedWriter(new OutputStreamWriter(
+                    new PGCopyOutputStream(pg, "COPY calculation_candidates (calculation_id, rejected, position, data) "
+                            + "FROM STDIN (FORMAT csv)"), StandardCharsets.UTF_8), 1 << 16)) {
+                for (int position = 0; position < json.size(); position++) {
+                    out.write(calculationId + "," + flag + "," + position + ",\""
+                            + json.get(position).replace("\"", "\"\"") + "\"\n");
+                }
+            } catch (IOException exception) {
+                throw new SQLException("Не удалось записать варианты расчёта", exception);
             }
-        }
+            return null;
+        });
     }
 
     public int count(long calculationId, boolean rejected) {
