@@ -248,29 +248,6 @@ def measure_http_rtt_ms(
     return round(statistics.median(measurements), 2)
 
 
-def sample_local_gpu_telemetry() -> Optional[dict[str, float]]:
-    """Снимает мгновенную локальную телеметрию GPU через nvidia-smi, если доступна."""
-    import shutil
-    if shutil.which("nvidia-smi") is None:
-        return None
-    try:
-        proc = subprocess.run(
-            [
-                "nvidia-smi",
-                "--query-gpu=memory.used,utilization.gpu,power.draw",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-    except Exception:
-        return None
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return None
-    return parse_nvidia_smi_csv(proc.stdout)
-
-
 def parse_nvidia_smi_csv(stdout: str) -> Optional[dict[str, float]]:
     vram_mib: list[float] = []
     utils: list[float] = []

@@ -45,7 +45,6 @@ import com.example.backend.dto.StandJobResultResponseDto;
 import com.example.backend.dto.StandJobRoutingResponseDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.BenchmarkTest;
-import com.example.backend.entity.Calculation;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.Stand;
 import com.example.backend.entity.StandChannelStatus;
