@@ -10,6 +10,10 @@
     cert_manager_version: v1.21.3
     kube_prometheus_stack_version: 93.3.0
     postgres_exporter_chart_version: 8.2.5
+    # Алерты на почту: с какого ящика и кому. Пароль ящика - в секрете alertmanager-smtp (см. README)
+    alert_email_from: pointers-alerts@yandex.ru
+    alert_email_to:
+      - pointers-alerts@yandex.ru
     databases:
       - { name: configurator, password: "{{ db_password_prod }}" }
       - { name: configurator_dev, password: "{{ db_password_dev }}" }
@@ -228,9 +232,60 @@
                             storage: 10Gi
               alertmanager:
                 alertmanagerSpec:
+                  # Секрет монтируется в /etc/alertmanager/secrets/alertmanager-smtp/
+                  secrets:
+                    - alertmanager-smtp
                   resources:
                     requests: { cpu: 10m, memory: 32Mi }
                     limits: { memory: 64Mi }
+                config:
+                  global:
+                    smtp_smarthost: smtp.yandex.ru:587
+                    smtp_from: {{ alert_email_from }}
+                    smtp_auth_username: {{ alert_email_from }}
+                    smtp_auth_password_file: /etc/alertmanager/secrets/alertmanager-smtp/password
+                    smtp_require_tls: true
+                  route:
+                    # По умолчанию - никуда: стандартных правил стека много, на почту только важное
+                    receiver: "null"
+                    group_by: [alertname, namespace]
+                    group_wait: 30s
+                    group_interval: 5m
+                    repeat_interval: 4h
+                    routes:
+                      # Алерты приложения (чарт configurator) и ВМ (ниже, additionalPrometheusRulesMap)
+                      - receiver: email
+                        matchers: ['service = "configurator"']
+                      # Из стандартных правил - только критичные
+                      - receiver: email
+                        matchers: ['severity = "critical"', 'alertname != "Watchdog"']
+                  receivers:
+                    - name: "null"
+                    - name: email
+                      email_configs:
+                        # Несколько адресов - через запятую в одном письме
+                        - to: "{{ alert_email_to | join(', ') }}"
+                          send_resolved: true
+              # Память и диск ВМ: на ней и k3s, и PostgreSQL, и приложение
+              additionalPrometheusRulesMap:
+                configurator-vm:
+                  groups:
+                    - name: configurator-vm
+                      rules:
+                        - alert: ConfiguratorVmMemoryLow
+                          expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+                          for: 10m
+                          labels: { service: configurator, severity: warning }
+                          annotations:
+                            summary: "На ВМ меньше 10% свободной памяти"
+                            description: "Скоро поды начнут падать по OOMKilled."
+                        - alert: ConfiguratorVmDiskLow
+                          expr: node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay"} < 0.1
+                          for: 10m
+                          labels: { service: configurator, severity: warning }
+                          annotations:
+                            summary: "На ВМ меньше 10% свободного места на диске"
+                            description: "Проверьте бэкапы PostgreSQL, логи и образы."
               prometheusOperator:
                 resources:
                   requests: { cpu: 50m, memory: 64Mi }
