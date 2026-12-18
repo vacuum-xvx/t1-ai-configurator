@@ -28,6 +28,13 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel, FieldTitle } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { PaginationBar } from '@/mockup/components/PaginationBar';
 import {
@@ -327,6 +334,8 @@ function CreateUserDialog({ onCreated }: { onCreated: (user: UserAccount) => voi
   );
 }
 
+const userRoles = ['USER', 'ADMIN', 'DEMO'] as const;
+
 const roleFilters = [
   { value: 'ALL', label: 'Все' },
   { value: 'USER', label: 'Инженер' },
@@ -490,7 +499,7 @@ export default function UsersPage() {
     <div className="grid min-w-0 gap-5 p-4 md:p-6">
       <section
         aria-labelledby="users-title"
-        className="min-w-0 rounded-xl border border-border bg-background p-5"
+        className="@container/users min-w-0 rounded-xl border border-border bg-background p-4 sm:p-5"
       >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h1 id="users-title" className="inline-flex items-center gap-2 text-lg font-bold">
@@ -547,7 +556,7 @@ export default function UsersPage() {
               <div
                 role="group"
                 aria-label="Фильтр по роли"
-                className="inline-flex items-center gap-1 rounded-lg bg-muted p-[3px]"
+                className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-muted p-[3px]"
               >
                 {roleFilters.map(({ value, label }) => (
                   <button
@@ -572,13 +581,13 @@ export default function UsersPage() {
             </div>
 
             <div className="min-w-0 overflow-hidden rounded-xl border border-border">
-              <Table aria-labelledby="users-title">
+              <Table aria-labelledby="users-title" className="min-w-[43rem]">
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableHead scope="col" className={head}>
+                    <TableHead scope="col" className={head + ' min-w-28'}>
                       Сотрудник
                     </TableHead>
-                    <TableHead scope="col" className={head}>
+                    <TableHead scope="col" className={head + ' min-w-23'}>
                       Отдел
                     </TableHead>
                     <TableHead scope="col" className={head}>
@@ -600,6 +609,15 @@ export default function UsersPage() {
                     rows.map((user) => {
                       const self = isCurrentUser(user);
                       const busy = updating.includes(user.id);
+                      const roleDisabled = readOnly || self || busy;
+                      const roleLabel = 'Роль ' + user.username;
+                      const changeRole = (role: AuthRole) =>
+                        void updateUser(
+                          user,
+                          () => api.changeUserRole(user.id, role),
+                          'Роль изменена'
+                        );
+
                       return (
                         <TableRow key={user.id} className={user.enabled ? undefined : 'opacity-65'}>
                           <TableCell className="max-w-64 px-3 py-2.5 whitespace-normal [overflow-wrap:anywhere]">
@@ -618,25 +636,44 @@ export default function UsersPage() {
                           <TableCell className="max-w-64 px-3 py-2.5 whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">
                             {displayText(user.department) ?? 'нет данных'}
                           </TableCell>
-                          <TableCell className="px-3 py-2.5">
+                          <TableCell className="px-2 py-2.5">
+                            <div className="@min-[54rem]/users:hidden">
+                              <Select
+                                value={user.role}
+                                disabled={roleDisabled}
+                                onValueChange={(value) => {
+                                  const role = userRoles.find((option) => option === value);
+                                  if (role) changeRole(role);
+                                }}
+                              >
+                                <SelectTrigger
+                                  aria-label={roleLabel}
+                                  size="sm"
+                                  className="w-32 px-2 text-xs disabled:opacity-100"
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent position="popper" align="start">
+                                  {userRoles.map((role) => (
+                                    <SelectItem key={role} value={role}>
+                                      {roleLabels[role]}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
                             <div
                               role="group"
-                              aria-label={'Роль ' + user.username}
-                              className="inline-grid grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5"
+                              aria-label={roleLabel}
+                              className="hidden gap-0.5 rounded-lg bg-muted p-0.5 @min-[54rem]/users:inline-flex"
                             >
-                              {(['USER', 'ADMIN', 'DEMO'] as const).map((role) => (
+                              {userRoles.map((role) => (
                                 <button
                                   key={role}
                                   type="button"
                                   aria-pressed={user.role === role}
-                                  disabled={readOnly || self || busy || user.role === role}
-                                  onClick={() =>
-                                    void updateUser(
-                                      user,
-                                      () => api.changeUserRole(user.id, role),
-                                      'Роль изменена'
-                                    )
-                                  }
+                                  disabled={roleDisabled || user.role === role}
+                                  onClick={() => changeRole(role)}
                                   className={
                                     'h-6 rounded-md px-2.5 text-xs font-medium transition-colors ' +
                                     (user.role === role
@@ -672,7 +709,7 @@ export default function UsersPage() {
                                 variant="outline"
                                 size="sm"
                                 disabled={self || busy}
-                                className="h-8 min-w-[118px] rounded-lg px-2.5 text-xs"
+                                className="h-8 rounded-lg px-2.5 text-xs @min-[54rem]/users:min-w-[118px]"
                                 onClick={() =>
                                   void updateUser(
                                     user,

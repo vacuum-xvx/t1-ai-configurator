@@ -19,6 +19,7 @@ import com.example.backend.dto.AiModelRequestDto;
 import com.example.backend.dto.AiModelResponseDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.service.AiModelService;
+import com.example.backend.util.PaginationSlice;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -37,8 +38,15 @@ public class AiModelController {
 
     @GetMapping
     @Operation(summary = "Получить список моделей")
-    public ResponseEntity<List<AiModelResponseDto>> getAll(@RequestParam(required = false) String search) {
-        List<AiModelResponseDto> result = aiModelService.getAll(search).stream().map(this::toDto).toList();
+    public ResponseEntity<List<AiModelResponseDto>> getAll(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(required = false) Integer limit
+    ) {
+        List<AiModelResponseDto> result = PaginationSlice.slice(aiModelService.getAll(search), offset, limit)
+                .stream()
+                .map(this::toDto)
+                .toList();
         return ResponseEntity.ok(result);
     }
 

@@ -71,6 +71,36 @@ public class CalculationCandidateStore {
     }
 
     /**
+     * Позиции для первой порции подходящих вариантов: сначала лучший вариант каждой GPU, чтобы сразу
+     * были видны все линейки карт, затем самые дешёвые по TCO. По возрастанию позиции.
+     */
+    public List<Integer> firstPositionsPerGpu(long calculationId, int limit) {
+        List<Integer> perGpu = jdbc.queryForList(
+                "SELECT position FROM (SELECT position, row_number() OVER ("
+                        + "PARTITION BY coalesce(data->>'gpuId', data->>'gpuName', position::text) ORDER BY position) AS n "
+                        + "FROM calculation_candidates WHERE calculation_id = ? AND NOT rejected) t "
+                        + "WHERE n = 1 ORDER BY position LIMIT ?",
+                Integer.class, calculationId, limit);
+        java.util.TreeSet<Integer> chosen = new java.util.TreeSet<>(perGpu);
+        int total = count(calculationId, false);
+        for (int position = 0; chosen.size() < limit && position < total; position++) {
+            chosen.add(position);
+        }
+        return List.copyOf(chosen);
+    }
+
+    public <T> List<T> byPositions(long calculationId, boolean rejected, List<Integer> positions, Class<T> type) {
+        if (positions.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                "SELECT data::text FROM calculation_candidates "
+                        + "WHERE calculation_id = ? AND rejected = ? AND position = ANY (?) ORDER BY position",
+                (rs, row) -> objectMapper.readValue(rs.getString(1), type),
+                calculationId, rejected, positions.toArray(new Integer[0]));
+    }
+
+    /**
      * Result в прежнем виде – со всеми сборками. Для редких операций, которым нужен весь список:
      * CSV, проверка воспроизводимости, обновление сравнения.
      */

@@ -144,8 +144,45 @@ select:not([multiple]):not([size]) {
 
 /* Жюри: цены закупки видны как размытое пятно – сумма есть, цифр не прочитать */
 html[data-role='DEMO'] .price-private {
+  -webkit-filter: blur(5px);
   filter: blur(5px);
+  transform: translateZ(0);
+  -webkit-user-select: none;
   user-select: none;
+}
+
+/* Safari / Yandex Browser / Chrome Mobile: убираем 300ms тап-задержку, горизонтальный отскок и автозум инпутов */
+html,
+body {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+a,
+button,
+input,
+select,
+textarea,
+summary,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+[data-slot='table-container'] {
+  -webkit-overflow-scrolling: touch;
+}
+
+[data-slot='app-content'] > main {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

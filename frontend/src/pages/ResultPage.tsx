@@ -10,7 +10,7 @@ import {
   useOffloadStands,
 } from '@/lib/offload';
 import StandRunJobDialog from '@/components/stands/StandRunJobDialog';
-import { Fragment, useEffect, useLayoutEffect, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import {
   CheckCircle2,
@@ -27,6 +27,7 @@ import {
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type {
+  CalculationCandidate,
   CalculationDetails,
   CalculationInput,
   Gpu,
@@ -68,7 +69,6 @@ import {
   type CandidateColumn,
   type CandidateRow,
   testLabel,
-  FIRST_CANDIDATES,
 } from '@/components/result/result-data';
 import '@/components/result/result-candidates.css';
 
@@ -360,8 +360,6 @@ function buildCopiedFormFromInput(
 
 /** Кандидатов бывает за полсотни, отсеянных – за сотню: поиск и страницы по 10. */
 const RESULT_PAGE_SIZE = 10;
-/** Вариантов в одной догрузке: ~1,5 МБ JSON, в gzip – около 150 КБ. */
-const CANDIDATE_CHUNK = 500;
 const candidateSorts = [
   ['totalTcoRub', 'Сначала ниже TCO'],
   ['capexRub', 'Сначала ниже CAPEX'],
@@ -468,6 +466,189 @@ function OffloadCell({
   );
 }
 
+function gpuGroupKey(row: Pick<CandidateRow, 'gpuId' | 'gpuName'>) {
+  return row.gpuId != null ? `id:${row.gpuId}` : `name:${(row.gpuName ?? '').trim().toLowerCase()}`;
+}
+
+function platformChoiceKey(row: Pick<CandidateRow, 'platformId' | 'platformName' | 'key'>) {
+  return row.platformId != null
+    ? `id:${row.platformId}`
+    : (displayText(row.platformName) ?? String(row.key));
+}
+
+function PlatformVariantPicker({
+  gpuName,
+  variants,
+  active,
+  bestVariant,
+  checkedKeys,
+  maxCheckedReached,
+  onSelect,
+  onToggleCompare,
+}: {
+  gpuName?: string | null;
+  variants: CandidateRow[];
+  active: CandidateRow;
+  bestVariant: CandidateRow;
+  checkedKeys: CandidateRow['key'][];
+  maxCheckedReached: boolean;
+  onSelect: (variant: CandidateRow) => void;
+  onToggleCompare: (variant: CandidateRow) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!needle) return variants;
+    return variants.filter((variant) =>
+      [variant.platformName, variant.servers != null ? `${variant.servers} серв` : '']
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(needle)
+    );
+  }, [variants, needle]);
+
+  const activeLabel = displayText(active.platformName) ?? 'Без платформы';
+  const bestTco = bestVariant.totalTcoRub;
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setSearch('');
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="candidate-platform-picker flex w-full min-w-0 items-center justify-between gap-1.5 rounded-lg border border-border bg-background px-2 py-1.5 text-left text-xs transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+          aria-label={`Выбрать платформу для ${gpuName ?? 'GPU'} (${variants.length})`}
+          title={`${activeLabel} · всего ${variants.length} платформ`}
+        >
+          <span className="min-w-0 flex-1 line-clamp-2 leading-snug font-medium text-foreground">
+            {activeLabel}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+            +{variants.length - 1}
+            <ChevronDown className="size-3.5" aria-hidden="true" />
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="candidate-platform-picker w-[min(26rem,calc(100vw-1.5rem))] p-2.5"
+      >
+        <div className="mb-2 flex items-center justify-between gap-2 px-1">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-foreground">
+              {displayText(gpuName) ?? 'Платформы'}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Подходящих сборок: {variants.length} · дешевле сверху
+            </p>
+          </div>
+        </div>
+        {variants.length > 5 && (
+          <div className="relative mb-2">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Поиск платформы (ASUS, Supermicro, 4U…)"
+              aria-label="Поиск платформы"
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+        )}
+        <div className="max-h-72 space-y-1 overflow-y-auto pr-0.5">
+          {filtered.map((variant) => {
+            const isSelectedVariant = variant.key === active.key;
+            const isBestVariant = variant.key === bestVariant.key;
+            const isCompared = checkedKeys.includes(variant.key);
+            const deltaMln =
+              bestTco != null && variant.totalTcoRub != null && variant.totalTcoRub > bestTco
+                ? (variant.totalTcoRub - bestTco) / 1_000_000
+                : null;
+            return (
+              <div
+                key={variant.key}
+                className={cn(
+                  'rounded-lg border p-2 text-xs transition-colors',
+                  isSelectedVariant
+                    ? 'border-primary/40 bg-primary/5'
+                    : 'border-transparent hover:border-border hover:bg-muted/60'
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelect(variant);
+                      setOpen(false);
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                        {displayText(variant.platformName) ?? '–'}
+                      </span>
+                      {isBestVariant && (
+                        <Badge
+                          variant="outline"
+                          className="h-4 border-emerald-200 bg-emerald-50 px-1 text-[10px] text-emerald-800"
+                        >
+                          лучшая
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+                      {[
+                        variant.servers != null ? `${formatNumber(variant.servers)} серв.` : null,
+                        variant.racks != null ? `${formatNumber(variant.racks)} ст.` : null,
+                        variant.totalPowerKw != null
+                          ? `${formatNumber(variant.totalPowerKw, 1)} кВт`
+                          : null,
+                        `TCO ${formatMoney(variant.totalTcoRub)}`,
+                        deltaMln != null && deltaMln >= 0.01
+                          ? `(+${formatNumber(deltaMln, 2)} млн)`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </button>
+                  <Button
+                    type="button"
+                    variant={isCompared ? 'default' : 'ghost'}
+                    size="xs"
+                    disabled={!isCompared && maxCheckedReached}
+                    onClick={() => onToggleCompare(variant)}
+                    className="shrink-0 text-[11px]"
+                    title="Отметить эту сборку для сравнения"
+                  >
+                    {isCompared ? 'В сравнении ✓' : 'Сравнить'}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          {filtered.length === 0 && (
+            <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+              Платформы не найдены
+            </p>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function RejectedCandidates({
   rows,
   input,
@@ -489,8 +670,22 @@ function RejectedCandidates({
   } | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  // Группируем одинаковые причины отказа на одной GPU, чтобы 80 платформ не засоряли список
+  const grouped = useMemo(() => {
+    const byKey = new Map<string, RejectedCandidate & { platformCount: number }>();
+    for (const row of rows) {
+      const key = [row.gpuId ?? row.gpuName ?? '', row.code ?? '', row.reason ?? ''].join('|');
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.platformCount += 1;
+      } else {
+        byKey.set(key, { ...row, platformCount: 1 });
+      }
+    }
+    return [...byKey.values()];
+  }, [rows]);
   // Нехватка памяти – наверх: только там поможет выгрузка в ОЗУ
-  const filtered = rows
+  const filtered = grouped
     .filter((row) => matchesQuery(query, row.gpuName, row.platformName, row.reason, row.code))
     .sort((a, b) => Number(b.code === 'MEMORY_NOT_FIT') - Number(a.code === 'MEMORY_NOT_FIT'));
   const pageCount = Math.max(1, Math.ceil(filtered.length / RESULT_PAGE_SIZE));
@@ -506,9 +701,9 @@ function RejectedCandidates({
           aria-hidden="true"
           className="size-4 -rotate-90 transition-transform group-open:rotate-0"
         />
-        Отсеянные варианты ({rows.length})
+        Отсеянные варианты ({grouped.length} GPU · {rows.length} сборок)
       </summary>
-      {rows.length > RESULT_PAGE_SIZE && (
+      {grouped.length > RESULT_PAGE_SIZE && (
         <div className="border-t border-border px-4 py-2">
           <ResultSearch
             label="Поиск по отсеянным вариантам"
@@ -543,7 +738,11 @@ function RejectedCandidates({
                   <th scope="row" className="px-4 py-2 font-medium">
                     {displayText(row.gpuName) ?? '–'}
                   </th>
-                  <td className="px-4 py-2">{displayText(row.platformName) ?? '–'}</td>
+                  <td className="px-4 py-2">
+                    {row.platformCount > 1
+                      ? `${displayText(row.platformName) ?? 'Совместимые платформы'} (и ещё ${row.platformCount - 1})`
+                      : (displayText(row.platformName) ?? '–')}
+                  </td>
                   <td className="px-4 py-2">{formatRejectionReason(row.reason, row.code)}</td>
                   {offloadRows.length > 0 && (
                     <td className="px-4 py-2">
@@ -610,6 +809,9 @@ function ResultContent({ data }: { data: ResultState }) {
   const { username, role, setOwnEquipmentResult } = useOutletContext<LayoutContext>();
   const canSavePreset = role === 'ADMIN';
   const [response, setResponse] = useState(data.result);
+  const [groupByGpu, setGroupByGpu] = useState(true);
+  const [selectedPlatformByGpu, setSelectedPlatformByGpu] = useState<Record<string, string>>({});
+  const [bgChunkOffset, setBgChunkOffset] = useState(0);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [presetCandidate, setPresetCandidate] = useState<CandidateRow | null>(null);
@@ -670,67 +872,6 @@ function ResultContent({ data }: { data: ResultState }) {
 
   const calculationId = response.calculationId ?? response.id;
 
-  // Сервер отдаёт сразу первые 50 вариантов, остальные догружаем частями, не мешая работать
-  // с результатом: сортировка и фильтры пересчитываются по мере догрузки
-  const loadedCandidates = response.candidates?.length ?? 0;
-  const loadedRejected = response.rejectedCandidates?.length ?? 0;
-  const totalCandidates = Math.max(response.totalCandidates ?? 0, loadedCandidates);
-  const totalRejected = Math.max(response.totalRejectedCandidates ?? 0, loadedRejected);
-  const [candidatesStopped, setCandidatesStopped] = useState(false);
-  const loadingCandidates =
-    calculationId != null &&
-    !candidatesStopped &&
-    (loadedCandidates < totalCandidates || loadedRejected < totalRejected);
-
-  useEffect(() => {
-    if (!loadingCandidates || calculationId == null) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const offset = loadedCandidates;
-    const rejectedOffset = loadedRejected;
-    api
-      .getCalculationCandidates(
-        calculationId,
-        {
-          offset,
-          limit: CANDIDATE_CHUNK,
-          includeRejected: rejectedOffset < totalRejected,
-          rejectedOffset,
-        },
-        signal
-      )
-      .then(
-        (page) => {
-          if (signal.aborted) return;
-          if (page.candidates.length === 0 && page.rejectedCandidates.length === 0) {
-            setCandidatesStopped(true);
-            return;
-          }
-          setResponse((previous) =>
-            // Ответ к уже изменившемуся списку (например, после повторного расчёта) не применяем
-            (previous.candidates?.length ?? 0) !== offset ||
-            (previous.rejectedCandidates?.length ?? 0) !== rejectedOffset
-              ? previous
-              : {
-                  ...previous,
-                  candidates: [...(previous.candidates ?? []), ...page.candidates],
-                  rejectedCandidates: [
-                    ...(previous.rejectedCandidates ?? []),
-                    ...page.rejectedCandidates,
-                  ],
-                  totalCandidates: page.totalCandidates,
-                  totalRejectedCandidates: page.totalRejectedCandidates,
-                }
-          );
-        },
-        () => {
-          // Не догрузилось – показываем то, что есть, без бесконечных повторов
-          if (!signal.aborted) setCandidatesStopped(true);
-        }
-      );
-    return () => controller.abort();
-  }, [calculationId, loadingCandidates, loadedCandidates, loadedRejected, totalRejected]);
-
   async function openModelsForCandidate(row: CandidateRow) {
     if (row.gpuId == null) return;
     const cardsPerServer = Math.max(
@@ -760,24 +901,159 @@ function ResultContent({ data }: { data: ResultState }) {
       row,
     });
   }
-  const rows = resultRows(response);
+  const loadedCandidatesCount = response.candidates?.length ?? 0;
+  const loadedRejectedCount = response.rejectedCandidates?.length ?? 0;
+  const totalCandidatesCount = response.totalCandidates ?? loadedCandidatesCount;
+  const totalRejectedCount = response.totalRejectedCandidates ?? loadedRejectedCount;
+  const hasMoreCandidatesToLoad =
+    calculationId != null &&
+    matchesSavedResult &&
+    (loadedCandidatesCount < totalCandidatesCount || loadedRejectedCount < totalRejectedCount);
+
+  // Постепенная фоновая догрузка оставшихся кандидатов порциями после быстрого показа первых 50
+  useEffect(() => {
+    if (!hasMoreCandidatesToLoad || calculationId == null) return;
+    if (bgChunkOffset >= totalCandidatesCount && loadedRejectedCount >= totalRejectedCount) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const needCandidates =
+      loadedCandidatesCount < totalCandidatesCount && bgChunkOffset < totalCandidatesCount;
+    const needRejected = loadedRejectedCount < totalRejectedCount;
+
+    const timer = window.setTimeout(() => {
+      api
+        .getCalculationCandidates(
+          calculationId,
+          {
+            offset: needCandidates ? bgChunkOffset : totalCandidatesCount,
+            limit: 300,
+            includeRejected: needRejected,
+            rejectedOffset: loadedRejectedCount,
+          },
+          signal
+        )
+        .then((chunk) => {
+          if (signal.aborted) return;
+          if (needCandidates) {
+            setBgChunkOffset((prev) => prev + 300);
+          }
+          if (chunk.candidates.length === 0 && chunk.rejectedCandidates.length === 0) return;
+
+          setResponse((previous) => {
+            const prevCandidates = previous.candidates ?? [];
+            const prevRejected = previous.rejectedCandidates ?? [];
+            let mergedCandidates = prevCandidates;
+            if (chunk.candidates.length > 0) {
+              const byKey = new Map<string, CalculationCandidate>();
+              for (const item of prevCandidates) {
+                const k =
+                  item.candidateIndex != null
+                    ? `idx:${item.candidateIndex}`
+                    : `${item.gpuId}:${item.platformId}:${item.tp}:${item.sessionsPerCopy}`;
+                byKey.set(k, item);
+              }
+              for (const item of chunk.candidates) {
+                const k =
+                  item.candidateIndex != null
+                    ? `idx:${item.candidateIndex}`
+                    : `${item.gpuId}:${item.platformId}:${item.tp}:${item.sessionsPerCopy}`;
+                if (!byKey.has(k)) byKey.set(k, item);
+              }
+              mergedCandidates = [...byKey.values()].sort(
+                (a, b) => (a.candidateIndex ?? 999_999) - (b.candidateIndex ?? 999_999)
+              );
+            }
+            return {
+              ...previous,
+              candidates: mergedCandidates,
+              rejectedCandidates: chunk.rejectedCandidates.length
+                ? [...prevRejected, ...chunk.rejectedCandidates]
+                : prevRejected,
+              totalCandidates: chunk.totalCandidates,
+              totalRejectedCandidates: chunk.totalRejectedCandidates,
+            };
+          });
+        })
+        .catch(() => undefined);
+    }, 50);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    calculationId,
+    hasMoreCandidatesToLoad,
+    bgChunkOffset,
+    loadedCandidatesCount,
+    loadedRejectedCount,
+    totalCandidatesCount,
+    totalRejectedCount,
+  ]);
+
+  const rows = useMemo(() => resultRows(response), [response]);
   const budgetRub = Number(budgetMln.replace(',', '.')) * 1_000_000;
-  const filteredRows = rows.filter(
-    (row) =>
-      matchesQuery(candidateQuery, row.gpuName, row.platformName) &&
-      (!budgetRub || (row.capexRub != null && row.capexRub <= budgetRub)) &&
-      (!onlyTested ||
-        [row.speed.ttft.text, row.speed.tpot.text].some(
-          (text) => text === 'подтверждено тестом' || text === 'с поправкой'
-        ))
+  const filteredRows = useMemo(() => {
+    const matched = rows.filter(
+      (row) =>
+        matchesQuery(candidateQuery, row.gpuName, row.platformName) &&
+        (!budgetRub || (row.capexRub != null && row.capexRub <= budgetRub)) &&
+        (!onlyTested ||
+          [row.speed.ttft.text, row.speed.tpot.text].some(
+            (text) => text === 'подтверждено тестом' || text === 'с поправкой'
+          ))
+    );
+    matched.sort((a, b) => compareCandidates(a, b, sortKey));
+    return matched;
+  }, [rows, candidateQuery, budgetRub, onlyTested, sortKey]);
+
+  const single = rows.length === 1;
+  const isGrouped = groupByGpu && !single && !ownEquipment;
+
+  const gpuGroups = useMemo(() => {
+    const byGpu = new Map<string, CandidateRow[]>();
+    for (const row of filteredRows) {
+      const key = gpuGroupKey(row);
+      const list = byGpu.get(key);
+      if (list) list.push(row);
+      else byGpu.set(key, [row]);
+    }
+    const groups = [...byGpu.entries()].map(([gpuKey, variants]) => {
+      const chosenPlatform = selectedPlatformByGpu[gpuKey];
+      const active =
+        (chosenPlatform
+          ? variants.find((variant) => platformChoiceKey(variant) === chosenPlatform)
+          : undefined) ?? variants[0];
+      return {
+        gpuKey,
+        variants,
+        bestVariant: variants[0],
+        active,
+      };
+    });
+    groups.sort((a, b) => compareCandidates(a.bestVariant, b.bestVariant, sortKey));
+    return groups;
+  }, [filteredRows, selectedPlatformByGpu, sortKey]);
+
+  const candidatePageCount = Math.max(
+    1,
+    Math.ceil((isGrouped ? gpuGroups.length : filteredRows.length) / RESULT_PAGE_SIZE)
   );
-  filteredRows.sort((a, b) => compareCandidates(a, b, sortKey));
-  const candidatePageCount = Math.max(1, Math.ceil(filteredRows.length / RESULT_PAGE_SIZE));
   const currentCandidatePage = Math.min(candidatePage, candidatePageCount);
-  const pageRows = filteredRows.slice(
-    (currentCandidatePage - 1) * RESULT_PAGE_SIZE,
-    currentCandidatePage * RESULT_PAGE_SIZE
-  );
+  const pageEntries = isGrouped
+    ? gpuGroups
+        .slice(
+          (currentCandidatePage - 1) * RESULT_PAGE_SIZE,
+          currentCandidatePage * RESULT_PAGE_SIZE
+        )
+        .map((group) => ({ row: group.active, group }))
+    : filteredRows
+        .slice(
+          (currentCandidatePage - 1) * RESULT_PAGE_SIZE,
+          currentCandidatePage * RESULT_PAGE_SIZE
+        )
+        .map((row) => ({ row, group: undefined as (typeof gpuGroups)[number] | undefined }));
+
   const canCompare =
     calculationId != null &&
     rows.length >= 2 &&
@@ -810,7 +1086,11 @@ function ResultContent({ data }: { data: ResultState }) {
   }, [versionId, response.settingsVersionNumber]);
 
   const recommended = rows.find((row) => row.isSelected) ?? rows[0];
-  const best = pageRows.find((row) => row.key === expanded) ?? recommended;
+  const recommendedGroupActive =
+    isGrouped && recommended
+      ? gpuGroups.find((group) => group.gpuKey === gpuGroupKey(recommended))?.active
+      : undefined;
+  const best = rows.find((row) => row.key === expanded) ?? recommendedGroupActive ?? recommended;
   const warnings = (
     (best === recommended
       ? response.result?.warnings
@@ -822,8 +1102,6 @@ function ResultContent({ data }: { data: ResultState }) {
   const horizon = best?.cost?.horizonYears ?? response.result?.cost?.horizonYears;
   const columns = candidateColumns(horizon);
   const checkedRows = rows.filter((row) => checked.includes(row.key));
-  // Одна конфигурация (своё оборудование, один подходящий GPU): выбирать и сравнивать не из чего
-  const single = rows.length === 1;
   const modelName =
     displayText(data.modelName) ??
     displayText(best?.modelName) ??
@@ -892,12 +1170,11 @@ function ResultContent({ data }: { data: ResultState }) {
       setResponse((previous) => ({
         ...previous,
         ...repeated.rerunResult,
-        // Повторный расчёт приходит целиком – догружать к нему нечего
-        totalCandidates: null,
-        totalRejectedCandidates: null,
         settingsVersionId: repeated.settingsVersionId ?? previous.settingsVersionId,
       }));
       setMatchesSavedResult(repeated.identical);
+      setBgChunkOffset(0);
+      setSelectedPlatformByGpu({});
       setChecked([]);
       setCandidatePage(1);
       setCandidateQuery('');
@@ -1097,12 +1374,14 @@ function ResultContent({ data }: { data: ResultState }) {
             </h2>
             {!single && (
               <p className="text-xs text-muted-foreground">
-                {filteredRows.length === rows.length
-                  ? rows.length
-                  : filteredRows.length + ' из ' + rows.length}
-                {loadingCandidates && (
+                {isGrouped
+                  ? `${gpuGroups.length} GPU · ${filteredRows.length} сборок`
+                  : filteredRows.length === rows.length
+                    ? rows.length
+                    : filteredRows.length + ' из ' + rows.length}
+                {hasMoreCandidatesToLoad && (
                   <span className="print:hidden">
-                    {' · загружено ' + loadedCandidates + ' из ' + totalCandidates}
+                    {' из ' + totalCandidatesCount + ' · догружаем в фоне…'}
                   </span>
                 )}
                 {checkedRows.length > 0 && (
@@ -1151,7 +1430,13 @@ function ResultContent({ data }: { data: ResultState }) {
                   variant="outline"
                   type="button"
                   disabled={!canCompare}
-                  onClick={() => openComparison(rows.slice(0, 2))}
+                  onClick={() =>
+                    openComparison(
+                      isGrouped && gpuGroups.length >= 2
+                        ? gpuGroups.slice(0, 2).map((group) => group.active)
+                        : rows.slice(0, 2)
+                    )
+                  }
                 >
                   Сравнить два по TCO
                 </Button>
@@ -1212,6 +1497,44 @@ function ResultContent({ data }: { data: ResultState }) {
               />
               Только подтверждённые тестами
             </label>
+            {!single && !ownEquipment && (
+              <div
+                role="group"
+                aria-label="Группировка сборок"
+                className="inline-flex rounded-lg bg-muted p-0.5 text-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupByGpu(true);
+                    setCandidatePage(1);
+                  }}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 font-medium transition-colors',
+                    groupByGpu
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  По GPU ({gpuGroups.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupByGpu(false);
+                    setCandidatePage(1);
+                  }}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 font-medium transition-colors',
+                    !groupByGpu
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  Все сборки ({filteredRows.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
         {rows.length ? (
@@ -1292,11 +1615,18 @@ function ResultContent({ data }: { data: ResultState }) {
                 </tr>
               </thead>
               <tbody role="rowgroup">
-                {pageRows.map((row, index) => {
+                {pageEntries.map(({ row, group }, index) => {
                   const open = expanded === row.key;
                   const label = [row.gpuName, row.platformName].filter(Boolean).join(' · ');
+                  const groupCheckedVariants =
+                    isGrouped && group
+                      ? group.variants.filter((variant) => checked.includes(variant.key))
+                      : [];
+                  const rowChecked = isGrouped
+                    ? groupCheckedVariants.length > 0
+                    : checked.includes(row.key);
                   return (
-                    <Fragment key={row.key}>
+                    <Fragment key={isGrouped && group ? 'gpu-' + group.gpuKey : row.key}>
                       <tr
                         role="row"
                         onClick={(event) => {
@@ -1304,7 +1634,7 @@ function ResultContent({ data }: { data: ResultState }) {
                           if (
                             !event.currentTarget.contains(target) ||
                             target.closest(
-                              'button,a,input,select,[role=checkbox],.candidate-actions,.candidate-speed'
+                              'button,a,input,select,[role=checkbox],.candidate-actions,.candidate-speed,.candidate-platform-picker'
                             ) ||
                             window.getSelection()?.toString()
                           )
@@ -1322,15 +1652,24 @@ function ResultContent({ data }: { data: ResultState }) {
                           <td role="cell" className="candidate-select p-2">
                             <Checkbox
                               aria-label={'Выбрать ' + label}
-                              checked={checked.includes(row.key)}
-                              disabled={!checked.includes(row.key) && checkedRows.length >= 2}
-                              onCheckedChange={(value) =>
-                                setChecked((current) =>
-                                  value
-                                    ? [...current, row.key]
-                                    : current.filter((key) => key !== row.key)
-                                )
-                              }
+                              checked={rowChecked}
+                              disabled={!rowChecked && checkedRows.length >= 2}
+                              onCheckedChange={(value) => {
+                                if (isGrouped && group) {
+                                  const variantKeys = new Set(group.variants.map((v) => v.key));
+                                  setChecked((current) =>
+                                    value
+                                      ? [...current.filter((key) => !variantKeys.has(key)), row.key]
+                                      : current.filter((key) => !variantKeys.has(key))
+                                  );
+                                } else {
+                                  setChecked((current) =>
+                                    value
+                                      ? [...current, row.key]
+                                      : current.filter((key) => key !== row.key)
+                                  );
+                                }
+                              }}
                             />
                           </td>
                         )}
@@ -1367,6 +1706,56 @@ function ResultContent({ data }: { data: ResultState }) {
                                 </span>
                               )}
                             </th>
+                          ) : column.field === 'platformName' &&
+                            isGrouped &&
+                            group &&
+                            group.variants.length > 1 ? (
+                            <td
+                              key={column.field}
+                              data-column={column.field}
+                              role="cell"
+                              className="px-1 py-2"
+                            >
+                              <span className="candidate-cell-label" aria-hidden="true">
+                                {candidateHeading(column)}
+                              </span>
+                              <PlatformVariantPicker
+                                gpuName={row.gpuName}
+                                variants={group.variants}
+                                active={row}
+                                bestVariant={group.bestVariant}
+                                checkedKeys={checked}
+                                maxCheckedReached={checkedRows.length >= 2}
+                                onSelect={(nextVariant) => {
+                                  setSelectedPlatformByGpu((previous) => ({
+                                    ...previous,
+                                    [group.gpuKey]: platformChoiceKey(nextVariant),
+                                  }));
+                                  if (expanded === row.key) {
+                                    setExpanded(nextVariant.key);
+                                  }
+                                  if (
+                                    groupCheckedVariants.length === 1 &&
+                                    groupCheckedVariants[0].key === row.key
+                                  ) {
+                                    setChecked((current) =>
+                                      current.map((key) =>
+                                        key === row.key ? nextVariant.key : key
+                                      )
+                                    );
+                                  }
+                                }}
+                                onToggleCompare={(variant) =>
+                                  setChecked((current) =>
+                                    current.includes(variant.key)
+                                      ? current.filter((key) => key !== variant.key)
+                                      : current.length < 2
+                                        ? [...current, variant.key]
+                                        : current
+                                  )
+                                }
+                              />
+                            </td>
                           ) : (
                             <td
                               key={column.field}
@@ -1402,7 +1791,7 @@ function ResultContent({ data }: { data: ResultState }) {
                             <SpeedBadge row={row} onOpenTest={setOpenTestId} />
                           </div>
                         </td>
-                        <td role="cell" className="candidate-actions px-1 py-3">
+                        <td role="cell" className="candidate-actions py-3 pl-1 pr-3">
                           <div className="flex items-center justify-end gap-1">
                             {row.canSendToTest ? (
                               <StandTestButton
@@ -1558,7 +1947,7 @@ function ResultContent({ data }: { data: ResultState }) {
         <PaginationBar
           page={currentCandidatePage}
           pageSize={RESULT_PAGE_SIZE}
-          total={filteredRows.length}
+          total={isGrouped ? gpuGroups.length : filteredRows.length}
           onPageChange={(page) => {
             setCandidatePage(page);
             setExpanded(null);
@@ -1626,7 +2015,7 @@ function SavedResult({ calculationId }: { calculationId: string }) {
     const controller = new AbortController();
     const { signal } = controller;
 
-    api.getCalculation(calculationId, signal, FIRST_CANDIDATES).then(
+    api.getCalculation(calculationId, signal, { candidateLimit: 50 }).then(
       (result) => {
         if (signal.aborted) return;
         setData(

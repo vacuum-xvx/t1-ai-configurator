@@ -5,7 +5,13 @@ import { ArrowUpRight, Link2, CircleAlert } from 'lucide-react';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
-import type { BenchmarkTest, CatalogPayload, CatalogRow, CatalogType } from '@/api-types';
+import type {
+  BenchmarkTest,
+  CatalogPayload,
+  CatalogRecord,
+  CatalogRow,
+  CatalogType,
+} from '@/api-types';
 import CatalogEntryDialog from '@/components/catalog/CatalogEntryDialog';
 import { gpuFormats, weightFormats } from '@/components/catalog/catalogFormats';
 import CatalogApiImportDialog from '@/components/catalog/CatalogApiImportDialog';
@@ -67,16 +73,20 @@ const formatNumber = (value?: number | null) => {
 };
 
 const types = {
-  model: { label: 'Модели', load: api.getModels, importKey: 'models' },
-  gpu: { label: 'GPU', load: api.getGpus, importKey: 'gpus' },
+  model: { label: 'Модели', load: api.getModels, endpoint: '/models', cacheKey: 'models', importKey: 'models' },
+  gpu: { label: 'GPU', load: api.getGpus, endpoint: '/gpus', cacheKey: 'gpus', importKey: 'gpus' },
   platform: {
     label: 'Сборки',
     load: api.getPlatforms,
+    endpoint: '/platforms',
+    cacheKey: 'platforms',
     importKey: 'platforms',
   },
   config: {
     label: 'Конфигурации LLM',
     load: api.getConfigurations,
+    endpoint: '/configurations',
+    cacheKey: 'configurations',
     importKey: 'configurations',
   },
 };
@@ -692,6 +702,7 @@ interface CatalogSection {
   rows: CatalogRow[];
   revision: number;
   failed: boolean;
+  streaming?: boolean;
 }
 
 interface GpuTestCounts {
@@ -824,56 +835,88 @@ export default function CatalogPage() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    let backgroundTimer: number | undefined;
 
-    function loadSection(type: CatalogType) {
-      types[type].load(signal).then(
-        (result) => {
-          if (signal.aborted) return;
-
-          const rows = result.map((item) => {
-            const record: CatalogRow = { ...item, type };
-            if (
-              type === 'gpu' &&
-              record.memoryBandwidthTbS == null &&
-              record.memoryBandwidthGbS != null
-            ) {
-              record.memoryBandwidthTbS = record.memoryBandwidthGbS / 1_000;
-            }
-            return record;
-          });
-
-          setSections((previous) => ({
-            ...previous,
-            [type]: { rows, revision, failed: false },
-          }));
-        },
-        () => {
-          if (signal.aborted) return;
-          setSections((previous) => ({
-            ...previous,
-            [type]: { rows: previous[type]?.rows ?? [], revision, failed: true },
-          }));
+    function normalizeRows(type: CatalogType, items: CatalogRecord[]): CatalogRow[] {
+      return items.map((item) => {
+        const record: CatalogRow = { ...item, type };
+        if (
+          type === 'gpu' &&
+          record.memoryBandwidthTbS == null &&
+          record.memoryBandwidthGbS != null
+        ) {
+          record.memoryBandwidthTbS = record.memoryBandwidthGbS / 1_000;
         }
-      );
+        return record;
+      });
     }
 
-    for (const type of catalogTypes) loadSection(type);
-    return () => controller.abort();
-  }, [revision]);
+    async function loadSection(type: CatalogType) {
+      const meta = types[type];
+      try {
+        await api.loadProgressive<CatalogRecord>(meta.cacheKey, meta.endpoint, {
+          firstChunk: 40,
+          nextChunk: 80,
+          delayMs: 25,
+          signal,
+          forceRefresh: revision > 0,
+          onProgress: (items, done) => {
+            if (signal.aborted) return;
+            const rows = normalizeRows(type, items);
+            setSections((previous) => ({
+              ...previous,
+              [type]: { rows, revision, failed: false, streaming: !done },
+            }));
+          },
+        });
+      } catch {
+        if (signal.aborted) return;
+        setSections((previous) => ({
+          ...previous,
+          [type]: { rows: previous[type]?.rows ?? [], revision, failed: true, streaming: false },
+        }));
+      }
+    }
+
+    // Сначала сразу грузим активную вкладку, остальные разделы – тихо в фоне после её показа
+    const otherTypes = catalogTypes.filter((type) => type !== activeTab);
+    void loadSection(activeTab).then(() => {
+      if (signal.aborted) return;
+      backgroundTimer = window.setTimeout(() => {
+        void (async () => {
+          for (const type of otherTypes) {
+            if (signal.aborted) return;
+            await loadSection(type);
+          }
+        })();
+      }, 100);
+    });
+
+    return () => {
+      if (backgroundTimer != null) window.clearTimeout(backgroundTimer);
+      controller.abort();
+    };
+  }, [activeTab, revision]);
 
   useEffect(() => {
     if (activeTab !== 'gpu') return;
     const controller = new AbortController();
     const { signal } = controller;
 
-    api.getTests(signal).then(
-      (tests) => {
-        if (!signal.aborted) setGpuTests({ revision, counts: countGpuTests(tests) });
-      },
-      () => {
+    api
+      .loadProgressive<BenchmarkTest>('tests', '/tests', {
+        firstChunk: 40,
+        nextChunk: 80,
+        delayMs: 25,
+        signal,
+        forceRefresh: revision > 0 || gpuTestsAttempt > 0,
+        onProgress: (tests) => {
+          if (!signal.aborted) setGpuTests({ revision, counts: countGpuTests(tests) });
+        },
+      })
+      .catch(() => {
         if (!signal.aborted) setGpuTests({ revision });
-      }
-    );
+      });
 
     return () => controller.abort();
   }, [activeTab, revision, gpuTestsAttempt]);
@@ -1138,6 +1181,7 @@ export default function CatalogPage() {
                     {section && !section.failed && (
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {section.rows.length}
+                        {section.streaming ? '…' : ''}
                       </span>
                     )}
                   </TabsTrigger>

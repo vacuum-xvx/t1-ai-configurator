@@ -21,6 +21,7 @@ import com.example.backend.dto.GpuResponseDto;
 import com.example.backend.entity.Gpu;
 import com.example.backend.service.GpuModelCompatibilityService;
 import com.example.backend.service.GpuService;
+import com.example.backend.util.PaginationSlice;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -43,9 +44,14 @@ public class GpuController {
     public ResponseEntity<List<GpuResponseDto>> getAll(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Integer minVramGb,
-            @RequestParam(required = false) Integer maxVramGb
+            @RequestParam(required = false) Integer maxVramGb,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(required = false) Integer limit
     ) {
-        List<GpuResponseDto> result = gpuService.getAll(search, minVramGb, maxVramGb).stream().map(this::toDto).toList();
+        List<GpuResponseDto> result = PaginationSlice.slice(gpuService.getAll(search, minVramGb, maxVramGb), offset, limit)
+                .stream()
+                .map(this::toDto)
+                .toList();
         return ResponseEntity.ok(result);
     }
 
@@ -158,7 +164,9 @@ public class GpuController {
             @RequestParam(defaultValue = "4096") Integer contextTokens,
             @RequestParam(defaultValue = "1") Integer sessions,
             @RequestParam(defaultValue = "FP16") String weightsPrecision,
-            @RequestParam(defaultValue = "FP16") String kvPrecision
+            @RequestParam(defaultValue = "FP16") String kvPrecision,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(required = false) Integer limit
     ) {
         return ResponseEntity.ok(
                 compatibilityService.findModelsForGpu(
@@ -169,7 +177,9 @@ public class GpuController {
                         contextTokens,
                         sessions,
                         weightsPrecision,
-                        kvPrecision
+                        kvPrecision,
+                        offset,
+                        limit
                 )
         );
     }

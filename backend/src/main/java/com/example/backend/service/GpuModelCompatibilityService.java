@@ -15,6 +15,7 @@ import com.example.backend.entity.AiModel;
 import com.example.backend.entity.Gpu;
 import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.GpuRepository;
+import com.example.backend.util.PaginationSlice;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,6 +33,10 @@ public class GpuModelCompatibilityService {
     private final MemoryCalculationService memoryCalculationService;
 
     public List<GpuModelCompatibilityDto> findModelsForGpu(Long gpuId, Integer cardsPerServer, Integer inputTokens, Integer outputTokens, Integer contextTokens, Integer sessions, String weightsPrecision, String kvPrecision) {
+        return findModelsForGpu(gpuId, cardsPerServer, inputTokens, outputTokens, contextTokens, sessions, weightsPrecision, kvPrecision, null, null);
+    }
+
+    public List<GpuModelCompatibilityDto> findModelsForGpu(Long gpuId, Integer cardsPerServer, Integer inputTokens, Integer outputTokens, Integer contextTokens, Integer sessions, String weightsPrecision, String kvPrecision, Integer offset, Integer limit) {
         Gpu gpu = gpuRepository.findById(gpuId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "GPU с ID " + gpuId + " не найдена"));
         validateInput(cardsPerServer, inputTokens, outputTokens, contextTokens, sessions);
         MemoryCalculationRequest request = new MemoryCalculationRequest();
@@ -43,12 +48,15 @@ public class GpuModelCompatibilityService {
         request.setWeightsPrecision(weightsPrecision);
         request.setKvPrecision(kvPrecision);
 
-        return modelRepository.findAll().stream().map(model -> evaluate(model, gpu, request)).toList();
+        java.util.Map<String, BigDecimal> settings = memoryCalculationService.loadCurrentSettings();
+        List<AiModel> models = PaginationSlice.slice(modelRepository.findAll(), offset, limit);
+        return models.stream().map(model -> evaluate(model, gpu, request, settings)).toList();
     }
 
-    private GpuModelCompatibilityDto evaluate(AiModel model, Gpu gpu, MemoryCalculationRequest request) {
+    private GpuModelCompatibilityDto evaluate(
+            AiModel model, Gpu gpu, MemoryCalculationRequest request, java.util.Map<String, BigDecimal> settings) {
         try {
-            MemoryCalculationResult result = memoryCalculationService.calculateForModelAndGpu(request, model, gpu);
+            MemoryCalculationResult result = memoryCalculationService.calculateForModelAndGpu(request, model, gpu, settings);
             boolean compatible = result.fits();
             String reasonCode = null;
             String reason = null;

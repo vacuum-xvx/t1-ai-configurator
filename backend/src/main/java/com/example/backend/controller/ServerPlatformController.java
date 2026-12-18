@@ -19,6 +19,7 @@ import com.example.backend.dto.ServerPlatformRequestDto;
 import com.example.backend.dto.ServerPlatformResponseDto;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.service.ServerPlatformService;
+import com.example.backend.util.PaginationSlice;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -41,10 +42,12 @@ public class ServerPlatformController {
     @GetMapping
     @Operation(summary = "Получить список серверных платформ")
     public ResponseEntity<List<ServerPlatformResponseDto>> getAll(
-            @RequestParam(required = false) String search
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(required = false) Integer limit
     ) {
         return ResponseEntity.ok(
-                service.getAll(search).stream()
+                PaginationSlice.slice(service.getAll(search), offset, limit).stream()
                         .map(this::toDto)
                         .toList()
         );

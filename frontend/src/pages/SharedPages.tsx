@@ -101,16 +101,43 @@ const columns: {
   { title: 'TCO', numeric: true, value: (row) => rub(row.totalTcoRub) },
 ];
 
-/** Все подходящие варианты: поиск по GPU и серверу, по 10 на странице, рекомендованный отмечен. */
+/** Все подходящие варианты: группировка по GPU с выбором платформы + поиск, по 10 на странице. */
 function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: CalculationCandidate }) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const [groupByGpu, setGroupByGpu] = useState(true);
+  const [selectedPlatform, setSelectedPlatform] = useState<Record<string, string>>({});
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = rows.filter((row) => {
     const text = (row.gpuName + ' ' + (row.platformName ?? '')).toLowerCase();
     return words.every((word) => text.includes(word));
   });
-  const shown = found.slice((page - 1) * VARIANTS_PAGE, page * VARIANTS_PAGE);
+  const gpuGroups = (() => {
+    const byGpu = new Map<string, CalculationCandidate[]>();
+    for (const row of found) {
+      const k = row.gpuId != null ? String(row.gpuId) : row.gpuName;
+      const list = byGpu.get(k);
+      if (list) list.push(row);
+      else byGpu.set(k, [row]);
+    }
+    return [...byGpu.entries()].map(([gpuKey, variants]) => {
+      const choice = selectedPlatform[gpuKey];
+      const active =
+        variants.find((v) => String(v.platformId ?? v.platformName ?? '') === choice) ??
+        variants[0];
+      return { gpuKey, variants, active };
+    });
+  })();
+  const isGrouped = groupByGpu && rows.length > 1;
+  const shown = isGrouped
+    ? gpuGroups.slice((page - 1) * VARIANTS_PAGE, page * VARIANTS_PAGE).map((g) => ({
+        row: g.active,
+        gpuKey: g.gpuKey,
+        variants: g.variants,
+      }))
+    : found
+        .slice((page - 1) * VARIANTS_PAGE, page * VARIANTS_PAGE)
+        .map((row) => ({ row, gpuKey: '', variants: [row] }));
   // selected приходит отдельным объектом – сравниваем по сути, а не по ссылке
   const isBest = (row: CalculationCandidate) =>
     best != null &&
@@ -119,22 +146,54 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
     row.tp === best.tp &&
     row.totalCards === best.totalCards;
   return (
-    <section className="grid gap-3 rounded-2xl border bg-background p-5">
+    <section className="grid gap-3 rounded-2xl border bg-background p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">
           Все подходящие варианты{' '}
-          <span className="font-normal text-muted-foreground">· {rows.length}, дешевле – выше</span>
+          <span className="font-normal text-muted-foreground">
+            · {isGrouped ? `${gpuGroups.length} GPU (${found.length} сборок)` : rows.length}, дешевле – выше
+          </span>
         </h2>
-        <Input
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPage(1);
-          }}
-          placeholder="GPU или сервер"
-          aria-label="Поиск по вариантам"
-          className="h-9 w-60"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg bg-muted p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setGroupByGpu(true);
+                setPage(1);
+              }}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-medium transition-colors',
+                groupByGpu ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
+              )}
+            >
+              По GPU
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setGroupByGpu(false);
+                setPage(1);
+              }}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-medium transition-colors',
+                !groupByGpu ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
+              )}
+            >
+              Все
+            </button>
+          </div>
+          <Input
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+            placeholder="GPU или сервер"
+            aria-label="Поиск по вариантам"
+            className="h-9 w-full sm:w-60"
+          />
+        </div>
       </div>
       <div className="min-w-0 overflow-x-auto">
         <table className="w-full min-w-[960px] table-fixed text-sm [&_tr>*:first-child]:pl-5 [&_tr>*:last-child]:pr-5">
@@ -168,7 +227,7 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
             </tr>
           </thead>
           <tbody className="divide-y">
-            {shown.map((row, index) => (
+            {shown.map(({ row, gpuKey, variants }, index) => (
               <tr
                 key={(page - 1) * VARIANTS_PAGE + index}
                 className={isBest(row) ? 'bg-emerald-50/60' : undefined}
@@ -185,7 +244,30 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
                   className="py-2.5 pr-3 align-top wrap-anywhere"
                   title={row.platformName ?? undefined}
                 >
-                  {row.platformName ?? '–'}
+                  {isGrouped && variants.length > 1 ? (
+                    <select
+                      aria-label={`Платформа для ${row.gpuName}`}
+                      value={String(row.platformId ?? row.platformName ?? '')}
+                      onChange={(event) =>
+                        setSelectedPlatform((prev) => ({
+                          ...prev,
+                          [gpuKey]: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-border bg-background px-2 py-1 text-xs"
+                    >
+                      {variants.map((variant, i) => (
+                        <option
+                          key={i}
+                          value={String(variant.platformId ?? variant.platformName ?? '')}
+                        >
+                          {variant.platformName ?? '–'} ({rub(variant.totalTcoRub)})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    (row.platformName ?? '–')
+                  )}
                 </td>
                 {columns.map(({ title, value }) => (
                   <td
@@ -210,7 +292,7 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
       <PaginationBar
         page={page}
         pageSize={VARIANTS_PAGE}
-        total={found.length}
+        total={isGrouped ? gpuGroups.length : found.length}
         onPageChange={setPage}
       />
     </section>

@@ -13,12 +13,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.backend.dto.BenchmarkTestFilterDto;
 import com.example.backend.dto.BenchmarkTestRequestDto;
 import com.example.backend.dto.BenchmarkTestResponseDto;
 import com.example.backend.service.BenchmarkTestService;
+import com.example.backend.util.PaginationSlice;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -114,9 +116,12 @@ public class BenchmarkTestController {
     @GetMapping
     @Operation(summary = "Получить список тестов с фильтрацией")
     public ResponseEntity<List<BenchmarkTestResponseDto>> getAll(
-            @Valid @ParameterObject @ModelAttribute BenchmarkTestFilterDto filter) {
+            @Valid @ParameterObject @ModelAttribute BenchmarkTestFilterDto filter,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(required = false) Integer limit
+    ) {
 
-        return ResponseEntity.ok(testService.getAll(filter));
+        return ResponseEntity.ok(PaginationSlice.slice(testService.getAll(filter), offset, limit));
     }
 
     @GetMapping("/{id}")

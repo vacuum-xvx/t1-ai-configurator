@@ -11,5 +11,4 @@ public interface CalculationRepository extends JpaRepository<Calculation, Long>,
 
 
     long countByAuthorIgnoreCase(String author);
-
 }

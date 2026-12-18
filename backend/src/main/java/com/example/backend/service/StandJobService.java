@@ -574,7 +574,8 @@ public class StandJobService {
             var plan = job.getClusterPlan();
             test.setPipelineStages(plan.nodes().size());
             test.setComment("Кластер " + plan.name() + " · TP " + job.getTp() + " · PP " + plan.nodes().size()
-                    + " · узлы " + plan.ids() + " · " + plan.bandwidthGbps() + " Гбит/с · " + plan.latencyUs() + " мкс");
+                    + " · узлы " + plan.ids() + " · " + java.math.BigDecimal.valueOf(plan.bandwidthGbps()).stripTrailingZeros()
+                            .toPlainString().replace('.', ',') + " Гбит/с · " + plan.latencyUs() + " мкс");
         }
         return test;
     }

@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { api, getApiError, type AuthUser } from '@/api';
 import { ownEquipmentResultTitle, pages } from '@/pages';
 import { Icon } from '@iconify/react';
-import { Users } from 'lucide-react';
+import { Menu, Users, X } from 'lucide-react';
 import { Button } from './button';
 import QuickSearch from './QuickSearch';
 import Tour from './Tour';
@@ -25,6 +25,7 @@ export function Layout({ user }: { user: AuthUser }) {
   const navigate = useNavigate();
   const pendingLogout = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
   const [ownEquipmentResult, setOwnEquipmentResult] = useState(false);
   // Уведомления, пока приложение открыто: тест готов или упал, стенд ушёл, данные устарели
   const profilePreferences = useProfilePreferences(user.username);
@@ -41,6 +42,7 @@ export function Layout({ user }: { user: AuthUser }) {
     .join('')
     .toUpperCase();
   const { pathname } = useLocation();
+  const mobileMenuOpen = menuOpenPath === pathname;
   const isAdmin = user.role === 'ADMIN';
   const isDemo = user.role === 'DEMO';
   useEffect(() => {
@@ -82,156 +84,176 @@ export function Layout({ user }: { user: AuthUser }) {
     navigate('/login', { replace: true });
   }
 
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `flex shrink-0 items-center justify-center lg:justify-start gap-2 rounded-lg font-medium whitespace-nowrap transition-colors ${
+      mobileMenuOpen ? 'px-2.5 py-2' : 'px-2.5 py-1.5 md:py-2'
+    } ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`;
+
   return (
     <div
       data-slot="app-layout"
-      className="grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] md:grid-cols-[64px_minmax(0,1fr)] md:grid-rows-1 lg:grid-cols-[240px_minmax(0,1fr)] min-h-screen bg-background text-foreground"
+      className="grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] md:grid-cols-[64px_minmax(0,1fr)] md:grid-rows-1 lg:grid-cols-[240px_minmax(0,1fr)] min-h-screen min-h-dvh bg-background text-foreground"
     >
-      <aside className="flex flex-col gap-3 border-b border-border bg-sidebar px-4 py-2 md:border-r md:border-b-0 md:px-3 md:py-5">
-        <div className="hidden flex-col gap-1 text-sm md:flex">
-          <Link to="/welcome" aria-label="О сервисе">
-            <ConfiguratorBrand className="px-2 pb-4" collapseText />
+      <aside className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar px-3 py-2 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:gap-3 md:border-r md:border-b-0 md:px-3 md:py-5">
+        <div className="order-1 flex min-w-0 items-center gap-2 md:block">
+          <Link to="/welcome" aria-label="О сервисе" className="block min-w-0">
+            <ConfiguratorBrand className="md:px-2 md:pb-4" collapseText />
           </Link>
+        </div>
 
-          <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">
+        <nav
+          id="app-primary-nav"
+          aria-label="Основная навигация"
+          className={
+            mobileMenuOpen
+              ? 'order-3 flex w-full flex-col gap-1 border-t border-border pt-2 text-sm md:order-2 md:border-t-0 md:pt-0'
+              : 'order-3 flex w-full items-center gap-1 overflow-x-auto pb-0.5 text-[13px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:order-2 md:flex-col md:items-stretch md:overflow-visible md:pb-0 md:text-sm'
+          }
+        >
+          <div
+            className={
+              mobileMenuOpen
+                ? 'block lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-2 px-2.5 pb-1 lg:pt-3.5 lg:pb-1.5'
+                : 'hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5'
+            }
+          >
             РАСЧЁТЫ
           </div>
-          <NavLink
-            to="/"
-            aria-label="Конфигуратор"
-            end
-            className={({ isActive }) =>
-              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-            }
-          >
+          <NavLink to="/" aria-label="Конфигуратор" end className={navLinkClass}>
             <Icon icon="solar:calculator-linear" className="text-[18px] shrink-0" />
-            <span className="hidden lg:block">Конфигуратор</span>
+            <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+              Конфигуратор
+            </span>
           </NavLink>
-          <NavLink
-            to="/compare"
-            data-tour="nav-compare"
-            className={({ isActive }) =>
-              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-            }
-          >
+          <NavLink to="/compare" data-tour="nav-compare" className={navLinkClass}>
             <Icon icon="solar:chart-2-linear" className="text-[18px] shrink-0" />
-            <span className="hidden lg:block">Сравнения</span>
+            <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+              Сравнения
+            </span>
           </NavLink>
-          <NavLink
-            to="/history"
-            className={({ isActive }) =>
-              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-            }
-          >
+          <NavLink to="/history" className={navLinkClass}>
             <Icon icon="solar:history-linear" className="text-[18px] shrink-0" />{' '}
-            <span className="hidden lg:block">История</span>
+            <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+              История
+            </span>
           </NavLink>
 
-          <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5 mt-2">
+          <div
+            className={
+              mobileMenuOpen
+                ? 'block lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-2 px-2.5 pb-1 lg:pt-3.5 lg:pb-1.5 mt-1 lg:mt-2'
+                : 'hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5 mt-2'
+            }
+          >
             СПРАВОЧНИКИ
           </div>
-          <NavLink
-            to="/catalog"
-            data-tour="nav-catalog"
-            className={({ isActive }) =>
-              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-            }
-          >
+          <NavLink to="/catalog" data-tour="nav-catalog" className={navLinkClass}>
             <Icon icon="solar:database-linear" className="text-[18px] shrink-0" />
-            <span className="hidden lg:block">Каталог</span>
+            <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+              Каталог
+            </span>
           </NavLink>
-          <NavLink
-            to="/tests"
-            className={({ isActive }) =>
-              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-            }
-          >
+          <NavLink to="/tests" className={navLinkClass}>
             <Icon icon="solar:stopwatch-linear" className="text-[18px] shrink-0" />{' '}
-            <span className="hidden lg:block">Тесты скорости</span>
+            <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+              Тесты скорости
+            </span>
           </NavLink>
-          <NavLink
-            to="/stands"
-            data-tour="nav-stands"
-            className={({ isActive }) =>
-              `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-            }
-          >
+          <NavLink to="/stands" data-tour="nav-stands" className={navLinkClass}>
             <Icon icon="solar:server-minimalistic-linear" className="text-[18px] shrink-0" />{' '}
-            <span className="hidden lg:block">Стенды</span>
+            <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+              Стенды
+            </span>
           </NavLink>
           {(isAdmin || isDemo) && (
             <>
-              <div className="hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5">
+              <div
+                className={
+                  mobileMenuOpen
+                    ? 'block lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-2 px-2.5 pb-1 lg:pt-3.5 lg:pb-1.5 mt-1'
+                    : 'hidden lg:block text-[11px] font-semibold tracking-[0.04em] text-muted-foreground pt-3.5 px-2.5 pb-1.5'
+                }
+              >
                 АДМИНИСТРИРОВАНИЕ
               </div>
-              <NavLink
-                to="/service"
-                end
-                className={({ isActive }) =>
-                  `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-                }
-              >
+              <NavLink to="/service" end className={navLinkClass}>
                 <Icon icon="solar:pulse-2-linear" className="text-[18px] shrink-0" />
-                <span className="hidden lg:block">Сервис</span>
+                <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+                  Сервис
+                </span>
               </NavLink>
-              <NavLink
-                to="/settings"
-                end
-                className={({ isActive }) =>
-                  `flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ${isActive ? 'bg-background text-primary shadow-sm' : 'hover:bg-card text-foreground'}`
-                }
-              >
+              <NavLink to="/settings" end className={navLinkClass}>
                 {' '}
                 <Icon icon="solar:tuning-2-linear" className="text-[18px] shrink-0" />{' '}
-                <span className="hidden lg:block">Настройки</span>
+                <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+                  Настройки
+                </span>
               </NavLink>
               <NavLink
                 to="/users"
                 end
                 aria-label="Пользователи"
-                className={({ isActive }) =>
-                  'flex items-center justify-center lg:justify-start gap-2.5 px-2.5 py-2 rounded-lg font-medium transition-colors ' +
-                  (isActive
-                    ? 'bg-background text-primary shadow-sm'
-                    : 'hover:bg-card text-foreground')
-                }
+                className={navLinkClass}
               >
                 <Users aria-hidden="true" className="size-[18px] shrink-0" />
-                <span className="hidden lg:block">Пользователи</span>
+                <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
+                  Пользователи
+                </span>
               </NavLink>
             </>
           )}
-        </div>
-        <div className="mt-auto flex min-w-0 items-center gap-2.5 rounded-[10px] border border-border bg-background p-2.5 text-[13px] shadow-xs md:flex-col md:px-0 lg:flex-row lg:px-2.5">
-          <Link
-            to="/profile"
-            title="Профиль: избранное, ключи, мои тесты"
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:text-primary md:flex-col lg:flex-row"
-          >
-            <div
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-card text-xs font-bold text-primary"
+        </nav>
+
+        <div className="order-2 flex shrink-0 items-center gap-1.5 md:order-3 md:mt-auto">
+          <div className="flex min-w-0 items-center gap-2 rounded-[10px] border border-border bg-background px-2 py-1 text-[13px] shadow-xs md:w-full md:flex-col md:p-2.5 md:px-0 lg:flex-row lg:px-2.5">
+            <Link
+              to="/profile"
+              title="Профиль: избранное, ключи, мои тесты"
+              className="flex min-w-0 items-center gap-2 rounded-lg hover:text-primary md:flex-col lg:flex-1 lg:flex-row"
             >
-              {initials}
-            </div>
-            <div className="min-w-0 flex-1 md:hidden lg:block">
-              <div className="truncate font-medium" title={name}>
-                {name}
+              <div
+                aria-hidden="true"
+                className="grid size-7 md:size-8 shrink-0 place-items-center rounded-full bg-card text-xs font-bold text-primary"
+              >
+                {initials}
               </div>
-              <small className="block text-muted-foreground">{roleLabels[user.role]}</small>
-            </div>
-          </Link>
+              <div className="hidden min-w-0 sm:block md:hidden lg:block lg:flex-1">
+                <div className="max-w-[90px] truncate font-medium lg:max-w-none" title={name}>
+                  {name}
+                </div>
+                <small className="hidden lg:block text-muted-foreground">
+                  {roleLabels[user.role]}
+                </small>
+              </div>
+            </Link>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title="Выйти"
+              aria-label="Выйти"
+              disabled={loggingOut}
+              onClick={logout}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <Icon icon="solar:logout-2-linear" className="text-[17px]" aria-hidden="true" />
+            </Button>
+          </div>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="icon-sm"
-            title="Выйти"
-            aria-label="Выйти"
-            disabled={loggingOut}
-            onClick={logout}
-            className="ml-auto shrink-0 text-muted-foreground hover:text-foreground md:ml-0"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="app-primary-nav"
+            aria-label={mobileMenuOpen ? 'Свернуть меню' : 'Открыть меню'}
+            onClick={() => setMenuOpenPath((current) => (current === pathname ? null : pathname))}
+            className="h-9 w-9 shrink-0 rounded-[10px] bg-background md:hidden"
           >
-            <Icon icon="solar:logout-2-linear" className="text-[17px]" aria-hidden="true" />
+            {mobileMenuOpen ? (
+              <X className="size-4" aria-hidden="true" />
+            ) : (
+              <Menu className="size-4" aria-hidden="true" />
+            )}
           </Button>
         </div>
       </aside>

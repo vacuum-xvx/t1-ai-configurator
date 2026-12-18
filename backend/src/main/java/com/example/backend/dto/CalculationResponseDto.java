@@ -2,7 +2,13 @@ package com.example.backend.dto;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -30,25 +36,115 @@ public record CalculationResponseDto(
         @Schema(description = "Исходные параметры расчёта для повторного открытия и редактирования")
         CalculationRequestDto request,
 
-        @Schema(description = "Сколько всего подходящих вариантов; в candidates может прийти только начало списка")
+        @Schema(description = "Полное число подходящих вариантов до усечения выдачи")
         Integer totalCandidates,
 
-        @Schema(description = "Сколько всего отброшенных вариантов; в rejectedCandidates может прийти только начало")
+        @Schema(description = "Полное число отброшенных вариантов до усечения выдачи")
         Integer totalRejectedCandidates
 ) {
 
-    /** Только первые limit вариантов каждого вида; остальное – через /calculations/{id}/candidates. */
-    public CalculationResponseDto limitCandidates(Integer limit) {
+    public CalculationResponseDto(
+            Long id,
+            Instant createdAt,
+            String author,
+            String scenario,
+            Long settingsVersionId,
+            String applicationVersion,
+            CandidateDto selected,
+            List<CandidateDto> candidates,
+            List<RejectedCandidateDto> rejectedCandidates,
+            ResultDto result,
+            CalculationRequestDto request
+    ) {
+        this(
+                id,
+                createdAt,
+                author,
+                scenario,
+                settingsVersionId,
+                applicationVersion,
+                selected,
+                candidates,
+                rejectedCandidates,
+                result,
+                request,
+                candidates == null ? 0 : candidates.size(),
+                rejectedCandidates == null ? 0 : rejectedCandidates.size()
+        );
+    }
+
+    public CalculationResponseDto sliceCandidates(Integer limit) {
         if (limit == null || limit <= 0) {
             return this;
         }
-        return new CalculationResponseDto(id, createdAt, author, scenario, settingsVersionId, applicationVersion,
-                selected, head(candidates, limit), head(rejectedCandidates, limit), result, request,
-                totalCandidates, totalRejectedCandidates);
+        int fullCandidates = totalCandidates != null ? totalCandidates : (candidates == null ? 0 : candidates.size());
+        int fullRejected = totalRejectedCandidates != null
+                ? totalRejectedCandidates
+                : (rejectedCandidates == null ? 0 : rejectedCandidates.size());
+
+        List<CandidateDto> slicedCandidates;
+        if (candidates == null || candidates.isEmpty()) {
+            slicedCandidates = List.of();
+        } else if (candidates.size() <= limit) {
+            List<CandidateDto> indexed = new ArrayList<>(candidates.size());
+            for (int i = 0; i < candidates.size(); i++) {
+                CandidateDto c = candidates.get(i);
+                indexed.add(c.candidateIndex() != null ? c : c.withCandidateIndex(i));
+            }
+            slicedCandidates = List.copyOf(indexed);
+        } else {
+            // Pass 1: первый (самый дешёвый по TCO) вариант каждой уникальной GPU, чтобы сразу показать все линейки карт
+            Set<Integer> chosenIndices = new LinkedHashSet<>();
+            Set<String> seenGpus = new HashSet<>();
+            for (int i = 0; i < candidates.size() && chosenIndices.size() < limit; i++) {
+                CandidateDto c = candidates.get(i);
+                String gpuKey = gpuIdentityKey(c.gpuId(), c.gpuName(), i);
+                if (seenGpus.add(gpuKey)) {
+                    chosenIndices.add(i);
+                }
+            }
+            // Pass 2: добираем оставшиеся лучшие по TCO строки до limit
+            for (int i = 0; i < candidates.size() && chosenIndices.size() < limit; i++) {
+                chosenIndices.add(i);
+            }
+            List<Integer> sortedIndices = new ArrayList<>(chosenIndices);
+            Collections.sort(sortedIndices);
+            List<CandidateDto> indexed = new ArrayList<>(sortedIndices.size());
+            for (int idx : sortedIndices) {
+                CandidateDto c = candidates.get(idx);
+                indexed.add(c.candidateIndex() != null ? c : c.withCandidateIndex(idx));
+            }
+            slicedCandidates = List.copyOf(indexed);
+        }
+
+        List<RejectedCandidateDto> slicedRejected = rejectedCandidates == null || rejectedCandidates.size() <= limit
+                ? rejectedCandidates
+                : List.copyOf(rejectedCandidates.subList(0, limit));
+        return new CalculationResponseDto(
+                id,
+                createdAt,
+                author,
+                scenario,
+                settingsVersionId,
+                applicationVersion,
+                selected,
+                slicedCandidates,
+                slicedRejected,
+                result,
+                request,
+                fullCandidates,
+                fullRejected
+        );
     }
 
-    private static <T> List<T> head(List<T> items, int limit) {
-        return items == null || items.size() <= limit ? items : List.copyOf(items.subList(0, limit));
+    public static String gpuIdentityKey(Long gpuId, String gpuName, int fallbackIndex) {
+        if (gpuId != null) {
+            return "id:" + gpuId;
+        }
+        if (gpuName != null && !gpuName.isBlank()) {
+            return "name:" + gpuName.trim().toLowerCase(Locale.ROOT);
+        }
+        return "idx:" + fallbackIndex;
     }
 
     public record CandidateDto(
@@ -77,8 +173,53 @@ public record CalculationResponseDto(
             Integer sessionsPerCopy,
             /** Размещение и предупреждения этого кандидата – чтобы детали строки и плашки были у каждого. */
             PlacementDto placement,
-            List<String> warnings
-    ) {}
+            List<String> warnings,
+            Integer candidateIndex
+    ) {
+        public CandidateDto(
+                Long modelId,
+                String modelName,
+                Long gpuId,
+                String gpuName,
+                Long platformId,
+                String platformName,
+                Integer tp,
+                Integer gpuCount,
+                List<TestDto> tests,
+                Integer totalCards,
+                Integer servers,
+                Integer racks,
+                BigDecimal totalPowerKw,
+                BigDecimal ttftP99Ms,
+                BigDecimal tpotP99Ms,
+                BigDecimal achievedRps,
+                String speedLevel,
+                String speedStatus,
+                BigDecimal capexRub,
+                BigDecimal totalTcoRub,
+                MemoryDto memory,
+                PerformanceDto performance,
+                Integer sessionsPerCopy,
+                PlacementDto placement,
+                List<String> warnings
+        ) {
+            this(
+                    modelId, modelName, gpuId, gpuName, platformId, platformName, tp, gpuCount, tests,
+                    totalCards, servers, racks, totalPowerKw, ttftP99Ms, tpotP99Ms, achievedRps,
+                    speedLevel, speedStatus, capexRub, totalTcoRub, memory, performance,
+                    sessionsPerCopy, placement, warnings, null
+            );
+        }
+
+        public CandidateDto withCandidateIndex(int index) {
+            return new CandidateDto(
+                    modelId, modelName, gpuId, gpuName, platformId, platformName, tp, gpuCount, tests,
+                    totalCards, servers, racks, totalPowerKw, ttftP99Ms, tpotP99Ms, achievedRps,
+                    speedLevel, speedStatus, capexRub, totalTcoRub, memory, performance,
+                    sessionsPerCopy, placement, warnings, index
+            );
+        }
+    }
 
     public record TestDto(
             Long id,

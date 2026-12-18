@@ -208,7 +208,7 @@ export default function StandJobsList({
 
         requestedAuthors.add(calculationId);
         // Нужен только автор – варианты расчёта не тянем
-        api.getCalculation(calculationId, signal, 1).then(
+        api.getCalculation(calculationId, signal, { candidateLimit: 1 }).then(
           (calculation) => {
             if (!signal.aborted) {
               setAuthors((previous) => new Map(previous).set(calculationId, calculation?.author));

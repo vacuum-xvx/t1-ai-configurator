@@ -1,5 +1,5 @@
 import TokenPair from '@/components/ui/TokenPair';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Check, CircleHelp, Globe, ListFilter, Search, X } from 'lucide-react';
 import { Dialog as Primitive } from 'radix-ui';
 import {
@@ -79,6 +79,11 @@ export default function ModelTiers({
   const [page, setPage] = useState(1);
   const [addingHfId, setAddingHfId] = useState('');
   const [actionError, setActionError] = useState('');
+  const resultsRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    resultsRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [task]);
 
   const [globalState, setGlobalState] = useState<{
     status: 'idle' | 'loading' | 'ready' | 'error';
@@ -393,7 +398,7 @@ export default function ModelTiers({
             </p>
           )}
 
-          <section className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6">
+          <section ref={resultsRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6">
             {source === 'global' ? (
               globalState.status === 'loading' ? (
                 <p role="status" className="py-12 text-center text-sm text-muted-foreground">

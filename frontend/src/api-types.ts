@@ -226,17 +226,15 @@ export interface CalculationResponse {
   selected?: CalculationCandidate | null;
   candidates?: CalculationCandidate[] | null;
   rejectedCandidates?: RejectedCandidate[] | null;
+  totalCandidates?: number | null;
+  totalRejectedCandidates?: number | null;
   result?: CalculationDetails | null;
   calculationId?: number | null;
   settingsVersionNumber?: number | null;
   request?: CalculationInput | null;
-  /** Сколько вариантов всего; в candidates может прийти только начало списка. */
-  totalCandidates?: number | null;
-  totalRejectedCandidates?: number | null;
 }
 
-/** Следующая часть вариантов сохранённого расчёта. */
-export interface CalculationCandidatesPage {
+export interface CalculationCandidatesChunk {
   candidates: CalculationCandidate[];
   totalCandidates: number;
   hasMoreCandidates: boolean;
@@ -344,6 +342,8 @@ export interface CalculationCandidate extends CalculationDetails {
   kvPrecision?: string | null;
   /** Батч кандидата – сессий на одну копию модели. */
   sessionsPerCopy?: number | null;
+  /** Индекс кандидата в полном списке расчёта (для сравнения до фоновой догрузки). */
+  candidateIndex?: number | null;
 }
 
 export interface CalculationTest {

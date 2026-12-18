@@ -14,6 +14,7 @@ import com.example.backend.entity.GpuConfiguration;
 public interface GpuConfigurationRepository
         extends JpaRepository<GpuConfiguration, Long> {
 
+    @EntityGraph(attributePaths = {"gpu", "platform", "model", "tests"})
     @Query("""
         SELECT c FROM GpuConfiguration c
         WHERE (:search IS NULL OR :search = ''

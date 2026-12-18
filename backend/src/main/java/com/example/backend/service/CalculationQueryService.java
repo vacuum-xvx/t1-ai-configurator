@@ -406,8 +406,9 @@ public class CalculationQueryService {
         long calculationId = calculation.getId();
         int total = candidateStore.count(calculationId, false);
         int totalRejected = candidateStore.count(calculationId, true);
-        List<CalculationResponseDto.CandidateDto> candidates =
-                candidateStore.page(calculationId, false, offset, limit, CalculationResponseDto.CandidateDto.class);
+        List<CalculationResponseDto.CandidateDto> candidates = withIndexesFrom(
+                candidateStore.page(calculationId, false, offset, limit, CalculationResponseDto.CandidateDto.class),
+                null, offset);
         List<CalculationResponseDto.RejectedCandidateDto> rejected = includeRejected
                 ? candidateStore.page(calculationId, true, rejectedOffset, limit, CalculationResponseDto.RejectedCandidateDto.class)
                 : List.of();
@@ -418,12 +419,39 @@ public class CalculationQueryService {
 
     private <T> List<T> candidatePage(long calculationId, boolean rejected, T[] inline, Integer limit, Class<T> type) {
         int size = limit == null || limit <= 0 ? Integer.MAX_VALUE : limit;
-        if (candidateStore.count(calculationId, rejected) == 0) {
+        int total = candidateStore.count(calculationId, rejected);
+        if (total == 0) {
             // Расчёт сохранён до переноса сборок в таблицу – всё лежит в result
             List<T> all = inline == null ? List.of() : List.of(inline);
             return all.size() <= size ? all : all.subList(0, size);
         }
-        return candidateStore.page(calculationId, rejected, 0, size, type);
+        if (!rejected && size < total) {
+            List<Integer> positions = candidateStore.firstPositionsPerGpu(calculationId, size);
+            return withIndexes(candidateStore.byPositions(calculationId, false, positions, type), positions);
+        }
+        return withIndexes(candidateStore.page(calculationId, rejected, 0, size, type), null);
+    }
+
+    /**
+     * Номер варианта в полном списке: по нему фронт склеивает порции и находит вариант для сравнения.
+     * У расчётов до переноса в таблицу его в данных нет – берём позицию.
+     */
+    @SuppressWarnings("unchecked")
+    private <T> List<T> withIndexes(List<T> items, List<Integer> positions) {
+        return withIndexesFrom(items, positions, 0);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> List<T> withIndexesFrom(List<T> items, List<Integer> positions, int offset) {
+        List<T> result = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            T item = items.get(i);
+            if (item instanceof CalculationResponseDto.CandidateDto candidate && candidate.candidateIndex() == null) {
+                item = (T) candidate.withCandidateIndex(positions != null ? positions.get(i) : offset + i);
+            }
+            result.add(item);
+        }
+        return result;
     }
 
     private int candidateTotal(long calculationId, boolean rejected, Object[] inline) {

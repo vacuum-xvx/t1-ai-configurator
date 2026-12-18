@@ -281,7 +281,7 @@ public class CalculationController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не удалось определить авторизованного пользователя");
         }
         CalculationResponseDto response = calculationExecutionService.create(request, authentication.getName());
-        return ResponseEntity.status(HttpStatus.CREATED).body(response.limitCandidates(candidateLimit));
+        return ResponseEntity.status(HttpStatus.CREATED).body(response.sliceCandidates(candidateLimit));
     }
 
     @PostMapping("/preview")
@@ -292,8 +292,11 @@ public class CalculationController {
                     при изменении одного параметра нагрузки.
                     """,
             security = @SecurityRequirement(name = "csrfToken"))
-    public ResponseEntity<CalculationResponseDto> preview(@Valid @RequestBody CalculationRequestDto request) {
-        return ResponseEntity.ok(calculationExecutionService.preview(request));
+    public ResponseEntity<CalculationResponseDto> preview(
+            @Valid @RequestBody CalculationRequestDto request,
+            @RequestParam(required = false) Integer candidateLimit
+    ) {
+        return ResponseEntity.ok(calculationExecutionService.preview(request, candidateLimit).sliceCandidates(candidateLimit));
     }
 
     @PostMapping("/{id}/rerun")

@@ -23,17 +23,55 @@ export default function BuildModelsTask({ taskPicker }: { taskPicker: React.Reac
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([api.getPlatforms(controller.signal), api.getGpus(controller.signal)]).then(
-      ([platforms, gpus]) => {
-        const builds = platforms.filter(({ gpuId }) => gpuId != null);
-        setCatalog({ builds, gpus });
-        if (!builds.length) setSource('gpu');
-        else setBuildId(String(builds[0].id));
-      },
-      (cause) => {
-        if (!controller.signal.aborted) setError(getApiError(cause).message);
+    const { signal } = controller;
+    let builds: ServerPlatform[] = [];
+    let gpus: Gpu[] = [];
+    let selectedDefault = false;
+
+    const sync = () => {
+      if (signal.aborted || (!builds.length && !gpus.length)) return;
+      setCatalog({ builds, gpus });
+      if (!selectedDefault && builds.length > 0) {
+        selectedDefault = true;
+        setBuildId(String(builds[0].id));
       }
-    );
+    };
+
+    const platformsPromise = api
+      .loadProgressive<ServerPlatform>('platforms', '/platforms', {
+        firstChunk: 48,
+        nextChunk: 80,
+        signal,
+        onProgress: (platforms, done) => {
+          builds = platforms.filter(({ gpuId }) => gpuId != null);
+          if (done && !builds.length && !selectedDefault) {
+            selectedDefault = true;
+            setSource('gpu');
+          }
+          sync();
+        },
+      })
+      .catch((cause) => {
+        if (!signal.aborted) setError(getApiError(cause).message);
+      });
+
+    const gpusPromise = api
+      .loadProgressive<Gpu>('gpus', '/gpus', {
+        firstChunk: 48,
+        nextChunk: 80,
+        signal,
+        onProgress: (items) => {
+          gpus = items;
+          sync();
+        },
+      })
+      .catch((cause) => {
+        if (!signal.aborted) setError(getApiError(cause).message);
+      });
+
+    void Promise.allSettled([platformsPromise, gpusPromise]).then(() => {
+      if (!signal.aborted) sync();
+    });
     return () => controller.abort();
   }, []);
 

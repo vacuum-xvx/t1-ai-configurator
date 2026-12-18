@@ -519,6 +519,7 @@ export function GpuModelsPanel({
   const [state, setState] = useState<{
     key: string;
     items?: GpuModelFit[];
+    streaming?: boolean;
     error?: string;
   } | null>(null);
 
@@ -531,29 +532,62 @@ export function GpuModelsPanel({
     const controller = new AbortController();
     const outputTokens = load.response;
     const inputTokens = load.request;
-    api
-      .getGpuModels(
-        gpu.id,
-        {
-          cardsPerServer: requestCards,
-          inputTokens,
-          outputTokens,
-          contextTokens: context,
-          sessions,
-          weightsPrecision: weights,
-          kvPrecision: kv,
-        },
-        controller.signal
-      )
-      .then(
-        (items) => {
-          if (!controller.signal.aborted) setState({ key, items });
-        },
-        (error: unknown) => {
-          if (!controller.signal.aborted)
-            setState({ key, error: getApiError(error).message || 'Не удалось проверить модели' });
+    const firstChunk = 50;
+    const nextChunk = 80;
+    const baseParams = {
+      cardsPerServer: requestCards,
+      inputTokens,
+      outputTokens,
+      contextTokens: context,
+      sessions,
+      weightsPrecision: weights,
+      kvPrecision: kv,
+    };
+
+    async function loadChunks() {
+      const accumulated: GpuModelFit[] = [];
+      let offset = 0;
+      let limit = firstChunk;
+
+      while (!controller.signal.aborted) {
+        const chunk = await api.getGpuModels(
+          gpu.id,
+          { ...baseParams, offset, limit },
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+
+        if (chunk.length === 0 || (offset > 0 && chunk[0]?.modelId === accumulated[0]?.modelId)) {
+          setState({ key, items: [...accumulated], streaming: false });
+          return;
         }
-      );
+
+        accumulated.push(...chunk);
+        offset += chunk.length;
+        const done = chunk.length < limit;
+        setState({ key, items: [...accumulated], streaming: !done });
+        if (done) return;
+
+        limit = nextChunk;
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(resolve, 25);
+          controller.signal.addEventListener(
+            'abort',
+            () => {
+              window.clearTimeout(timer);
+              resolve();
+            },
+            { once: true }
+          );
+        });
+      }
+    }
+
+    void loadChunks().catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        setState({ key, error: getApiError(error).message || 'Не удалось проверить модели' });
+      }
+    });
     return () => controller.abort();
   }, [gpu.id, requestCards, key, weights, kv, context, sessions, load]);
 
@@ -583,13 +617,15 @@ export function GpuModelsPanel({
         platformName,
         totalVramGb != null ? `${intFormat.format(totalVramGb)} ГБ VRAM суммарно` : null,
         current?.items
-          ? `Подходят по памяти и формату: ${fitting.length} из ${sortedRows.length}`
+          ? `Подходят по памяти и формату: ${fitting.length} из ${sortedRows.length}` +
+            (current.streaming ? ' · догружаем в фоне…' : '')
           : null,
       ]
         .filter(Boolean)
         .join(' · ')
     : current?.items
-      ? `На одной карте: ${onOne} · до 8 карт: ${fitting.length} из ${sortedRows.length}`
+      ? `На одной карте: ${onOne} · до 8 карт: ${fitting.length} из ${sortedRows.length}` +
+        (current.streaming ? ' · догружаем в фоне…' : '')
       : '';
 
   return (

@@ -10,6 +10,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import InfoHint from '@/components/ui/info-hint';
 import { Icon } from '@iconify/react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -49,7 +50,7 @@ import OwnEquipmentResultPanel, {
   OwnEquipmentStandCheck,
   type OwnEquipmentCheck,
 } from '@/components/result/OwnEquipmentResultPanel';
-import { FIRST_CANDIDATES, formatNumber, resultRows } from '@/components/result/result-data';
+import { formatNumber, resultRows } from '@/components/result/result-data';
 import SelectionModelGrid from '@/components/calculation/SelectionModelGrid';
 import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
 import SelectionWizard, {
@@ -383,30 +384,40 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
   const [variantOf, setVariantOf] = useState<ServerPlatform | null>(null);
 
   useEffect(() => {
-    let active = true;
-    Promise.allSettled([
-      api.getModels(),
-      api.getGpus(),
-      api.getPlatforms(),
-      api.getSettings(),
-      ownEquipment ? api.getConfigurations() : Promise.resolve([]),
-    ]).then(
-      ([modelsResponse, gpusResponse, platformsResponse, settingsResponse, buildsResponse]) => {
-        if (!active) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let failedCount = 0;
 
-        const models = modelsResponse.status === 'fulfilled' ? (modelsResponse.value ?? []) : [];
-        const firstModel = models[0];
-        if (!ownEquipment && firstModel && !getValues('model')) {
-          resetField('model', { defaultValue: String(firstModel.id) });
-        }
-        const gpus = gpusResponse.status === 'fulfilled' ? (gpusResponse.value ?? []) : [];
-        const platforms =
-          platformsResponse.status === 'fulfilled' ? (platformsResponse.value ?? []) : [];
-        const settings =
-          settingsResponse.status === 'fulfilled' ? (settingsResponse.value?.settings ?? []) : [];
+    let currentModels: AiModel[] = [];
+    let currentGpus: Gpu[] = [];
+    let currentPlatforms: ServerPlatform[] = [];
+    let currentBuilds: GpuConfiguration[] = [];
+    let platformsLoaded = false;
+    let settingsDone = false;
+    let weightsReserve = 1.2;
+    let initialized = false;
+
+    const syncCatalog = () => {
+      if (signal.aborted || !settingsDone) return;
+      if (!initialized && currentModels.length === 0 && currentGpus.length === 0) return;
+      initialized = true;
+      setCatalog({
+        models: currentModels,
+        gpus: currentGpus,
+        platforms: currentPlatforms,
+        builds: currentBuilds,
+        loadFailed: failedCount > 0,
+        platformsLoaded,
+        weightsReserve,
+      });
+    };
+
+    const settingsPromise = api.getSettings().then(
+      (settingsVersion) => {
+        if (signal.aborted) return;
+        const settings = settingsVersion?.settings ?? [];
         const rackLimit = settings.find((setting) => setting.settingKey === 'rack_power_limit_kw');
         const nPlusOne = settings.find((setting) => setting.settingKey === 'n_plus_one');
-
         if (rackLimit) {
           resetField('rack_limit', { defaultValue: String(rackLimit.value) });
           if (copiedForm?.rack_limit != null) {
@@ -419,35 +430,101 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
             setValue('n_plus_one', copiedForm.n_plus_one, { shouldDirty: true });
           }
         }
-
-        const weightsReserve = settings.find(
+        const reserveSetting = settings.find(
           (setting) => setting.settingKey === 'activation_runtime_reserve'
         );
-        const builds =
-          buildsResponse.status === 'fulfilled'
-            ? (buildsResponse.value ?? []).filter(
-                // Сборки с тестами и серверы заказчиков с картами: на имеющемся железе
-                ({ configurationType, fromPlatformId }) =>
-                  configurationType === 'BUILD' || fromPlatformId != null
-              )
-            : [];
-        const loadFailed = [modelsResponse, gpusResponse, platformsResponse, buildsResponse].some(
-          ({ status }) => status === 'rejected'
-        );
-        setCatalog({
-          models,
-          gpus,
-          platforms,
-          builds,
-          loadFailed,
-          platformsLoaded: platformsResponse.status === 'fulfilled',
-          weightsReserve: Number(weightsReserve?.value ?? 1.2),
-        });
+        weightsReserve = Number(reserveSetting?.value ?? 1.2);
+        settingsDone = true;
+        syncCatalog();
+      },
+      () => {
+        settingsDone = true;
+        syncCatalog();
       }
     );
 
+    const modelsPromise = api
+      .loadProgressive<AiModel>('models', '/models', {
+        firstChunk: 48,
+        nextChunk: 80,
+        signal,
+        onProgress: (items) => {
+          currentModels = items;
+          const firstModel = items[0];
+          if (!ownEquipment && firstModel && !getValues('model')) {
+            resetField('model', { defaultValue: String(firstModel.id) });
+          }
+          syncCatalog();
+        },
+      })
+      .catch(() => {
+        failedCount += 1;
+      });
+
+    const gpusPromise = api
+      .loadProgressive<Gpu>('gpus', '/gpus', {
+        firstChunk: 48,
+        nextChunk: 80,
+        signal,
+        onProgress: (items) => {
+          currentGpus = items;
+          syncCatalog();
+        },
+      })
+      .catch(() => {
+        failedCount += 1;
+      });
+
+    const platformsPromise = api
+      .loadProgressive<ServerPlatform>('platforms', '/platforms', {
+        firstChunk: 48,
+        nextChunk: 80,
+        signal,
+        onProgress: (items, done) => {
+          currentPlatforms = items;
+          if (done) platformsLoaded = true;
+          syncCatalog();
+        },
+      })
+      .catch(() => {
+        failedCount += 1;
+      });
+
+    const buildsPromise = ownEquipment
+      ? api
+          .loadProgressive<GpuConfiguration>('configurations', '/configurations', {
+            firstChunk: 48,
+            nextChunk: 80,
+            signal,
+            onProgress: (items) => {
+              currentBuilds = items.filter(
+                // Сборки с тестами и серверы заказчиков с картами: на имеющемся железе
+                ({ configurationType, fromPlatformId }) =>
+                  configurationType === 'BUILD' || fromPlatformId != null
+              );
+              syncCatalog();
+            },
+          })
+          .catch(() => {
+            failedCount += 1;
+          })
+      : Promise.resolve();
+
+    void Promise.allSettled([
+      settingsPromise,
+      modelsPromise,
+      gpusPromise,
+      platformsPromise,
+      buildsPromise,
+    ]).then(() => {
+      if (signal.aborted) return;
+      initialized = true;
+      settingsDone = true;
+      syncCatalog();
+    });
+
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [copiedForm, getValues, ownEquipment, resetField, setValue]);
 
@@ -803,11 +880,10 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
     if (ownEquipment && !pickingGpu) setOwnRightTab('check');
     setIsLoading(true);
     try {
-      // На страницу результата – первые варианты сразу, остальные она догрузит сама.
-      // Проверка своего оборудования показывает результат здесь же – ей нужен весь список
+      // Первые 50 самых выгодных кандидатов показываем сразу, остальные догружаются в фоне на странице результата
       const res = await api.calculate(
         payload,
-        ownEquipment && !pickingGpu ? undefined : FIRST_CANDIDATES
+        ownEquipment && !pickingGpu ? undefined : { candidateLimit: 50 }
       );
       const completed = { ...resultInput, result: res };
       if (ownEquipment && !pickingGpu) setOwnCheck(completed);
@@ -1671,10 +1747,11 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
             <Button
               type="submit"
               size="lg"
-              className="h-11 w-full rounded-xl font-bold"
+              className="h-11 w-full gap-2 rounded-xl font-bold"
               ref={ownSubmit}
               disabled={calculationDisabled}
             >
+              {isLoading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               {isLoading ? 'Считаем…' : 'Проверить оборудование'}
             </Button>
             <OwnEquipmentStandCheck

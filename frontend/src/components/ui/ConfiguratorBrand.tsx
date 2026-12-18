@@ -17,7 +17,9 @@ export default function ConfiguratorBrand({
           />
         </svg>
       </div>
-      <div className={cn('flex-col leading-tight', collapseText ? 'hidden lg:flex' : 'flex')}>
+      <div
+        className={cn('flex-col leading-tight', collapseText ? 'flex md:hidden lg:flex' : 'flex')}
+      >
         <b className="text-[15px]">ИИ-конфигуратор</b>
         <small className="text-[12px] text-muted-foreground">подбор GPU и TCO</small>
       </div>

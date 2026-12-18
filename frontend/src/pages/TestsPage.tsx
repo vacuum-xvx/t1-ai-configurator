@@ -177,7 +177,11 @@ function matchesFilters(test: BenchmarkTest, filters: TestFilters, query: string
 function TestsCatalog({ testId }: { testId?: string }) {
   const canEditTests = useOutletContext<AuthUser | undefined>()?.role === 'ADMIN';
   const navigate = useNavigate();
-  const [list, setList] = useState<{ items?: BenchmarkTest[]; error?: string } | null>(null);
+  const [list, setList] = useState<{
+    items?: BenchmarkTest[];
+    error?: string;
+    streaming?: boolean;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [params, setParams] = useSearchParams();
   const [localFilters, setLocalFilters] = useState(emptyFilters);
@@ -194,17 +198,24 @@ function TestsCatalog({ testId }: { testId?: string }) {
   const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    api.getTests().then(
-      (items) => {
-        if (active) setList({ items });
-      },
-      (error) => {
-        if (active) setList({ error: error.message });
-      }
-    );
+    const controller = new AbortController();
+    const { signal } = controller;
+    api
+      .loadProgressive<BenchmarkTest>('tests', '/tests', {
+        firstChunk: 40,
+        nextChunk: 80,
+        delayMs: 25,
+        signal,
+        forceRefresh: attempt > 0,
+        onProgress: (items, done) => {
+          if (!signal.aborted) setList({ items, streaming: !done });
+        },
+      })
+      .catch((error: Error) => {
+        if (!signal.aborted) setList({ error: error.message });
+      });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [attempt]);
 
@@ -257,7 +268,12 @@ function TestsCatalog({ testId }: { testId?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Каталог тестов</h1>
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-bold">Каталог тестов</h1>
+          {list?.streaming && (
+            <span className="text-xs text-muted-foreground">догружаем в фоне…</span>
+          )}
+        </div>
         {canEditTests && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setImportOpen(true)}>

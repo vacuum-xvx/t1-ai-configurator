@@ -4,12 +4,12 @@ import type {
   AiModel,
   BenchmarkTest,
   BenchmarkTestPayload,
+  CalculationCandidatesChunk,
   CalculationComparison,
   PublicComparison,
   CalculationHistory,
   CalculationInput,
   CalculationResponse,
-  CalculationCandidatesPage,
   CalculationRerun,
   CatalogPayload,
   CatalogRecord,
@@ -104,6 +104,90 @@ const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 const authEndpoints = new Set(['/auth/login', '/auth/me', '/auth/logout']);
 const sessionEvents = new EventTarget();
 let sessionVersion = 0;
+
+const CATALOG_CACHE_TTL_MS = 60_000;
+const catalogCache = new Map<string, { value: unknown; expiresAt: number }>();
+const inflightRequests = new Map<string, Promise<unknown>>();
+
+export function invalidateCatalogCache(prefix?: string) {
+  if (!prefix) {
+    catalogCache.clear();
+    inflightRequests.clear();
+    return;
+  }
+  for (const key of [...catalogCache.keys()]) {
+    if (key.startsWith(prefix)) catalogCache.delete(key);
+  }
+  for (const key of [...inflightRequests.keys()]) {
+    if (key.startsWith(prefix)) inflightRequests.delete(key);
+  }
+}
+
+function getCached<T>(key: string): T | undefined {
+  const entry = catalogCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    catalogCache.delete(key);
+    return undefined;
+  }
+  return entry.value as T;
+}
+
+function setCached<T>(key: string, value: T): T {
+  catalogCache.set(key, { value, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS });
+  return value;
+}
+
+function requestCached<T>(key: string, endpoint: string, signal?: AbortSignal): Promise<T> {
+  const cached = getCached<T>(key);
+  if (cached !== undefined) return Promise.resolve(cached);
+
+  const existing = inflightRequests.get(key) as Promise<T> | undefined;
+  if (existing && !signal) return existing;
+
+  const promise = request<T>(endpoint, { signal }).then((value) => {
+    if (!signal?.aborted) setCached(key, value);
+    return value;
+  });
+
+  if (!signal) {
+    const tracked = promise.finally(() => {
+      if (inflightRequests.get(key) === tracked) inflightRequests.delete(key);
+    });
+    inflightRequests.set(key, tracked);
+    return tracked;
+  }
+  return promise;
+}
+
+function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+}
+
+function withSliceQuery(endpoint: string, offset: number, limit: number): string {
+  const sep = endpoint.includes('?') ? '&' : '?';
+  return `${endpoint}${sep}offset=${offset}&limit=${limit}`;
+}
+
+export interface ProgressiveLoadOptions<T> {
+  firstChunk?: number;
+  nextChunk?: number;
+  delayMs?: number;
+  signal?: AbortSignal;
+  forceRefresh?: boolean;
+  onProgress?: (items: T[], done: boolean) => void;
+}
 
 export function onSessionExpired(listener: () => void) {
   sessionEvents.addEventListener('expired', listener);
@@ -202,12 +286,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(credentials),
     });
+    invalidateCatalogCache();
     sessionVersion += 1;
     return user;
   },
   /** Вход для жюри без пароля: сессию открывает сервис, если демо-вход включён. */
   demoLogin: async () => {
     const user = await request<AuthUser>('/auth/demo', { method: 'POST' });
+    invalidateCatalogCache();
     sessionVersion += 1;
     return user;
   },
@@ -250,6 +336,7 @@ export const api = {
     request<UserAccount>('/users/' + id + (enabled ? '/unblock' : '/block'), { method: 'POST' }),
   logout: async () => {
     await request<void>('/auth/logout', { method: 'POST' });
+    invalidateCatalogCache();
     sessionVersion += 1;
   },
 
@@ -398,72 +485,156 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getTests: (signal?: AbortSignal) => request<BenchmarkTest[]>('/tests', { signal }),
+  /** Поэтапная догрузка списков: сразу отдает первую порцию, остальное догружает в фоне. */
+  loadProgressive: async <T>(
+    cacheKey: string,
+    endpoint: string,
+    options: ProgressiveLoadOptions<T> = {}
+  ): Promise<T[]> => {
+    const {
+      firstChunk = 50,
+      nextChunk = 80,
+      delayMs = 25,
+      signal,
+      forceRefresh = false,
+      onProgress,
+    } = options;
+
+    if (!forceRefresh) {
+      const cached = getCached<T[]>(cacheKey);
+      if (cached !== undefined) {
+        onProgress?.(cached, true);
+        return cached;
+      }
+    } else {
+      invalidateCatalogCache(cacheKey);
+    }
+
+    const first = await request<T[]>(withSliceQuery(endpoint, 0, firstChunk), { signal });
+    if (signal?.aborted) return first;
+
+    const accumulated = [...first];
+    if (first.length < firstChunk) {
+      setCached(cacheKey, accumulated);
+      onProgress?.(accumulated, true);
+      return accumulated;
+    }
+
+    onProgress?.([...accumulated], false);
+
+    let offset = first.length;
+    while (!signal?.aborted) {
+      await waitMs(delayMs, signal);
+      if (signal?.aborted) break;
+
+      const chunk = await request<T[]>(withSliceQuery(endpoint, offset, nextChunk), { signal });
+      if (signal?.aborted) break;
+
+      // Защита на случай эндпоинта или мока без серверного offset
+      const firstId = (accumulated[0] as { id?: unknown } | undefined)?.id;
+      const chunkFirstId = (chunk[0] as { id?: unknown } | undefined)?.id;
+      if (chunk.length === 0 || (offset > 0 && firstId != null && chunkFirstId === firstId)) {
+        setCached(cacheKey, accumulated);
+        onProgress?.([...accumulated], true);
+        break;
+      }
+
+      accumulated.push(...chunk);
+      offset += chunk.length;
+      const done = chunk.length < nextChunk;
+      if (done) setCached(cacheKey, accumulated);
+      onProgress?.([...accumulated], done);
+      if (done) break;
+    }
+
+    return accumulated;
+  },
+  getTests: (signal?: AbortSignal) => requestCached<BenchmarkTest[]>('tests', '/tests', signal),
   getModelTests: (modelId: Id, signal?: AbortSignal) =>
     request<BenchmarkTest[]>('/tests?' + new URLSearchParams({ modelId: String(modelId) }), {
       signal,
     }),
   getTest: (id: Id) => request<BenchmarkTest>('/tests/' + encodeURIComponent(id)),
-  getModels: (signal?: AbortSignal) => request<AiModel[]>('/models', { signal }),
-  getGpus: (signal?: AbortSignal) => request<Gpu[]>('/gpus', { signal }),
+  getModels: (signal?: AbortSignal) => requestCached<AiModel[]>('models', '/models', signal),
+  getGpus: (signal?: AbortSignal) => requestCached<Gpu[]>('gpus', '/gpus', signal),
   /** Исполнители тестов на связи и задан ли у них токен Hugging Face (только признак). */
   getWorkerStatus: () => request<WorkerStatus>('/stand/workers'),
   /** Какие модели каталога помещаются в память карты: минимум карт из 1, 2, 4, 8. */
-  getGpuModels: (id: Id, params: GpuModelsQuery, signal?: AbortSignal) =>
+  getGpuModels: (
+    id: Id,
+    params: GpuModelsQuery & { offset?: number; limit?: number },
+    signal?: AbortSignal
+  ) =>
     request<GpuModelFit[]>(
       '/gpus/' +
         encodeURIComponent(id) +
         '/models?' +
         new URLSearchParams(
-          Object.entries(params).map(([key, value]) => [key, String(value)])
+          Object.entries(params)
+            .filter(([, value]) => value != null)
+            .map(([key, value]) => [key, String(value)])
         ).toString(),
       { signal }
     ),
-  createModel: (payload: AiModelInput) =>
-    request<AiModel>('/models', { method: 'POST', body: JSON.stringify(payload) }),
-  createGpu: (payload: GpuInput) =>
-    request<Gpu>('/gpus', { method: 'POST', body: JSON.stringify(payload) }),
-  updateModel: (id: Id, payload: AiModelInput) =>
-    request<AiModel>('/models/' + encodeURIComponent(id), {
+  createModel: async (payload: AiModelInput) => {
+    const created = await request<AiModel>('/models', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    invalidateCatalogCache('models');
+    return created;
+  },
+  createGpu: async (payload: GpuInput) => {
+    const created = await request<Gpu>('/gpus', { method: 'POST', body: JSON.stringify(payload) });
+    invalidateCatalogCache('gpus');
+    return created;
+  },
+  updateModel: async (id: Id, payload: AiModelInput) => {
+    const updated = await request<AiModel>('/models/' + encodeURIComponent(id), {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
-  updateGpu: (id: Id, payload: GpuInput) =>
-    request<Gpu>('/gpus/' + encodeURIComponent(id), {
+    });
+    invalidateCatalogCache('models');
+    return updated;
+  },
+  updateGpu: async (id: Id, payload: GpuInput) => {
+    const updated = await request<Gpu>('/gpus/' + encodeURIComponent(id), {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
+    });
+    invalidateCatalogCache('gpus');
+    return updated;
+  },
   getConfigurations: (signal?: AbortSignal) =>
-    request<GpuConfiguration[]>('/configurations', { signal }),
+    requestCached<GpuConfiguration[]>('configurations', '/configurations', signal),
   getBuilds: (signal?: AbortSignal) =>
-    request<GpuConfiguration[]>('/configurations?type=BUILD', { signal }),
-  getPlatforms: (signal?: AbortSignal) => request<ServerPlatform[]>('/platforms', { signal }),
-  getSettings: () => request<SettingsVersion>('/settings'),
+    requestCached<GpuConfiguration[]>('configurations:BUILD', '/configurations?type=BUILD', signal),
+  getPlatforms: (signal?: AbortSignal) =>
+    requestCached<ServerPlatform[]>('platforms', '/platforms', signal),
+  getSettings: () => requestCached<SettingsVersion>('settings', '/settings'),
   getCalculationHistory: (query: string, signal?: AbortSignal) =>
     request<CalculationHistory>('/calculations?' + query, { signal }),
-  /** candidateLimit – сколько вариантов отдать сразу; остальные – getCalculationCandidates. */
-  getCalculation: (id: Id, signal?: AbortSignal, candidateLimit?: number) =>
-    request<CalculationResponse>(
-      '/calculations/' +
-        encodeURIComponent(id) +
-        (candidateLimit ? '?candidateLimit=' + candidateLimit : ''),
-      { signal }
-    ),
+  getCalculation: (id: Id, signal?: AbortSignal, options?: { candidateLimit?: number }) => {
+    const limit = options?.candidateLimit;
+    const suffix = limit && limit > 0 ? `?candidateLimit=${encodeURIComponent(limit)}` : '';
+    return request<CalculationResponse>('/calculations/' + encodeURIComponent(id) + suffix, {
+      signal,
+    });
+  },
   getCalculationCandidates: (
     id: Id,
-    query: { offset: number; limit: number; includeRejected: boolean; rejectedOffset: number },
+    params: { offset?: number; limit?: number; includeRejected?: boolean; rejectedOffset?: number },
     signal?: AbortSignal
   ) =>
-    request<CalculationCandidatesPage>(
+    request<CalculationCandidatesChunk>(
       '/calculations/' +
         encodeURIComponent(id) +
         '/candidates?' +
-        new URLSearchParams({
-          offset: String(query.offset),
-          limit: String(query.limit),
-          includeRejected: String(query.includeRejected),
-          rejectedOffset: String(query.rejectedOffset),
-        }),
+        new URLSearchParams(
+          Object.entries(params)
+            .filter(([, value]) => value != null)
+            .map(([key, value]) => [key, String(value)])
+        ).toString(),
       { signal }
     ),
   getCalculationNewTests: (id: Id, signal?: AbortSignal) =>
@@ -522,54 +693,64 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     }),
-  calculate: (payload: CalculationInput, candidateLimit?: number) =>
-    request<CalculationResponse>(
-      '/calculations' + (candidateLimit ? '?candidateLimit=' + candidateLimit : ''),
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+  calculate: (payload: CalculationInput, options?: { candidateLimit?: number }) => {
+    const limit = options?.candidateLimit;
+    const suffix = limit && limit > 0 ? `?candidateLimit=${encodeURIComponent(limit)}` : '';
+    return request<CalculationResponse>('/calculations' + suffix, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   rerunCalculation: (id: Id) =>
     request<CalculationRerun>(`/calculations/${id}/rerun`, {
       method: 'POST',
     }),
-  importCsv: (type: string, file: File) => {
+  importCsv: async (type: string, file: File) => {
     const formData = new FormData();
     formData.append('file', file);
-    return request<ImportReport>('/import/' + encodeURIComponent(type), {
+    const report = await request<ImportReport>('/import/' + encodeURIComponent(type), {
       method: 'POST',
       body: formData,
     });
+    invalidateCatalogCache();
+    return report;
   },
 
-  createItem: <T extends ItemType>(type: T, data: ItemPayload<T>) => {
-    return request<ItemResponse<T>>(`/${api.endPointType(type)}`, {
+  createItem: async <T extends ItemType>(type: T, data: ItemPayload<T>) => {
+    const created = await request<ItemResponse<T>>(`/${api.endPointType(type)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
+    invalidateCatalogCache();
+    return created;
   },
 
-  updateItem: <T extends ItemType>(type: T, id: Id, data: ItemPayload<T>) => {
-    return request<ItemResponse<T>>(`/${api.endPointType(type)}/${id}`, {
+  updateItem: async <T extends ItemType>(type: T, id: Id, data: ItemPayload<T>) => {
+    const updated = await request<ItemResponse<T>>(`/${api.endPointType(type)}/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
+    invalidateCatalogCache();
+    return updated;
   },
 
-  deleteItem: (type: CatalogType | 'tests', id: Id) => {
-    return request<void>(`/${api.endPointType(type)}/${id}`, {
+  deleteItem: async (type: CatalogType | 'tests', id: Id) => {
+    await request<void>(`/${api.endPointType(type)}/${id}`, {
       method: 'DELETE',
     });
+    invalidateCatalogCache();
   },
 
   getSettingsVersions: (signal?: AbortSignal) =>
     request<SettingsVersionSummary[]>('/settings/versions', { signal }),
   getSettingsVersion: (id: Id, signal?: AbortSignal) =>
     request<SettingsVersion>(`/settings/versions/${id}`, { signal }),
-  updateSettings: (payload: SettingsPayload) =>
-    request<SettingsVersion>('/settings', {
+  updateSettings: async (payload: SettingsPayload) => {
+    const updated = await request<SettingsVersion>('/settings', {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
+    });
+    invalidateCatalogCache('settings');
+    return updated;
+  },
 };

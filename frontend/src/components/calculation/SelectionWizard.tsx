@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@iconify/react';
+import { Loader2 } from 'lucide-react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import type { LoadProfile } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
@@ -516,7 +517,8 @@ export default function SelectionWizard({
             Далее
           </Button>
         ) : (
-          <Button type="submit" className="h-11 rounded-xl px-8 font-bold" disabled={disabled}>
+          <Button type="submit" className="h-11 gap-2 rounded-xl px-8 font-bold" disabled={disabled}>
+            {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             {busy ? 'Считаем…' : 'Подобрать'}
           </Button>
         )}

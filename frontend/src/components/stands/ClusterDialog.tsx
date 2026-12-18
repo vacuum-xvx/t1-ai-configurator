@@ -273,12 +273,19 @@ export default function ClusterDialog({ stands, models, onCreated, onConnect }: 
     }
   }
   const selectClass = 'bg-background border rounded-lg h-10 w-full px-3 text-sm';
-  const numberField = (label: string, value: number, set: (n: number) => void, min = 1) => (
+  const numberField = (
+    label: string,
+    value: number,
+    set: (n: number) => void,
+    min = 1,
+    step: number | 'any' = 1
+  ) => (
     <label className="grid gap-1">
       {label}
       <Input
         type="number"
         min={min}
+        step={step}
         value={value || (min === 0 ? 0 : '')}
         onChange={(e) => set(Number(e.target.value))}
       />
@@ -583,8 +590,12 @@ export default function ClusterDialog({ stands, models, onCreated, onConnect }: 
             </summary>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {numberField('GPU на узел (TP)', tp, setTp)}
-              {numberField('Между узлами, Гбит/с', plan.bandwidthGbps, (n) =>
-                setPlan({ ...plan, bandwidthGbps: n })
+              {numberField(
+                'Между узлами, Гбит/с',
+                plan.bandwidthGbps,
+                (n) => setPlan({ ...plan, bandwidthGbps: n }),
+                0.1,
+                'any'
               )}
               {numberField(
                 'В одну сторону, мкс',

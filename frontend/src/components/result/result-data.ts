@@ -16,9 +16,6 @@ const exactNumber = (value: unknown) =>
     ? null
     : Number(value);
 
-/** Сколько вариантов просить в первом ответе: остальное страница результата догрузит сама. */
-export const FIRST_CANDIDATES = 50;
-
 export function formatNumber(value: unknown, digits = 0) {
   const number = exactNumber(value);
   return number == null
@@ -124,11 +121,15 @@ export function resultRows(response: CalculationResponse) {
       const split = level?.match(/^TTFT:\s*([^;]+);\s*TPOT:\s*(.+)$/i);
       const ttftLevel = speedLevel(performance?.ttftLevel ?? split?.[1] ?? level);
       const tpotLevel = speedLevel(performance?.tpotLevel ?? split?.[2] ?? level);
+      const resolvedIndex =
+        candidate.candidateIndex ?? (response.candidates?.length ? index : null);
       return {
         ...candidate,
-        key: candidate.id ?? [candidate.gpuId, candidate.platformId, candidate.tp, index].join('-'),
+        key:
+          candidate.id ??
+          [candidate.gpuId, candidate.platformId, candidate.tp, resolvedIndex ?? index].join('-'),
         isSelected,
-        candidateIndex: response.candidates?.length ? index : null,
+        candidateIndex: resolvedIndex,
         totalCards: placement?.totalCards ?? candidate.totalCards,
         servers: placement?.servers ?? candidate.servers,
         racks: placement?.racks ?? candidate.racks,

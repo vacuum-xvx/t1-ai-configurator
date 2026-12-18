@@ -247,9 +247,7 @@ public class BenchmarkCalibrationService {
             return false;
         }
 
-        BigDecimal difference = BigDecimal.valueOf(actual).subtract(BigDecimal.valueOf(expected)).abs();
-
-        return difference.compareTo(BigDecimal.valueOf(expected).multiply(new BigDecimal("0.10"))) <= 0;
+        return Math.abs((long) actual - expected) * 10L <= (long) expected;
     }
 
     private boolean withinRange(Integer actual, Integer expected) {
@@ -257,11 +255,8 @@ public class BenchmarkCalibrationService {
             return false;
         }
 
-        BigDecimal value = BigDecimal.valueOf(actual);
-        BigDecimal min = BigDecimal.valueOf(expected).divide(TWO);
-        BigDecimal max = BigDecimal.valueOf(expected).multiply(TWO);
-
-        return value.compareTo(min) >= 0 && value.compareTo(max) <= 0;
+        long value = actual;
+        return value * 2L >= expected && value <= (long) expected * 2L;
     }
 
     private BigDecimal formulaTtftForTest(BenchmarkTest test) {

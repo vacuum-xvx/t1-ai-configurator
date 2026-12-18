@@ -39,7 +39,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const username = String(form.get('username') ?? '').trim();
-    const password = String(form.get('password') ?? '');
+    const password = String(form.get('password') ?? '').trim();
     void logIn({ username, password });
   }
 
@@ -71,6 +71,9 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               name="username"
               type="text"
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="Логин"
               required
               disabled={pending}

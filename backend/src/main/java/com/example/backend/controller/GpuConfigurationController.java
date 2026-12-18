@@ -21,6 +21,7 @@ import com.example.backend.dto.GpuConfigurationResponseDto;
 import com.example.backend.entity.ConfigurationType;
 import com.example.backend.entity.GpuConfiguration;
 import com.example.backend.service.GpuConfigurationService;
+import com.example.backend.util.PaginationSlice;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -46,12 +47,16 @@ public class GpuConfigurationController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String loadType,
             @RequestParam(required = false) String gpuName,
-            @RequestParam(required = false) String type
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(required = false) Integer limit
     ) {
         ConfigurationType configurationType = parseType(type);
 
-        List<GpuConfigurationResponseDto> result = configurationService
-                .getAll(search, loadType, gpuName, configurationType)
+        List<GpuConfigurationResponseDto> result = PaginationSlice.slice(
+                        configurationService.getAll(search, loadType, gpuName, configurationType),
+                        offset,
+                        limit)
                 .stream()
                 .map(this::toDto)
                 .toList();

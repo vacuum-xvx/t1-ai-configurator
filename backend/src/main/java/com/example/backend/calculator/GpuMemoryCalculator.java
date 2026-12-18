@@ -16,6 +16,9 @@ public class GpuMemoryCalculator {
 
     private static final MathContext MC = MathContext.DECIMAL128;
 
+    private static final java.util.regex.Pattern PRECISION_SPLIT =
+            java.util.regex.Pattern.compile("[,;/]+");
+
     private static final List<Integer> GPU_COUNTS = List.of(1, 2, 4, 8);
 
     public PlacementCalculation calculatePlacement(MemoryCalculationInput input) {
@@ -441,12 +444,14 @@ public class GpuMemoryCalculator {
             );
         }
 
-        return java.util.Arrays.stream(
-                        value.toUpperCase(Locale.ROOT).split("[,;/]+")
-                )
-                .filter(s -> !s.isBlank())
-                .map(this::normalizePrecision)
-                .collect(java.util.stream.Collectors.toSet());
+        String[] parts = PRECISION_SPLIT.split(value.toUpperCase(Locale.ROOT));
+        Set<String> result = new java.util.HashSet<>(parts.length * 2);
+        for (String part : parts) {
+            if (!part.isBlank()) {
+                result.add(normalizePrecision(part));
+            }
+        }
+        return result;
     }
 
 

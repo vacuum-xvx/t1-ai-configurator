@@ -141,7 +141,7 @@ export function useProfileCatalogNotifications(
       }
     }
 
-    void run();
+    timer = setTimeout(run, 4_000);
     return () => {
       controller.abort();
       clearTimeout(timer);

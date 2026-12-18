@@ -262,7 +262,7 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
             }}
           />
         </div>
-        <div className="p-7">
+        <div className="p-5 sm:p-7">
           <div className="flex items-start justify-between gap-4">
             <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-link tabular-nums">
               Шаг {step + 1} из {steps.length}
@@ -278,10 +278,10 @@ export default function Tour({ demo = false }: { demo?: boolean }) {
           </div>
           {/* key – чтобы текст нового шага мягко проявлялся, а не подменялся */}
           <div key={step} className="animate-in duration-200 fade-in motion-reduce:animate-none">
-            <h2 id="tour-title" className="mt-4 text-2xl leading-tight font-bold">
+            <h2 id="tour-title" className="mt-4 text-xl sm:text-2xl leading-tight font-bold">
               {current.title}
             </h2>
-            <p className="mt-3 text-base leading-7 whitespace-pre-line text-foreground/90">
+            <p className="mt-3 text-sm leading-6 sm:text-base sm:leading-7 whitespace-pre-line text-foreground/90">
               {current.text}
             </p>
           </div>

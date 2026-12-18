@@ -4,18 +4,33 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.calculator.PrecisionSupport;
@@ -35,6 +50,7 @@ import com.example.backend.entity.GpuConfiguration;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.SettingValue;
 import com.example.backend.entity.SettingsVersion;
+import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.BenchmarkTestRepository;
 import com.example.backend.repository.CalculationCandidateStore;
@@ -51,7 +67,6 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 @RequiredArgsConstructor
-@Transactional
 public class CalculationExecutionService {
 
     private final CalculationRepository calculationRepository;
@@ -68,14 +83,109 @@ public class CalculationExecutionService {
     private final GpuConfigurationRepository gpuConfigurationRepository;
     private final CalculationCandidateStore candidateStore;
 
+    /** Транзакции – короткие и только вокруг работы с БД: расчёт не держит соединение из пула. */
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
+    private static final Semaphore CALC_SEMAPHORE = new Semaphore(
+            Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())),
+            true
+    );
+
+    private static final ExecutorService BATCH_EXECUTOR = Executors.newFixedThreadPool(
+            Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())),
+            new java.util.concurrent.ThreadFactory() {
+                private final AtomicInteger seq = new AtomicInteger(1);
+
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "calc-batch-" + seq.getAndIncrement());
+                    t.setDaemon(true);
+                    return t;
+                }
+            }
+    );
+
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(CalculationExecutionService.class);
+
+    private <T> T inReadTx(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate tt = new TransactionTemplate(transactionManager);
+        tt.setReadOnly(true);
+        return tt.execute(status -> action.get());
+    }
+
+    private <T> T inWriteTx(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
+    }
+
     @Value("${info.app.version:0.0.1-SNAPSHOT}")
     private String applicationVersion;
+
+    public record DeferredFullBundle(
+            List<CalculationResponseDto.CandidateDto> indexedCandidates,
+            List<CalculationResponseDto.RejectedCandidateDto> rejected
+    ) {
+    }
 
     public record CalculationData(
             CalculationResponseDto.CandidateDto selected,
             List<CalculationResponseDto.CandidateDto> candidates,
             List<CalculationResponseDto.RejectedCandidateDto> rejected,
-            CalculationResponseDto.ResultDto result
+            CalculationResponseDto.ResultDto result,
+            Integer totalCandidates,
+            Integer totalRejected,
+            Supplier<DeferredFullBundle> deferredFullSupplier
+    ) {
+        public CalculationData(
+                CalculationResponseDto.CandidateDto selected,
+                List<CalculationResponseDto.CandidateDto> candidates,
+                List<CalculationResponseDto.RejectedCandidateDto> rejected,
+                CalculationResponseDto.ResultDto result
+        ) {
+            this(
+                    selected,
+                    candidates,
+                    rejected,
+                    result,
+                    candidates == null ? 0 : candidates.size(),
+                    rejected == null ? 0 : rejected.size(),
+                    null
+            );
+        }
+
+        public CalculationData(
+                CalculationResponseDto.CandidateDto selected,
+                List<CalculationResponseDto.CandidateDto> candidates,
+                List<CalculationResponseDto.RejectedCandidateDto> rejected,
+                CalculationResponseDto.ResultDto result,
+                Integer totalCandidates,
+                Integer totalRejected
+        ) {
+            this(selected, candidates, rejected, result, totalCandidates, totalRejected, null);
+        }
+    }
+
+    private record LoadedInputs(
+            CalculationRequestDto calculationRequest,
+            SettingsVersion settingsVersion,
+            AiModel model,
+            List<Gpu> catalogGpus,
+            Map<String, BigDecimal> settings,
+            List<SettingValue> settingValues,
+            List<CostItem> costItems,
+            List<ServerPlatform> catalogPlatforms,
+            List<BenchmarkTest> benchmarkTests
     ) {
     }
 
@@ -89,6 +199,14 @@ public class CalculationExecutionService {
     }
 
     public CalculationResponseDto create(CalculationRequestDto request, String authenticatedUsername) {
+        return create(request, authenticatedUsername, null);
+    }
+
+    public CalculationResponseDto create(
+            CalculationRequestDto request,
+            String authenticatedUsername,
+            Integer initialCandidateLimit
+    ) {
         if (authenticatedUsername == null || authenticatedUsername.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не удалось определить авторизованного пользователя");
         }
@@ -106,7 +224,7 @@ public class CalculationExecutionService {
                         authenticatedUsername,
                         request.comment()
                 );
-        return create(authenticatedRequest);
+        return create(authenticatedRequest, true, initialCandidateLimit);
     }
 
     public CalculationResponseDto create(CalculationRequestDto request) {
@@ -118,11 +236,23 @@ public class CalculationExecutionService {
      * и текущая версия настроек, но точки графика не засоряют историю расчётов.
      */
     public CalculationResponseDto preview(CalculationRequestDto request) {
-        return create(request, false);
+        return preview(request, null);
+    }
+
+    public CalculationResponseDto preview(CalculationRequestDto request, Integer candidateLimit) {
+        return create(request, false, candidateLimit);
     }
 
     private CalculationResponseDto create(CalculationRequestDto request, boolean save) {
+        return create(request, save, null);
+    }
 
+    private CalculationResponseDto create(CalculationRequestDto request, boolean save, Integer previewCandidateLimit) {
+        LoadedInputs inputs = inReadTx(() -> loadInputs(request));
+        return computeCalculationResponse(request, inputs, save, previewCandidateLimit);
+    }
+
+    private LoadedInputs loadInputs(CalculationRequestDto request) {
         CalculationRequestDto calculationRequest = request;
 
         SettingsVersion settingsVersion = settingsVersionRepository
@@ -186,7 +316,11 @@ public class CalculationExecutionService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "В каталоге нет видеокарт для расчёта");
         }
 
-        Map<String, BigDecimal> settings = loadSettings(settingsVersion);
+        List<SettingValue> settingValues = settingValueRepository.findAllBySettingsVersionId(settingsVersion.getId());
+        Map<String, BigDecimal> settings = new LinkedHashMap<>();
+        for (SettingValue setting : settingValues) {
+            settings.put(setting.getSettingKey(), setting.getValue());
+        }
 
         List<CostItem> costItems = costItemRepository.findAllBySettingsVersionId(settingsVersion.getId());
         // Сборка конкретного заказчика – не платформа для чужой покупки: в новом подборе она
@@ -215,6 +349,37 @@ public class CalculationExecutionService {
                     .toList();
         }
 
+        return new LoadedInputs(
+                calculationRequest,
+                settingsVersion,
+                model,
+                catalogGpus,
+                settings,
+                settingValues,
+                costItems,
+                catalogPlatforms,
+                benchmarkTests
+        );
+    }
+
+    private CalculationResponseDto computeCalculationResponse(
+            CalculationRequestDto request,
+            LoadedInputs inputs,
+            boolean save,
+            Integer previewCandidateLimit
+    ) {
+        CalculationRequestDto calculationRequest = inputs.calculationRequest();
+        SettingsVersion settingsVersion = inputs.settingsVersion();
+        AiModel model = inputs.model();
+        List<Gpu> catalogGpus = inputs.catalogGpus();
+        Map<String, BigDecimal> settings = inputs.settings();
+        List<CostItem> costItems = inputs.costItems();
+        List<ServerPlatform> catalogPlatforms = inputs.catalogPlatforms();
+        List<BenchmarkTest> benchmarkTests = inputs.benchmarkTests();
+
+        // Предпросмотру (графики) хватает первых вариантов, сохранённому расчёту нужны все
+        Integer effectiveLimit = save ? null : previewCandidateLimit;
+
         CalculationData calculationData = calculate(
                 calculationRequest,
                 model,
@@ -222,7 +387,8 @@ public class CalculationExecutionService {
                 catalogPlatforms,
                 settings,
                 costItems,
-                benchmarkTests
+                benchmarkTests,
+                effectiveLimit
         );
 
         CalculationResponseDto.CandidateDto selected = calculationData.selected();
@@ -231,11 +397,16 @@ public class CalculationExecutionService {
         CalculationResponseDto.ResultDto result = calculationData.result();
         if (!save) {
             return new CalculationResponseDto(
-                    null, Instant.now(), request.author(), request.scenario().name(),
+                    null, Instant.now(), request.author(), calculationRequest.scenario().name(),
                     settingsVersion.getId(), applicationVersion,
                     selected, candidates, rejected, result, calculationRequest,
-                    candidates.size(), rejected.size());
+                    calculationData.totalCandidates(), calculationData.totalRejected());
         }
+        List<CalculationResponseDto.CandidateDto> indexedCandidates = candidates == null
+                ? List.of()
+                : indexCandidates(candidates);
+        List<CalculationResponseDto.RejectedCandidateDto> allRejected = rejected == null ? List.of() : rejected;
+
         Gpu selectedGpu = selected == null ? null : findGpu(catalogGpus, selected.gpuName());
         Calculation calculation = new Calculation();
 
@@ -245,13 +416,13 @@ public class CalculationExecutionService {
                         ? "user"
                         : request.author().trim()
         );
-        calculation.setScenario(request.scenario().name());
+        calculation.setScenario(calculationRequest.scenario().name());
         calculation.setSettingsVersionId(settingsVersion.getId());
         calculation.setApplicationVersion(applicationVersion);
-        // Для списков – как раньше выбирал toHistoryItem: выбранный вариант, иначе первый кандидат
+        // Для списков – выбранный вариант, иначе первый кандидат
         CalculationResponseDto.CandidateDto headline = selected != null
                 ? selected
-                : candidates.isEmpty() ? null : candidates.get(0);
+                : indexedCandidates.isEmpty() ? null : indexedCandidates.get(0);
         calculation.setModelName(model.getName());
         calculation.setGpuName(headline == null ? null : headline.gpuName());
         calculation.setTotalTcoRub(headline == null ? null : headline.totalTcoRub());
@@ -269,20 +440,18 @@ public class CalculationExecutionService {
                                     settingsVersion,
                                     catalogGpus,
                                     catalogPlatforms,
-                                    settingValueRepository.findAllBySettingsVersionId(
-                                            settingsVersion.getId()
-                                    ),
+                                    inputs.settingValues(),
                                     costItems,
                                     benchmarkTests
                             )
                     )
             );
 
+            // Целиком списки – в calculation_candidates, здесь только начало для быстрого открытия
             Map<String, Object> resultSnapshot = new LinkedHashMap<>();
             resultSnapshot.put("selected", selected);
-            // Целиком списки – в calculation_candidates, здесь только начало для быстрого открытия
-            resultSnapshot.put("candidates", head(candidates, CalculationCandidateStore.INLINE));
-            resultSnapshot.put("rejectedCandidates", head(rejected, CalculationCandidateStore.INLINE));
+            resultSnapshot.put("candidates", head(indexedCandidates, CalculationCandidateStore.INLINE));
+            resultSnapshot.put("rejectedCandidates", head(allRejected, CalculationCandidateStore.INLINE));
             resultSnapshot.put("result", result);
 
             calculation.setResult(
@@ -293,8 +462,11 @@ public class CalculationExecutionService {
             throw new IllegalStateException("Не удалось сохранить снимок расчёта", exception);
         }
 
-        Calculation saved = calculationRepository.save(calculation);
-        candidateStore.save(saved.getId(), candidates, rejected);
+        Calculation saved = inWriteTx(() -> {
+            Calculation row = calculationRepository.save(calculation);
+            candidateStore.save(row.getId(), indexedCandidates, allRejected);
+            return row;
+        });
 
         return new CalculationResponseDto(
                 saved.getId(),
@@ -304,17 +476,25 @@ public class CalculationExecutionService {
                 saved.getSettingsVersionId(),
                 saved.getApplicationVersion(),
                 selected,
-                candidates,
-                rejected,
+                indexedCandidates,
+                allRejected,
                 result,
-                calculationRequest,
-                candidates.size(),
-                rejected.size()
+                calculationRequest
         );
     }
 
     private static <T> List<T> head(List<T> items, int limit) {
         return items.size() <= limit ? items : items.subList(0, limit);
+    }
+
+    private static List<CalculationResponseDto.CandidateDto> indexCandidates(
+            List<CalculationResponseDto.CandidateDto> candidates) {
+        List<CalculationResponseDto.CandidateDto> indexed = new ArrayList<>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            CalculationResponseDto.CandidateDto item = candidates.get(i);
+            indexed.add(item.candidateIndex() != null ? item : item.withCandidateIndex(i));
+        }
+        return List.copyOf(indexed);
     }
 
     /** В «Своём оборудовании» разрешены сборки BUILD и серверы заказчика с картами (fromPlatformId). */
@@ -382,7 +562,20 @@ public class CalculationExecutionService {
             List<CostItem> costItems,
             List<BenchmarkTest> benchmarkTests
     ) {
-        CalculationData data = calculateCore(request, model, gpus, platforms, settings, costItems, benchmarkTests);
+        return calculate(request, model, gpus, platforms, settings, costItems, benchmarkTests, null);
+    }
+
+    private CalculationData calculate(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems,
+            List<BenchmarkTest> benchmarkTests,
+            Integer candidateLimit
+    ) {
+        CalculationData data = calculateCore(request, model, gpus, platforms, settings, costItems, benchmarkTests, candidateLimit);
         CalculationResponseDto.ResultDto result = data.result();
         // Своё оборудование не держит нагрузку: ищем настройки, при которых хватит без докупки
         // Модель не поместилась (selected == null) или железа не хватает – в обоих случаях
@@ -508,6 +701,38 @@ public class CalculationExecutionService {
         return result.size() > 4 ? List.copyOf(result.subList(0, 4)) : result;
     }
 
+    private record PreparedCatalog(
+            List<Gpu> filteredGpus,
+            Map<String, Gpu> gpuByName,
+            List<ServerPlatform> filteredPlatforms,
+            Map<String, List<ServerPlatform>> platformsByFormFactor,
+            List<CalculationResponseDto.RejectedCandidateDto> initialRejected,
+            Map<Long, List<BenchmarkTest>> testsByGpuId
+    ) {}
+
+    private record FastBatchCandidate(
+            int batchSessions,
+            CalculationRequestDto batchRequest,
+            MemoryCalculationResult memoryResult,
+            Gpu gpu,
+            ServerPlatform platform,
+            BenchmarkCalibrationService.CalibrationResult calibration,
+            BigDecimal totalTcoRub,
+            int servers,
+            BigDecimal capexRub
+    ) {}
+
+    private record FastBatchRun(
+            CalculationRequestDto batchRequest,
+            FastBatchCandidate best,
+            Map<String, FastBatchCandidate> bestByPair,
+            List<CalculationResponseDto.RejectedCandidateDto> rejected,
+            MemoryCalculationResult bestMemoryDiagnostic,
+            ServerPlatform diagnosticPlatform,
+            CalculationResponseDto.ResultDto diagnosticResult,
+            Gpu diagnosticGpu
+    ) {}
+
     private CalculationData calculateCore(
             CalculationRequestDto request,
             AiModel model,
@@ -517,22 +742,225 @@ public class CalculationExecutionService {
             List<CostItem> costItems,
             List<BenchmarkTest> benchmarkTests
     ) {
+        return calculateCore(request, model, gpus, platforms, settings, costItems, benchmarkTests, null);
+    }
+
+    private CalculationData calculateCore(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems,
+            List<BenchmarkTest> benchmarkTests,
+            Integer candidateLimit
+    ) {
+        List<BenchmarkTest> eligibleTests = benchmarkTests == null
+                ? List.of()
+                : benchmarkTests.stream()
+                        .filter(Objects::nonNull)
+                        .filter(test -> test.getSourceType() != null
+                                && test.getSourceType() != TestSourceType.SIMULATOR
+                                && test.getSourceType() != TestSourceType.UNVERIFIED_API)
+                        .filter(test -> !test.isOffloaded())
+                        .filter(test -> test.getModel() != null && test.getGpu() != null)
+                        .toList();
+
         if (!Boolean.TRUE.equals(request.load().autoBatch())) {
-            return calculateForBatch(request, model, gpus, platforms, settings, costItems, benchmarkTests);
+            return calculateForBatch(request, model, gpus, platforms, settings, costItems, eligibleTests, null, true);
+        }
+
+        boolean throttle = gpus != null && gpus.size() > 1;
+        boolean acquired = false;
+        if (throttle) {
+            try {
+                CALC_SEMAPHORE.acquire();
+                acquired = true;
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Расчёт прерван", ex);
+            }
+        }
+        try {
+            return calculateAutoBatchCore(request, model, gpus, platforms, settings, costItems, eligibleTests, candidateLimit);
+        } finally {
+            if (acquired) {
+                CALC_SEMAPHORE.release();
+            }
+        }
+    }
+
+    private CalculationData calculateAutoBatchCore(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems,
+            List<BenchmarkTest> eligibleTests,
+            Integer candidateLimit
+    ) {
+        PreparedCatalog prepared = prepareCatalog(request, model, gpus, platforms, eligibleTests, true);
+        List<Integer> sizes = batchSizes(request.load().totalSessions());
+        int smallestSessions = sizes.getLast();
+
+        // Быстрый путь для NEW_SELECTION: в переборе батчей считаем только TCO/CAPEX/серверы,
+        // а полные ResultDto + CandidateDto строим один раз только для финальных пар (GPU × платформа).
+        if (canUseFastBatchScoring(request, prepared, settings)) {
+            List<FastBatchRun> runs;
+            if (sizes.size() <= 1) {
+                runs = List.of(evaluateFastBatch(
+                        withSessions(request, sizes.getFirst()), model, prepared, settings, costItems, true));
+            } else {
+                List<CompletableFuture<FastBatchRun>> futures = new ArrayList<>(sizes.size());
+                for (int sessions : sizes) {
+                    boolean collectRej = sessions == smallestSessions;
+                    CalculationRequestDto batchReq = withSessions(request, sessions);
+                    futures.add(CompletableFuture.supplyAsync(
+                            () -> evaluateFastBatch(batchReq, model, prepared, settings, costItems, collectRej),
+                            BATCH_EXECUTOR));
+                }
+                runs = joinFutures(futures);
+            }
+
+            Map<String, FastBatchCandidate> bestByPair = new LinkedHashMap<>();
+            FastBatchRun bestRun = null;
+            FastBatchRun smallestBatchRun = null;
+            for (FastBatchRun run : runs) {
+                for (Map.Entry<String, FastBatchCandidate> entry : run.bestByPair().entrySet()) {
+                    bestByPair.merge(entry.getKey(), entry.getValue(),
+                            (current, next) -> safeTco(next.totalTcoRub()).compareTo(safeTco(current.totalTcoRub())) < 0 ? next : current);
+                }
+                if (run.best() != null && (bestRun == null
+                        || safeTco(run.best().totalTcoRub()).compareTo(safeTco(bestRun.best().totalTcoRub())) < 0)) {
+                    bestRun = run;
+                }
+                smallestBatchRun = run;
+            }
+
+            List<FastBatchCandidate> winners = new ArrayList<>(bestByPair.values());
+            winners.sort(Comparator.comparing((FastBatchCandidate item) -> safeTco(item.totalTcoRub())));
+
+            List<CalculationResponseDto.RejectedCandidateDto> rejected = smallestBatchRun == null
+                    ? List.of()
+                    : smallestBatchRun.rejected().stream()
+                            .filter(item -> !bestByPair.containsKey(pairKey(item.gpuId(), item.platformId())))
+                            .toList();
+            int fullCandidates = winners.size();
+            int fullRejected = rejected.size();
+
+            if (bestRun == null) {
+                List<CalculationResponseDto.RejectedCandidateDto> slicedRejected =
+                        candidateLimit != null && candidateLimit > 0 && rejected.size() > candidateLimit
+                                ? List.copyOf(rejected.subList(0, candidateLimit))
+                                : rejected;
+                return new CalculationData(
+                        null,
+                        List.of(),
+                        slicedRejected,
+                        buildEmptyOrDiagnosticResult(smallestBatchRun, request, model, settings, costItems),
+                        fullCandidates,
+                        fullRejected
+                );
+            }
+
+            if (candidateLimit != null && candidateLimit > 0 && winners.size() > candidateLimit) {
+                Set<Integer> chosenIndices = new LinkedHashSet<>();
+                Set<String> seenGpus = new HashSet<>();
+                for (int i = 0; i < winners.size() && chosenIndices.size() < candidateLimit; i++) {
+                    FastBatchCandidate w = winners.get(i);
+                    String gpuKey = CalculationResponseDto.gpuIdentityKey(w.gpu().getId(), w.gpu().getName(), i);
+                    if (seenGpus.add(gpuKey)) {
+                        chosenIndices.add(i);
+                    }
+                }
+                for (int i = 0; i < winners.size() && chosenIndices.size() < candidateLimit; i++) {
+                    chosenIndices.add(i);
+                }
+                List<Integer> sortedIndices = new ArrayList<>(chosenIndices);
+                Collections.sort(sortedIndices);
+                List<FastBatchCandidate> selectedWinners = new ArrayList<>(sortedIndices.size());
+                for (int idx : sortedIndices) {
+                    selectedWinners.add(winners.get(idx));
+                }
+                Map<FastBatchCandidate, EvaluatedConfiguration> materialized = materializeFastCandidates(
+                        selectedWinners, bestRun.best(), model, settings, costItems);
+                List<CalculationResponseDto.CandidateDto> candidates = new ArrayList<>(sortedIndices.size());
+                for (int idx : sortedIndices) {
+                    candidates.add(materialized.get(winners.get(idx)).candidate().withCandidateIndex(idx));
+                }
+                List<CalculationResponseDto.RejectedCandidateDto> slicedRejected = rejected.size() > candidateLimit
+                        ? List.copyOf(rejected.subList(0, candidateLimit))
+                        : rejected;
+                EvaluatedConfiguration selectedEval = materialized.get(bestRun.best());
+                Supplier<DeferredFullBundle> deferredSupplier = () -> {
+                    List<FastBatchCandidate> remaining = new ArrayList<>(Math.max(0, winners.size() - selectedWinners.size()));
+                    for (FastBatchCandidate winner : winners) {
+                        if (!materialized.containsKey(winner)) {
+                            remaining.add(winner);
+                        }
+                    }
+                    Map<FastBatchCandidate, EvaluatedConfiguration> restMap = remaining.isEmpty()
+                            ? Map.of()
+                            : materializeFastCandidates(remaining, null, model, settings, costItems);
+                    List<CalculationResponseDto.CandidateDto> allIndexed = new ArrayList<>(winners.size());
+                    for (int i = 0; i < winners.size(); i++) {
+                        FastBatchCandidate w = winners.get(i);
+                        EvaluatedConfiguration ev = materialized.get(w);
+                        if (ev == null) {
+                            ev = restMap.get(w);
+                        }
+                        allIndexed.add(ev.candidate().withCandidateIndex(i));
+                    }
+                    return new DeferredFullBundle(List.copyOf(allIndexed), rejected);
+                };
+                return new CalculationData(
+                        selectedEval.candidate(), candidates, slicedRejected, selectedEval.result(),
+                        fullCandidates, fullRejected, deferredSupplier);
+            }
+
+            Map<FastBatchCandidate, EvaluatedConfiguration> materialized = materializeFastCandidates(
+                    winners, bestRun.best(), model, settings, costItems);
+
+            List<CalculationResponseDto.CandidateDto> candidates = new ArrayList<>(winners.size());
+            for (FastBatchCandidate winner : winners) {
+                candidates.add(materialized.get(winner).candidate());
+            }
+            EvaluatedConfiguration selectedEval = materialized.get(bestRun.best());
+            return new CalculationData(
+                    selectedEval.candidate(), candidates, rejected, selectedEval.result(), fullCandidates, fullRejected);
+        }
+
+        List<CalculationData> runs;
+        if (sizes.size() <= 1) {
+            runs = List.of(calculateForBatch(
+                    withSessions(request, sizes.getFirst()), model, gpus, platforms, settings, costItems, eligibleTests, prepared, true));
+        } else {
+            List<CompletableFuture<CalculationData>> futures = new ArrayList<>(sizes.size());
+            for (int sessions : sizes) {
+                boolean collectRej = sessions == smallestSessions;
+                CalculationRequestDto batchReq = withSessions(request, sessions);
+                PreparedCatalog batchPrepared = collectRej
+                        ? prepared
+                        : new PreparedCatalog(
+                                prepared.filteredGpus(),
+                                prepared.gpuByName(),
+                                prepared.filteredPlatforms(),
+                                prepared.platformsByFormFactor(),
+                                List.of(),
+                                prepared.testsByGpuId());
+                futures.add(CompletableFuture.supplyAsync(
+                        () -> calculateForBatch(batchReq, model, gpus, platforms, settings, costItems, eligibleTests, batchPrepared, collectRej),
+                        BATCH_EXECUTOR));
+            }
+            runs = joinFutures(futures);
         }
 
         Map<String, CalculationResponseDto.CandidateDto> bestByPair = new LinkedHashMap<>();
         CalculationData bestRun = null;
         CalculationData smallestBatchRun = null;
 
-        for (int sessions : batchSizes(request.load().totalSessions())) {
-            CalculationRequestDto batchRequest = new CalculationRequestDto(
-                    request.scenario(), request.model(), request.weightsPrecision(), request.kvPrecision(),
-                    request.load().withSessionsPerCopy(sessions), request.equipment(),
-                    request.gpuId(), request.platformId(), request.configurationId(),
-                    request.author(), request.comment());
-            CalculationData run = calculateForBatch(batchRequest, model, gpus, platforms, settings, costItems, benchmarkTests);
-
+        for (CalculationData run : runs) {
             for (CalculationResponseDto.CandidateDto candidate : run.candidates()) {
                 bestByPair.merge(pairKey(candidate.gpuId(), candidate.platformId()), candidate,
                         (current, next) -> tco(next).compareTo(tco(current)) < 0 ? next : current);
@@ -556,6 +984,14 @@ public class CalculationExecutionService {
                 : new CalculationData(bestRun.selected(), candidates, rejected, bestRun.result());
     }
 
+    private static CalculationRequestDto withSessions(CalculationRequestDto request, int sessions) {
+        return new CalculationRequestDto(
+                request.scenario(), request.model(), request.weightsPrecision(), request.kvPrecision(),
+                request.load().withSessionsPerCopy(sessions), request.equipment(),
+                request.gpuId(), request.platformId(), request.configurationId(),
+                request.author(), request.comment());
+    }
+
     /** Размеры батча для перебора: все сессии, их половины до одной и степени двойки, по убыванию. */
     static List<Integer> batchSizes(int totalSessions) {
         java.util.TreeSet<Integer> sizes = new java.util.TreeSet<>(Comparator.reverseOrder());
@@ -577,6 +1013,564 @@ public class CalculationExecutionService {
         return candidate.totalTcoRub() == null ? BigDecimal.valueOf(Long.MAX_VALUE) : candidate.totalTcoRub();
     }
 
+    private static BigDecimal safeTco(BigDecimal value) {
+        return value == null ? BigDecimal.valueOf(Long.MAX_VALUE) : value;
+    }
+
+    private static <T> List<T> joinFutures(List<CompletableFuture<T>> futures) {
+        List<T> results = new ArrayList<>(futures.size());
+        for (CompletableFuture<T> future : futures) {
+            try {
+                results.add(future.join());
+            } catch (CompletionException ex) {
+                Throwable cause = ex.getCause();
+                if (cause instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw ex;
+            }
+        }
+        return results;
+    }
+
+    private static Long gpuCacheKey(Gpu gpu) {
+        return gpu.getId() != null ? gpu.getId() : (long) System.identityHashCode(gpu);
+    }
+
+    private PreparedCatalog prepareCatalog(
+            CalculationRequestDto request,
+            AiModel model,
+            List<Gpu> gpus,
+            List<ServerPlatform> platforms,
+            List<BenchmarkTest> eligibleTests,
+            boolean collectInitialRejections
+    ) {
+        validateModelForCalculation(model);
+        List<Gpu> selectedGpus = gpus.stream()
+                .filter(gpu -> request.gpuId() == null || request.gpuId().equals(gpu.getId()))
+                .toList();
+        if (request.gpuId() != null && selectedGpus.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Указанная GPU не найдена");
+        }
+
+        List<CalculationResponseDto.RejectedCandidateDto> rejected = new ArrayList<>();
+        List<Gpu> filteredGpus = new ArrayList<>(selectedGpus.size());
+        Map<String, Gpu> gpuByName = new HashMap<>(selectedGpus.size() * 2);
+
+        for (Gpu gpu : selectedGpus) {
+            String error = getGpuDataError(
+                    gpu,
+                    request.weightsPrecision(),
+                    request.scenario() != CalculationRequestDto.Scenario.OWN_EQUIPMENT
+            );
+            if (error != null) {
+                if (collectInitialRejections) {
+                    String code = error.contains("не поддерживает точность") ? "UNSUPPORTED_PRECISION" : "MISSING_GPU_DATA";
+                    rejected.add(new CalculationResponseDto.RejectedCandidateDto(
+                            gpu.getId(), gpu.getName(), null, null, null, code, error, null, null));
+                }
+                continue;
+            }
+            filteredGpus.add(gpu);
+            if (gpu.getName() != null) {
+                gpuByName.putIfAbsent(gpu.getName().toLowerCase(Locale.ROOT), gpu);
+            }
+        }
+
+        List<ServerPlatform> selectedPlatforms;
+        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT && request.platformId() == null) {
+            selectedPlatforms = List.of();
+        } else {
+            selectedPlatforms = platforms.stream()
+                    .filter(platform -> request.platformId() == null || request.platformId().equals(platform.getId()))
+                    .toList();
+        }
+
+        if (request.platformId() != null && selectedPlatforms.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Указанная серверная платформа не найдена");
+        }
+
+        List<ServerPlatform> filteredPlatforms = new ArrayList<>(selectedPlatforms.size());
+        Map<String, List<ServerPlatform>> platformsByFormFactor = new HashMap<>();
+        for (ServerPlatform platform : selectedPlatforms) {
+            String error = getPlatformDataError(platform);
+            if (error != null) {
+                if (collectInitialRejections) {
+                    for (Gpu gpu : filteredGpus) {
+                        rejected.add(new CalculationResponseDto.RejectedCandidateDto(
+                                gpu.getId(), gpu.getName(), platform.getId(), platform.getName(),
+                                null, "MISSING_PLATFORM_DATA", error, null, null));
+                    }
+                }
+                continue;
+            }
+            filteredPlatforms.add(platform);
+            String ff = normalizeFormFactor(platform.getGpuFormFactor());
+            if (ff != null) {
+                platformsByFormFactor.computeIfAbsent(ff, ignored -> new ArrayList<>()).add(platform);
+            }
+        }
+
+        Map<Long, List<BenchmarkTest>> testsByGpuId = new HashMap<>();
+        if (eligibleTests != null) {
+            for (BenchmarkTest test : eligibleTests) {
+                if (test != null && test.getGpu() != null) {
+                    testsByGpuId.computeIfAbsent(gpuCacheKey(test.getGpu()), ignored -> new ArrayList<>()).add(test);
+                }
+            }
+        }
+
+        return new PreparedCatalog(filteredGpus, gpuByName, filteredPlatforms, platformsByFormFactor, rejected, testsByGpuId);
+    }
+
+    private boolean canUseFastBatchScoring(
+            CalculationRequestDto request,
+            PreparedCatalog prepared,
+            Map<String, BigDecimal> settings
+    ) {
+        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT || prepared.filteredPlatforms().isEmpty()) {
+            return false;
+        }
+        try {
+            BigDecimal warrantyRate = setting(settings, new BigDecimal("0.10"), "warranty_rate", "warranty_percent");
+            if (warrantyRate.compareTo(BigDecimal.ONE) > 0) {
+                warrantyRate = warrantyRate.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
+            }
+            if (warrantyRate.signum() < 0) {
+                return false;
+            }
+            int horizonYears = setting(settings, BigDecimal.valueOf(5), "tco_horizon_years", "horizon_years").intValueExact();
+            if (horizonYears < 1) {
+                return false;
+            }
+            BigDecimal pue = requiredSetting(settings, "pue");
+            BigDecimal electricityTariff = requiredSetting(settings, "electricity_tariff", "electricity_tariff_rub_kwh");
+            return pue.signum() > 0 && electricityTariff.signum() >= 0;
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private FastBatchRun evaluateFastBatch(
+            CalculationRequestDto request,
+            AiModel model,
+            PreparedCatalog prepared,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems,
+            boolean collectRejections
+    ) {
+        MemoryCalculationRequest memoryRequest = toMemoryRequest(request, model);
+        GpuComparisonResult comparison = prepared.filteredGpus().isEmpty()
+                ? null
+                : memoryCalculationService.calculateSnapshotVariants(
+                        memoryRequest, model, prepared.filteredGpus(), settings);
+
+        BigDecimal reserveRate;
+        if (request.load().rpsReservePercent() != null) {
+            reserveRate = request.load().rpsReservePercent().divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
+        } else {
+            reserveRate = setting(settings, new BigDecimal("0.20"), "rps_reserve", "rps_reserve_percent");
+            if (reserveRate.compareTo(BigDecimal.ONE) > 0) {
+                reserveRate = reserveRate.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
+            }
+        }
+        boolean nPlusOneEnabled = request.load().nPlusOne() != null
+                ? request.load().nPlusOne()
+                : setting(settings, BigDecimal.ZERO, "n_plus_one", "n_plus_one_enabled").compareTo(BigDecimal.ZERO) != 0;
+        int reserveCopies = nPlusOneEnabled ? 1 : 0;
+        BigDecimal rackPowerLimitKw = request.load().rackPowerLimitKw() != null
+                ? request.load().rackPowerLimitKw()
+                : setting(settings, new BigDecimal("8"), "rack_power_limit_kw");
+        int usableRackUnits = setting(settings, new BigDecimal("42"), "rack_units")
+                .subtract(setting(settings, new BigDecimal("2"), "rack_reserved_units"))
+                .intValue();
+        BigDecimal warrantyRate = setting(settings, new BigDecimal("0.10"), "warranty_rate", "warranty_percent");
+        if (warrantyRate.compareTo(BigDecimal.ONE) > 0) {
+            warrantyRate = warrantyRate.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
+        }
+        int horizonYears = setting(settings, BigDecimal.valueOf(5), "tco_horizon_years", "horizon_years").intValueExact();
+        BigDecimal pue = requiredSetting(settings, "pue");
+        BigDecimal electricityTariff = requiredSetting(settings, "electricity_tariff", "electricity_tariff_rub_kwh");
+        BigDecimal electricityFactor = new BigDecimal("8760").multiply(pue).multiply(electricityTariff);
+        List<CostItem> enabledCostItems = costItems == null
+                ? List.of()
+                : costItems.stream().filter(item -> Boolean.TRUE.equals(item.getEnabled())).toList();
+
+        List<CalculationResponseDto.RejectedCandidateDto> rejected = collectRejections
+                ? new ArrayList<>(prepared.initialRejected())
+                : List.of();
+        List<FastBatchCandidate> accepted = new ArrayList<>();
+
+        MemoryCalculationResult bestMemoryDiagnostic = null;
+        ServerPlatform diagnosticPlatform = null;
+        CalculationResponseDto.ResultDto diagnosticResult = null;
+        Gpu diagnosticGpu = null;
+        Set<Long> checkedGpus = collectRejections ? new HashSet<>() : null;
+
+        if (comparison != null) {
+            BigDecimal thousand = new BigDecimal("1000");
+            BigDecimal targetRps = request.load().targetRps();
+            int copiesBySessions = divideCeiling(request.load().totalSessions(), request.load().sessionsPerCopy());
+
+            for (MemoryCalculationResult memoryResult : comparison.results()) {
+                Gpu gpu = memoryResult.gpuName() == null
+                        ? null
+                        : prepared.gpuByName().get(memoryResult.gpuName().toLowerCase(Locale.ROOT));
+                if (gpu == null) {
+                    gpu = findGpu(prepared.filteredGpus(), memoryResult.gpuName());
+                }
+                if (gpu == null) {
+                    continue;
+                }
+                boolean firstVariant = checkedGpus == null || checkedGpus.add(gpu.getId());
+
+                if (collectRejections && !memoryResult.fits() && memoryResult.requiredMemoryGb() != null
+                        && memoryResult.availableMemoryGb() != null) {
+                    if (bestMemoryDiagnostic == null
+                            || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) < 0) {
+                        bestMemoryDiagnostic = memoryResult;
+                        diagnosticGpu = gpu;
+                    }
+                }
+
+                List<ServerPlatform> compatiblePlatforms = findCompatiblePlatformsFast(
+                        gpu, MemoryCalculationResult.tensorParallelOf(memoryResult), prepared.platformsByFormFactor());
+
+                if (compatiblePlatforms.isEmpty()) {
+                    if (collectRejections && firstVariant) {
+                        rejected.add(new CalculationResponseDto.RejectedCandidateDto(
+                                gpu.getId(), gpu.getName(), null, null, memoryResult.selectedGpuCount(),
+                                "PLATFORM_NOT_FOUND", "Не найдена совместимая серверная платформа", null, null));
+                    }
+                    continue;
+                }
+
+                if (memoryResult.message() != null && (memoryResult.message().contains("не поддерживает точность")
+                        || memoryResult.message().contains("не указаны поддерживаемые точности"))) {
+                    if (collectRejections) {
+                        for (ServerPlatform platform : compatiblePlatforms) {
+                            rejected.add(toRejectedCandidate(
+                                    gpu, platform, memoryResult, "UNSUPPORTED_PRECISION", memoryResult.message()));
+                        }
+                    }
+                    continue;
+                }
+
+                List<BenchmarkTest> gpuTests = prepared.testsByGpuId().getOrDefault(gpuCacheKey(gpu), List.of());
+
+                if (!memoryResult.fits()) {
+                    if (collectRejections) {
+                        boolean computeDiagnostic = memoryResult.selectedGpuCount() != null
+                                && memoryResult.selectedGpuCount() > 0
+                                && (diagnosticResult == null
+                                || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) <= 0);
+                        BenchmarkCalibrationService.CalibrationResult diagnosticCalibration = computeDiagnostic
+                                ? calibratePerformance(model, gpu, request, memoryResult, gpuTests, settings)
+                                : null;
+                        for (ServerPlatform platform : compatiblePlatforms) {
+                            rejected.add(toRejectedCandidate(
+                                    gpu, platform, memoryResult, "MEMORY_NOT_FIT", memoryResult.message()));
+                            if (computeDiagnostic && (diagnosticResult == null
+                                    || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) <= 0)) {
+                                try {
+                                    diagnosticResult = buildResult(
+                                            request, memoryResult, gpu, platform, settings, costItems, diagnosticCalibration);
+                                    diagnosticPlatform = platform;
+                                } catch (ResponseStatusException exception) {
+                                    diagnosticResult = null;
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                BenchmarkCalibrationService.CalibrationResult calibration = calibratePerformance(
+                        model, gpu, request, memoryResult, gpuTests, settings);
+                String performanceRejection = performanceRejection(calibration, request, placementLabel(memoryResult));
+                if (performanceRejection != null) {
+                    if (collectRejections) {
+                        for (ServerPlatform platform : compatiblePlatforms) {
+                            rejected.add(toRejectedCandidate(
+                                    gpu, platform, memoryResult, "PERFORMANCE_NOT_FIT", performanceRejection));
+                        }
+                    }
+                    continue;
+                }
+
+                BigDecimal ttftSeconds = calibration.ttftMs() == null
+                        ? null
+                        : calibration.ttftMs().divide(thousand, 12, RoundingMode.HALF_UP);
+                BigDecimal tpotSeconds = calibration.tpotMs() == null
+                        ? null
+                        : calibration.tpotMs().divide(thousand, 12, RoundingMode.HALF_UP);
+                BigDecimal rpsPerCopy = null;
+                if (ttftSeconds != null && tpotSeconds != null
+                        && request.load().outputTokens() != null && request.load().sessionsPerCopy() != null) {
+                    BigDecimal reqTimeSec = ttftSeconds.add(tpotSeconds.multiply(BigDecimal.valueOf(request.load().outputTokens())));
+                    if (reqTimeSec.signum() > 0) {
+                        rpsPerCopy = BigDecimal.valueOf(request.load().sessionsPerCopy()).divide(reqTimeSec, 6, RoundingMode.HALF_UP);
+                    }
+                }
+
+                int copiesByRps = 0;
+                if (targetRps != null && targetRps.signum() > 0) {
+                    if (rpsPerCopy == null || rpsPerCopy.signum() <= 0) {
+                        if (collectRejections) {
+                            for (ServerPlatform platform : compatiblePlatforms) {
+                                rejected.add(toRejectedCandidate(
+                                        gpu, platform, memoryResult, "CALCULATION_ERROR",
+                                        "Невозможно рассчитать количество копий: производительность RPS не определена"));
+                            }
+                        }
+                        continue;
+                    }
+                    copiesByRps = divideCeiling(targetRps.multiply(BigDecimal.ONE.add(reserveRate)), rpsPerCopy);
+                }
+
+                int totalCopies = Math.addExact(Math.max(copiesBySessions, copiesByRps), reserveCopies);
+                int cardsPerCopy = memoryResult.selectedGpuCount();
+                int serversPerCopy = MemoryCalculationResult.stagesOf(memoryResult);
+                int cardsPerCopyInServer = cardsPerCopy / serversPerCopy;
+                int totalCards = Math.multiplyExact(totalCopies, cardsPerCopy);
+                BigDecimal gpuPowerW = decimalObject(gpu.getPowerW());
+                BigDecimal gpuPrice = decimalObject(gpu.getPriceRub());
+
+                if (gpuPowerW == null || gpuPowerW.signum() <= 0 || gpuPrice == null || gpuPrice.signum() < 0) {
+                    if (collectRejections) {
+                        String err = (gpuPowerW == null || gpuPowerW.signum() <= 0)
+                                ? "В каталоге GPU не указана корректная мощность видеокарты"
+                                : "Не указана корректная цена GPU";
+                        for (ServerPlatform platform : compatiblePlatforms) {
+                            rejected.add(toRejectedCandidate(gpu, platform, memoryResult, "CALCULATION_ERROR", err));
+                        }
+                    }
+                    continue;
+                }
+
+                BigDecimal gpuTotalPower = gpuPowerW.multiply(BigDecimal.valueOf(totalCards));
+                BigDecimal gpuCapex = gpuPrice.multiply(BigDecimal.valueOf(totalCards));
+
+                for (ServerPlatform platform : compatiblePlatforms) {
+                    int cardsPerServer = platform.getGpuSlots();
+                    if (cardsPerServer < cardsPerCopyInServer) {
+                        if (collectRejections) {
+                            rejected.add(toRejectedCandidate(gpu, platform, memoryResult, "CALCULATION_ERROR",
+                                    "На одном сервере недостаточно GPU для размещения одной копии модели"));
+                        }
+                        continue;
+                    }
+                    int copiesPerServer = serversPerCopy > 1 ? 1 : cardsPerServer / cardsPerCopy;
+                    int servers = serversPerCopy > 1
+                            ? Math.multiplyExact(totalCopies, serversPerCopy)
+                            : divideCeiling(BigDecimal.valueOf(totalCopies), BigDecimal.valueOf(copiesPerServer));
+
+                    BigDecimal cpuPower = BigDecimal.valueOf((long) platform.getCpuCount() * platform.getCpuTdpW());
+                    BigDecimal otherPower = BigDecimal.valueOf(platform.getOtherPowerW());
+                    BigDecimal nonGpuServerPower = cpuPower.add(otherPower);
+                    BigDecimal serverPowerKw = gpuPowerW.multiply(BigDecimal.valueOf(cardsPerServer))
+                            .add(nonGpuServerPower)
+                            .divide(thousand, 6, RoundingMode.HALF_UP);
+                    if (serverPowerKw.compareTo(rackPowerLimitKw) > 0) {
+                        if (collectRejections) {
+                            rejected.add(toRejectedCandidate(gpu, platform, memoryResult, "CALCULATION_ERROR",
+                                    "Мощность одного сервера (" + serverPowerKw + " кВт) превышает лимит стойки (" + rackPowerLimitKw + " кВт)"));
+                        }
+                        continue;
+                    }
+                    int serversPerRackByPower = rackPowerLimitKw.divideToIntegralValue(serverPowerKw).intValue();
+                    if (serversPerRackByPower <= 0) {
+                        if (collectRejections) {
+                            rejected.add(toRejectedCandidate(gpu, platform, memoryResult, "CALCULATION_ERROR",
+                                    "Невозможно разместить сервер в стойке с заданным лимитом мощности"));
+                        }
+                        continue;
+                    }
+                    int serverHeightU = platform.getHeightU() == null
+                            ? estimateServerHeightU(platform, cardsPerServer)
+                            : platform.getHeightU();
+                    int serversPerRackBySpace = usableRackUnits / serverHeightU;
+                    if (serversPerRackBySpace <= 0) {
+                        if (collectRejections) {
+                            rejected.add(toRejectedCandidate(gpu, platform, memoryResult, "CALCULATION_ERROR",
+                                    "Сервер высотой " + serverHeightU + "U не помещается в стойку: под серверы в ней " + usableRackUnits + "U"));
+                        }
+                        continue;
+                    }
+
+                    int serversPerRack = Math.min(serversPerRackByPower, serversPerRackBySpace);
+                    int racks = divideCeiling(BigDecimal.valueOf(servers), BigDecimal.valueOf(serversPerRack));
+
+                    BigDecimal totalPowerKw = gpuTotalPower
+                            .add(nonGpuServerPower.multiply(BigDecimal.valueOf(servers)))
+                            .divide(thousand, 6, RoundingMode.HALF_UP);
+                    BigDecimal capex = gpuCapex.add(platform.getPriceWithoutGpuRub().multiply(BigDecimal.valueOf(servers)));
+                    BigDecimal electricityPerYear = totalPowerKw.multiply(electricityFactor);
+                    BigDecimal warrantyPerYear = capex.multiply(warrantyRate);
+                    BigDecimal otherCostsPerYear = BigDecimal.ZERO;
+                    for (CostItem item : enabledCostItems) {
+                        otherCostsPerYear = otherCostsPerYear.add(calculateCostItemPerYear(item, capex, servers, racks));
+                    }
+                    BigDecimal rawTco = capex
+                            .add(electricityPerYear.multiply(BigDecimal.valueOf(horizonYears)))
+                            .add(horizonYears > 1
+                                    ? warrantyPerYear.multiply(BigDecimal.valueOf(horizonYears - 1L))
+                                    : BigDecimal.ZERO)
+                            .add(otherCostsPerYear.multiply(BigDecimal.valueOf(horizonYears)));
+                    BigDecimal totalTcoRub = money(rawTco);
+                    BigDecimal capexRub = money(capex);
+
+                    accepted.add(new FastBatchCandidate(
+                            request.load().sessionsPerCopy(),
+                            request,
+                            memoryResult,
+                            gpu,
+                            platform,
+                            calibration,
+                            totalTcoRub,
+                            servers,
+                            capexRub
+                    ));
+                }
+            }
+        }
+
+        accepted.sort(
+                Comparator
+                        .comparing(FastBatchCandidate::totalTcoRub)
+                        .thenComparingInt(FastBatchCandidate::servers)
+                        .thenComparing(FastBatchCandidate::capexRub)
+        );
+
+        Map<String, FastBatchCandidate> bestByPair = new LinkedHashMap<>();
+        for (FastBatchCandidate option : accepted) {
+            bestByPair.putIfAbsent(pairKey(option.gpu().getId(), option.platform().getId()), option);
+        }
+        if (collectRejections && !bestByPair.isEmpty()) {
+            rejected.removeIf(item -> bestByPair.containsKey(pairKey(item.gpuId(), item.platformId())));
+        }
+
+        FastBatchCandidate best = accepted.isEmpty() ? null : accepted.getFirst();
+        return new FastBatchRun(
+                request,
+                best,
+                bestByPair,
+                rejected,
+                bestMemoryDiagnostic,
+                diagnosticPlatform,
+                diagnosticResult,
+                diagnosticGpu
+        );
+    }
+
+    private Map<FastBatchCandidate, EvaluatedConfiguration> materializeFastCandidates(
+            List<FastBatchCandidate> winners,
+            FastBatchCandidate overallBest,
+            AiModel model,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems
+    ) {
+        List<FastBatchCandidate> toBuild = new ArrayList<>(winners.size() + 1);
+        Set<FastBatchCandidate> identitySet = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (FastBatchCandidate item : winners) {
+            if (identitySet.add(item)) {
+                toBuild.add(item);
+            }
+        }
+        if (overallBest != null && identitySet.add(overallBest)) {
+            toBuild.add(overallBest);
+        }
+
+        Map<FastBatchCandidate, EvaluatedConfiguration> resultMap = new IdentityHashMap<>(toBuild.size() * 2);
+        if (toBuild.size() <= 120) {
+            for (FastBatchCandidate item : toBuild) {
+                resultMap.put(item, buildEvaluated(item, model, settings, costItems));
+            }
+            return resultMap;
+        }
+
+        int workers = Math.min(4, Runtime.getRuntime().availableProcessors());
+        int chunkSize = Math.max(1, (toBuild.size() + workers - 1) / workers);
+        List<CompletableFuture<List<Map.Entry<FastBatchCandidate, EvaluatedConfiguration>>>> futures = new ArrayList<>();
+        for (int start = 0; start < toBuild.size(); start += chunkSize) {
+            int end = Math.min(toBuild.size(), start + chunkSize);
+            List<FastBatchCandidate> slice = toBuild.subList(start, end);
+            futures.add(CompletableFuture.supplyAsync(() -> {
+                List<Map.Entry<FastBatchCandidate, EvaluatedConfiguration>> built = new ArrayList<>(slice.size());
+                for (FastBatchCandidate item : slice) {
+                    built.add(Map.entry(item, buildEvaluated(item, model, settings, costItems)));
+                }
+                return built;
+            }, BATCH_EXECUTOR));
+        }
+        for (List<Map.Entry<FastBatchCandidate, EvaluatedConfiguration>> chunk : joinFutures(futures)) {
+            for (Map.Entry<FastBatchCandidate, EvaluatedConfiguration> entry : chunk) {
+                resultMap.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return resultMap;
+    }
+
+    private EvaluatedConfiguration buildEvaluated(
+            FastBatchCandidate item,
+            AiModel model,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems
+    ) {
+        CalculationResponseDto.ResultDto res = buildResult(
+                item.batchRequest(), item.memoryResult(), item.gpu(), item.platform(), settings, costItems, item.calibration());
+        CalculationResponseDto.CandidateDto candidate = toCandidate(
+                model, item.gpu(), item.platform(), item.memoryResult(), res, item.batchSessions());
+        return new EvaluatedConfiguration(item.memoryResult(), item.gpu(), item.platform(), candidate, res);
+    }
+
+    private CalculationResponseDto.ResultDto buildEmptyOrDiagnosticResult(
+            FastBatchRun run,
+            CalculationRequestDto request,
+            AiModel model,
+            Map<String, BigDecimal> settings,
+            List<CostItem> costItems
+    ) {
+        CalculationResponseDto.ResultDto finalResult;
+        if (run != null && run.diagnosticResult() != null) {
+            finalResult = run.diagnosticResult();
+        } else if (run != null && run.bestMemoryDiagnostic() != null) {
+            finalResult = buildMemoryDiagnosticResult(request, run.bestMemoryDiagnostic());
+        } else {
+            finalResult = buildResult(request, null, null, null, settings, costItems, null);
+        }
+        if (run != null && run.diagnosticGpu() != null) {
+            CalculationResponseDto.MemoryAlternativesDto alternatives =
+                    calculateMemoryAlternatives(request, model, run.diagnosticGpu(), settings);
+            finalResult = new CalculationResponseDto.ResultDto(
+                    finalResult.memory(), finalResult.performance(), finalResult.placement(),
+                    finalResult.cost(), finalResult.yearlyCosts(), finalResult.warnings(), alternatives);
+        }
+        return finalResult;
+    }
+
+    private List<ServerPlatform> findCompatiblePlatformsFast(
+            Gpu gpu,
+            int requiredGpuSlots,
+            Map<String, List<ServerPlatform>> platformsByFormFactor
+    ) {
+        String gpuFormFactor = normalizeFormFactor(gpu.getFormFactor());
+        if (gpuFormFactor == null) {
+            return List.of();
+        }
+        List<ServerPlatform> byFf = platformsByFormFactor.get(gpuFormFactor);
+        if (byFf == null || byFf.isEmpty()) {
+            return List.of();
+        }
+        List<ServerPlatform> result = new ArrayList<>(byFf.size());
+        for (ServerPlatform platform : byFf) {
+            if (platform.getGpuSlots() != null && platform.getGpuSlots() >= requiredGpuSlots) {
+                result.add(platform);
+            }
+        }
+        return result;
+    }
+
     /** Расчёт всех кандидатов при одном батче (request.load().sessionsPerCopy()). */
     private CalculationData calculateForBatch(
             CalculationRequestDto request,
@@ -585,94 +1579,26 @@ public class CalculationExecutionService {
             List<ServerPlatform> platforms,
             Map<String, BigDecimal> settings,
             List<CostItem> costItems,
-            List<BenchmarkTest> benchmarkTests
+            List<BenchmarkTest> eligibleTests,
+            PreparedCatalog precomputed,
+            boolean collectRejections
     ) {
-        validateModelForCalculation(model);
-        List<Gpu> selectedGpus = gpus.stream().filter(gpu -> request.gpuId() == null || request.gpuId().equals(gpu.getId())).toList();
-        if (request.gpuId() != null && selectedGpus.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Указанная GPU не найдена");
-        }
+        PreparedCatalog catalog = precomputed != null
+                ? precomputed
+                : prepareCatalog(request, model, gpus, platforms, eligibleTests, collectRejections);
 
-        List<CalculationResponseDto.RejectedCandidateDto> rejected = new ArrayList<>();
-
-        List<Gpu> filteredGpus = new ArrayList<>();
-
-        for (Gpu gpu : selectedGpus) {
-
-            // Своё оборудование уже куплено: цена карты нужна, только если придётся докупать (проверка – в CAPEX)
-            String error = getGpuDataError(
-                    gpu,
-                    request.weightsPrecision(),
-                    request.scenario() != CalculationRequestDto.Scenario.OWN_EQUIPMENT
-            );
-
-            if (error != null) {
-                String code = error.contains("не поддерживает точность") ? "UNSUPPORTED_PRECISION" : "MISSING_GPU_DATA";
-
-                rejected.add(new CalculationResponseDto.RejectedCandidateDto(
-                        gpu.getId(),
-                        gpu.getName(),
-                        null,
-                        null,
-                        null,
-                        code,
-                        error,
-                        null,
-                        null
-                ));
-                continue;
-            }
-
-            filteredGpus.add(gpu);
-        }
-
-        List<ServerPlatform> selectedPlatforms;
-
-        if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT && request.platformId() == null) {
-            selectedPlatforms = List.of();
-        } else {
-            selectedPlatforms = platforms.stream().filter(platform -> request.platformId() == null || request.platformId().equals(platform.getId())).toList();
-        }
-
-        if (request.platformId() != null && selectedPlatforms.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Указанная серверная платформа не найдена");
-        }
-
-        List<ServerPlatform> filteredPlatforms = new ArrayList<>();
-
-        for (ServerPlatform platform : selectedPlatforms) {
-
-            String error = getPlatformDataError(platform);
-
-            if (error != null) {
-                for (Gpu gpu : filteredGpus) {
-                    rejected.add(new CalculationResponseDto.RejectedCandidateDto(
-                            gpu.getId(),
-                            gpu.getName(),
-                            platform.getId(),
-                            platform.getName(),
-                            null,
-                            "MISSING_PLATFORM_DATA",
-                            error,
-                            null,
-                            null
-                    ));
-                }
-
-                continue;
-            }
-
-            filteredPlatforms.add(platform);
-        }
+        List<CalculationResponseDto.RejectedCandidateDto> rejected = collectRejections
+                ? new ArrayList<>(catalog.initialRejected())
+                : List.of();
 
         MemoryCalculationRequest memoryRequest = toMemoryRequest(request, model);
 
-        GpuComparisonResult comparison = filteredGpus.isEmpty()
+        GpuComparisonResult comparison = catalog.filteredGpus().isEmpty()
                 ? null
                 : memoryCalculationService.calculateSnapshotVariants(
                         memoryRequest,
                         model,
-                        filteredGpus,
+                        catalog.filteredGpus(),
                         settings
                 );
 
@@ -682,20 +1608,25 @@ public class CalculationExecutionService {
         ServerPlatform diagnosticPlatform = null;
         CalculationResponseDto.ResultDto diagnosticResult = null;
         Gpu diagnosticGpu = null;
-        Set<Long> checkedGpus = new HashSet<>();
+        Set<Long> checkedGpus = collectRejections ? new HashSet<>() : null;
 
         if (comparison != null) {
             for (MemoryCalculationResult memoryResult : comparison.results()) {
 
-                Gpu gpu = findGpu(filteredGpus, memoryResult.gpuName());
+                Gpu gpu = memoryResult.gpuName() == null
+                        ? null
+                        : catalog.gpuByName().get(memoryResult.gpuName().toLowerCase(Locale.ROOT));
+                if (gpu == null) {
+                    gpu = findGpu(catalog.filteredGpus(), memoryResult.gpuName());
+                }
 
                 if (gpu == null) {
                     continue;
                 }
-                boolean firstVariant = checkedGpus.add(gpu.getId());
+                boolean firstVariant = checkedGpus == null || checkedGpus.add(gpu.getId());
 
-                if (!memoryResult.fits() && memoryResult.requiredMemoryGb() != null && memoryResult.availableMemoryGb() != null) {
-                    if (bestMemoryDiagnostic == null || memoryResult.missingMemoryGb().compareTo( bestMemoryDiagnostic.missingMemoryGb()) < 0) {
+                if (collectRejections && !memoryResult.fits() && memoryResult.requiredMemoryGb() != null && memoryResult.availableMemoryGb() != null) {
+                    if (bestMemoryDiagnostic == null || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) < 0) {
                         bestMemoryDiagnostic = memoryResult;
                         diagnosticGpu = gpu;
                     }
@@ -704,15 +1635,16 @@ public class CalculationExecutionService {
                 List<ServerPlatform> compatiblePlatforms;
 
                 if (request.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT && request.platformId() == null) {
-                    compatiblePlatforms = new ArrayList<>();
+                    compatiblePlatforms = new ArrayList<>(1);
                     compatiblePlatforms.add(null);
                 } else {
                     // Платформе нужно столько слотов, сколько карт копии в одном сервере (у кластерной копии – TP)
-                    compatiblePlatforms = findCompatiblePlatforms(gpu, MemoryCalculationResult.tensorParallelOf(memoryResult), filteredPlatforms);
+                    compatiblePlatforms = findCompatiblePlatformsFast(
+                            gpu, MemoryCalculationResult.tensorParallelOf(memoryResult), catalog.platformsByFormFactor());
                 }
 
                 if (compatiblePlatforms.isEmpty()) {
-                    if (firstVariant) {
+                    if (collectRejections && firstVariant) {
                         rejected.add(new CalculationResponseDto.RejectedCandidateDto(
                                 gpu.getId(),
                                 gpu.getName(),
@@ -728,79 +1660,87 @@ public class CalculationExecutionService {
                     continue;
                 }
 
-                for (ServerPlatform platform : compatiblePlatforms) {
-
-                    if (memoryResult.message() != null && (memoryResult.message().contains("не поддерживает точность") || memoryResult.message().contains("не указаны поддерживаемые точности"))) {
-                        rejected.add(toRejectedCandidate(
-                                gpu,
-                                platform,
-                                memoryResult,
-                                "UNSUPPORTED_PRECISION",
-                                memoryResult.message()
-                        ));
-
-                        continue;
+                if (memoryResult.message() != null && (memoryResult.message().contains("не поддерживает точность") || memoryResult.message().contains("не указаны поддерживаемые точности"))) {
+                    if (collectRejections) {
+                        for (ServerPlatform platform : compatiblePlatforms) {
+                            rejected.add(toRejectedCandidate(
+                                    gpu,
+                                    platform,
+                                    memoryResult,
+                                    "UNSUPPORTED_PRECISION",
+                                    memoryResult.message()
+                            ));
+                        }
                     }
-                    if (!memoryResult.fits()) {
-                        rejected.add(toRejectedCandidate(
-                                gpu,
-                                platform,
-                                memoryResult,
-                                "MEMORY_NOT_FIT",
-                                memoryResult.message()
-                        ));
+                    continue;
+                }
 
-                        if (memoryResult.selectedGpuCount() != null && memoryResult.selectedGpuCount() > 0 && (diagnosticResult == null || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) <= 0)) {
-                            BenchmarkCalibrationService.CalibrationResult diagnosticCalibration =
-                                    calibratePerformance(
-                                            model,
-                                            gpu,
+                List<BenchmarkTest> gpuTests = catalog.testsByGpuId().getOrDefault(gpuCacheKey(gpu), List.of());
+
+                if (!memoryResult.fits()) {
+                    if (collectRejections) {
+                        boolean computeDiagnostic = memoryResult.selectedGpuCount() != null
+                                && memoryResult.selectedGpuCount() > 0
+                                && (diagnosticResult == null || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) <= 0);
+                        BenchmarkCalibrationService.CalibrationResult diagnosticCalibration = computeDiagnostic
+                                ? calibratePerformance(model, gpu, request, memoryResult, gpuTests, settings)
+                                : null;
+                        for (ServerPlatform platform : compatiblePlatforms) {
+                            rejected.add(toRejectedCandidate(
+                                    gpu,
+                                    platform,
+                                    memoryResult,
+                                    "MEMORY_NOT_FIT",
+                                    memoryResult.message()
+                            ));
+                            if (computeDiagnostic && (diagnosticResult == null || memoryResult.missingMemoryGb().compareTo(bestMemoryDiagnostic.missingMemoryGb()) <= 0)) {
+                                try {
+                                    diagnosticResult = buildResult(
                                             request,
                                             memoryResult,
-                                            benchmarkTests,
-                                            settings
+                                            gpu,
+                                            platform,
+                                            settings,
+                                            costItems,
+                                            diagnosticCalibration
                                     );
-
-                            try {
-                                diagnosticResult = buildResult(
-                                        request,
-                                        memoryResult,
-                                        gpu,
-                                        platform,
-                                        settings,
-                                        costItems,
-                                        diagnosticCalibration
-                                );
-
-                                diagnosticPlatform = platform;
-                            } catch (ResponseStatusException exception) {
-                                diagnosticResult = null;
+                                    diagnosticPlatform = platform;
+                                } catch (ResponseStatusException exception) {
+                                    diagnosticResult = null;
+                                }
                             }
                         }
-                        continue;
                     }
+                    continue;
+                }
 
-                    BenchmarkCalibrationService.CalibrationResult calibration = calibratePerformance(
-                            model,
-                            gpu,
-                            request,
-                            memoryResult,
-                            benchmarkTests,
-                            settings
-                    );
+                // Калибровка скорости зависит от модели, GPU, TP и нагрузки, но не от шасси платформы
+                BenchmarkCalibrationService.CalibrationResult calibration = calibratePerformance(
+                        model,
+                        gpu,
+                        request,
+                        memoryResult,
+                        gpuTests,
+                        settings
+                );
 
-                    String performanceRejection = performanceRejection(calibration, request, placementLabel(memoryResult));
-                    if (performanceRejection != null) {
-                        rejected.add(toRejectedCandidate(
-                                gpu,
-                                platform,
-                                memoryResult,
-                                "PERFORMANCE_NOT_FIT",
-                                performanceRejection
-                        ));
-                        continue;
+                String performanceRejection = performanceRejection(calibration, request, placementLabel(memoryResult));
+                if (performanceRejection != null) {
+                    if (collectRejections) {
+                        for (ServerPlatform platform : compatiblePlatforms) {
+                            rejected.add(toRejectedCandidate(
+                                    gpu,
+                                    platform,
+                                    memoryResult,
+                                    "PERFORMANCE_NOT_FIT",
+                                    performanceRejection
+                            ));
+                        }
                     }
+                    continue;
+                }
 
+                for (ServerPlatform platform : compatiblePlatforms) {
                     try {
                         CalculationResponseDto.ResultDto candidateResult =
                                 buildResult(
@@ -832,15 +1772,17 @@ public class CalculationExecutionService {
                         ));
 
                     } catch (ResponseStatusException exception) {
-                        rejected.add(toRejectedCandidate(
-                                gpu,
-                                platform,
-                                memoryResult,
-                                "CALCULATION_ERROR",
-                                exception.getReason() == null
-                                        ? exception.getMessage()
-                                        : exception.getReason()
-                        ));
+                        if (collectRejections) {
+                            rejected.add(toRejectedCandidate(
+                                    gpu,
+                                    platform,
+                                    memoryResult,
+                                    "CALCULATION_ERROR",
+                                    exception.getReason() == null
+                                            ? exception.getMessage()
+                                            : exception.getReason()
+                            ));
+                        }
                     }
                 }
             }
@@ -862,7 +1804,9 @@ public class CalculationExecutionService {
             bestByPair.putIfAbsent(pairKey(candidate.gpuId(), candidate.platformId()), candidate);
         }
         List<CalculationResponseDto.CandidateDto> candidates = List.copyOf(bestByPair.values());
-        rejected.removeIf(item -> bestByPair.containsKey(pairKey(item.gpuId(), item.platformId())));
+        if (collectRejections && !bestByPair.isEmpty()) {
+            rejected.removeIf(item -> bestByPair.containsKey(pairKey(item.gpuId(), item.platformId())));
+        }
 
         EvaluatedConfiguration best = accepted.isEmpty() ? null : accepted.getFirst();
 
@@ -2007,12 +2951,15 @@ public class CalculationExecutionService {
         if (formFactor == null || formFactor.isBlank()) {
             return null;
         }
-        String normalized = formFactor.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s;,_-]+", "");
-
-        if (normalized.startsWith("PCIE")) {
-            return "PCIE";
+        StringBuilder sb = new StringBuilder(formFactor.length());
+        for (int i = 0; i < formFactor.length(); i++) {
+            char c = formFactor.charAt(i);
+            if (!Character.isWhitespace(c) && c != ';' && c != ',' && c != '_' && c != '-') {
+                sb.append(Character.toUpperCase(c));
+            }
         }
-        return normalized;
+        String normalized = sb.toString();
+        return normalized.startsWith("PCIE") ? "PCIE" : normalized;
     }
     
     private ServerPlatform findCompatiblePlatform(Gpu gpu, int requiredGpuSlots, List<ServerPlatform> platforms) {

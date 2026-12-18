@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
@@ -40,8 +41,9 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class MemoryCalculationService {
+
+    private static final Pattern PRECISION_SPLIT = Pattern.compile("[,;/|\\s]+");
 
     private static final BigDecimal BILLION = new BigDecimal("1000000000");
     private static final BigDecimal THOUSAND = new BigDecimal("1000");
@@ -527,10 +529,12 @@ public class MemoryCalculationService {
         return best == 0 ? null : best;
     }
 
+    @Transactional(readOnly = true)
     public GpuComparisonResult calculateAll(MemoryCalculationRequest request) {
         return calculateAll(request, null);
     }
 
+    @Transactional(readOnly = true)
     public GpuComparisonResult calculateAll(MemoryCalculationRequest request, Map<String, BigDecimal> settings) {
         ModelParameters model = resolveModelParameters(request);
 
@@ -818,7 +822,7 @@ public class MemoryCalculationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В каталоге не указаны поддерживаемые точности модели");
         }
 
-        Set<String> available = Arrays.stream(model.getPrecisions().split("[,;/|\\s]+"))
+        Set<String> available = Arrays.stream(PRECISION_SPLIT.split(model.getPrecisions()))
                 .map(this::normalize)
                 .filter(value -> !value.isBlank())
                 .collect(Collectors.toSet());
@@ -840,7 +844,36 @@ public class MemoryCalculationService {
                 .replace(" ", "");
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, BigDecimal> loadCurrentSettings() {
+        Map<String, BigDecimal> map = new java.util.HashMap<>();
+        settingRepository.findAll().forEach(item -> {
+            if (item.getSettingKey() != null && item.getSettingValue() != null) {
+                map.put(item.getSettingKey(), item.getSettingValue());
+            }
+        });
+        SettingsVersion version = settingsVersionRepository.findTopByOrderByVersionNumberDesc().orElse(null);
+        if (version != null) {
+            for (SettingValue sv : settingValueRepository.findAllBySettingsVersionId(version.getId())) {
+                if (sv.getSettingKey() != null && sv.getValue() != null) {
+                    map.put(sv.getSettingKey(), sv.getValue());
+                }
+            }
+        }
+        return map;
+    }
+
+    @Transactional(readOnly = true)
     public MemoryCalculationResult calculateForModelAndGpu(MemoryCalculationRequest request, AiModel model, Gpu gpu) {
+        return calculateForModelAndGpu(request, model, gpu, loadCurrentSettings());
+    }
+
+    public MemoryCalculationResult calculateForModelAndGpu(
+            MemoryCalculationRequest request,
+            AiModel model,
+            Gpu gpu,
+            Map<String, BigDecimal> settings
+    ) {
         if (model == null || gpu == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Модель и GPU должны быть указаны");
         }
@@ -868,7 +901,7 @@ public class MemoryCalculationService {
                 model.getMaxContextTokens(),
                 model.getLayersCount()
         );
-        return calculateForGpu(calculationRequest, parameters, gpu, null, PlacementMode.CATALOG, false).getFirst();
+        return calculateForGpu(calculationRequest, parameters, gpu, settings, PlacementMode.CATALOG, false).getFirst();
     }
 
     private String resolveModelPrecision(AiModel model, String requested) {
@@ -879,7 +912,7 @@ public class MemoryCalculationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "В каталоге не указаны поддерживаемые точности модели");
         }
 
-        Set<String> available = Arrays.stream(model.getPrecisions().split("[,;/|\\s]+")).map(this::normalize).filter(value -> !value.isBlank()).collect(Collectors.toSet());
+        Set<String> available = Arrays.stream(PRECISION_SPLIT.split(model.getPrecisions())).map(this::normalize).filter(value -> !value.isBlank()).collect(Collectors.toSet());
         String normalizedRequested = normalize(requested);
 
         if (available.contains(normalizedRequested)) {
