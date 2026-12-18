@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 import { roleLabels } from '@/lib/role';
 import { useProfilePreferences } from '@/lib/profilePreferences';
@@ -189,12 +189,7 @@ export function Layout({ user }: { user: AuthUser }) {
                   Настройки
                 </span>
               </NavLink>
-              <NavLink
-                to="/users"
-                end
-                aria-label="Пользователи"
-                className={navLinkClass}
-              >
+              <NavLink to="/users" end aria-label="Пользователи" className={navLinkClass}>
                 <Users aria-hidden="true" className="size-[18px] shrink-0" />
                 <span className={mobileMenuOpen ? 'block lg:block' : 'inline md:hidden lg:block'}>
                   Пользователи
@@ -298,7 +293,9 @@ export function Layout({ user }: { user: AuthUser }) {
                   данные пользователей скрыты.
                 </p>
               )}
-              <Outlet context={outletContext} />
+              <Suspense fallback={null}>
+                <Outlet context={outletContext} />
+              </Suspense>
             </>
           )}
         </main>

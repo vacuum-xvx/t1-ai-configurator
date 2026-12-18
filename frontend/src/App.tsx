@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -13,20 +13,30 @@ import { Button } from '@/components/ui/button';
 import { Layout } from './components/ui/Layout';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import CalculatePage from './pages/CalculatePage';
-import CatalogPage from './pages/CatalogPage';
-import ComparePage, { SharedComparePage } from './pages/ComparePage';
-import { SharedResultPage, SharedTestPage } from './pages/SharedPages';
-import ComparisonHistoryPage from './pages/ComparisonHistoryPage';
-import HistoryPage from './pages/HistoryPage';
-import TestsPage from './pages/TestsPage';
-import StandsPage from './pages/StandsPage';
-import ResultPage from './pages/ResultPage';
 import LoginPage from './pages/LoginPage';
 import WelcomePage from './pages/WelcomePage';
-import SettingsPage from './pages/SettingPage';
-import UsersPage from './pages/UsersPage';
-import ProfilePage from './pages/ProfilePage';
-import ServicePage from './pages/ServicePage';
+
+// Остальные страницы грузятся при первом переходе на них: первый экран не ждёт весь сайт
+const CatalogPage = lazy(() => import('./pages/CatalogPage'));
+const ComparePage = lazy(() => import('./pages/ComparePage'));
+const SharedComparePage = lazy(() =>
+  import('./pages/ComparePage').then((m) => ({ default: m.SharedComparePage }))
+);
+const SharedResultPage = lazy(() =>
+  import('./pages/SharedPages').then((m) => ({ default: m.SharedResultPage }))
+);
+const SharedTestPage = lazy(() =>
+  import('./pages/SharedPages').then((m) => ({ default: m.SharedTestPage }))
+);
+const ComparisonHistoryPage = lazy(() => import('./pages/ComparisonHistoryPage'));
+const HistoryPage = lazy(() => import('./pages/HistoryPage'));
+const TestsPage = lazy(() => import('./pages/TestsPage'));
+const StandsPage = lazy(() => import('./pages/StandsPage'));
+const ResultPage = lazy(() => import('./pages/ResultPage'));
+const SettingsPage = lazy(() => import('./pages/SettingPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const ServicePage = lazy(() => import('./pages/ServicePage'));
 import { Toaster } from './components/ui/sonner';
 
 function LoginRoute() {
@@ -141,30 +151,32 @@ function App() {
   return (
     <TooltipProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginRoute />} />
-          {/* Без входа: сравнение, которым поделился автор */}
-          <Route path="/shared/compare/:token" element={<SharedComparePage />} />
-          <Route path="/shared/result/:token" element={<SharedResultPage />} />
-          <Route path="/shared/test/:token" element={<SharedTestPage />} />
-          <Route path="/" element={<AuthenticatedLayout />}>
-            <Route index element={<CalculatePage />} />
-            <Route path="welcome" element={<WelcomePage />} />
-            <Route path="own" element={<LegacyEquipmentRoute />} />
-            <Route path="compare" element={<ComparisonHistoryPage />} />
-            <Route path="compare/:comparisonId" element={<ComparePage />} />
-            <Route path="calculations/:calculationId/compare" element={<ComparePage />} />
-            <Route path="result" element={<ResultPage />} />
-            <Route path="history" element={<HistoryPage />} />
-            <Route path="catalog" element={<SearchDestination catalog />} />
-            <Route path="tests/:testId?" element={<TestsPage />} />
-            <Route path="stands" element={<SearchDestination />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="users" element={<UsersPage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="service" element={<ServicePage />} />
-          </Route>
-        </Routes>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/login" element={<LoginRoute />} />
+            {/* Без входа: сравнение, которым поделился автор */}
+            <Route path="/shared/compare/:token" element={<SharedComparePage />} />
+            <Route path="/shared/result/:token" element={<SharedResultPage />} />
+            <Route path="/shared/test/:token" element={<SharedTestPage />} />
+            <Route path="/" element={<AuthenticatedLayout />}>
+              <Route index element={<CalculatePage />} />
+              <Route path="welcome" element={<WelcomePage />} />
+              <Route path="own" element={<LegacyEquipmentRoute />} />
+              <Route path="compare" element={<ComparisonHistoryPage />} />
+              <Route path="compare/:comparisonId" element={<ComparePage />} />
+              <Route path="calculations/:calculationId/compare" element={<ComparePage />} />
+              <Route path="result" element={<ResultPage />} />
+              <Route path="history" element={<HistoryPage />} />
+              <Route path="catalog" element={<SearchDestination catalog />} />
+              <Route path="tests/:testId?" element={<TestsPage />} />
+              <Route path="stands" element={<SearchDestination />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="users" element={<UsersPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="service" element={<ServicePage />} />
+            </Route>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
       <Toaster position="bottom-right" richColors closeButton />
     </TooltipProvider>
