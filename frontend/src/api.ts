@@ -693,6 +693,15 @@ export const api = {
     request<void>('/' + kind + '/' + encodeURIComponent(id) + '/share', { method: 'DELETE' }),
   getPublicCalculation: (token: string, signal?: AbortSignal) =>
     request<CalculationResponse>('/public/calculations/' + encodeURIComponent(token), { signal }),
+  getPublicCalculationCandidates: (token: string, offset: number, signal?: AbortSignal) =>
+    request<CalculationCandidatesChunk>(
+      '/public/calculations/' +
+        encodeURIComponent(token) +
+        '/candidates?offset=' +
+        offset +
+        '&limit=1000',
+      { signal }
+    ),
   getPublicTest: (token: string, signal?: AbortSignal) =>
     request<BenchmarkTest>('/public/tests/' + encodeURIComponent(token), { signal }),
   getPublicComparison: (token: string, signal?: AbortSignal) =>

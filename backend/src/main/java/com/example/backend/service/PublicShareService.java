@@ -15,6 +15,7 @@ import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Calculation;
 import com.example.backend.repository.BenchmarkTestRepository;
+import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -57,7 +58,15 @@ public class PublicShareService {
     @Transactional(readOnly = true)
     public CalculationResponseDto calculationByToken(String token) {
         Calculation c = calculations.findByShareToken(valid(token)).orElseThrow(PublicComparisonService::linkNotWorking);
-        return calculationQueryService.getById(c.getId());
+        // Сразу – первые варианты (по одному на GPU), остальные страница догружает частями
+        return calculationQueryService.getById(c.getId(), CalculationCandidateStore.INLINE);
+    }
+
+    /** Следующая часть подходящих вариантов по публичной ссылке. Отброшенные публичной странице не нужны. */
+    @Transactional(readOnly = true)
+    public com.example.backend.dto.CalculationCandidatesPageDto calculationCandidatesByToken(String token, int offset, int limit) {
+        Calculation c = calculations.findByShareToken(valid(token)).orElseThrow(PublicComparisonService::linkNotWorking);
+        return calculationQueryService.getCandidates(c.getId(), offset, limit, false, 0);
     }
 
     // --- бенчмарк

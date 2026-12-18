@@ -48,6 +48,15 @@ public class PublicShareController {
         return shares.calculationByToken(token);
     }
 
+    @Operation(summary = "Часть вариантов расчёта по публичной ссылке", description = "Без входа. Догрузка после первых вариантов.")
+    @GetMapping("/public/calculations/{token}/candidates")
+    public com.example.backend.dto.CalculationCandidatesPageDto publicCalculationCandidates(
+            @PathVariable String token,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int offset,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "1000") int limit) {
+        return shares.calculationCandidatesByToken(token, offset, limit);
+    }
+
     @Operation(summary = "Токен ссылки на бенчмарк (null – доступа по ссылке нет)")
     @GetMapping("/tests/{id}/share")
     public ShareDto testShare(@PathVariable Long id) {

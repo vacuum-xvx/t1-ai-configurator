@@ -1,5 +1,5 @@
 // Публичные ссылки (ТЗ 4.3): результат расчёта и карточка бенчмарка без входа, только просмотр.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { api, getApiError } from '@/api';
 import type { BenchmarkTest, CalculationCandidate, CalculationResponse } from '@/api-types';
@@ -151,7 +151,8 @@ function Variants({ rows, best }: { rows: CalculationCandidate[]; best?: Calcula
         <h2 className="font-semibold">
           Все подходящие варианты{' '}
           <span className="font-normal text-muted-foreground">
-            · {isGrouped ? `${gpuGroups.length} GPU (${found.length} сборок)` : rows.length}, дешевле – выше
+            · {isGrouped ? `${gpuGroups.length} GPU (${found.length} сборок)` : rows.length},
+            дешевле – выше
           </span>
         </h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -426,11 +427,39 @@ function ResultView({ result }: { result: CalculationResponse }) {
 export function SharedResultPage() {
   const { token } = useParams();
   const state = usePublic(token, loadCalculation);
-  return (
-    <Shell wide>
-      {state?.data ? <ResultView result={state.data} /> : <Status state={state} />}
-    </Shell>
-  );
+  // Догруженные варианты – вместе с ответом, к которому они относятся
+  const [more, setMore] = useState<{ for: CalculationResponse; items: CalculationCandidate[] }>();
+  const first = state?.data;
+
+  // Сразу приходят первые варианты (по одному на GPU), остальные догружаем частями
+  useEffect(() => {
+    if (!token || !first || (first.candidates?.length ?? 0) >= (first.totalCandidates ?? 0)) return;
+    const controller = new AbortController();
+    (async () => {
+      const loaded: CalculationCandidate[] = [];
+      for (let offset = 0; offset < (first.totalCandidates ?? 0); offset += 1000) {
+        const page = await api.getPublicCalculationCandidates(token, offset, controller.signal);
+        loaded.push(...page.candidates);
+        if (!page.hasMoreCandidates) break;
+      }
+      if (!controller.signal.aborted) setMore({ for: first, items: loaded });
+    })().catch(() => undefined);
+    return () => controller.abort();
+  }, [token, first]);
+
+  const result = useMemo(() => {
+    if (!first || more?.for !== first) return first;
+    const byIndex = new Map<number | string, CalculationCandidate>();
+    for (const item of [...(first.candidates ?? []), ...more.items]) {
+      byIndex.set(item.candidateIndex ?? `${item.gpuId}:${item.platformId}:${item.tp}`, item);
+    }
+    const candidates = [...byIndex.values()].sort(
+      (a, b) => (a.candidateIndex ?? 999_999) - (b.candidateIndex ?? 999_999)
+    );
+    return { ...first, candidates };
+  }, [first, more]);
+
+  return <Shell wide>{result ? <ResultView result={result} /> : <Status state={state} />}</Shell>;
 }
 
 function TestView({ test }: { test: BenchmarkTest }) {
