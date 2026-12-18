@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.backend.dto.BenchmarkTestSnapshot;
+import com.example.backend.dto.CalculationCandidatesPageDto;
 import com.example.backend.dto.CalculationHistoryResponseDto;
 import com.example.backend.dto.CalculationRequestDto;
 import com.example.backend.dto.CalculationRerunResponseDto;
@@ -28,11 +29,14 @@ import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.entity.AiModel;
 import com.example.backend.entity.BenchmarkTest;
 import com.example.backend.entity.Calculation;
+import com.example.backend.entity.CalculationSummary;
 import com.example.backend.entity.CostItem;
 import com.example.backend.entity.Gpu;
 import com.example.backend.entity.ServerPlatform;
 import com.example.backend.entity.TestSourceType;
+import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
+import com.example.backend.repository.CalculationSummaryRepository;
 
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +49,8 @@ import tools.jackson.databind.node.ObjectNode;
 @Transactional
 public class CalculationQueryService {
     private final CalculationRepository calculationRepository;
+    private final CalculationSummaryRepository calculationSummaryRepository;
+    private final CalculationCandidateStore candidateStore;
     private final CalculationExecutionService calculationExecutionService;
     private final ObjectMapper objectMapper;
     private final com.example.backend.repository.BenchmarkTestRepository benchmarkTestRepository;
@@ -62,7 +68,7 @@ public class CalculationQueryService {
     public NewTestsDto getNewTests(Long id) {
         Calculation calculation = findCalculation(id);
         try {
-            JsonNode result = objectMapper.readTree(calculation.getResult());
+            JsonNode result = candidateStore.fullResult(calculation);
             JsonNode snapshot = calculation.getCatalogSnapshot() != null
                     ? objectMapper.readTree(calculation.getCatalogSnapshot())
                     : null;
@@ -147,7 +153,7 @@ public class CalculationQueryService {
         }
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Specification<Calculation> specification = (root, query, criteriaBuilder) -> {
+        Specification<CalculationSummary> specification = (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
 
             if (normalizedAuthor != null) {
@@ -170,7 +176,7 @@ public class CalculationQueryService {
             );
         };
 
-        Page<Calculation> calculations = calculationRepository.findAll(specification, pageable);
+        Page<CalculationSummary> calculations = calculationSummaryRepository.findAll(specification, pageable);
         List<CalculationHistoryResponseDto.Item> items = calculations.getContent().stream().map(this::toHistoryItem).toList();
         return new CalculationHistoryResponseDto(
                 items,
@@ -183,54 +189,27 @@ public class CalculationQueryService {
         );
     }
 
-    private CalculationHistoryResponseDto.Item toHistoryItem(Calculation calculation) {
-        try {
-            JsonNode snapshot = objectMapper.readTree(calculation.getCatalogSnapshot());
-            JsonNode model = snapshot == null ? null : snapshot.get("model");
-            String modelName = textValue(model == null ? null : model.get("name"));
-            JsonNode savedResult = objectMapper.readTree(calculation.getResult());
-            JsonNode selected = savedResult == null ? null : savedResult.get("selected");
-
-            if (selected == null || selected.isNull()) {
-                JsonNode candidates = savedResult == null ? null : savedResult.get("candidates");
-
-                selected = candidates != null
-                        && candidates.isArray()
-                        && candidates.size() > 0
-                        ? candidates.get(0)
-                        : null;
-            }
-
-            String gpuName = textValue(selected == null ? null : selected.get("gpuName"));
-
-            BigDecimal totalTcoRub = decimalValue(selected == null ? null : selected.get("totalTcoRub"));
-
-            return new CalculationHistoryResponseDto.Item(
-                    calculation.getId(),
-                    calculation.getCreatedAt(),
-                    calculation.getAuthor(),
-                    calculation.getScenario(),
-                    calculation.getSettingsVersionId(),
-                    calculation.getApplicationVersion(),
-                    modelName,
-                    gpuName,
-                    totalTcoRub
-            );
-
-        } catch (Exception ex) {
-            throw new IllegalStateException("Не удалось прочитать краткую информацию расчёта ID " + calculation.getId(), ex);
-        }
-    }
-
-    private String textValue(JsonNode node) {
-        return node == null || node.isNull() ? null : node.asString();
-    }
-
-    private BigDecimal decimalValue(JsonNode node) {
-        return node == null || node.isNull() ? null : node.decimalValue();
+    private CalculationHistoryResponseDto.Item toHistoryItem(CalculationSummary calculation) {
+        return new CalculationHistoryResponseDto.Item(
+                calculation.getId(),
+                calculation.getCreatedAt(),
+                calculation.getAuthor(),
+                calculation.getScenario(),
+                calculation.getSettingsVersionId(),
+                calculation.getApplicationVersion(),
+                calculation.getModelName(),
+                calculation.getGpuName(),
+                calculation.getTotalTcoRub()
+        );
     }
 
     public CalculationResponseDto getById(Long id) {
+        return getById(id, null);
+    }
+
+    /** candidateLimit – сколько вариантов каждого вида отдать сразу; null – все. */
+    @Transactional(readOnly = true)
+    public CalculationResponseDto getById(Long id, Integer candidateLimit) {
 
         Calculation calculation = findCalculation(id);
         try {
@@ -264,10 +243,12 @@ public class CalculationQueryService {
                     calculation.getSettingsVersionId(),
                     calculation.getApplicationVersion(),
                     selected,
-                    candidates == null ? List.of() : List.of(candidates),
-                    rejected == null ? List.of() : List.of(rejected),
+                    candidatePage(calculation.getId(), false, candidates, candidateLimit, CalculationResponseDto.CandidateDto.class),
+                    candidatePage(calculation.getId(), true, rejected, candidateLimit, CalculationResponseDto.RejectedCandidateDto.class),
                     result,
-                    request
+                    request,
+                    candidateTotal(calculation.getId(), false, candidates),
+                    candidateTotal(calculation.getId(), true, rejected)
             );
 
         } catch (Exception ex) {
@@ -280,7 +261,7 @@ public class CalculationQueryService {
         try {
             JsonNode input = objectMapper.readTree(calculation.getInputData());
             JsonNode snapshot = objectMapper.readTree(calculation.getCatalogSnapshot());
-            JsonNode originalResult = objectMapper.readTree(calculation.getResult());
+            JsonNode originalResult = candidateStore.fullResult(calculation);
             CalculationRequestDto request = objectMapper.treeToValue(input, CalculationRequestDto.class);
             JsonNode modelNode = snapshot.get("model");
             if (modelNode == null || modelNode.isNull()) {
@@ -410,6 +391,44 @@ public class CalculationQueryService {
         }
 
         return costItems;
+    }
+
+    /** Следующая часть вариантов сохранённого расчёта – для догрузки после первого ответа. */
+    @Transactional(readOnly = true)
+    public CalculationCandidatesPageDto getCandidates(Long id, int offset, int limit, boolean includeRejected, int rejectedOffset) {
+        if (offset < 0 || rejectedOffset < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Смещение не может быть отрицательным");
+        }
+        if (limit < 1 || limit > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Размер части должен быть от 1 до 1000");
+        }
+        Calculation calculation = findCalculation(id);
+        long calculationId = calculation.getId();
+        int total = candidateStore.count(calculationId, false);
+        int totalRejected = candidateStore.count(calculationId, true);
+        List<CalculationResponseDto.CandidateDto> candidates =
+                candidateStore.page(calculationId, false, offset, limit, CalculationResponseDto.CandidateDto.class);
+        List<CalculationResponseDto.RejectedCandidateDto> rejected = includeRejected
+                ? candidateStore.page(calculationId, true, rejectedOffset, limit, CalculationResponseDto.RejectedCandidateDto.class)
+                : List.of();
+        return new CalculationCandidatesPageDto(
+                candidates, total, offset + candidates.size() < total,
+                rejected, totalRejected, includeRejected && rejectedOffset + rejected.size() < totalRejected);
+    }
+
+    private <T> List<T> candidatePage(long calculationId, boolean rejected, T[] inline, Integer limit, Class<T> type) {
+        int size = limit == null || limit <= 0 ? Integer.MAX_VALUE : limit;
+        if (candidateStore.count(calculationId, rejected) == 0) {
+            // Расчёт сохранён до переноса сборок в таблицу – всё лежит в result
+            List<T> all = inline == null ? List.of() : List.of(inline);
+            return all.size() <= size ? all : all.subList(0, size);
+        }
+        return candidateStore.page(calculationId, rejected, 0, size, type);
+    }
+
+    private int candidateTotal(long calculationId, boolean rejected, Object[] inline) {
+        int count = candidateStore.count(calculationId, rejected);
+        return count == 0 && inline != null ? inline.length : count;
     }
 
     private Calculation findCalculation(Long id) {

@@ -37,6 +37,7 @@ import com.example.backend.entity.SettingValue;
 import com.example.backend.entity.SettingsVersion;
 import com.example.backend.repository.AiModelRepository;
 import com.example.backend.repository.BenchmarkTestRepository;
+import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.CostItemRepository;
 import com.example.backend.repository.GpuConfigurationRepository;
@@ -65,6 +66,7 @@ public class CalculationExecutionService {
     private final BenchmarkTestRepository benchmarkTestRepository;
     private final BenchmarkCalibrationService benchmarkCalibrationService;
     private final GpuConfigurationRepository gpuConfigurationRepository;
+    private final CalculationCandidateStore candidateStore;
 
     @Value("${info.app.version:0.0.1-SNAPSHOT}")
     private String applicationVersion;
@@ -231,7 +233,8 @@ public class CalculationExecutionService {
             return new CalculationResponseDto(
                     null, Instant.now(), request.author(), request.scenario().name(),
                     settingsVersion.getId(), applicationVersion,
-                    selected, candidates, rejected, result, calculationRequest);
+                    selected, candidates, rejected, result, calculationRequest,
+                    candidates.size(), rejected.size());
         }
         Gpu selectedGpu = selected == null ? null : findGpu(catalogGpus, selected.gpuName());
         Calculation calculation = new Calculation();
@@ -245,6 +248,13 @@ public class CalculationExecutionService {
         calculation.setScenario(request.scenario().name());
         calculation.setSettingsVersionId(settingsVersion.getId());
         calculation.setApplicationVersion(applicationVersion);
+        // Для списков – как раньше выбирал toHistoryItem: выбранный вариант, иначе первый кандидат
+        CalculationResponseDto.CandidateDto headline = selected != null
+                ? selected
+                : candidates.isEmpty() ? null : candidates.get(0);
+        calculation.setModelName(model.getName());
+        calculation.setGpuName(headline == null ? null : headline.gpuName());
+        calculation.setTotalTcoRub(headline == null ? null : headline.totalTcoRub());
 
         try {
             calculation.setInputData(
@@ -270,8 +280,9 @@ public class CalculationExecutionService {
 
             Map<String, Object> resultSnapshot = new LinkedHashMap<>();
             resultSnapshot.put("selected", selected);
-            resultSnapshot.put("candidates", candidates);
-            resultSnapshot.put("rejectedCandidates", rejected);
+            // Целиком списки – в calculation_candidates, здесь только начало для быстрого открытия
+            resultSnapshot.put("candidates", head(candidates, CalculationCandidateStore.INLINE));
+            resultSnapshot.put("rejectedCandidates", head(rejected, CalculationCandidateStore.INLINE));
             resultSnapshot.put("result", result);
 
             calculation.setResult(
@@ -283,6 +294,7 @@ public class CalculationExecutionService {
         }
 
         Calculation saved = calculationRepository.save(calculation);
+        candidateStore.save(saved.getId(), candidates, rejected);
 
         return new CalculationResponseDto(
                 saved.getId(),
@@ -295,8 +307,14 @@ public class CalculationExecutionService {
                 candidates,
                 rejected,
                 result,
-                calculationRequest
+                calculationRequest,
+                candidates.size(),
+                rejected.size()
         );
+    }
+
+    private static <T> List<T> head(List<T> items, int limit) {
+        return items.size() <= limit ? items : items.subList(0, limit);
     }
 
     /** В «Своём оборудовании» разрешены сборки BUILD и серверы заказчика с картами (fromPlatformId). */

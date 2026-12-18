@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -17,6 +18,7 @@ import com.example.backend.service.CalculationExecutionService;
 import com.example.backend.service.CalculationQueryService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -269,12 +271,17 @@ public class CalculationController {
                     )
             }
     )
-    public ResponseEntity<CalculationResponseDto> create(@Valid @RequestBody CalculationRequestDto request, Authentication authentication) {
+    public ResponseEntity<CalculationResponseDto> create(
+            @Valid @RequestBody CalculationRequestDto request,
+            @Parameter(description = "Сколько вариантов каждого вида вернуть сразу; "
+                    + "без параметра – все. Остальные – через /calculations/{id}/candidates")
+            @RequestParam(required = false) Integer candidateLimit,
+            Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null || authentication.getName().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не удалось определить авторизованного пользователя");
         }
         CalculationResponseDto response = calculationExecutionService.create(request, authentication.getName());
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response.limitCandidates(candidateLimit));
     }
 
     @PostMapping("/preview")

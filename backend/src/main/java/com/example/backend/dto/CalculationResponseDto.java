@@ -28,8 +28,28 @@ public record CalculationResponseDto(
         ResultDto result,
 
         @Schema(description = "Исходные параметры расчёта для повторного открытия и редактирования")
-        CalculationRequestDto request
+        CalculationRequestDto request,
+
+        @Schema(description = "Сколько всего подходящих вариантов; в candidates может прийти только начало списка")
+        Integer totalCandidates,
+
+        @Schema(description = "Сколько всего отброшенных вариантов; в rejectedCandidates может прийти только начало")
+        Integer totalRejectedCandidates
 ) {
+
+    /** Только первые limit вариантов каждого вида; остальное – через /calculations/{id}/candidates. */
+    public CalculationResponseDto limitCandidates(Integer limit) {
+        if (limit == null || limit <= 0) {
+            return this;
+        }
+        return new CalculationResponseDto(id, createdAt, author, scenario, settingsVersionId, applicationVersion,
+                selected, head(candidates, limit), head(rejectedCandidates, limit), result, request,
+                totalCandidates, totalRejectedCandidates);
+    }
+
+    private static <T> List<T> head(List<T> items, int limit) {
+        return items == null || items.size() <= limit ? items : List.copyOf(items.subList(0, limit));
+    }
 
     public record CandidateDto(
             Long modelId,

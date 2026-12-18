@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.backend.dto.CalculationCandidatesPageDto;
 import com.example.backend.dto.CalculationHistoryResponseDto;
 import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.service.CalculationQueryService;
@@ -111,8 +112,26 @@ public class CalculationQueryController {
         })
         
         
-        public ResponseEntity<CalculationResponseDto> getById(@PathVariable Long id) {
-                return ResponseEntity.ok(calculationQueryService.getById(id));
+        public ResponseEntity<CalculationResponseDto> getById(
+                @PathVariable Long id,
+                @Parameter(description = "Сколько вариантов каждого вида отдать сразу; без параметра – все. "
+                        + "Остальные – через /calculations/{id}/candidates")
+                @RequestParam(required = false) Integer candidateLimit) {
+                return ResponseEntity.ok(calculationQueryService.getById(id, candidateLimit));
+    }
+
+    @GetMapping("/{id}/candidates")
+    @Operation(summary = "Часть вариантов расчёта",
+            description = "Догрузка вариантов после первого ответа: подходящие с offset, "
+                    + "отброшенные (includeRejected=true) – с rejectedOffset. По порядку, лучшие по TCO – первыми.")
+    public ResponseEntity<CalculationCandidatesPageDto> getCandidates(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int offset,
+            @Parameter(description = "Размер части, от 1 до 1000")
+            @RequestParam(defaultValue = "300") int limit,
+            @RequestParam(defaultValue = "false") boolean includeRejected,
+            @RequestParam(defaultValue = "0") int rejectedOffset) {
+        return ResponseEntity.ok(calculationQueryService.getCandidates(id, offset, limit, includeRejected, rejectedOffset));
     }
 
     @GetMapping("/{id}/new-tests")

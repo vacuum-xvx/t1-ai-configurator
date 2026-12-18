@@ -9,6 +9,7 @@ import type {
   CalculationHistory,
   CalculationInput,
   CalculationResponse,
+  CalculationCandidatesPage,
   CalculationRerun,
   CatalogPayload,
   CatalogRecord,
@@ -446,8 +447,31 @@ export const api = {
   getSettings: () => request<SettingsVersion>('/settings'),
   getCalculationHistory: (query: string, signal?: AbortSignal) =>
     request<CalculationHistory>('/calculations?' + query, { signal }),
-  getCalculation: (id: Id, signal?: AbortSignal) =>
-    request<CalculationResponse>('/calculations/' + encodeURIComponent(id), { signal }),
+  /** candidateLimit – сколько вариантов отдать сразу; остальные – getCalculationCandidates. */
+  getCalculation: (id: Id, signal?: AbortSignal, candidateLimit?: number) =>
+    request<CalculationResponse>(
+      '/calculations/' +
+        encodeURIComponent(id) +
+        (candidateLimit ? '?candidateLimit=' + candidateLimit : ''),
+      { signal }
+    ),
+  getCalculationCandidates: (
+    id: Id,
+    query: { offset: number; limit: number; includeRejected: boolean; rejectedOffset: number },
+    signal?: AbortSignal
+  ) =>
+    request<CalculationCandidatesPage>(
+      '/calculations/' +
+        encodeURIComponent(id) +
+        '/candidates?' +
+        new URLSearchParams({
+          offset: String(query.offset),
+          limit: String(query.limit),
+          includeRejected: String(query.includeRejected),
+          rejectedOffset: String(query.rejectedOffset),
+        }),
+      { signal }
+    ),
   getCalculationNewTests: (id: Id, signal?: AbortSignal) =>
     request<{ count: number; testIds: number[] }>(
       '/calculations/' + encodeURIComponent(id) + '/new-tests',
@@ -504,11 +528,14 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     }),
-  calculate: (payload: CalculationInput) =>
-    request<CalculationResponse>('/calculations', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+  calculate: (payload: CalculationInput, candidateLimit?: number) =>
+    request<CalculationResponse>(
+      '/calculations' + (candidateLimit ? '?candidateLimit=' + candidateLimit : ''),
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
   rerunCalculation: (id: Id) =>
     request<CalculationRerun>(`/calculations/${id}/rerun`, {
       method: 'POST',

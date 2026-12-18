@@ -26,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.backend.entity.Calculation;
 import com.example.backend.entity.CalculationComparison;
 import com.example.backend.repository.CalculationComparisonRepository;
+import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -244,13 +245,14 @@ public class CsvExportService {
     private final CalculationRepository calculationRepository;
     private final CalculationComparisonRepository comparisonRepository;
     private final ObjectMapper objectMapper;
+    private final CalculationCandidateStore candidateStore;
 
     public byte[] exportCalculation(Long id) {
         Calculation calculation = calculationRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Расчёт с ID " + id + " не найден"));
         try {
             JsonNode input = objectMapper.readTree(calculation.getInputData());
             JsonNode catalog = objectMapper.readTree(calculation.getCatalogSnapshot());
-            JsonNode result = objectMapper.readTree(calculation.getResult());
+            JsonNode result = candidateStore.fullResult(calculation);
             StringWriter writer = new StringWriter();
 
             try (CSVPrinter printer = createPrinter(writer)) {

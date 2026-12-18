@@ -65,7 +65,7 @@ class CalculationExecutionServiceOwnEquipmentTest {
                 null,
                 null,
                 null
-        );
+        , null);
 
         ReflectionTestUtils.setField(
                 service,

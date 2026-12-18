@@ -1,5 +1,6 @@
 package com.example.backend.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -56,4 +57,14 @@ public class Calculation {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "result", nullable = false, columnDefinition = "jsonb")
     private String result;
+
+    /** Краткие поля для списков – чтобы история не читала result целиком. */
+    @Column(name = "model_name")
+    private String modelName;
+
+    @Column(name = "gpu_name")
+    private String gpuName;
+
+    @Column(name = "total_tco_rub", precision = 20, scale = 2)
+    private BigDecimal totalTcoRub;
 }

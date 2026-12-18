@@ -571,7 +571,7 @@ class ReferenceCasesA23Test {
                 new CalculationExecutionService(
                         null, null, null, null, null,
                         null, memoryService, null, null, null, null, null
-                );
+                , null);
 
         AiModel model = model();
         Gpu gpu = gpu();

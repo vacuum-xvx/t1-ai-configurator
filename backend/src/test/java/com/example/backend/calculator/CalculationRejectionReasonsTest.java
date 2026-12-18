@@ -150,7 +150,7 @@ class CalculationRejectionReasonsTest {
                         mock(BenchmarkTestRepository.class),
                         new BenchmarkCalibrationService(),
                         mock(GpuConfigurationRepository.class)
-                );
+                , null);
 
         var result = service.calculate(
                 request,

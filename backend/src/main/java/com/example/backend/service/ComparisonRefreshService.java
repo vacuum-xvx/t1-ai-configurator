@@ -12,6 +12,7 @@ import com.example.backend.dto.CalculationComparisonResponseDto;
 import com.example.backend.dto.CalculationRequestDto;
 import com.example.backend.dto.CalculationResponseDto;
 import com.example.backend.entity.Calculation;
+import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class ComparisonRefreshService {
     private final CalculationRepository calculations;
     private final CalculationExecutionService execution;
     private final ObjectMapper objectMapper;
+    private final CalculationCandidateStore candidateStore;
 
     public CalculationComparisonResponseDto refresh(Long comparisonId, String username) {
         CalculationComparisonResponseDto old = comparisons.getById(comparisonId);
@@ -74,7 +76,7 @@ public class ComparisonRefreshService {
     private Integer findSame(Long calculationId, CalculationComparisonResponseDto.VariantDto old, String label) {
         if (old.candidateIndex() == null) return null;
         Calculation calculation = calculations.findById(calculationId).orElseThrow();
-        JsonNode candidates = objectMapper.readTree(calculation.getResult()).get("candidates");
+        JsonNode candidates = candidateStore.fullResult(calculation).get("candidates");
         if (candidates != null && candidates.isArray()) {
             for (int i = 0; i < candidates.size(); i++) {
                 JsonNode c = candidates.get(i);

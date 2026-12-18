@@ -26,6 +26,11 @@ spring:
     cleanup-cron: "0 * * * * *"
 
 server:
+  # JSON со сборками сжимается в 8–10 раз – заметно на медленной сети и с телефона
+  compression:
+    enabled: true
+    mime-types: application/json,text/csv
+    min-response-size: 2KB
   servlet:
     context-path: /api
     session:

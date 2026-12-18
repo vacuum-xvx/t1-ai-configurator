@@ -19,6 +19,7 @@ import com.example.backend.dto.CalculationComparisonResponseDto;
 import com.example.backend.entity.Calculation;
 import com.example.backend.entity.CalculationComparison;
 import com.example.backend.repository.CalculationComparisonRepository;
+import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class CalculationComparisonService {
     private final CalculationRepository calculationRepository;
     private final CalculationComparisonRepository comparisonRepository;
     private final ObjectMapper objectMapper;
+    private final CalculationCandidateStore candidateStore;
 
     public CalculationComparisonResponseDto create(CalculationComparisonRequestDto request) {
         validateVariantRequest(request.variantA(), "A");
@@ -131,7 +133,10 @@ public class CalculationComparisonService {
 
     private CalculationComparisonResponseDto.VariantDto buildVariant(Calculation calculation, Integer candidateIndex, String label) {
         try {
-            JsonNode savedResult = objectMapper.readTree(calculation.getResult());
+            // Индекс может указывать дальше первых 50 вариантов, что лежат в result
+            JsonNode savedResult = candidateIndex != null && candidateIndex >= CalculationCandidateStore.INLINE
+                    ? candidateStore.fullResult(calculation)
+                    : objectMapper.readTree(calculation.getResult());
             if (savedResult == null || !savedResult.isObject()) {
                 throw badRequest("В расчёте " + calculation.getId() + "отсутствует сохранённый результат"
                 );

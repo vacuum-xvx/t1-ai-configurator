@@ -25,7 +25,7 @@ class ComparisonShareTest {
 
     private final CalculationComparisonRepository repository = mock(CalculationComparisonRepository.class);
     private final CalculationComparisonService service = new CalculationComparisonService(
-            mock(CalculationRepository.class), repository, JsonMapper.builder().build());
+            mock(CalculationRepository.class), repository, JsonMapper.builder().build(), null);
 
     private CalculationComparison saved() {
         CalculationComparison comparison = new CalculationComparison();

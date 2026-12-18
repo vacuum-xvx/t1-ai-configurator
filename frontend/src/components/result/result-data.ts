@@ -16,6 +16,9 @@ const exactNumber = (value: unknown) =>
     ? null
     : Number(value);
 
+/** Сколько вариантов просить в первом ответе: остальное страница результата догрузит сама. */
+export const FIRST_CANDIDATES = 50;
+
 export function formatNumber(value: unknown, digits = 0) {
   const number = exactNumber(value);
   return number == null

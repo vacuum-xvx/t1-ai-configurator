@@ -51,7 +51,7 @@ class CalculationExecutionServiceRejectionTest {
                 null,
                 new BenchmarkCalibrationService(),
                 null
-        );
+        , null);
 
         model = new AiModel();
         model.setId(1L);

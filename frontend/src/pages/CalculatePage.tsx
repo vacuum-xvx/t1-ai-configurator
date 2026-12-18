@@ -49,7 +49,7 @@ import OwnEquipmentResultPanel, {
   OwnEquipmentStandCheck,
   type OwnEquipmentCheck,
 } from '@/components/result/OwnEquipmentResultPanel';
-import { formatNumber, resultRows } from '@/components/result/result-data';
+import { FIRST_CANDIDATES, formatNumber, resultRows } from '@/components/result/result-data';
 import SelectionModelGrid from '@/components/calculation/SelectionModelGrid';
 import { loadProfiles, type LoadProfileDefaults } from '@/load-profiles';
 import SelectionWizard, {
@@ -803,7 +803,12 @@ function CalculationEditor({ task, preferAutoGpu }: { task: Task; preferAutoGpu:
     if (ownEquipment && !pickingGpu) setOwnRightTab('check');
     setIsLoading(true);
     try {
-      const res = await api.calculate(payload);
+      // На страницу результата – первые варианты сразу, остальные она догрузит сама.
+      // Проверка своего оборудования показывает результат здесь же – ей нужен весь список
+      const res = await api.calculate(
+        payload,
+        ownEquipment && !pickingGpu ? undefined : FIRST_CANDIDATES
+      );
       const completed = { ...resultInput, result: res };
       if (ownEquipment && !pickingGpu) setOwnCheck(completed);
       else navigate('/result', { state: completed });

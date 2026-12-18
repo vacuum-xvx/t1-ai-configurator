@@ -1,0 +1,98 @@
+package com.example.backend.repository;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+import com.example.backend.entity.Calculation;
+
+import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Сборки расчёта (подошедшие и отсеянные) – по строке на сборку в calculation_candidates.
+ * В calculations.result остаются выбранный вариант, итоги и первые {@link #INLINE} сборок каждого вида:
+ * этого хватает, чтобы сразу показать результат, а остальное догружается страницами.
+ */
+@Repository
+@RequiredArgsConstructor
+public class CalculationCandidateStore {
+
+    /** Сколько сборок каждого вида лежит прямо в result и уходит в первом ответе. */
+    public static final int INLINE = 50;
+
+    private static final int BATCH = 500;
+
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper objectMapper;
+
+    public void save(long calculationId, List<?> candidates, List<?> rejected) {
+        insert(calculationId, false, candidates);
+        insert(calculationId, true, rejected);
+    }
+
+    private void insert(long calculationId, boolean rejected, List<?> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        List<Object[]> rows = new ArrayList<>(Math.min(items.size(), BATCH));
+        for (int position = 0; position < items.size(); position++) {
+            rows.add(new Object[]{calculationId, rejected, position, objectMapper.writeValueAsString(items.get(position))});
+            if (rows.size() == BATCH || position == items.size() - 1) {
+                jdbc.batchUpdate("INSERT INTO calculation_candidates (calculation_id, rejected, position, data) "
+                        + "VALUES (?, ?, ?, CAST(? AS jsonb))", rows);
+                rows.clear();
+            }
+        }
+    }
+
+    public int count(long calculationId, boolean rejected) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM calculation_candidates WHERE calculation_id = ? AND rejected = ?",
+                Integer.class, calculationId, rejected);
+        return count == null ? 0 : count;
+    }
+
+    /** Сборки с позиции offset, не больше limit, по порядку (лучшие по TCO – первыми). */
+    public <T> List<T> page(long calculationId, boolean rejected, int offset, int limit, Class<T> type) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        return jdbc.query(
+                "SELECT data::text FROM calculation_candidates "
+                        + "WHERE calculation_id = ? AND rejected = ? AND position >= ? ORDER BY position LIMIT ?",
+                (rs, row) -> objectMapper.readValue(rs.getString(1), type),
+                calculationId, rejected, offset, limit);
+    }
+
+    /**
+     * Result в прежнем виде – со всеми сборками. Для редких операций, которым нужен весь список:
+     * CSV, проверка воспроизводимости, обновление сравнения.
+     */
+    public JsonNode fullResult(Calculation calculation) {
+        JsonNode result = objectMapper.readTree(calculation.getResult());
+        if (!(result instanceof ObjectNode object)) {
+            return result;
+        }
+        object.set("candidates", all(calculation.getId(), false, object.get("candidates")));
+        object.set("rejectedCandidates", all(calculation.getId(), true, object.get("rejectedCandidates")));
+        return object;
+    }
+
+    private JsonNode all(long calculationId, boolean rejected, JsonNode inline) {
+        ArrayNode array = objectMapper.createArrayNode();
+        jdbc.query(
+                "SELECT data::text FROM calculation_candidates WHERE calculation_id = ? AND rejected = ? ORDER BY position",
+                rs -> {
+                    array.add(objectMapper.readTree(rs.getString(1)));
+                },
+                calculationId, rejected);
+        // Строк нет – расчёт сохранён до переноса в таблицу: всё лежит в result
+        return array.isEmpty() && inline != null && inline.isArray() ? inline : array;
+    }
+}

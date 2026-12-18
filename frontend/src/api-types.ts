@@ -230,6 +230,19 @@ export interface CalculationResponse {
   calculationId?: number | null;
   settingsVersionNumber?: number | null;
   request?: CalculationInput | null;
+  /** Сколько вариантов всего; в candidates может прийти только начало списка. */
+  totalCandidates?: number | null;
+  totalRejectedCandidates?: number | null;
+}
+
+/** Следующая часть вариантов сохранённого расчёта. */
+export interface CalculationCandidatesPage {
+  candidates: CalculationCandidate[];
+  totalCandidates: number;
+  hasMoreCandidates: boolean;
+  rejectedCandidates: RejectedCandidate[];
+  totalRejectedCandidates: number;
+  hasMoreRejected: boolean;
 }
 
 export interface ComparisonVariantRequest {

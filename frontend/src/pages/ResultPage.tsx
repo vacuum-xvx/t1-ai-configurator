@@ -67,6 +67,7 @@ import {
   type CandidateColumn,
   type CandidateRow,
   testLabel,
+  FIRST_CANDIDATES,
 } from '@/components/result/result-data';
 import '@/components/result/result-candidates.css';
 
@@ -358,6 +359,8 @@ function buildCopiedFormFromInput(
 
 /** Кандидатов бывает за полсотни, отсеянных – за сотню: поиск и страницы по 10. */
 const RESULT_PAGE_SIZE = 10;
+/** Вариантов в одной догрузке: ~1,5 МБ JSON, в gzip – около 150 КБ. */
+const CANDIDATE_CHUNK = 500;
 const candidateSorts = [
   ['totalTcoRub', 'Сначала ниже TCO'],
   ['capexRub', 'Сначала ниже CAPEX'],
@@ -666,6 +669,67 @@ function ResultContent({ data }: { data: ResultState }) {
 
   const calculationId = response.calculationId ?? response.id;
 
+  // Сервер отдаёт сразу первые 50 вариантов, остальные догружаем частями, не мешая работать
+  // с результатом: сортировка и фильтры пересчитываются по мере догрузки
+  const loadedCandidates = response.candidates?.length ?? 0;
+  const loadedRejected = response.rejectedCandidates?.length ?? 0;
+  const totalCandidates = Math.max(response.totalCandidates ?? 0, loadedCandidates);
+  const totalRejected = Math.max(response.totalRejectedCandidates ?? 0, loadedRejected);
+  const [candidatesStopped, setCandidatesStopped] = useState(false);
+  const loadingCandidates =
+    calculationId != null &&
+    !candidatesStopped &&
+    (loadedCandidates < totalCandidates || loadedRejected < totalRejected);
+
+  useEffect(() => {
+    if (!loadingCandidates || calculationId == null) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const offset = loadedCandidates;
+    const rejectedOffset = loadedRejected;
+    api
+      .getCalculationCandidates(
+        calculationId,
+        {
+          offset,
+          limit: CANDIDATE_CHUNK,
+          includeRejected: rejectedOffset < totalRejected,
+          rejectedOffset,
+        },
+        signal
+      )
+      .then(
+        (page) => {
+          if (signal.aborted) return;
+          if (page.candidates.length === 0 && page.rejectedCandidates.length === 0) {
+            setCandidatesStopped(true);
+            return;
+          }
+          setResponse((previous) =>
+            // Ответ к уже изменившемуся списку (например, после повторного расчёта) не применяем
+            (previous.candidates?.length ?? 0) !== offset ||
+            (previous.rejectedCandidates?.length ?? 0) !== rejectedOffset
+              ? previous
+              : {
+                  ...previous,
+                  candidates: [...(previous.candidates ?? []), ...page.candidates],
+                  rejectedCandidates: [
+                    ...(previous.rejectedCandidates ?? []),
+                    ...page.rejectedCandidates,
+                  ],
+                  totalCandidates: page.totalCandidates,
+                  totalRejectedCandidates: page.totalRejectedCandidates,
+                }
+          );
+        },
+        () => {
+          // Не догрузилось – показываем то, что есть, без бесконечных повторов
+          if (!signal.aborted) setCandidatesStopped(true);
+        }
+      );
+    return () => controller.abort();
+  }, [calculationId, loadingCandidates, loadedCandidates, loadedRejected, totalRejected]);
+
   async function openModelsForCandidate(row: CandidateRow) {
     if (row.gpuId == null) return;
     const cardsPerServer = Math.max(
@@ -827,6 +891,9 @@ function ResultContent({ data }: { data: ResultState }) {
       setResponse((previous) => ({
         ...previous,
         ...repeated.rerunResult,
+        // Повторный расчёт приходит целиком – догружать к нему нечего
+        totalCandidates: null,
+        totalRejectedCandidates: null,
         settingsVersionId: repeated.settingsVersionId ?? previous.settingsVersionId,
       }));
       setMatchesSavedResult(repeated.identical);
@@ -1028,6 +1095,11 @@ function ResultContent({ data }: { data: ResultState }) {
                 {filteredRows.length === rows.length
                   ? rows.length
                   : filteredRows.length + ' из ' + rows.length}
+                {loadingCandidates && (
+                  <span className="print:hidden">
+                    {' · загружено ' + loadedCandidates + ' из ' + totalCandidates}
+                  </span>
+                )}
                 {checkedRows.length > 0 && (
                   <span className="print:hidden">{' · выбрано ' + checkedRows.length}</span>
                 )}
@@ -1539,7 +1611,7 @@ function SavedResult({ calculationId }: { calculationId: string }) {
     const controller = new AbortController();
     const { signal } = controller;
 
-    api.getCalculation(calculationId, signal).then(
+    api.getCalculation(calculationId, signal, FIRST_CANDIDATES).then(
       (result) => {
         if (signal.aborted) return;
         setData(

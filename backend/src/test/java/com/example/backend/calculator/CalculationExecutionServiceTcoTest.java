@@ -38,7 +38,7 @@ class CalculationExecutionServiceTcoTest {
                 new CalculationExecutionService(
                         null, null, null, null, null,
                         null, memoryService, null, null, null, new BenchmarkCalibrationService(), null
-                );
+                , null);
 
         CalculationRequestDto request = request();
         AiModel model = model();
@@ -94,7 +94,7 @@ class CalculationExecutionServiceTcoTest {
         CalculationExecutionService service = new CalculationExecutionService(
                 null, null, null, null, null,
                 null, memoryService, null, null, null, new BenchmarkCalibrationService(), null
-        );
+        , null);
         AiModel model = model();
         Gpu gpu = gpu();
         when(memoryService.calculateSnapshotVariants(any(MemoryCalculationRequest.class), eq(model), eq(List.of(gpu)), any()))
@@ -132,7 +132,7 @@ class CalculationExecutionServiceTcoTest {
         CalculationExecutionService service = new CalculationExecutionService(
                 null, null, null, null, null, null, memoryService, null, null, null,
                 new BenchmarkCalibrationService(), null
-        );
+        , null);
         AiModel model = model();
         model.setPrecisions("FP16");
         Gpu gpu = gpu();
@@ -155,7 +155,7 @@ class CalculationExecutionServiceTcoTest {
         CalculationExecutionService service = new CalculationExecutionService(
                 null, null, null, null, null, null, memoryService, null, null, null,
                 new BenchmarkCalibrationService(), null
-        );
+        , null);
         AiModel model = model();
         model.setPrecisions("FP16");
         Gpu gpu = gpu();
