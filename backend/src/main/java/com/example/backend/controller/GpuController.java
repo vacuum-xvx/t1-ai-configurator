@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -184,8 +185,14 @@ public class GpuController {
         );
     }
 
-    private GpuResponseDto toDto(Gpu gpu) {
+    private static boolean isDemoRole() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_DEMO".equals(a.getAuthority()));
+    }
 
+    private GpuResponseDto toDto(Gpu gpu) {
+        boolean hidePrices = isDemoRole();
         return new GpuResponseDto(
                 gpu.getId(),
                 gpu.getName(),
@@ -197,12 +204,12 @@ public class GpuController {
                 gpu.getTopsInt8(),
                 gpu.getPowerW(),
                 gpu.getFormFactor(),
-                gpu.getPriceRub(),
+                hidePrices ? null : gpu.getPriceRub(),
                 gpu.getSupportedPrecisions(),
                 gpu.getSource(),
                 gpu.getSourceDate(),
-                gpu.getPriceSource(),
-                gpu.getPriceDate()
+                hidePrices ? null : gpu.getPriceSource(),
+                hidePrices ? null : gpu.getPriceDate()
         );
     }
 }

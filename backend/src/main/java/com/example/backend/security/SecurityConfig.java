@@ -130,16 +130,21 @@ public class SecurityConfig {
                         ).hasAnyRole("USER", "ADMIN", "DEMO")
                         // Сравнение по ссылке, которой поделился автор: только чтение, без входа
                         .requestMatchers(HttpMethod.GET, "/public/comparisons/*", "/public/calculations/*", "/public/calculations/*/candidates", "/public/tests/*").permitAll()
-                        // Поделиться результатом или бенчмарком – не правка справочника: можно и инженеру, и жюри
-                        .requestMatchers("/calculations/*/share", "/tests/*/share").hasAnyRole("USER", "ADMIN", "DEMO")
+                        // Просмотр статуса ссылки доступен всем ролям, а публикация и отзыв – только USER/ADMIN
+                        .requestMatchers(HttpMethod.GET, "/calculations/*/share", "/tests/*/share").hasAnyRole("USER", "ADMIN", "DEMO")
+                        .requestMatchers(HttpMethod.POST, "/calculations/*/share", "/tests/*/share").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/calculations/*/share", "/tests/*/share").hasAnyRole("USER", "ADMIN")
                         .requestMatchers(
                                 HttpMethod.GET, "/comparisons", "/comparisons/**"
                         ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
-                                HttpMethod.POST, "/comparisons", "/comparisons/**"
-                        ).hasAnyRole("USER", "ADMIN", "DEMO")
+                                HttpMethod.POST, "/comparisons/*/share"
+                        ).hasAnyRole("USER", "ADMIN")
                         .requestMatchers(
                                 HttpMethod.DELETE, "/comparisons/*/share"
+                        ).hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(
+                                HttpMethod.POST, "/comparisons", "/comparisons/**"
                         ).hasAnyRole("USER", "ADMIN", "DEMO")
                         .requestMatchers(
                                 HttpMethod.POST,

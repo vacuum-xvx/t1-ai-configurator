@@ -2946,7 +2946,8 @@ public class CalculationExecutionService {
                                         test.getModel().getLayersCount(),
                                         test.getModel().getKvHeads(),
                                         test.getModel().getHeadSize(),
-                                        test.getModel().getFullAttentionLayersCount()
+                                        test.getModel().getFullAttentionLayersCount(),
+                                        test.getPipelineStages()
                                 ))
                                 .toList()
         );

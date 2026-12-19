@@ -54,10 +54,13 @@ export default function ComparisonOfferDialog({
   onClose,
   renderDocument,
   onIncludeLink,
+  hasShareLink,
 }: {
   variants: Record<OfferVariant, string>;
-  /** Сравнение сохранено – можно дать ссылку; вызывается, пока галочка стоит (включает доступ). */
+  /** Сравнение сохранено – можно дать ссылку; вызывается, когда пользователь включил галочку. */
   onIncludeLink?: () => void;
+  /** Публичная ссылка уже существует – тогда галочка включена сразу без повторной публикации. */
+  hasShareLink?: boolean;
   error?: string;
   ready: boolean;
   onRetry: () => void;
@@ -70,7 +73,7 @@ export default function ComparisonOfferDialog({
     validDays: 30,
     vatInput: '22',
     includeAlternative: true,
-    includeLink: Boolean(onIncludeLink),
+    includeLink: Boolean(hasShareLink),
     comment: '',
     issuedAt: new Date(),
   }));

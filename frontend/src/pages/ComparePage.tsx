@@ -1130,7 +1130,7 @@ function RunOnce({ run }: { run: () => void }) {
   return null;
 }
 
-function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
+function SavedComparison({ id, aKey, bKey, token, isDemo = false }: ComparisonSource & { isDemo?: boolean }) {
   const readOnly = token != null;
   const [state, setState] = useState<ComparisonData | { error: string; notFound?: boolean } | null>(
     null
@@ -1400,7 +1400,8 @@ function SavedComparison({ id, aKey, bKey, token }: ComparisonSource) {
           error={report && 'error' in report ? report.error : undefined}
           onClose={closeOffer}
           onRetry={prepareOffer}
-          onIncludeLink={comparison && !readOnly ? ensureShared : undefined}
+          hasShareLink={Boolean(comparison?.shareToken)}
+          onIncludeLink={comparison && !readOnly && !isDemo ? ensureShared : undefined}
           renderDocument={(form) =>
             offerReport && (
               <OfferDocument
@@ -1453,6 +1454,7 @@ export function SharedComparePage() {
 }
 
 export default function ComparePage() {
+  const { role } = useOutletContext<AuthUser>();
   const { calculationId, comparisonId } = useParams();
   const [params] = useSearchParams();
   const aKey = params.get('a');
@@ -1468,7 +1470,7 @@ export default function ComparePage() {
   return (
     <section className="@container mx-auto grid w-full min-w-0 max-w-[1680px] gap-5 p-4 md:p-6">
       {source ? (
-        <SavedComparison key={JSON.stringify(source)} {...source} />
+        <SavedComparison key={JSON.stringify(source)} {...source} isDemo={role === 'DEMO'} />
       ) : (
         <>
           <ComparisonHeader />

@@ -584,6 +584,7 @@ public class CalculationQueryService {
             test.setGpu(gpu);
             test.setGpuCount(saved.gpuCount());
             test.setTp(saved.tp());
+            test.setPipelineStages(saved.pipelineStages() != null && saved.pipelineStages() > 0 ? saved.pipelineStages() : 1);
             test.setWeightsPrecision(saved.weightsPrecision());
             test.setKvPrecision(saved.kvPrecision());
 
@@ -627,6 +628,22 @@ public class CalculationQueryService {
             matcher.appendReplacement(normalized,java.util.regex.Matcher.quoteReplacement(normalizedNumber));
         }
         matcher.appendTail(normalized);
-        return objectMapper.readTree(normalized.toString());
+        JsonNode parsed = objectMapper.readTree(normalized.toString());
+        stripField(parsed, "candidateIndex");
+        return parsed;
+    }
+
+    private static void stripField(JsonNode node, String fieldName) {
+        if (node == null) return;
+        if (node instanceof ObjectNode obj) {
+            obj.remove(fieldName);
+            for (JsonNode child : obj) {
+                stripField(child, fieldName);
+            }
+        } else if (node.isArray()) {
+            for (JsonNode child : node) {
+                stripField(child, fieldName);
+            }
+        }
     }
 }

@@ -241,8 +241,14 @@ function LineChart({
                   width={boundary(i + 1) - boundary(i)}
                   height={H}
                   fill="transparent"
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${fmt(p.x, 3)} ${xUnit}: ${fmt(v, 3)} ${unit}`}
+                  className="outline-none"
                   onMouseEnter={() => setHover(i)}
                   onMouseLeave={() => setHover(null)}
+                  onFocus={() => setHover(i)}
+                  onBlur={() => setHover(null)}
                 />
               </g>
             );

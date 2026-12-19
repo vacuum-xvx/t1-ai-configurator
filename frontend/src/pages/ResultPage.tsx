@@ -815,6 +815,7 @@ function ResultContent({ data }: { data: ResultState }) {
   const [groupByGpu, setGroupByGpu] = useState(true);
   const [selectedPlatformByGpu, setSelectedPlatformByGpu] = useState<Record<string, string>>({});
   const [bgChunkOffset, setBgChunkOffset] = useState(0);
+  const [bgRetryCount, setBgRetryCount] = useState(0);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [presetCandidate, setPresetCandidate] = useState<CandidateRow | null>(null);
@@ -937,6 +938,7 @@ function ResultContent({ data }: { data: ResultState }) {
         )
         .then((chunk) => {
           if (signal.aborted) return;
+          setBgRetryCount(0);
           if (needCandidates) {
             setBgChunkOffset((prev) => prev + BACKGROUND_CHUNK);
           }
@@ -977,8 +979,12 @@ function ResultContent({ data }: { data: ResultState }) {
             };
           });
         })
-        .catch(() => undefined);
-    }, 50);
+        .catch(() => {
+          if (!signal.aborted && bgRetryCount < 3) {
+            setBgRetryCount((prev) => prev + 1);
+          }
+        });
+    }, bgRetryCount > 0 ? Math.min(2000, 500 * bgRetryCount) : 50);
 
     return () => {
       window.clearTimeout(timer);
@@ -988,6 +994,7 @@ function ResultContent({ data }: { data: ResultState }) {
     calculationId,
     hasMoreCandidatesToLoad,
     bgChunkOffset,
+    bgRetryCount,
     loadedCandidatesCount,
     loadedRejectedCount,
     totalCandidatesCount,
@@ -1177,6 +1184,7 @@ function ResultContent({ data }: { data: ResultState }) {
       }));
       setMatchesSavedResult(repeated.identical);
       setBgChunkOffset(0);
+      setBgRetryCount(0);
       setSelectedPlatformByGpu({});
       setChecked([]);
       setCandidatePage(1);

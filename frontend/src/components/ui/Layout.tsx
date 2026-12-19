@@ -96,7 +96,7 @@ export function Layout({ user }: { user: AuthUser }) {
     >
       <aside className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border bg-sidebar px-3 py-2 md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:gap-3 md:border-r md:border-b-0 md:px-3 md:py-5">
         <div className="order-1 flex min-w-0 items-center gap-2 md:block">
-          <Link to="/welcome" aria-label="О сервисе" className="block min-w-0">
+          <Link to="/" aria-label="Конфигуратор" className="block min-w-0">
             <ConfiguratorBrand className="md:px-2 md:pb-4" collapseText />
           </Link>
         </div>

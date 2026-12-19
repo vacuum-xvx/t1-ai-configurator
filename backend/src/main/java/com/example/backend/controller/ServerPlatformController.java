@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -89,7 +90,14 @@ public class ServerPlatformController {
         return ResponseEntity.noContent().build();
     }
 
+    private static boolean isDemoRole() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_DEMO".equals(a.getAuthority()));
+    }
+
     private ServerPlatformResponseDto toDto(ServerPlatform platform) {
+        boolean hidePrices = isDemoRole();
         return new ServerPlatformResponseDto(
                 platform.getId(),
                 platform.getName(),
@@ -107,13 +115,13 @@ public class ServerPlatformController {
                 platform.getCustomer(),
                 platform.getGpu() != null ? platform.getGpu().getId() : null,
                 platform.getGpu() != null ? platform.getGpu().getName() : null,
-                platform.getGpu() != null ? platform.getGpu().getPriceRub() : null,
+                !hidePrices && platform.getGpu() != null ? platform.getGpu().getPriceRub() : null,
                 platform.getGpuCount(),
                 platform.getServerCount(),
                 platform.getCpuCount(),
                 platform.getCpuTdpW(),
                 platform.getOtherPowerW(),
-                platform.getPriceWithoutGpuRub(),
+                hidePrices ? null : platform.getPriceWithoutGpuRub(),
                 platform.getSource(),
                 platform.getSourceDate(),
                 platform.getComment()
