@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useOutletContext, useSearchParams } from 'react-router';
 import { Link2Off } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, getApiError } from '@/api';
+import { api, getApiError, type AuthUser } from '@/api';
 import type { CalculationComparison, SettingsVersionSummary } from '@/api-types';
 import HistoryPagination from '@/components/HistoryPagination';
 import { configurationLabel } from '@/components/result/result-data';
@@ -60,6 +60,7 @@ type LoadState =
   | { key: string; error: string };
 
 export default function ComparisonHistoryPage() {
+  const { role } = useOutletContext<AuthUser>();
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState<LoadState | null>(null);
   const [versions, setVersions] = useState<SettingsVersionSummary[]>([]);
@@ -291,7 +292,7 @@ export default function ComparisonHistoryPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex flex-wrap items-center justify-end gap-2">
-                          {shareToken && (
+                          {shareToken && role !== 'DEMO' && (
                             <Button
                               type="button"
                               variant="ghost"

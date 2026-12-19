@@ -33,6 +33,7 @@ import com.example.backend.security.DemoMasking;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @RequiredArgsConstructor
@@ -257,6 +258,12 @@ public class CsvExportService {
         Calculation calculation = calculationRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Расчёт с ID " + id + " не найден"));
         try {
             JsonNode input = objectMapper.readTree(calculation.getInputData());
+            if (DemoMasking.isDemo() && input instanceof ObjectNode inputObj) {
+                JsonNode authorNode = inputObj.get("author");
+                if (authorNode != null && !authorNode.isNull()) {
+                    inputObj.put("author", DemoMasking.maskAuthor(authorNode.asString()));
+                }
+            }
             JsonNode catalog = objectMapper.readTree(calculation.getCatalogSnapshot());
             JsonNode result = withCandidates
                     ? candidateStore.fullResult(calculation)
