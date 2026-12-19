@@ -1049,7 +1049,7 @@ function offerMs(value: number | null | undefined) {
   return value.toLocaleString('ru-RU', { maximumFractionDigits: digits }) + ' мс';
 }
 
-/** «4 × NVIDIA A100 PCIe 40GB · Supermicro SYS-221GE-NR» – без TP, он в характеристиках. */
+/** «4 × NVIDIA A100 PCIe 40GB» и отдельной строкой платформа – без TP, он в характеристиках. */
 function offerConfiguration(candidate: CandidateRow) {
   const gpu = [
     candidate.totalCards != null ? formatNumber(candidate.totalCards) + ' ×' : null,
@@ -1059,13 +1059,11 @@ function offerConfiguration(candidate: CandidateRow) {
     .join(' ');
   const platform = displayText(candidate.platformName);
   if (!gpu && !platform) return configurationLabel(candidate);
-  // Перенос – только между картой и платформой, не посреди названия
   return (
-    <>
-      {gpu && <span className="offer-nowrap">{gpu}</span>}
-      {gpu && platform && ' · '}
-      {platform && <span className="offer-nowrap">{platform}</span>}
-    </>
+    <span className="offer-config">
+      {gpu && <span className="offer-config-gpu">{gpu}</span>}
+      {platform && <span className="offer-config-platform">{platform}</span>}
+    </span>
   );
 }
 

@@ -104,6 +104,7 @@
   border-bottom: 0.2mm solid var(--offer-line);
   text-align: left;
   vertical-align: top;
+  overflow-wrap: break-word;
 }
 
 .offer-kv tr:first-child th,
@@ -128,6 +129,7 @@
 }
 
 .offer-figures > div {
+  min-width: 0;
   padding: 2.5mm 3mm;
 }
 
@@ -148,7 +150,7 @@
   font-size: 12.5pt;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .offer-limit {
@@ -197,6 +199,9 @@
   font-weight: 500;
   text-align: left;
   white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  padding-right: 4mm;
 }
 
 .offer-table th:last-child,
@@ -211,11 +216,23 @@
 
 .offer-alternatives thead th:first-child {
   text-align: left;
-  width: 43%;
+  width: 48%;
 }
 
 .offer-alternatives thead th:nth-child(2) {
   width: 11%;
+}
+
+.offer-alternatives thead th:nth-child(3) {
+  width: 13%;
+}
+
+.offer-alternatives thead th:nth-child(4) {
+  width: 14%;
+}
+
+.offer-alternatives thead th:nth-child(5) {
+  width: 14%;
 }
 
 /* Последний столбец не прижимаем к краю листа */
@@ -230,8 +247,26 @@
   font-size: 8pt;
 }
 
-.offer-nowrap {
-  white-space: nowrap;
+.offer-config {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4mm;
+  min-width: 0;
+}
+
+.offer-config-gpu {
+  overflow-wrap: break-word;
+}
+
+.offer-config-platform {
+  color: var(--offer-muted);
+  font-size: 8.5pt;
+  font-weight: 400;
+  overflow-wrap: break-word;
+}
+
+.offer-selected .offer-config-platform {
+  color: var(--offer-text);
 }
 
 .offer-muted {

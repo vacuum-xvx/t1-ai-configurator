@@ -3339,10 +3339,10 @@ public class CalculationExecutionService {
                 calibration.usedTests(),
                 calibration.ttftK(),
                 calibration.tpotK(),
-                calibration.ttftMs(),
                 calibration.ttftLevel(),
-                calibration.tpotMs(),
+                calibration.ttftStatus(),
                 calibration.tpotLevel(),
+                calibration.tpotStatus(),
                 false
         );
         CalculationResponseDto.PlacementDto placement = new CalculationResponseDto.PlacementDto(
