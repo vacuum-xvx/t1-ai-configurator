@@ -21,6 +21,7 @@ import com.example.backend.entity.CalculationComparison;
 import com.example.backend.repository.CalculationComparisonRepository;
 import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
+import com.example.backend.security.DemoMasking;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -248,7 +249,7 @@ public class CalculationComparisonService {
             return new CalculationComparisonResponseDto(
                     entity.getId(),
                     entity.getName(),
-                    entity.getAuthor(),
+                    DemoMasking.maskAuthor(entity.getAuthor()),
                     entity.getCreatedAt(),
                     saved.variantA(),
                     saved.variantB(),

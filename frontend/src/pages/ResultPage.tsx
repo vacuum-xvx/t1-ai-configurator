@@ -816,6 +816,7 @@ function ResultContent({ data }: { data: ResultState }) {
   const [selectedPlatformByGpu, setSelectedPlatformByGpu] = useState<Record<string, string>>({});
   const [bgChunkOffset, setBgChunkOffset] = useState(0);
   const [bgRetryCount, setBgRetryCount] = useState(0);
+  const [bgLoadFailed, setBgLoadFailed] = useState(false);
   const [checked, setChecked] = useState<CandidateRow['key'][]>([]);
   const [expanded, setExpanded] = useState<CandidateRow['key'] | null>(null);
   const [presetCandidate, setPresetCandidate] = useState<CandidateRow | null>(null);
@@ -916,7 +917,7 @@ function ResultContent({ data }: { data: ResultState }) {
 
   // Постепенная фоновая догрузка оставшихся кандидатов порциями после быстрого показа первых 50
   useEffect(() => {
-    if (!hasMoreCandidatesToLoad || calculationId == null) return;
+    if (!hasMoreCandidatesToLoad || calculationId == null || bgLoadFailed) return;
     if (bgChunkOffset >= totalCandidatesCount && loadedRejectedCount >= totalRejectedCount) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -939,6 +940,7 @@ function ResultContent({ data }: { data: ResultState }) {
         .then((chunk) => {
           if (signal.aborted) return;
           setBgRetryCount(0);
+          setBgLoadFailed(false);
           if (needCandidates) {
             setBgChunkOffset((prev) => prev + BACKGROUND_CHUNK);
           }
@@ -980,8 +982,11 @@ function ResultContent({ data }: { data: ResultState }) {
           });
         })
         .catch(() => {
-          if (!signal.aborted && bgRetryCount < 3) {
+          if (signal.aborted) return;
+          if (bgRetryCount < 3) {
             setBgRetryCount((prev) => prev + 1);
+          } else {
+            setBgLoadFailed(true);
           }
         });
     }, bgRetryCount > 0 ? Math.min(2000, 500 * bgRetryCount) : 50);
@@ -995,6 +1000,7 @@ function ResultContent({ data }: { data: ResultState }) {
     hasMoreCandidatesToLoad,
     bgChunkOffset,
     bgRetryCount,
+    bgLoadFailed,
     loadedCandidatesCount,
     loadedRejectedCount,
     totalCandidatesCount,
@@ -1185,6 +1191,7 @@ function ResultContent({ data }: { data: ResultState }) {
       setMatchesSavedResult(repeated.identical);
       setBgChunkOffset(0);
       setBgRetryCount(0);
+      setBgLoadFailed(false);
       setSelectedPlatformByGpu({});
       setChecked([]);
       setCandidatePage(1);
@@ -1392,7 +1399,24 @@ function ResultContent({ data }: { data: ResultState }) {
                     : filteredRows.length + ' из ' + rows.length}
                 {hasMoreCandidatesToLoad && (
                   <span className="print:hidden">
-                    {' из ' + totalCandidatesCount + ' · догружаем в фоне…'}
+                    {' из ' + totalCandidatesCount}
+                    {bgLoadFailed ? (
+                      <>
+                        {' · не удалось догрузить '}
+                        <button
+                          type="button"
+                          className="underline hover:text-foreground"
+                          onClick={() => {
+                            setBgLoadFailed(false);
+                            setBgRetryCount(0);
+                          }}
+                        >
+                          Повторить
+                        </button>
+                      </>
+                    ) : (
+                      ' · догружаем в фоне…'
+                    )}
                   </span>
                 )}
                 {checkedRows.length > 0 && (
@@ -1466,7 +1490,9 @@ function ResultContent({ data }: { data: ResultState }) {
             >
               <Download aria-hidden="true" /> {exporting ? 'Скачиваем…' : 'Экспорт CSV'}
             </Button>
-            {calculationId != null && <ShareLinkButton kind="calculations" id={calculationId} />}
+            {calculationId != null && role !== 'DEMO' && (
+              <ShareLinkButton kind="calculations" id={calculationId} />
+            )}
           </div>
         </div>
 

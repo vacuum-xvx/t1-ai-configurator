@@ -37,6 +37,7 @@ import com.example.backend.entity.TestSourceType;
 import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
 import com.example.backend.repository.CalculationSummaryRepository;
+import com.example.backend.security.DemoMasking;
 
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -195,7 +196,7 @@ public class CalculationQueryService {
         return new CalculationHistoryResponseDto.Item(
                 calculation.getId(),
                 calculation.getCreatedAt(),
-                calculation.getAuthor(),
+                DemoMasking.maskAuthor(calculation.getAuthor()),
                 calculation.getScenario(),
                 calculation.getSettingsVersionId(),
                 calculation.getApplicationVersion(),
@@ -234,6 +235,22 @@ public class CalculationQueryService {
             }
 
             CalculationRequestDto request = objectMapper.readValue(calculation.getInputData(), CalculationRequestDto.class);
+            if (request != null && DemoMasking.isDemo() && request.author() != null) {
+                request = new CalculationRequestDto(
+                        request.scenario(),
+                        request.model(),
+                        request.weightsPrecision(),
+                        request.kvPrecision(),
+                        request.load(),
+                        request.equipment(),
+                        request.gpuId(),
+                        request.platformId(),
+                        request.configurationId(),
+                        DemoMasking.maskAuthor(request.author()),
+                        request.comment()
+                );
+            }
+            String visibleAuthor = DemoMasking.maskAuthor(calculation.getAuthor());
 
             CalculationResponseDto.ResultDto result = objectMapper.treeToValue(resultNode, CalculationResponseDto.ResultDto.class);
             CalculationResponseDto.RejectedCandidateDto[] rejected = objectMapper.treeToValue(savedResult.get("rejectedCandidates"), CalculationResponseDto.RejectedCandidateDto[].class);
@@ -242,7 +259,7 @@ public class CalculationQueryService {
                 if (limited) {
                     // Сборки ещё пишутся в фоне - отдаём первые варианты из result, остальное догрузится
                     return new CalculationResponseDto(
-                            calculation.getId(), calculation.getCreatedAt(), calculation.getAuthor(),
+                            calculation.getId(), calculation.getCreatedAt(), visibleAuthor,
                             calculation.getScenario(), calculation.getSettingsVersionId(),
                             calculation.getApplicationVersion(), selected,
                             candidates == null ? List.of() : List.of(candidates),
@@ -255,7 +272,7 @@ public class CalculationQueryService {
             return new CalculationResponseDto(
                     calculation.getId(),
                     calculation.getCreatedAt(),
-                    calculation.getAuthor(),
+                    visibleAuthor,
                     calculation.getScenario(),
                     calculation.getSettingsVersionId(),
                     calculation.getApplicationVersion(),

@@ -21,6 +21,9 @@ export default function ShareLinkButton({
   const [token, setToken] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  if (typeof document !== 'undefined' && document.documentElement.dataset.role === 'DEMO') {
+    return null;
+  }
   const url = token ? window.location.origin + paths[kind] + token : '';
 
   async function run(action: () => Promise<void>) {

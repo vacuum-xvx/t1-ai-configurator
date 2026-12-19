@@ -28,6 +28,7 @@ import com.example.backend.entity.CalculationComparison;
 import com.example.backend.repository.CalculationComparisonRepository;
 import com.example.backend.repository.CalculationCandidateStore;
 import com.example.backend.repository.CalculationRepository;
+import com.example.backend.security.DemoMasking;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -292,7 +293,7 @@ public class CsvExportService {
     private void writeCalculationMetadata(CSVPrinter printer, Calculation calculation, JsonNode catalog) throws IOException {
 
         writeMetadata(printer, "Расчёт", "Дата создания", calculation.getCreatedAt());
-        writeMetadata(printer, "Расчёт", "Автор", calculation.getAuthor());
+        writeMetadata(printer, "Расчёт", "Автор", DemoMasking.maskAuthor(calculation.getAuthor()));
         writeMetadata(printer, "Расчёт", "ID версии настроек", calculation.getSettingsVersionId());
         writeMetadata(printer, "Расчёт", "Номер версии настроек", value(catalog, "settingsVersionNumber"));
         writeMetadata(printer, "Расчёт", "Версия приложения", calculation.getApplicationVersion());
@@ -308,7 +309,7 @@ public class CsvExportService {
 
             try (CSVPrinter printer = createPrinter(writer)) {
                 writeMetadata(printer, "Сравнение", "Название", comparison.getName());
-                writeMetadata(printer, "Сравнение", "Автор", comparison.getAuthor());
+                writeMetadata(printer, "Сравнение", "Автор", DemoMasking.maskAuthor(comparison.getAuthor()));
                 writeMetadata(printer, "Сравнение", "Дата создания", comparison.getCreatedAt());
 
                 JsonNode variantA = snapshot.get("variantA");

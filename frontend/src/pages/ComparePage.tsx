@@ -1346,7 +1346,7 @@ function SavedComparison({ id, aKey, bKey, token, isDemo = false }: ComparisonSo
           comparison && !readOnly ? { id: Number(comparison.id), name: comparison.name } : undefined
         }
         share={
-          comparison && !readOnly
+          comparison && !readOnly && !isDemo
             ? {
                 busy: shareBusy,
                 copied,
