@@ -1746,7 +1746,7 @@ function ResultContent({ data }: { data: ResultState }) {
                           ) : column.field === 'platformName' &&
                             isGrouped &&
                             group &&
-                            group.variants.length > 1 ? (
+                            group.variants.length > 0 ? (
                             <td
                               key={column.field}
                               data-column={column.field}
