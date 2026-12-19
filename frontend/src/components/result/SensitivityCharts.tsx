@@ -78,6 +78,7 @@ function LineChart({
   refLabel,
   valueLabel,
   xUnit,
+  isBad = (p) => !p.fits,
 }: {
   title: string;
   unit: string;
@@ -88,6 +89,7 @@ function LineChart({
   /** Подпись основной линии в легенде, когда на графике есть и линия-ориентир. */
   valueLabel?: string;
   xUnit: string;
+  isBad?: (p: Point) => boolean;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 320;
@@ -122,7 +124,8 @@ function LineChart({
         {title}
         <span className="text-xs font-normal text-muted-foreground">{unit}</span>
       </figcaption>
-      {((refValue && refLabel && valueLabel) || points.some((p) => !p.fits)) && (
+      {((refValue && refLabel && valueLabel) ||
+        points.some((p) => isBad(p) || (value(p) == null && !p.fits))) && (
         // Подписи линий и контура, чтобы было понятно, где «нужно», «есть» и «не укладывается»
         <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {refValue && refLabel && valueLabel && (
@@ -140,13 +143,21 @@ function LineChart({
               </span>
             </>
           )}
-          {points.some((p) => !p.fits) && (
+          {points.some((p) => isBad(p) && value(p) != null) && (
             <span className="flex items-center gap-1.5">
               <span
                 className="inline-block size-2.5 rounded-full border-2 border-rose-600 bg-background"
                 aria-hidden
               />
               не укладывается
+            </span>
+          )}
+          {points.some((p) => value(p) == null && !p.fits) && (
+            <span className="flex items-center gap-1.5">
+              <span className="font-bold leading-none text-rose-600" aria-hidden>
+                ×
+              </span>
+              нет сборки
             </span>
           )}
         </p>
@@ -202,17 +213,27 @@ function LineChart({
           )}
           {points.map((p, i) => {
             const v = value(p);
+            const bad = isBad(p);
+            const mx = x(i);
+            const my = H - B - 8;
             return (
               <g key={i}>
-                {v != null && (
+                {v != null ? (
                   <circle
-                    cx={x(i)}
+                    cx={mx}
                     cy={y(v)}
                     r={p.base ? 5 : 4}
-                    fill={p.fits ? 'var(--chart-1)' : 'var(--background)'}
-                    stroke={p.fits ? 'var(--background)' : 'rgb(225 29 72)'}
+                    fill={bad ? 'var(--background)' : 'var(--chart-1)'}
+                    stroke={bad ? 'rgb(225 29 72)' : 'var(--background)'}
                     strokeWidth={2}
                   />
+                ) : (
+                  !p.fits && (
+                    <g stroke="rgb(225 29 72)" strokeWidth={1.75} strokeLinecap="round">
+                      <line x1={mx - 3.5} y1={my - 3.5} x2={mx + 3.5} y2={my + 3.5} />
+                      <line x1={mx - 3.5} y1={my + 3.5} x2={mx + 3.5} y2={my - 3.5} />
+                    </g>
+                  )
                 )}
                 <rect
                   x={boundary(i)}
@@ -229,7 +250,7 @@ function LineChart({
         </svg>
         {shown && hover != null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-md"
+            className="pointer-events-none absolute top-0 z-10 w-max max-w-[240px] rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-md"
             style={{
               left: `${(x(hover) / W) * 100}%`,
               transform: x(hover) > W / 2 ? 'translateX(-105%)' : 'translateX(5%)',
@@ -239,13 +260,21 @@ function LineChart({
               {fmt(shown.x, 3)} {xUnit}
               {shown.base && ' · сейчас'}
             </p>
-            <p className="whitespace-nowrap tabular-nums">
-              {fmt(value(shown), 3)} {unit}
-              {refValue && refLabel && ` · ${refLabel} ${fmt(refValue(shown))} ${unit}`}
-            </p>
+            {value(shown) == null && !shown.fits ? (
+              <p className="whitespace-nowrap text-muted-foreground">Нет подходящей сборки</p>
+            ) : (
+              <p className="whitespace-nowrap tabular-nums">
+                {fmt(value(shown), 3)} {unit}
+                {refValue && refLabel && ` · ${refLabel} ${fmt(refValue(shown))} ${unit}`}
+              </p>
+            )}
             {!shown.fits && (
-              <p className="text-rose-600">
-                {shown.failed ? 'Ошибка расчёта' : shown.reason || 'Не укладывается'}
+              <p className={isBad(shown) ? 'text-rose-600' : 'text-muted-foreground'}>
+                {shown.failed
+                  ? 'Ошибка расчёта'
+                  : isBad(shown)
+                    ? shown.reason || 'Не укладывается'
+                    : `В норме · ${shown.reason || 'не укладывается по другому параметру'}`}
               </p>
             )}
           </div>
@@ -328,6 +357,8 @@ export default function SensitivityCharts({
 
   const current = state?.key === key ? state : null;
   const points = current?.points;
+  const targetTtftMs =
+    input.load?.targetTtftSeconds != null ? input.load.targetTtftSeconds * 1000 : null;
 
   return (
     <section className="mt-4 space-y-3">
@@ -338,8 +369,7 @@ export default function SensitivityCharts({
             Тот же расчёт для этой же GPU и этого же сервера, меняется только один параметр: от
             четверти до четырёх текущих значений. Используются текущие настройки. При автоматическом
             подборе батч может меняться. На вкладке «Батч» задаём его вручную. В историю точки не
-            сохраняются. Пустая точка – не укладывается в память, задержку или имеющееся
-            оборудование.
+            сохраняются. Красный кружок или крестик – параметр не укладывается в ограничение.
           </InfoHint>
         </h3>
         <ToggleGroup
@@ -384,6 +414,9 @@ export default function SensitivityCharts({
               refValue={(p) => p.haveGb}
               refLabel="есть на картах"
               valueLabel="нужно модели"
+              isBad={(p) =>
+                p.needGb != null && p.haveGb != null ? p.needGb > p.haveGb : !p.fits
+              }
             />
             <LineChart
               title="Первый токен (TTFT)"
@@ -391,6 +424,12 @@ export default function SensitivityCharts({
               xUnit={meta.unit}
               points={points}
               value={(p) => p.ttftMs}
+              refValue={targetTtftMs != null ? () => targetTtftMs : undefined}
+              refLabel="лимит"
+              valueLabel="прогноз"
+              isBad={(p) =>
+                targetTtftMs != null && p.ttftMs != null ? p.ttftMs > targetTtftMs : !p.fits
+              }
             />
             <LineChart
               title="Владение (TCO)"
@@ -398,6 +437,7 @@ export default function SensitivityCharts({
               xUnit={meta.unit}
               points={points}
               value={(p) => (p.fits ? p.tcoMln : null)}
+              isBad={(p) => !p.fits}
             />
           </div>
           <details className="text-sm">

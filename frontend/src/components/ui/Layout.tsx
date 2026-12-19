@@ -293,7 +293,11 @@ export function Layout({ user }: { user: AuthUser }) {
                   данные пользователей скрыты.
                 </p>
               )}
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <div className="p-6 text-sm text-muted-foreground">Загрузка…</div>
+                }
+              >
                 <Outlet context={outletContext} />
               </Suspense>
             </>

@@ -10,6 +10,15 @@ addCollection(icons);
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root container');
 
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  const key = 'aic_chunk_reload';
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1');
+    window.location.reload();
+  }
+});
+
 createRoot(root).render(
   <StrictMode>
     <App />
