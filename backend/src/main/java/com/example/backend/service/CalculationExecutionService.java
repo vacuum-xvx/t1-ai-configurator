@@ -254,6 +254,61 @@ public class CalculationExecutionService {
         return create(request, false, candidateLimit);
     }
 
+    public List<CalculationResponseDto> previewBatch(List<CalculationRequestDto> requests) {
+        if (requests == null || requests.isEmpty()) {
+            return List.of();
+        }
+        if (requests.size() > 12) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "За один раз можно рассчитать не больше 12 точек");
+        }
+        CalculationRequestDto first = requests.getFirst();
+        boolean sharedScope = requests.stream().allMatch(req -> samePreviewScope(first, req));
+        if (!sharedScope) {
+            return requests.stream().map(this::preview).toList();
+        }
+        LoadedInputs base = inReadTx(() -> loadInputs(first));
+        List<CalculationResponseDto> results = new ArrayList<>(requests.size());
+        CalculationRequestDto baseReq = base.calculationRequest();
+        boolean keepBaseEquipment = baseReq.scenario() == CalculationRequestDto.Scenario.OWN_EQUIPMENT
+                && baseReq.configurationId() != null;
+        for (CalculationRequestDto req : requests) {
+            CalculationRequestDto scopedReq = new CalculationRequestDto(
+                    baseReq.scenario(),
+                    baseReq.model(),
+                    req.weightsPrecision(),
+                    req.kvPrecision(),
+                    req.load(),
+                    keepBaseEquipment ? baseReq.equipment() : req.equipment(),
+                    baseReq.gpuId(),
+                    baseReq.platformId(),
+                    baseReq.configurationId(),
+                    req.author(),
+                    req.comment()
+            );
+            LoadedInputs pointInputs = new LoadedInputs(
+                    scopedReq,
+                    base.settingsVersion(),
+                    base.model(),
+                    base.catalogGpus(),
+                    base.settings(),
+                    base.settingValues(),
+                    base.costItems(),
+                    base.catalogPlatforms(),
+                    base.benchmarkTests()
+            );
+            results.add(computeCalculationResponse(req, pointInputs, false, null));
+        }
+        return results;
+    }
+
+    private static boolean samePreviewScope(CalculationRequestDto a, CalculationRequestDto b) {
+        return Objects.equals(a.scenario(), b.scenario())
+                && Objects.equals(a.model(), b.model())
+                && Objects.equals(a.gpuId(), b.gpuId())
+                && Objects.equals(a.platformId(), b.platformId())
+                && Objects.equals(a.configurationId(), b.configurationId());
+    }
+
     private CalculationResponseDto create(CalculationRequestDto request, boolean save) {
         return create(request, save, null);
     }
@@ -778,6 +833,12 @@ public class CalculationExecutionService {
             BigDecimal capexRub
     ) {}
 
+    private record PerformanceDiagnostic(
+            MemoryCalculationResult memory,
+            BenchmarkCalibrationService.CalibrationResult calibration,
+            String reason
+    ) {}
+
     private record FastBatchRun(
             CalculationRequestDto batchRequest,
             FastBatchCandidate best,
@@ -786,7 +847,8 @@ public class CalculationExecutionService {
             MemoryCalculationResult bestMemoryDiagnostic,
             ServerPlatform diagnosticPlatform,
             CalculationResponseDto.ResultDto diagnosticResult,
-            Gpu diagnosticGpu
+            Gpu diagnosticGpu,
+            PerformanceDiagnostic bestPerfDiagnostic
     ) {}
 
     private CalculationData calculateCore(
@@ -1261,6 +1323,7 @@ public class CalculationExecutionService {
         ServerPlatform diagnosticPlatform = null;
         CalculationResponseDto.ResultDto diagnosticResult = null;
         Gpu diagnosticGpu = null;
+        PerformanceDiagnostic bestPerfDiagnostic = null;
         Set<Long> checkedGpus = collectRejections ? new HashSet<>() : null;
 
         if (comparison != null) {
@@ -1346,6 +1409,9 @@ public class CalculationExecutionService {
                 String performanceRejection = performanceRejection(calibration, request, placementLabel(memoryResult));
                 if (performanceRejection != null) {
                     if (collectRejections) {
+                        if (bestPerfDiagnostic == null || compareDiagnosticTtft(calibration, bestPerfDiagnostic.calibration()) < 0) {
+                            bestPerfDiagnostic = new PerformanceDiagnostic(memoryResult, calibration, performanceRejection);
+                        }
                         for (ServerPlatform platform : compatiblePlatforms) {
                             rejected.add(toRejectedCandidate(
                                     gpu, platform, memoryResult, "PERFORMANCE_NOT_FIT", performanceRejection));
@@ -1515,7 +1581,8 @@ public class CalculationExecutionService {
                 bestMemoryDiagnostic,
                 diagnosticPlatform,
                 diagnosticResult,
-                diagnosticGpu
+                diagnosticGpu,
+                bestPerfDiagnostic
         );
     }
 
@@ -1592,6 +1659,8 @@ public class CalculationExecutionService {
             finalResult = run.diagnosticResult();
         } else if (run != null && run.bestMemoryDiagnostic() != null) {
             finalResult = buildMemoryDiagnosticResult(request, run.bestMemoryDiagnostic());
+        } else if (run != null && run.bestPerfDiagnostic() != null) {
+            finalResult = buildPerformanceDiagnosticResult(request, run.bestPerfDiagnostic());
         } else {
             finalResult = buildResult(request, null, null, null, settings, costItems, null);
         }
@@ -1664,6 +1733,7 @@ public class CalculationExecutionService {
         ServerPlatform diagnosticPlatform = null;
         CalculationResponseDto.ResultDto diagnosticResult = null;
         Gpu diagnosticGpu = null;
+        PerformanceDiagnostic bestPerfDiagnostic = null;
         Set<Long> checkedGpus = collectRejections ? new HashSet<>() : null;
 
         if (comparison != null) {
@@ -1783,6 +1853,9 @@ public class CalculationExecutionService {
                 String performanceRejection = performanceRejection(calibration, request, placementLabel(memoryResult));
                 if (performanceRejection != null) {
                     if (collectRejections) {
+                        if (bestPerfDiagnostic == null || compareDiagnosticTtft(calibration, bestPerfDiagnostic.calibration()) < 0) {
+                            bestPerfDiagnostic = new PerformanceDiagnostic(memoryResult, calibration, performanceRejection);
+                        }
                         for (ServerPlatform platform : compatiblePlatforms) {
                             rejected.add(toRejectedCandidate(
                                     gpu,
@@ -1881,6 +1954,13 @@ public class CalculationExecutionService {
             finalResult = buildMemoryDiagnosticResult(
                     request,
                     bestMemoryDiagnostic
+            );
+
+        } else if (bestPerfDiagnostic != null) {
+
+            finalResult = buildPerformanceDiagnosticResult(
+                    request,
+                    bestPerfDiagnostic
             );
 
         } else {
@@ -3224,6 +3304,65 @@ public class CalculationExecutionService {
         BigDecimal ttftFallback = formulaTtftMs == null ? null : formulaTtftMs.multiply(ttftFallbackK);
         BigDecimal tpotFallback = formulaTpotMs == null ? null : formulaTpotMs.multiply(tpotFallbackK);
         return calibration.withFormulaFallback(ttftFallback, tpotFallback, ttftFallbackK, tpotFallbackK);
+    }
+
+    private static int compareDiagnosticTtft(
+            BenchmarkCalibrationService.CalibrationResult a,
+            BenchmarkCalibrationService.CalibrationResult b
+    ) {
+        BigDecimal at = a == null || a.ttftMs() == null ? BigDecimal.valueOf(Long.MAX_VALUE) : a.ttftMs();
+        BigDecimal bt = b == null || b.ttftMs() == null ? BigDecimal.valueOf(Long.MAX_VALUE) : b.ttftMs();
+        return at.compareTo(bt);
+    }
+
+    private CalculationResponseDto.ResultDto buildPerformanceDiagnosticResult(
+            CalculationRequestDto request,
+            PerformanceDiagnostic diag
+    ) {
+        MemoryCalculationResult memoryResult = diag.memory();
+        BenchmarkCalibrationService.CalibrationResult calibration = diag.calibration();
+        CalculationResponseDto.MemoryDto memory = new CalculationResponseDto.MemoryDto(
+                memoryResult.weightsGb(),
+                memoryResult.kvCacheGb(),
+                memoryResult.requiredMemoryGb(),
+                memoryResult.availableMemoryGb()
+        );
+        CalculationResponseDto.PerformanceDto performance = new CalculationResponseDto.PerformanceDto(
+                calibration.ttftMs(),
+                calibration.tpotMs(),
+                calibration.level(),
+                "Не укладывается в задержку",
+                null,
+                memoryResult.outputTokensPerSecond(),
+                request.load().targetRps(),
+                null,
+                calibration.usedTests(),
+                calibration.ttftK(),
+                calibration.tpotK(),
+                calibration.ttftMs(),
+                calibration.ttftLevel(),
+                calibration.tpotMs(),
+                calibration.tpotLevel(),
+                false
+        );
+        CalculationResponseDto.PlacementDto placement = new CalculationResponseDto.PlacementDto(
+                null, null, null, null,
+                memoryResult.selectedGpuCount(),
+                null, null, null, null, null, null, null,
+                null, null, null, false,
+                null, null, null, null
+        );
+        CalculationResponseDto.CostDto cost = new CalculationResponseDto.CostDto(
+                null, null, null, null, null, null, List.of()
+        );
+        return new CalculationResponseDto.ResultDto(
+                memory,
+                performance,
+                placement,
+                cost,
+                List.of(),
+                List.of(diag.reason())
+        );
     }
 
     private CalculationResponseDto.ResultDto buildMemoryDiagnosticResult(

@@ -299,6 +299,16 @@ public class CalculationController {
         return ResponseEntity.ok(calculationExecutionService.preview(request, candidateLimit).sliceCandidates(candidateLimit));
     }
 
+    @PostMapping("/preview-batch")
+    @Operation(summary = "Пакетный расчёт без сохранения",
+            description = "Рассчитывает несколько точек чувствительности за один HTTP-запрос без записи в историю.",
+            security = @SecurityRequirement(name = "csrfToken"))
+    public ResponseEntity<java.util.List<CalculationResponseDto>> previewBatch(
+            @RequestBody java.util.List<@Valid CalculationRequestDto> requests
+    ) {
+        return ResponseEntity.ok(calculationExecutionService.previewBatch(requests));
+    }
+
     @PostMapping("/{id}/rerun")
     @Operation(summary = "Повторный запуск расчёта",
             description = """

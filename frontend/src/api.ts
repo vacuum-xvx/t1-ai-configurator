@@ -721,6 +721,12 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     }),
+  previewCalculationBatch: (payloads: CalculationInput[], signal?: AbortSignal) =>
+    request<CalculationResponse[]>('/calculations/preview-batch', {
+      method: 'POST',
+      body: JSON.stringify(payloads),
+      signal,
+    }),
   calculate: (payload: CalculationInput, options?: { candidateLimit?: number }) => {
     const limit = options?.candidateLimit;
     const suffix = limit && limit > 0 ? `?candidateLimit=${encodeURIComponent(limit)}` : '';

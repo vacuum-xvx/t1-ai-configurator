@@ -315,6 +315,30 @@ export default function ClusterDialog({ stands, models, onCreated, onConnect }: 
             Одна модель на нескольких серверах · vLLM · NVIDIA · BF16
           </DialogDescription>
         </DialogHeader>
+        <details className="rounded-xl border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+          <summary className="cursor-pointer font-medium text-foreground">
+            Как работает кластер и очередь
+          </summary>
+          <ul className="mt-2 list-disc space-y-1.5 pl-4 leading-5">
+            <li>
+              <strong className="text-foreground">Автосборка и отвязка:</strong> воркер сам заходит
+              по SSH на все выбранные узлы, поднимает общий <code>vllm serve</code> (TP на узле × PP
+              по узлам, узел №1 — головной), а после завершения теста сам удаляет контейнеры и
+              освобождает GPU.
+            </li>
+            <li>
+              <strong className="text-foreground">Что нужно заранее:</strong> от 2 SSH-серверов с
+              Docker, одинаковыми NVIDIA GPU (не меньше TP карт), включённым «Сервис сам готовит
+              стенд», закреплённым SSH-отпечатком и приватными IP в одной сети (открыт порт{' '}
+              <code>29501</code> и трафик NCCL/Gloo).
+            </li>
+            <li>
+              <strong className="text-foreground">Очередь:</strong> заявка ждёт, пока все серверы
+              кластера свободны и на связи; при старте все узлы резервируются одновременно
+              (одиночные тесты на них не запускаются, пока кластерный тест не завершится).
+            </li>
+          </ul>
+        </details>
         <div className="grid gap-4 text-sm">
           {clusters.length > 0 && (
             <div className="flex items-center gap-2">

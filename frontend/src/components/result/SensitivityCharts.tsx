@@ -22,6 +22,7 @@ type Point = {
   base: boolean;
   fits: boolean;
   failed?: boolean;
+  reason?: string;
   needGb?: number | null;
   haveGb?: number | null;
   ttftMs?: number | null;
@@ -121,20 +122,33 @@ function LineChart({
         {title}
         <span className="text-xs font-normal text-muted-foreground">{unit}</span>
       </figcaption>
-      {refValue && refLabel && valueLabel && (
-        // Две линии – подпись у каждой, чтобы не гадать, где «нужно», а где «есть»
-        <p className="mt-1 flex gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="h-0.5 w-4 rounded bg-[var(--chart-1)]" aria-hidden />
-            {valueLabel}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span
-              className="w-4 border-t-[1.5px] border-dashed border-muted-foreground"
-              aria-hidden
-            />
-            {refLabel}
-          </span>
+      {((refValue && refLabel && valueLabel) || points.some((p) => !p.fits)) && (
+        // Подписи линий и контура, чтобы было понятно, где «нужно», «есть» и «не укладывается»
+        <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {refValue && refLabel && valueLabel && (
+            <>
+              <span className="flex items-center gap-1.5">
+                <span className="h-0.5 w-4 rounded bg-[var(--chart-1)]" aria-hidden />
+                {valueLabel}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="w-4 border-t-[1.5px] border-dashed border-muted-foreground"
+                  aria-hidden
+                />
+                {refLabel}
+              </span>
+            </>
+          )}
+          {points.some((p) => !p.fits) && (
+            <span className="flex items-center gap-1.5">
+              <span
+                className="inline-block size-2.5 rounded-full border-2 border-rose-600 bg-background"
+                aria-hidden
+              />
+              не укладывается
+            </span>
+          )}
         </p>
       )}
       <div className="relative">
@@ -230,7 +244,9 @@ function LineChart({
               {refValue && refLabel && ` · ${refLabel} ${fmt(refValue(shown))} ${unit}`}
             </p>
             {!shown.fits && (
-              <p className="text-rose-600">{shown.failed ? 'Ошибка расчёта' : 'Не укладывается'}</p>
+              <p className="text-rose-600">
+                {shown.failed ? 'Ошибка расчёта' : shown.reason || 'Не укладывается'}
+              </p>
             )}
           </div>
         )}
@@ -273,36 +289,40 @@ export default function SensitivityCharts({
         )
       ),
     ];
-    Promise.all(
-      values.map((value) =>
-        api
-          .previewCalculation(withValue(input, param, value, gpuId, platformId), controller.signal)
-          .then(
-            (response): Point => {
-              const candidates = resultRows(response);
-              const best = candidates.find((row) => row.isSelected) ?? candidates[0];
-              const details = best ?? response.result;
-              const own = input.scenario === 'OWN_EQUIPMENT';
-              const memory = details?.memory;
-              const tco = best?.totalTcoRub ?? details?.cost?.totalTcoRub;
-              return {
-                x: value,
-                base: value === base,
-                fits: own ? details?.placement?.equipmentSufficient === true : best != null,
-                needGb: memory?.totalGb,
-                haveGb: memory?.availableGb,
-                ttftMs: best?.ttftMs ?? details?.performance?.ttftMs,
-                tcoMln: tco == null ? null : tco / 1e6,
-                servers: best?.servers ?? details?.placement?.servers,
-              };
-            },
-            (): Point => ({ x: value, base: value === base, fits: false, failed: true })
-          )
+    api
+      .previewCalculationBatch(
+        values.map((value) => withValue(input, param, value, gpuId, platformId)),
+        controller.signal
       )
-    ).then(
-      (points) => !controller.signal.aborted && setState({ key, points }),
-      () => !controller.signal.aborted && setState({ key, error: 'Не удалось посчитать' })
-    );
+      .then(
+        (responses) => {
+          if (controller.signal.aborted) return;
+          const points = responses.map((response, idx): Point => {
+            const value = values[idx];
+            const candidates = resultRows(response);
+            const best = candidates.find((row) => row.isSelected) ?? candidates[0];
+            const details = best ?? response.result;
+            const own = input.scenario === 'OWN_EQUIPMENT';
+            const memory = details?.memory;
+            const tco = best?.totalTcoRub ?? details?.cost?.totalTcoRub;
+            const fits = own ? details?.placement?.equipmentSufficient === true : best != null;
+            const status = details?.performance?.speedStatus;
+            return {
+              x: value,
+              base: value === base,
+              fits,
+              reason: fits ? undefined : status && status !== 'Не укладывается' ? status : 'Не укладывается',
+              needGb: memory?.totalGb,
+              haveGb: memory?.availableGb,
+              ttftMs: best?.ttftMs ?? details?.performance?.ttftMs,
+              tcoMln: tco == null ? null : tco / 1e6,
+              servers: best?.servers ?? details?.placement?.servers,
+            };
+          });
+          setState({ key, points });
+        },
+        () => !controller.signal.aborted && setState({ key, error: 'Не удалось посчитать' })
+      );
     return () => controller.abort();
   }, [base, input, param, gpuId, platformId, key]);
 
