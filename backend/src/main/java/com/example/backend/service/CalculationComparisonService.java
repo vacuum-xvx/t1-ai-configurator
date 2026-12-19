@@ -83,10 +83,20 @@ public class CalculationComparisonService {
         return readResponse(findComparison(id));
     }
 
-    /** Включает доступ по ссылке: токен один на сравнение, повторный вызов вернёт тот же. */
+    private static final String DISABLED_PREFIX = "off:";
+
+    private static String activeToken(String raw) {
+        return raw == null || raw.startsWith(DISABLED_PREFIX) ? null : raw;
+    }
+
+    /** Включает доступ по ссылке: токен статичен на сравнение (при повторном открытии возвращается прежний). */
     public CalculationComparisonResponseDto share(Long id) {
         CalculationComparison comparison = findComparison(id);
-        if (comparison.getShareToken() == null) {
+        String existing = comparison.getShareToken();
+        if (existing != null && existing.startsWith(DISABLED_PREFIX)) {
+            comparison.setShareToken(existing.substring(DISABLED_PREFIX.length()));
+            comparisonRepository.save(comparison);
+        } else if (existing == null) {
             byte[] bytes = new byte[24];
             SHARE_RANDOM.nextBytes(bytes);
             comparison.setShareToken(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
@@ -95,16 +105,19 @@ public class CalculationComparisonService {
         return readResponse(comparison);
     }
 
-    /** Закрывает доступ: старая ссылка перестаёт работать, новая будет с другим токеном. */
+    /** Закрывает доступ: ссылка временно не открывается, но при повторном включении вернётся тот же токен и QR. */
     public void unshare(Long id) {
         CalculationComparison comparison = findComparison(id);
-        comparison.setShareToken(null);
-        comparisonRepository.save(comparison);
+        String existing = comparison.getShareToken();
+        if (existing != null && !existing.startsWith(DISABLED_PREFIX)) {
+            comparison.setShareToken(DISABLED_PREFIX + existing);
+            comparisonRepository.save(comparison);
+        }
     }
 
     @Transactional(readOnly = true)
     public CalculationComparisonResponseDto getByShareToken(String token) {
-        if (token == null || token.isBlank() || token.length() > 64) {
+        if (token == null || token.isBlank() || token.length() > 64 || token.startsWith(DISABLED_PREFIX)) {
             throw PublicComparisonService.linkNotWorking();
         }
         return comparisonRepository.findByShareToken(token)
@@ -240,7 +253,7 @@ public class CalculationComparisonService {
                     saved.variantA(),
                     saved.variantB(),
                     saved.differences(),
-                    entity.getShareToken()
+                    activeToken(entity.getShareToken())
             );
 
         } catch (Exception ex) {

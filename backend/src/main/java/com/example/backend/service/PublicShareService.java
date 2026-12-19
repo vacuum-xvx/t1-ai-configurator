@@ -30,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 public class PublicShareService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String DISABLED_PREFIX = "off:";
 
     private final CalculationRepository calculations;
     private final BenchmarkTestRepository tests;
@@ -43,7 +44,7 @@ public class PublicShareService {
 
     @Transactional(readOnly = true)
     public ShareDto calculationShare(Long id) {
-        return new ShareDto(calculation(id).getShareToken());
+        return new ShareDto(activeToken(calculation(id).getShareToken()));
     }
 
     public ShareDto shareCalculation(Long id) {
@@ -52,7 +53,8 @@ public class PublicShareService {
     }
 
     public void unshareCalculation(Long id) {
-        calculation(id).setShareToken(null);
+        Calculation c = calculation(id);
+        disableToken(c::getShareToken, c::setShareToken);
     }
 
     @Transactional(readOnly = true)
@@ -73,7 +75,7 @@ public class PublicShareService {
 
     @Transactional(readOnly = true)
     public ShareDto testShare(Long id) {
-        return new ShareDto(test(id).getShareToken());
+        return new ShareDto(activeToken(test(id).getShareToken()));
     }
 
     public ShareDto shareTest(Long id) {
@@ -82,7 +84,8 @@ public class PublicShareService {
     }
 
     public void unshareTest(Long id) {
-        test(id).setShareToken(null);
+        BenchmarkTest t = test(id);
+        disableToken(t::getShareToken, t::setShareToken);
     }
 
     @Transactional(readOnly = true)
@@ -91,8 +94,22 @@ public class PublicShareService {
         return benchmarkTestService.getById(t.getId());
     }
 
+    private static String activeToken(String raw) {
+        return raw == null || raw.startsWith(DISABLED_PREFIX) ? null : raw;
+    }
+
+    private static void disableToken(Supplier<String> get, Consumer<String> set) {
+        String raw = get.get();
+        if (raw != null && !raw.startsWith(DISABLED_PREFIX)) {
+            set.accept(DISABLED_PREFIX + raw);
+        }
+    }
+
     private static String ensureToken(Supplier<String> get, Consumer<String> set) {
-        if (get.get() == null) {
+        String raw = get.get();
+        if (raw != null && raw.startsWith(DISABLED_PREFIX)) {
+            set.accept(raw.substring(DISABLED_PREFIX.length()));
+        } else if (raw == null) {
             byte[] bytes = new byte[24];
             RANDOM.nextBytes(bytes);
             set.accept(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
@@ -101,7 +118,9 @@ public class PublicShareService {
     }
 
     private static String valid(String token) {
-        if (token == null || token.isBlank() || token.length() > 64) throw PublicComparisonService.linkNotWorking();
+        if (token == null || token.isBlank() || token.length() > 64 || token.startsWith(DISABLED_PREFIX)) {
+            throw PublicComparisonService.linkNotWorking();
+        }
         return token;
     }
 
