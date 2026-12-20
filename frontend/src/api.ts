@@ -43,6 +43,7 @@ import type {
   StandRegistryInput,
   StandTask,
 } from './api-types';
+import { DEFAULT_BENCH_TOOL } from './api-types';
 
 export type AuthRole = 'USER' | 'ADMIN' | 'DEMO';
 
@@ -483,7 +484,7 @@ export const api = {
   createStandJob: (payload: StandJobInput) =>
     request<StandJob>('/stand/jobs', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, benchTool: payload.benchTool ?? DEFAULT_BENCH_TOOL }),
     }),
   /** Поэтапная догрузка списков: сразу отдает первую порцию, остальное догружает в фоне. */
   loadProgressive: async <T>(

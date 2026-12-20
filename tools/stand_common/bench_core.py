@@ -538,7 +538,7 @@ BENCH_TOOL_GUIDELLM = "GUIDELLM"
 
 
 def job_bench_tool(job: dict) -> str:
-    return (job.get("benchTool") or BENCH_TOOL_VLLM).strip().upper()
+    return (job.get("benchTool") or "").strip().upper() or BENCH_TOOL_GUIDELLM
 
 
 def build_bench_command(

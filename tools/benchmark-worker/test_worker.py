@@ -454,6 +454,13 @@ class GuideLlmTest(unittest.TestCase):
         "load": {"inputTokens": 1000, "outputTokens": 200, "concurrency": 8, "requestRate": None},
     }
 
+    def test_default_and_explicit_tool(self):
+        from stand_common.bench_core import job_bench_tool
+
+        for job in ({}, {"benchTool": None}, {"benchTool": " "}):
+            self.assertEqual(job_bench_tool(job), "GUIDELLM")
+        self.assertEqual(job_bench_tool({"benchTool": "VLLM_BENCH"}), "VLLM_BENCH")
+
     def test_command_matches_job_and_hides_api_key(self):
         import tempfile
         from stand_common.bench_core import build_bench_command

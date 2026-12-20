@@ -3,6 +3,7 @@ package com.example.backend.dto;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
+import com.example.backend.entity.StandBenchTool;
 import com.example.backend.entity.StandExecutorType;
 import com.example.backend.entity.StandJobStatus;
 import com.example.backend.entity.TestSourceType;
@@ -27,7 +28,8 @@ public record StandJobResponseDto(
         TestSourceType sourceType,
         VariantDto variant,
         LoadDto load,
-        ClusterPlan clusterPlan
+        ClusterPlan clusterPlan,
+        StandBenchTool benchTool
 ) {
     public StandJobResponseDto(
             Long id,
@@ -47,7 +49,7 @@ public record StandJobResponseDto(
         this(
                 id, calculationId, status, null, null, null, null, null,
                 createdAt, null, startedAt, finishedAt, error, testId,
-                stand, targetStand, sourceType, variant, load, null
+                stand, targetStand, sourceType, variant, load, null, null
         );
     }
 

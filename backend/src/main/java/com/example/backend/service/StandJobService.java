@@ -695,7 +695,8 @@ public class StandJobService {
                 resolveSourceType(job, sourceTypesByTestId),
                 toVariantDto(job),
                 toLoadDto(job),
-                visiblePlan(job)
+                visiblePlan(job),
+                job.getBenchTool()
         );
     }
 

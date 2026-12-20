@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type { CalculationInput, StandJob } from '@/api-types';
+import { DEFAULT_BENCH_TOOL } from '@/api-types';
 import type { CalculationForm } from '@/calculation-form';
 import { isActiveStandJob, serversPerCopy, type CandidateRow } from './result-data';
 import { Button } from '@/components/ui/button';
@@ -144,7 +145,7 @@ export default function StandTestButton({
       job.status !== 'CANCELLING' &&
       !job.targetStand &&
       !job.targetStandId &&
-      (job.benchTool ?? 'VLLM_BENCH') === 'VLLM_BENCH' &&
+      (job.benchTool ?? DEFAULT_BENCH_TOOL) === DEFAULT_BENCH_TOOL &&
       job.variant.model.id === modelId &&
       job.variant.gpu.id === gpuId &&
       (job.variant.platform?.id ?? null) === platformId &&

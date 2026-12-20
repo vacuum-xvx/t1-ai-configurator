@@ -102,7 +102,7 @@ public class StandJob {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "bench_tool", nullable = false, length = 20)
-    private StandBenchTool benchTool = StandBenchTool.VLLM_BENCH;
+    private StandBenchTool benchTool = StandBenchTool.GUIDELLM;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "assigned_executor", length = 20)

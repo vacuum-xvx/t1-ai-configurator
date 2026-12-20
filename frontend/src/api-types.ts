@@ -856,6 +856,7 @@ interface StandEquipment {
 }
 
 export type StandBenchTool = 'VLLM_BENCH' | 'GUIDELLM';
+export const DEFAULT_BENCH_TOOL: StandBenchTool = 'GUIDELLM';
 
 export interface ClusterPlan {
   name: string;
@@ -878,7 +879,7 @@ export interface StandJobInput {
   clusterPlan?: ClusterPlan | null;
   calculationId: number | null;
   targetStandId?: number | null;
-  /** Чем мерить; без поля – vllm bench serve. */
+  /** Чем мерить; без поля – GuideLLM. */
   benchTool?: StandBenchTool;
   variant: {
     model: StandEquipment & { hfId?: string | null };

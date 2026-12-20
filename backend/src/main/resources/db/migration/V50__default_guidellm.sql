@@ -1,0 +1,1 @@
+ALTER TABLE stand_jobs ALTER COLUMN bench_tool SET DEFAULT 'GUIDELLM';

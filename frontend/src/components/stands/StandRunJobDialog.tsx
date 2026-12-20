@@ -3,6 +3,7 @@ import { Icon } from '@iconify/react';
 import { toast } from 'sonner';
 import { api, getApiError } from '@/api';
 import type { AiModel, Gpu, Stand, StandBenchTool, StandJobInput } from '@/api-types';
+import { DEFAULT_BENCH_TOOL } from '@/api-types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -197,7 +198,7 @@ function StandRunJobForm({
   const [outputTokens, setOutputTokens] = useState(String(initial?.outputTokens ?? 256));
   const [concurrency, setConcurrency] = useState(String(initial?.concurrency ?? 8));
   const [requestRate, setRequestRate] = useState('');
-  const [benchTool, setBenchTool] = useState<StandBenchTool>('VLLM_BENCH');
+  const [benchTool, setBenchTool] = useState<StandBenchTool>(DEFAULT_BENCH_TOOL);
   const [targetOnly, setTargetOnly] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -598,8 +599,8 @@ function StandRunJobForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="VLLM_BENCH">vllm bench serve</SelectItem>
                 <SelectItem value="GUIDELLM">GuideLLM</SelectItem>
+                <SelectItem value="VLLM_BENCH">vllm bench serve</SelectItem>
               </SelectContent>
             </Select>
           </Field>
